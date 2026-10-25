@@ -39,6 +39,49 @@ import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
+const originalFullRenewalTickets = new WeakMap();
+/** A caller cannot create a ticket: only this module's actual configured assembly closure does. */
+export function readActiveOriginalFullRenewalTicket(ticket) {
+  const value = originalFullRenewalTickets.get(ticket);
+  if (!value || value.phase !== "RUNNING") fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  return Object.freeze({ environment: value.environment, dayOwnership: value.dayOwnership,
+    comparison: value.comparison, ledger: value.ledger, generatedAt: value.generatedAt });
+}
+/** Named fixed-operation consumer; the closure and settlement method are never caller supplied. */
+export async function consumeOriginalFullRenewalTicket({ ticket, comparison, ledger }) {
+  const value = originalFullRenewalTickets.get(ticket);
+  if (!value || value.phase !== "NEW" || value.comparison !== comparison) fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  value.phase = "RUNNING"; value.ledger = ledger;
+  const original = await import("./freshness-pilot-environment.mjs");
+  let thrown, settled;
+  try {
+    await original.bindOriginalPilotTestFullRenewalTicket(ticket);
+    try { await value.assemble(); } catch (error) { thrown = error; }
+    finally { await value.settleInflight(); settled = await Promise.allSettled(value.promises); }
+    const { A6_PILOT_SCOPES } = await import("../shared/a6PilotScopes.js");
+    const ids = [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds].sort();
+    const requests = [...value.requests].sort((a, b) => a.index - b.index);
+    const bridgeHash = requests.length === 2 ? sha256(JSON.stringify(requests[0].bridge.document)) : null;
+    if (thrown?.code !== "DAY_K1_SIGNING_NOT_QUALIFIED" || settled.length !== 2 || requests.length !== 2
+      || settled.some(result => result.status !== "rejected" || result.reason?.code !== "DAY_K1_SIGNING_NOT_QUALIFIED")
+      || JSON.stringify(requests.map(request => request.index)) !== "[0,1]"
+      || JSON.stringify(requests.map(request => request.binding.recordId).sort()) !== JSON.stringify(ids)
+      || requests.some(request => request.binding.surfaceId !== "REWARDS_CATALOG"
+        || request.approvedAt !== value.generatedAt || sha256(JSON.stringify(request.bridge.document)) !== bridgeHash
+        || request.recordContractHash !== requests[0].recordContractHash
+        || request.resolution.errors.length || request.resolution.warnings.length
+        || request.resolution.resolvedAssertions !== request.binding.assertions.length || request.binding.sources.length !== 1))
+      fail("ORIGINAL_FULL_RENEWAL_UNSIGNED_REFUSED");
+    return { type: "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
+      unsignedBindings: 2, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 12,
+      heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
+      executionAuthority: false, captureAllowed: false, counted: false };
+  } finally {
+    try { await value.settleInflight(); await original.clearOriginalPilotTestFullRenewalTicket(ticket); }
+    finally { value.ledger = null; value.phase = "SPENT"; originalFullRenewalTickets.delete(ticket); }
+  }
+}
+
 export const ANCHOR_RENEWAL_CONFIG = "pilot-anchor-renewal.json";
 export const ANCHOR_RENEWAL_TYPE = "pilot-anchor-renewal";
 export const SIGNING_PATH = Object.freeze({ SUPERVISED: "K1_SUPERVISED", DELEGATED: "K2_DELEGATED" });
@@ -565,7 +608,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       return report({ ...outcome, code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: outcome.status,
         outcomeWriteFailed: codeOf(error), action: ACTIONS.OUTCOME_WRITE_FAILED });
     }
-    finally { if (standalone) ownership.closePilotTestDayOwnership(dayOwnership); }
+    finally {
+      if (standalone || ownership.hasPilotTestComparedFullRenewalOwner(dayOwnership)) ownership.closePilotTestDayOwnership(dayOwnership);
+    }
     return outcome;
   };
 
@@ -574,15 +619,18 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   // through signing; the outcome is written only after all of them have settled, so it records
   // what was actually signed rather than what had been signed by the time the first one failed.
   const inflight = new Set();
+  let normalAssemblyTicket = null;
   const signRecordJudge = (request) => {
     const running = signOne(request);
     inflight.add(running);
+    if (normalAssemblyTicket) originalFullRenewalTickets.get(normalAssemblyTicket).promises.push(running);
     running.then(() => inflight.delete(running), () => inflight.delete(running));
     return running;
   };
   const settleInflight = async () => { while (inflight.size > 0) await Promise.allSettled([...inflight]); };
   const signOne = async (untrustedRequest) => {
     const request = snapshotRecordJudgeSigningRequest(untrustedRequest);
+    if (normalAssemblyTicket) originalFullRenewalTickets.get(normalAssemblyTicket).requests.push(request);
     const binding = request.binding;
     const row = { civilDate, attemptId: meteredAttemptId, surfaceId: identityOrNull(binding?.surfaceId),
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
@@ -657,6 +705,28 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     }
   };
 
+  const assemble = async (generatedAt) => {
+    // The attempt the metered capture published: the newest committed, published FULL, not
+    // the one that was newest before the capture ran, and the ONLY FULL attempt published since
+    // the capture began — so a FULL attempt some other process published meanwhile is refused
+    // rather than adopted as this capture's (review L3).
+    meteredAttemptId = environment.latestPublishedFullAttemptId();
+    if (typeof meteredAttemptId !== "string" || !meteredAttemptId || meteredAttemptId === latestBefore) {
+      fail("METERED_ATTEMPT_NOT_PUBLISHED", "the capture did not publish a new FULL attempt");
+    }
+    const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
+    if (!Array.isArray(since) || since.length !== 1 || since[0] !== meteredAttemptId) {
+      fail("METERED_ATTEMPT_AMBIGUOUS", `${Array.isArray(since) ? since.length : "unknown"} FULL attempts were published during the capture`);
+    }
+    ownership.bindPilotTestMeteredAttempt({ handle: dayOwnership, attemptId: meteredAttemptId });
+    const inputs = await environment.assemblyInputs({ meteredAttemptId });
+    if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
+    // The snapshot, the instant and the signer are this function's, never the environment's.
+    const { signRecordJudge: _ignored, appSnapshotCommit: _snapshot, generatedAt: _at, ...rest } = inputs;
+    return assemblePilotAnchorFromPublishedAttempt({ ...rest, appSnapshotCommit: config.appSnapshotCommit,
+      generatedAt, signRecordJudge });
+  };
+
   let renewal;
   try {
     renewal = await renewPilotAnchor({
@@ -668,29 +738,25 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       },
       stateRoot: config.stateRoot,
       assemble: async () => {
-        // The release instant is taken when assembly starts, after the capture: the reader refuses
-        // an observation more than five minutes after its release, and a real capture can take
-        // longer than that.
+        const original = await import("./freshness-pilot-environment.mjs");
+        const handoff = await original.readOriginalPilotTestFullRenewalHandoff(environment, dayOwnership);
         const generatedAt = clock().toISOString();
-        // The attempt the metered capture published: the newest committed, published FULL, not
-        // the one that was newest before the capture ran, and the ONLY FULL attempt published since
-        // the capture began — so a FULL attempt some other process published meanwhile is refused
-        // rather than adopted as this capture's (review L3).
-        meteredAttemptId = environment.latestPublishedFullAttemptId();
-        if (typeof meteredAttemptId !== "string" || !meteredAttemptId || meteredAttemptId === latestBefore) {
-          fail("METERED_ATTEMPT_NOT_PUBLISHED", "the capture did not publish a new FULL attempt");
+        if (!handoff) return assemble(generatedAt);
+        const ticket = Object.freeze({});
+        originalFullRenewalTickets.set(ticket, { phase: "NEW", environment, dayOwnership,
+          comparison: handoff.comparison, generatedAt, assemble: () => assemble(generatedAt), settleInflight,
+          requests: [], promises: [] });
+        normalAssemblyTicket = ticket;
+        try {
+          const { runOriginalFullComparedRenewalAssembly } = await import("./freshness-k1-full-native-views.mjs");
+          const result = await runOriginalFullComparedRenewalAssembly({ comparison: handoff.comparison,
+            ticket, generatedAt, evaluationClocks: Array(12).fill(generatedAt) });
+          await original.retainOriginalPilotTestFullRenewalResult(environment, dayOwnership, result);
+          fail("DAY_K1_SIGNING_NOT_QUALIFIED");
+        } finally {
+          await settleInflight(); normalAssemblyTicket = null; originalFullRenewalTickets.delete(ticket);
+          ownership.closePilotTestDayOwnership(dayOwnership);
         }
-        const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
-        if (!Array.isArray(since) || since.length !== 1 || since[0] !== meteredAttemptId) {
-          fail("METERED_ATTEMPT_AMBIGUOUS", `${Array.isArray(since) ? since.length : "unknown"} FULL attempts were published during the capture`);
-        }
-        ownership.bindPilotTestMeteredAttempt({ handle: dayOwnership, attemptId: meteredAttemptId });
-        const inputs = await environment.assemblyInputs({ meteredAttemptId });
-        if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
-        // The snapshot, the instant and the signer are this function's, never the environment's.
-        const { signRecordJudge: _ignored, appSnapshotCommit: _snapshot, generatedAt: _at, ...rest } = inputs;
-        return assemblePilotAnchorFromPublishedAttempt({ ...rest, appSnapshotCommit: config.appSnapshotCommit,
-          generatedAt, signRecordJudge });
       },
     });
   } catch (error) {

@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { copyOriginalFullSqlModelData as copy, readOriginalFullCoverageSql, readOriginalFullBeforeCommitSql } from "./freshness-k1-full-sql-tail.mjs";
 import { readOriginalFullPreRetentionSql } from "./freshness-k1-full-pre-retention.mjs";
 const fail = () => { throw new Error("K1_FULL_PREDICTED_NATIVE_VIEWS_REFUSED"); };
+const normalRenewalResults = new WeakMap();
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const freeze = value => { if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
@@ -229,4 +230,50 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
       evaluationClockInputs: 12, heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
       completeSqlAndFiles: false, inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, captureAllowed: false };
   });
+}
+
+/** Fixed zero-clock read of the compared prediction through the existing capture normalizer. */
+export async function normalizeOriginalFullComparedCapture(options) {
+  if (arguments.length !== 1) fail();
+  const { handle, data } = parameters(options, "comparison", ["result", "latestBefore"]);
+  if (Object.hasOwn(data, "runtimeRootHash")) fail();
+  const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
+  const compared = readOriginalFullComparedModel(handle);
+  const { normalizePilotCaptureResult } = await import("./freshness-pilot-environment.mjs");
+  return withModel(compared.sqlModel.expected, compared.nativeContext, compared.stateRoot, ledger => {
+    ledger.db.exec("PRAGMA query_only=ON");
+    const captureResult = normalizePilotCaptureResult(data.result, { ledger, latestBefore: data.latestBefore });
+    if (captureResult.status !== 0 || captureResult.runtimeExitCode !== 4
+      || !captureResult.proof || captureResult.proofError || captureResult.timedOut) fail();
+    return { captureResult };
+  });
+}
+/** Fixed custody around the normal renewal closure; no caller SQL or callback is accepted. */
+export async function runOriginalFullComparedRenewalAssembly(options) {
+  if (arguments.length !== 1 || !options || typeof options !== "object" || types.isProxy(options)
+    || Object.getPrototypeOf(options) !== Object.prototype) fail();
+  const descriptors = Object.getOwnPropertyDescriptors(options);
+  if (!equal(Reflect.ownKeys(descriptors).sort(), ["comparison", "evaluationClocks", "generatedAt", "ticket"])
+    || Object.values(descriptors).some(item => !item.enumerable || !Object.hasOwn(item, "value"))) fail();
+  const comparison = descriptors.comparison.value, ticket = descriptors.ticket.value;
+  const data = copy({ generatedAt: descriptors.generatedAt.value, evaluationClocks: descriptors.evaluationClocks.value });
+  const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
+  const compared = readOriginalFullComparedModel(comparison);
+  if (!iso(data.generatedAt) || data.generatedAt < compared.completedAt
+    || Date.parse(data.generatedAt) - Date.parse(compared.completedAt) > 60000) fail();
+  clockVector(data.evaluationClocks, 12);
+  if (data.evaluationClocks.some(at => at < compared.completedAt || at > data.generatedAt)) fail();
+  const { consumeOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const result = await withModel(compared.sqlModel.expected, { ...compared.nativeContext, assemblyClocks: data.evaluationClocks },
+    compared.stateRoot, async ledger => {
+      ledger.db.exec("PRAGMA query_only=ON");
+      return consumeOriginalFullRenewalTicket({ ticket, comparison, ledger });
+    });
+  // A brand exists only after SQL/runtime verification and scratch cleanup have completed.
+  normalRenewalResults.set(result, comparison);
+  return result;
+}
+/** Association only; a clone or caller-shaped diagnostic never proves the fixed operation completed. */
+export function assertOriginalFullNormalRenewalResult(result, comparison) {
+  if (!normalRenewalResults.has(result) || normalRenewalResults.get(result) !== comparison) fail();
 }

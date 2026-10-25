@@ -114,7 +114,7 @@ export function isOriginalPilotTestFullCapture(capture) {
 export function inspectOriginalPilotTestFullEnvironment(environment) {
   const state = originalEnvironments.get(environment);
   if (!state) fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
-  return Object.freeze({ phase: state.phase, result: state.result ?? null, childObservation: state.childObservation ?? null,
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, normalRenewalResult: state.normalRenewalResult ?? null, childObservation: state.childObservation ?? null,
     executionAuthority: false, captureAllowed: false });
 }
 export async function prepareOriginalPilotTestFullEnvironment(environment) {
@@ -155,6 +155,72 @@ export async function prepareOriginalPilotTestFullEnvironment(environment) {
     try { state.ledger.close(); } finally { state.phase = "FULL_PREPARATION_REFUSED"; }
     throw error;
   }
+}
+
+/** This additional TEST profile continues only to the normal renewal's pre-reservation HOLD. */
+export async function prepareOriginalPilotTestFullRenewalEnvironment(environment) {
+  await prepareOriginalPilotTestFullEnvironment(environment);
+  originalEnvironments.get(environment).normalRenewal = true;
+  return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
+}
+export function assertOriginalPilotTestFullEnvironmentPair(environment, capture) {
+  if (!originalEnvironments.has(environment) || originalEnvironments.get(environment) !== originalCaptures.get(capture))
+    fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
+}
+export function isOriginalPilotTestFullRenewalBinding(binding) {
+  const state = fullBindings.get(binding);
+  return state?.normalRenewal === true && state.phase === "FULL_ATTEMPTED";
+}
+export function hasOriginalPilotTestFullRenewalHandoff(environment, owner) {
+  const state = originalEnvironments.get(environment);
+  return state?.normalRenewal === true && state.phase === "FULL_RENEWAL_HANDOFF" && state.dayOwnership === owner;
+}
+export async function readOriginalPilotTestFullRenewalHandoff(environment, owner) {
+  const state = originalEnvironments.get(environment);
+  if (!state?.normalRenewal) return null;
+  if (!hasOriginalPilotTestFullRenewalHandoff(environment, owner)) fail("ORIGINAL_FULL_RENEWAL_HANDOFF_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
+  return Object.freeze({ comparison: state.comparison });
+}
+async function originalRenewalTicketState(ticket) {
+  const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const active = readActiveOriginalFullRenewalTicket(ticket), state = originalEnvironments.get(active.environment);
+  if (!state?.normalRenewal || state.dayOwnership !== active.dayOwnership || state.comparison !== active.comparison)
+    fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(active.dayOwnership, state.binding, active.comparison);
+  return { active, state };
+}
+/** Only a running private renewal ticket can temporarily bind the fixed operation's scratch reads. */
+export async function bindOriginalPilotTestFullRenewalTicket(ticket) {
+  const { active, state } = await originalRenewalTicketState(ticket);
+  if (state.phase !== "FULL_RENEWAL_HANDOFF" || state.renewalScratch) fail("ORIGINAL_FULL_RENEWAL_TICKET_REUSED");
+  state.renewalScratch = { ledger: active.ledger, queries: runtimeLedgerQueries(active.ledger), generatedAt: active.generatedAt };
+  state.phase = "FULL_RENEWAL_ASSEMBLY";
+}
+export async function clearOriginalPilotTestFullRenewalTicket(ticket) {
+  const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const active = readActiveOriginalFullRenewalTicket(ticket), state = originalEnvironments.get(active.environment);
+  if (!state?.normalRenewal || state.dayOwnership !== active.dayOwnership || state.comparison !== active.comparison)
+    fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  try {
+    await originalRenewalTicketState(ticket);
+    if (state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalScratch?.ledger !== active.ledger)
+      fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  } finally { state.renewalScratch = null; state.phase = "FULL_RENEWAL_SPENT"; }
+}
+export async function retainOriginalPilotTestFullRenewalResult(environment, owner, result) {
+  const state = originalEnvironments.get(environment);
+  if (!state?.normalRenewal || state.phase !== "FULL_RENEWAL_SPENT" || state.dayOwnership !== owner)
+    fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
+  const { assertOriginalFullNormalRenewalResult } = await import("./freshness-k1-full-native-views.mjs");
+  assertOriginalFullNormalRenewalResult(result, state.comparison);
+  if (result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY" || result.unsignedBindings !== 2
+    || result.predictedSqlOnly !== true || result.executionAuthority !== false) fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
+  state.normalRenewalResult = result;
 }
 
 export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
@@ -526,11 +592,22 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
       }
       if (closedTest) {
         state.result = await (fullTest ? ownership.completePilotK1OriginalFull : ownership.completePilotK1OriginalStartup)(dayOwnership, state.binding, request, result);
+        if (fullTest && state.normalRenewal === true) {
+          const comparison = ownership.readPilotTestComparedFullRenewal(dayOwnership, state.binding);
+          const { normalizeOriginalFullComparedCapture } = await import("./freshness-k1-full-native-views.mjs");
+          const normalized = await normalizeOriginalFullComparedCapture({ comparison, latestBefore,
+            result: { status: result.status, proofError: result.proofError, proof: result.proof, timedOut: result.timedOut } });
+          ownership.assertPilotTestComparedFullRenewal(dayOwnership, state.binding, comparison);
+          state.comparison = comparison; state.dayOwnership = dayOwnership; state.phase = "FULL_RENEWAL_HANDOFF";
+          return normalized.captureResult;
+        }
         fail(fullTest ? "K1_TEST_FULL_DIAGNOSTIC_HELD" : "K1_TEST_STARTUP_HELD");
       }
       return normalizePilotCaptureResult(result, { ledger, latestBefore });
     } finally {
-      if (closedTest) { ownership?.closePilotTestDayOwnership(dayOwnership); state.phase = fullTest ? "FULL_SPENT" : "STARTUP_SPENT"; }
+      if (closedTest && state.phase !== "FULL_RENEWAL_HANDOFF") {
+        ownership?.closePilotTestDayOwnership(dayOwnership); state.phase = fullTest ? "FULL_SPENT" : "STARTUP_SPENT";
+      }
     }
   };
   originalCaptures.set(capture, state);
@@ -793,22 +870,28 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     const captureAttempt = typeof qualification?.captureAttempt === "function" ? qualification.captureAttempt
       : productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch: qualification?.captureLaunch ?? null });
     const recordJudgeSign = custody.sign;
+    const currentQueries = () => {
+      const state = originalCaptures.get(captureAttempt);
+      if (state?.phase === "FULL_RENEWAL_ASSEMBLY" && state.renewalScratch) return state.renewalScratch.queries;
+      if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+      return queries;
+    };
     const environment = Object.freeze({
       captureAttempt,
       latestPublishedFullAttemptId: () => {
         const state = originalCaptures.get(captureAttempt);
         if (state?.phase === "CLOSED" || state?.phase === "FULL_CLOSED") return state.metadata.latestBefore;
-        if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
-        return queries.latestPublishedFullAttemptId();
+        return currentQueries().latestPublishedFullAttemptId();
       },
-      publishedFullAttemptsSince: (instant) => queries.publishedFullAttemptsSince(instant),
-      receiptAttemptId: (hash) => queries.receiptAttemptId(hash),
+      publishedFullAttemptsSince: (instant) => currentQueries().publishedFullAttemptsSince(instant),
+      receiptAttemptId: (hash) => currentQueries().receiptAttemptId(hash),
       async assemblyInputs({ meteredAttemptId }) {
         const state = originalCaptures.get(captureAttempt);
-        if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+        const scratch = state?.phase === "FULL_RENEWAL_ASSEMBLY" ? state.renewalScratch : null;
+        if (state && state.phase !== "OPEN" && !scratch) fail("ORIGINAL_STARTUP_CONNECTION_HELD");
         if (typeof meteredAttemptId !== "string" || !ID.test(meteredAttemptId)) fail("METERED_ATTEMPT_REQUIRED");
-        return buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
-          descriptor, proofSpec, meteredAttemptId });
+        return buildPilotEnvironmentAssemblyInputs({ ledger: scratch?.ledger ?? ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
+          descriptor, proofSpec, meteredAttemptId, ...(scratch ? { releaseDate: scratch.generatedAt.slice(0, 10) } : {}) });
       },
       recordJudgeSign: (...args) => {
         const state = originalCaptures.get(captureAttempt);

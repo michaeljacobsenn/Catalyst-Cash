@@ -20,12 +20,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
 import {
   ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, ROLE_KEYS_TYPE, SIGNING_PATH, anchorsSignedOn, civilDateOf, configuredAnchorRenewal,
-  PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
+  PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readAnchorRenewalConfiguration, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
 } from "./freshness-pilot-anchor-renewal.mjs";
 import {
   DELEGATION_AUTHORIZATION_TYPE, DELEGATION_CAPABILITY, DELEGATION_TYPE, delegationCoreHash, delegationSigningBytes,
 } from "./freshness-record-judge-delegation.mjs";
 import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
+import { runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
@@ -225,6 +226,27 @@ describe("K-1 supervised: the production caller signs directly, with a named per
     // real FULL attempt does — which is the only observation time the reader accepts.
     expect(new Set(outcome.renewal.bindings.map((binding) => binding.observedAt)).size).toBe(2);
     k1Bindings = outcome.renewal.bindings;
+  }, 60_000);
+
+  it("retains a caller-owned unobserved day after real renewal so daily progress can continue", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const config = readAnchorRenewalConfiguration(space.root);
+    let progressed = false;
+    const result = await runRecordedPilotDay({ config, qualification: { pinnedKeys: space.state.pinnedKeys },
+      execute: async ({ dayOwnership, recordProgress }) => {
+        await recordProgress({ step: "LEDGER_PREFIX", evidence: {
+          ledgerPrefixSha256: crypto.createHash("sha256").update(fs.readFileSync(space.ledgerPath)).digest("hex") } });
+        const renewal = await space.renew({ supervisor: "TEST-daily-owner", dayOwnership });
+        expect(renewal.code, JSON.stringify(renewal)).toBe(0);
+        await recordProgress({ step: "RENEW_ANCHOR", evidence: { anchorReceipt: renewal.receipt } });
+        progressed = true;
+        return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", code: 78, counted: false,
+          completedSteps: ["LEDGER_PREFIX", "RENEW_ANCHOR"], stoppedAt: "TEST_AFTER_RENEWAL_PROGRESS" };
+      } });
+    expect(progressed).toBe(true);
+    expect(result).toMatchObject({ code: 78, counted: false, stoppedAt: "TEST_AFTER_RENEWAL_PROGRESS",
+      completedSteps: ["LEDGER_PREFIX", "RENEW_ANCHOR"] });
+    expect(space.signerCalls).toHaveLength(2);
   }, 60_000);
 
   it("refuses without a named supervisor, before claiming the day or capturing", async () => {

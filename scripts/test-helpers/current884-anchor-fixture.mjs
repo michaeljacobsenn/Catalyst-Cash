@@ -140,9 +140,10 @@ export function verifyCurrent884AnchorArtifacts(context) {
   return { pilot, descriptor, config };
 }
 /** Trusted owner setup outside the OS sandbox; local tools still run with network/external writes denied. */
-export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null, connectedDay = false, originalStartupTest = false, originalStartupFault = "NONE", originalFullTest = false }) {
+export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime, profile = null, connectedDay = false, originalStartupTest = false, originalStartupFault = "NONE", originalFullTest = false, originalFullRenewalTest = false }) {
   if (!["NONE", "LEDGER_IDENTITY_AFTER_SQL", "FOREIGN_NONCE", "DUPLICATE_FRAME", "MISSING_FRAME"].includes(originalStartupFault)
     || originalStartupFault !== "NONE" && !originalStartupTest) fail("ORIGINAL_STARTUP_FAULT_REFUSED");
+  if (typeof originalFullRenewalTest !== "boolean" || originalFullRenewalTest && !originalFullTest) fail("ORIGINAL_FULL_RENEWAL_PROFILE_REFUSED");
   if (typeof originalFullTest !== "boolean" || originalFullTest && (originalStartupTest || connectedDay !== true)) fail("ORIGINAL_FULL_PROFILE_REFUSED");
   if (typeof originalStartupTest !== "boolean" || originalStartupTest && connectedDay !== true) fail("ORIGINAL_STARTUP_PROFILE_REFUSED");
   if (typeof connectedDay !== "boolean" || connectedDay && profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("CONNECTED_DAY_PROFILE_REFUSED");
@@ -299,7 +300,8 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
       registrationPackageSha256: hash(fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/pilot-real-page-candidate-capture.mjs"))),
       closureSha256: sha256Canonical(nativeFiles), domain: "PRODUCTION_NATIVE_INGRESS_WITH_TEST_TRUST_OFFLINE_PAGES" };
     const runOverlay = originalFullTest ? (await import("../freshness-k1-original-full-input-overlays.mjs")).originalFullTestInputOverlayPackage(runtimeRoot).descriptor : null;
-    const anchor = { connectedDay, originalStartupTest, originalStartupFault, originalFullTest, runOverlay, basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
+    const anchor = { connectedDay, originalStartupTest, originalStartupFault, originalFullTest,
+      ...(originalFullRenewalTest ? { originalFullRenewalTest: true } : {}), runOverlay, basisManifestFile: options.basisManifestFile, basisTupleFile: options.basisTupleFile, type: "current884-fixed-anchor-fixture", operationalAuthorization: false, authorizedStarts: 0, counted: false,
       applicationCommit: tuple.application.commit, stageDirectory: stage.directory, runtimeRoot, runtimeRootHash: c.productionRuntimeRootHash,
       stateRoot: f.stateRoot, fixtureAt: c.data.descriptor.fixtureAt, ledgerPath: c.data.descriptor.ledgerPath,
       manifestFile, manifestDigest: pilot.manifestDigest, sourceGroupsHash: sha256Canonical(pilot.sourceGroups),

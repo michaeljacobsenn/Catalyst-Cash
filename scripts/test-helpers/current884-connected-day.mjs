@@ -167,11 +167,14 @@ export async function runCurrent884OriginalStartupTest({ context: c, config, env
 export async function runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation }) {
   assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
   assert.equal(c.role, "native-driver"); assert.equal(c.anchor.originalFullTest, true);
-  const { prepareOriginalPilotTestFullEnvironment, inspectOriginalPilotTestFullEnvironment } = await import("../freshness-pilot-environment.mjs");
+  const { prepareOriginalPilotTestFullEnvironment, prepareOriginalPilotTestFullRenewalEnvironment,
+    inspectOriginalPilotTestFullEnvironment } = await import("../freshness-pilot-environment.mjs");
+  const normalRenewal = c.anchor.originalFullRenewalTest === true;
+  const holdCode = normalRenewal ? "DAY_K1_SIGNING_NOT_QUALIFIED" : "K1_TEST_FULL_DIAGNOSTIC_HELD";
   const { preparePilotK1ObservedTestChallenge, inspectPilotTestDayOwnership } = await import("../freshness-pilot-day-state.mjs");
   const { renewConfiguredPilotAnchor } = await import("../freshness-pilot-anchor-renewal.mjs");
   const beforeLedger = fs.readFileSync(config.ledgerPath), previousFull = await environment.latestPublishedFullAttemptId();
-  assert.deepEqual(await prepareOriginalPilotTestFullEnvironment(environment), { closed: true, executionAuthority: false, captureAllowed: false });
+  assert.deepEqual(await (normalRenewal ? prepareOriginalPilotTestFullRenewalEnvironment : prepareOriginalPilotTestFullEnvironment)(environment), { closed: true, executionAuthority: false, captureAllowed: false });
   assert.equal(inspectOriginalPilotTestFullEnvironment(environment).phase, "FULL_CLOSED");
   assert.equal(await environment.latestPublishedFullAttemptId(), previousFull);
   const context = { stageDigest: c.anchor.selectionHash, manifestDigest: c.anchor.manifestDigest,
@@ -200,12 +203,44 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
         console.log("CURRENT884_FULL_DIAGNOSTIC_STOP " + JSON.stringify({ code: outcome.code, status: code(outcome.status),
           stoppedAt: code(outcome.stoppedAt), reason: code(outcome.reason),
           childObservation: inspectOriginalPilotTestFullEnvironment(environment).childObservation }));
-        assert.equal(outcome.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD", JSON.stringify(outcome));
-        throw Object.assign(new Error("K1_TEST_FULL_DIAGNOSTIC_HELD"), { code: "K1_TEST_FULL_DIAGNOSTIC_HELD" });
+        assert.equal(outcome.stoppedAt, holdCode, JSON.stringify(outcome));
+        throw Object.assign(new Error(holdCode), { code: holdCode });
       }, registerAnchor: forbidden, runScoped: forbidden }) });
-  assert.equal(receipt.code, 78); assert.equal(receipt.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
+  assert.equal(receipt.code, 78); assert.equal(receipt.stoppedAt, holdCode);
   assert.equal(receipt.counted, false); assert.deepEqual(receipt.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]);
   const outcome = inspectOriginalPilotTestFullEnvironment(environment), result = outcome.result;
+  if (normalRenewal) {
+    assert.equal(outcome.phase, "FULL_RENEWAL_SPENT");
+    assert.equal(result.status, "COMPARED_FOR_NORMAL_RENEWAL_TEST_ONLY");
+    assert.equal(result.sqlAndFilesExact, true); assert.equal(result.retentionObserved, true);
+    assert.deepEqual(result.comparison, { comparedTables: 23, artifactCount: 8, zeroDeletionPredicted: true });
+    const assembly = outcome.normalRenewalResult;
+    assert.equal(assembly.type, "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY");
+    for (const flag of ["normalRenewalRouteConnected", "predictedSqlOnly", "nativePolicyEvaluation", "heldBeforeSigningReservation"])
+      assert.equal(assembly[flag], true);
+    assert.equal(assembly.unsignedBindings, 2); assert.equal(assembly.evaluationClockInputs, 12);
+    assert.equal(assembly.signingReservations, 0); assert.equal(assembly.signatures, 0);
+    for (const flag of ["releaseWritten", "ownerContinuationAllowed", "executionAuthority", "captureAllowed", "counted"])
+      assert.equal(assembly[flag], false);
+    assert.equal(fs.existsSync(path.join(journal, "record-signing-reservations")), false);
+    assert.equal(fs.existsSync(path.join(journal, "record-judge-signing.jsonl")), false);
+    assert.equal(fs.existsSync(path.join(c.root, "original-full-TEST-unsigned-assembly.json")), false);
+    assert.throws(() => environment.latestPublishedFullAttemptId(), /ORIGINAL_STARTUP_CONNECTION_HELD/);
+    assert.throws(() => inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification: {}, route: "DAILY" }));
+    await assert.rejects(() => environment.captureAttempt(dayOwnership));
+    assert.throws(() => reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle }));
+    assert.deepEqual(fs.readFileSync(config.ledgerPath).subarray(0, beforeLedger.length), beforeLedger);
+    witnesses.forEach((file, index) => assert.deepEqual(fs.readFileSync(file), witnessBytes[index]));
+    const normalDiagnosticFile = path.join(c.root, "original-full-TEST-normal-renewal.json");
+    const summary = { type: "ORIGINAL_FULL_NORMAL_RENEWAL_CONFIGURED_TEST_HELD", stoppedAt: holdCode,
+      attemptId: result.attemptId, comparison: result.comparison, appendedStarts: result.appendedStarts,
+      sameAuthenticatedOwnerObserved: true, normalRenewalRouteConnected: true, ownerClosed: true,
+      normalAssembly: assembly, repeatedOwnerRefused: true, repeatedCaptureRefused: true,
+      durableIntentAndNonceRetained: presence.nonceConsumed === true && presence.dayConsumed === true,
+      humanPresenceQualified: false, executionAuthority: false, captureAllowed: false, counted: false };
+    fs.writeFileSync(normalDiagnosticFile, JSON.stringify(summary) + "\n", { flag: "wx", mode: 0o600 });
+    return { normalDiagnosticFile, ...summary };
+  }
   assert.equal(outcome.phase, "FULL_SPENT"); assert.equal(result.status, "DIAGNOSTIC_RETAINED_HELD");
   assert.throws(() => environment.latestPublishedFullAttemptId(), /ORIGINAL_STARTUP_CONNECTION_HELD/);
   assert.equal(result.sqlAndFilesExact, true); assert.equal(result.retentionObserved, true);

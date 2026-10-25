@@ -21,6 +21,7 @@ const scopedOnly = process.env.CURRENT884_RUNTIME_SCOPED_ONLY === "1";
 const connectedDay = process.env.CURRENT884_RUNTIME_CONNECTED_DAY === "1";
 const originalStartupTest = process.env.CURRENT884_RUNTIME_ORIGINAL_STARTUP_TEST === "1";
 const originalFullTest = process.env.CURRENT884_RUNTIME_ORIGINAL_FULL_TEST === "1";
+const originalFullRenewalTest = process.env.CURRENT884_RUNTIME_ORIGINAL_FULL_RENEWAL_TEST === "1";
 const originalStartupFault = process.env.CURRENT884_RUNTIME_ORIGINAL_STARTUP_FAULT || "NONE";
 const mounted = Boolean(applicationRoot && priorRuntime && evidenceRoot && process.platform === "darwin");
 let root, prepared, original, setup;
@@ -39,7 +40,7 @@ beforeAll(async () => {
     const probes = runCurrent884RuntimeProbes(prepared); assert.equal(probes.status, 0, probes.stdout + probes.stderr);
   }
   setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
-    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay, originalStartupTest, originalStartupFault, originalFullTest });
+    profile: scopedOnly ? "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY" : null, connectedDay, originalStartupTest, originalStartupFault, originalFullTest, originalFullRenewalTest });
   original = structuredClone(prepared.context);
 }, 180000);
 afterAll(() => {
@@ -480,7 +481,7 @@ it.runIf(mounted && scopedOnly && connectedDay && originalStartupTest)("original
   } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }
 }, 180000);
 
-it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original current341 configured FULL retains diagnostics and holds after direct unsigned assembly", async () => {
+it.runIf(mounted && scopedOnly && connectedDay && originalFullTest && !originalFullRenewalTest)("original current341 configured FULL retains diagnostics and holds after direct unsigned assembly", async () => {
   canary();
   try {
     const result = launchCurrent884NativeRenewal(prepared);
@@ -526,6 +527,35 @@ it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original cu
     for (const flag of ["retentionObserved", "ownerClosed", "repeatedOwnerRefused", "repeatedCaptureRefused", "durableIntentAndNonceRetained"])
       assert.equal(evidence[flag], true, flag);
     assert.ok(evidence.appendedStarts >= 2 && evidence.appendedStarts <= 4);
+    assert.equal(fs.readFileSync(root + "-forbidden.txt", "utf8"), "TEST_BOUNDARY_CANARY");
+    console.log(line);
+  } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }
+}, 180000);
+
+it.runIf(mounted && scopedOnly && connectedDay && originalFullTest && originalFullRenewalTest)("original current341 configured FULL reaches normal renewal and holds before reservation", async () => {
+  canary();
+  try {
+    const result = launchCurrent884NativeRenewal(prepared);
+    const line = result.stdout.split("\n").find(value => value.startsWith("CURRENT884_ORIGINAL_FULL_TEST "));
+    assert.equal(result.status, 0, result.stdout + result.stderr); assert.ok(line, result.stdout + result.stderr);
+    const evidence = JSON.parse(line.slice("CURRENT884_ORIGINAL_FULL_TEST ".length));
+    assert.equal(evidence.normalDiagnosticFile, path.join(root, "original-full-TEST-normal-renewal.json"));
+    const bytes = fs.readFileSync(evidence.normalDiagnosticFile), summary = JSON.parse(bytes);
+    assert.equal(summary.type, "ORIGINAL_FULL_NORMAL_RENEWAL_CONFIGURED_TEST_HELD");
+    assert.equal(summary.stoppedAt, "DAY_K1_SIGNING_NOT_QUALIFIED");
+    assert.deepEqual(summary.comparison, { comparedTables: 23, artifactCount: 8, zeroDeletionPredicted: true });
+    for (const flag of ["sameAuthenticatedOwnerObserved", "normalRenewalRouteConnected", "ownerClosed", "repeatedOwnerRefused",
+      "repeatedCaptureRefused", "durableIntentAndNonceRetained"]) assert.equal(summary[flag], true);
+    for (const flag of ["humanPresenceQualified", "executionAuthority", "captureAllowed", "counted"]) assert.equal(summary[flag], false);
+    assert.equal(summary.normalAssembly.unsignedBindings, 2); assert.equal(summary.normalAssembly.signingReservations, 0);
+    assert.equal(summary.normalAssembly.signatures, 0); assert.equal(summary.normalAssembly.releaseWritten, false);
+    assert.equal(summary.normalAssembly.predictedSqlOnly, true); assert.equal(summary.normalAssembly.evaluationClockInputs, 12);
+    assert.ok(summary.appendedStarts >= 2 && summary.appendedStarts <= 4);
+    const { scanGeneratedContent } = await import("./scan-generated-content.mjs");
+    scanGeneratedContent("original-full-TEST-normal-renewal.json", bytes.toString("utf8"));
+    const output = process.env.CURRENT884_ORIGINAL_FULL_DIAGNOSTIC_OUTPUT;
+    assert.equal(typeof output, "string"); assert.equal(path.dirname(output), fs.realpathSync(evidenceRoot));
+    fs.writeFileSync(output, bytes, { flag: "wx", mode: 0o600 });
     assert.equal(fs.readFileSync(root + "-forbidden.txt", "utf8"), "TEST_BOUNDARY_CANARY");
     console.log(line);
   } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }

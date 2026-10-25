@@ -400,7 +400,11 @@ function validK1Claim(value, config) {
 /** Bind the already verified single published FULL to this claim; original metering checks stay authoritative. */
 export function bindPilotTestMeteredAttempt({ handle, attemptId }) {
   const owner = liveOwner(handle);
-  if (owner.observedPreclaim) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
+  if (owner.observedPreclaim) {
+    if (!owner.fullCompared || owner.observedPhase !== "FULL_RENEWAL_HANDOFF"
+      || attemptId !== owner.fullCompared.attemptId) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
+    assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
+  }
   if (!owner.value.k1) return null;
   if (!owner.anchorClaimSha256 || owner.meteredAttemptId !== null
     || typeof attemptId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(attemptId)) fail("DAY_K1_METERED_ATTEMPT");
@@ -408,6 +412,7 @@ export function bindPilotTestMeteredAttempt({ handle, attemptId }) {
   assertAnchorCaptureMetered({ ledgerPath: owner.config.ledgerPath, beforeBytesSha256: context.ledgerPrefixSha256, ...context.metering });
   owner.meteredAttemptId = attemptId;
   owner.meteredLedgerSha256 = hash(k1Ledger(owner.config));
+  if (owner.fullCompared) owner.observedPhase = "FULL_RENEWAL_METER_BOUND";
   return Object.freeze({ attemptId, executionAuthority: false });
 }
 
@@ -520,7 +525,9 @@ export function inspectPilotTestDayOwnership({ handle, config, qualification, ro
 }
 
 function observedOwnerContext(owner) {
-  return { config: owner.config, observedBaseline: owner.observedPreclaim };
+  const compared = owner.fullCompared;
+  const postFull = compared && ["FULL_RENEWAL_HANDOFF", "FULL_RENEWAL_METER_BOUND"].includes(owner.observedPhase);
+  return { config: owner.config, observedBaseline: postFull ? compared.baseline : owner.observedPreclaim };
 }
 function verifyObservedOwnerPhase(owner, phase) {
   if (owner.observedPhase !== phase) fail("DAY_K1_PHASE_INVALID");
@@ -576,13 +583,15 @@ export function createPilotTestObservedAnchorSubclaim(handle, input) {
 export async function runPilotTestObservedCapture(handle, environment) {
   const owner = liveOwner(handle), capture = environment.captureAttempt;
   if (!owner.observedPreclaim) return environment.captureAttempt();
+  let original;
   try {
     verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
-    const original = await import("./freshness-pilot-environment.mjs");
+    original = await import("./freshness-pilot-environment.mjs");
+    if (original.isOriginalPilotTestFullCapture(capture)) original.assertOriginalPilotTestFullEnvironmentPair(environment, capture);
     if (!original.isOriginalPilotTestStartupCapture(capture) && !original.isOriginalPilotTestFullCapture(capture)) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
     return await capture(handle);
   }
-  finally { closePilotTestDayOwnership(handle); }
+  finally { if (!original?.hasOriginalPilotTestFullRenewalHandoff(environment, handle)) closePilotTestDayOwnership(handle); }
 }
 export async function preparePilotK1OriginalStartup(handle, binding, proofPath) {
   const owner = liveOwner(handle);
@@ -841,6 +850,28 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     const comparison = await assertOriginalFullPredictionConnection(comparisonInput);
     probe.checkEvidence(e);
     originalFullDiagnosticProbe(request);
+    if (original.isOriginalPilotTestFullRenewalBinding(binding)) {
+      const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
+      const predicted = readOriginalFullComparedModel(comparison);
+      if (predicted.stateRoot !== owner.config.stateRoot || predicted.attemptId !== attempt.attemptId
+        || predicted.appSnapshotCommit !== owner.config.appSnapshotCommit
+        || inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+        || !k1Ledger(owner.config).equals(ledger) || presenceRead(request.proofPath).identity !== proofAfter.identity)
+        fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");
+      // The SQL baseline comes only from the independently compared prediction, never the target reader.
+      owner.fullCompared = { binding, comparison, attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
+        proofPath: request.proofPath, proofIdentity: proofAfter.identity, proofSha256: proofAfter.sha256,
+        checkEvidence: probe.checkEvidence, evidence: e,
+        baseline: { files, logicalState: predicted.sqlModel.expected,
+          logicalStateSha256: hash(JSON.stringify(predicted.sqlModel.expected)),
+          wall: owner.observedPreclaim.wall, monotonic: owner.observedPreclaim.monotonic } };
+      owner.observedPhase = "FULL_RENEWAL_HANDOFF";
+      return Object.freeze({ type: "original-full-TEST-diagnostics", status: "COMPARED_FOR_NORMAL_RENEWAL_TEST_ONLY",
+        atRestRuntimeRootHash: request.runtimeRootHash, runOverlay: request.runOverlay, attemptId: attempt.attemptId,
+        appendedStarts: accounting.appendedStarts, retentionObserved: true, ownerClosed: false, sqlAndFilesExact: true,
+        comparison: Object.freeze({ comparedTables: comparison.comparedTables, artifactCount: comparison.artifactCount,
+          zeroDeletionPredicted: comparison.zeroDeletionPredicted }), executionAuthority: false, captureAllowed: false, counted: false });
+    }
     const { deriveOriginalFullComparedUnsignedAssembly } = await import("./freshness-k1-full-native-views.mjs");
     // One new TEST evaluation instant, declared here; these are not recovered original assembly clocks.
     const generatedAt = new Date().toISOString();
@@ -869,7 +900,29 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       executionAuthority: false, captureAllowed: false, counted: false, diagnostic: { request, frame, proof: result.proof,
         logicalBefore: owner.observedPreclaim.logicalState, logicalAtRetention: probe.pause.logical, logicalAfter: logical,
         filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files] } });
-  } finally { fullDiagnosticRequests.delete(request); closePilotTestDayOwnership(handle); }
+  } finally {
+    fullDiagnosticRequests.delete(request);
+    if (owner.fullCompared?.binding !== binding || owner.observedPhase !== "FULL_RENEWAL_HANDOFF") closePilotTestDayOwnership(handle);
+  }
+}
+
+/** A private same-owner association only; it cannot enroll, reserve, sign or reopen capture. */
+export function assertPilotTestComparedFullRenewal(handle, binding, comparison) {
+  const owner = liveOwner(handle), compared = owner.fullCompared;
+  if (!compared || compared.binding !== binding || compared.comparison !== comparison
+    || !["FULL_RENEWAL_HANDOFF", "FULL_RENEWAL_METER_BOUND"].includes(owner.observedPhase)) fail("DAY_K1_FULL_RENEWAL_REFUSED");
+  verifyK1ManagedBaseline(observedOwnerContext(owner));
+  validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+  const proof = presenceRead(compared.proofPath);
+  if (hash(k1Ledger(owner.config)) !== compared.ledgerSha256 || proof.identity !== compared.proofIdentity
+    || proof.sha256 !== compared.proofSha256
+    || json(k1Identity(owner.config)) !== json(owner.value.k1.ownedContext.identity)) fail("DAY_K1_FULL_RENEWAL_CONTEXT_CHANGED");
+  compared.checkEvidence(compared.evidence);
+}
+export function readPilotTestComparedFullRenewal(handle, binding) {
+  const owner = liveOwner(handle), compared = owner.fullCompared;
+  assertPilotTestComparedFullRenewal(handle, binding, compared?.comparison);
+  return compared.comparison;
 }
 
 export function assertPilotTestObservedCapturePhase(handle) {
@@ -920,6 +973,7 @@ function validSubclaim(subclaim, claim, claimSha256, config) {
 export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSha256, civilDate, attemptId = null, binding = null }) {
   const owner = liveOwner(handle);
   if (owner.observedPreclaim) {
+    if (owner.fullCompared) assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
     verifyK1ManagedBaseline(observedOwnerContext(owner));
     fail("DAY_K1_SIGNING_NOT_QUALIFIED");
   }
@@ -939,6 +993,11 @@ export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSh
   if (subclaim?.sha256 !== owner.anchorClaimSha256
     || !validSubclaim(subclaim, owner.value, owner.claimSha256, owner.config)) fail("DAY_ANCHOR_SUBCLAIM_CHANGED");
   return Object.freeze({ ...ownerAssociation(owner), anchorClaimSha256: owner.anchorClaimSha256 });
+}
+/** Read-only classification, including a spent owner; never validates or grants continuation. */
+export function hasPilotTestComparedFullRenewalOwner(handle) {
+  const owner = owners.get(handle);
+  return Boolean(owner?.observedPreclaim && owner.fullCompared);
 }
 export function closePilotTestDayOwnership(handle) {
   const owner = owners.get(handle);
