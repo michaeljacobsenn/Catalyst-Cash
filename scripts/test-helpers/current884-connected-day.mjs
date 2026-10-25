@@ -163,7 +163,7 @@ export async function runCurrent884OriginalStartupTest({ context: c, config, env
     counted: false, operationalAuthorization: false };
 }
 
-/** One original FULL diagnostic. Always stops before assembly, signing, registration or scoped work. */
+/** One original FULL and direct unsigned assembly diagnostic. Stops before signing reservation, registration or scoped work. */
 export async function runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation }) {
   assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
   assert.equal(c.role, "native-driver"); assert.equal(c.anchor.originalFullTest, true);
@@ -211,6 +211,16 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
   assert.equal(result.sqlAndFilesExact, true); assert.equal(result.retentionObserved, true);
   assert.deepEqual(result.comparison, { comparedTables: 23, artifactCount: 8, zeroDeletionPredicted: true });
   assert.equal(result.ownerClosed, true); assert.ok(result.appendedStarts >= 2 && result.appendedStarts <= 4);
+   const unsignedDiagnosticFile = path.join(c.root, "original-full-TEST-unsigned-assembly.json");
+   const unsigned = JSON.parse(fs.readFileSync(unsignedDiagnosticFile));
+   assert.equal(unsigned.type, "DIRECT_PRIVATE_FULL_UNSIGNED_ASSEMBLY_TEST_ONLY");
+   assert.equal(unsigned.sameAuthenticatedOwnerObserved, true); assert.equal(unsigned.normalRenewalRouteConnected, false);
+   assert.equal(unsigned.ownerContinuationAllowed, false); assert.equal(unsigned.attemptId, result.attemptId);
+   assert.equal(unsigned.contextDigest, c.contextDigest); assert.equal(unsigned.component.unsignedBindings, 2);
+   assert.equal(unsigned.component.atRestRuntimeRootHash, result.atRestRuntimeRootHash);
+   for (const key of ["signingReservations", "signatures"]) assert.equal(unsigned.component[key], 0);
+   for (const key of ["releaseWritten", "ownerContinuationAllowed", "executionAuthority", "captureAllowed", "counted"])
+     assert.equal(unsigned.component[key], false);
   const begin = result.diagnostic.frame.trace.filter(row => row.method === "beginAttempt");
   assert.equal(begin.length, 1); assert.equal(begin[0].uuids.length, 1);
   assert.equal(result.attemptId, "full-" + begin[0].uuids[0]);
@@ -223,7 +233,7 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
   witnesses.forEach((file, index) => assert.deepEqual(fs.readFileSync(file), witnessBytes[index]));
   const diagnosticFile = path.join(c.root, "original-full-TEST-diagnostic.json");
   fs.writeFileSync(diagnosticFile, JSON.stringify(result) + "\n", { flag: "wx", mode: 0o600 });
-  return { stoppedAt: receipt.stoppedAt, diagnosticFile, attemptId: result.attemptId, runOverlay: result.runOverlay,
+  return { stoppedAt: receipt.stoppedAt, diagnosticFile, unsignedDiagnosticFile, attemptId: result.attemptId, runOverlay: result.runOverlay,
     sqlAndFilesExact: result.sqlAndFilesExact, retentionObserved: true, ownerClosed: true, appendedStarts: result.appendedStarts,
     durableIntentAndNonceRetained: presence.nonceConsumed === true && presence.dayConsumed === true,
     repeatedOwnerRefused: true, repeatedCaptureRefused: true,

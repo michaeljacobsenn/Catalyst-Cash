@@ -93,14 +93,17 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   const table=JSON.parse(pageTableFile.bytes),watcher=d.watcherEnvironment;
   const policies={watcherTransportTrustPolicy:{trustStorePath:watcher.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH,expectedTrustStoreHash:watcher.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256},
     officialHostTrustPolicy:{trustStorePath:watcher.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,expectedTrustStoreHash:watcher.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256}};
-  const snapshots=[contextFile,descriptorFile,configFile,pageTableFile,snapshot(d.governedRelease.binding,root),
+  const proofSpecFile=snapshot(d.proofSpec.file,root);
+  if(proofSpecFile.sha256!==d.proofSpec.sha256)fail();
+  const assembly={proofSpec:JSON.parse(proofSpecFile.bytes),guidance:d.guidance,stagingDirectory:d.anchors.stagingDirectory};
+  const snapshots=[contextFile,descriptorFile,configFile,pageTableFile,proofSpecFile,snapshot(d.governedRelease.binding,root),
     ...Object.values(table).map(v=>snapshot(v.file,root)),...Object.values(policies).map(p=>snapshot(p.trustStorePath,root))];
   const files=snapshots.map(({bytes:unused,...rest})=>{void unused;return rest;});
   for(const s of files){const now=snapshot(s.file,root);if(now.sha256!==s.sha256||JSON.stringify(now.identity)!==JSON.stringify(s.identity))fail();}
   if(hash(fs.readFileSync(providerFile))!==providerHash)fail();
   const binding=freeze({type:"CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
     stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
-    provider:{sourceFile:providerFile,pageTablePath:a.pageTable,pageTableSha256:pageTableFile.sha256},files,executionAuthority:false,captureAllowed:false,counted:false});
+    provider:{sourceFile:providerFile,pageTablePath:a.pageTable,pageTableSha256:pageTableFile.sha256},assembly,files,executionAuthority:false,captureAllowed:false,counted:false});
   authenticatedConfigurations.add(binding);return binding;
 }
 /** Synchronous recheck of this module's privately authenticated configuration, never a caller permit. */

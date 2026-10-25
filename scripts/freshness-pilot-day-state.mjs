@@ -839,11 +839,29 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
     try { fs.writeFileSync(privateFd, privateBytes); fs.fsyncSync(privateFd); } finally { fs.closeSync(privateFd); }
     const comparison = await assertOriginalFullPredictionConnection(comparisonInput);
+    probe.checkEvidence(e);
+    originalFullDiagnosticProbe(request);
+    const { deriveOriginalFullComparedUnsignedAssembly } = await import("./freshness-k1-full-native-views.mjs");
+    // One new TEST evaluation instant, declared here; these are not recovered original assembly clocks.
+    const generatedAt = new Date().toISOString();
+    const unsignedAssembly = await deriveOriginalFullComparedUnsignedAssembly({ comparison, generatedAt,
+      evaluationClocks: Array(12).fill(generatedAt), ...e.assembly });
     probe.checkEvidence(probe.fullEvidence);
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger) || proofAfter.identity !== presenceRead(request.proofPath).identity)
       fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");
     originalFullDiagnosticProbe(request);
+    const unsignedSummary = { schemaVersion: 1, type: "DIRECT_PRIVATE_FULL_UNSIGNED_ASSEMBLY_TEST_ONLY",
+      qualification: "UNQUALIFIED_DIRECT_OBSERVATION_PENDING_CONFIGURED_ACCEPTANCE",
+      route: "DIRECT_PRIVATE_FULL_COMPLETION", normalRenewalRouteConnected: false, ownerContinuationAllowed: false,
+      sameAuthenticatedOwnerObserved: true, attemptId: attempt.attemptId, contextDigest: e.contextDigest,
+      evaluation: { type: "NEW_DECLARED_TEST_EVALUATION_INSTANT", generatedAt, clockInputs: 12 },
+      component: unsignedAssembly, executionAuthority: false, captureAllowed: false, counted: false };
+    const unsignedBytes = Buffer.from(JSON.stringify(unsignedSummary) + "\n");
+    if (unsignedBytes.length > 16384) fail("DAY_K1_FULL_PRIVATE_INPUTS_REFUSED");
+    const unsignedFd = fs.openSync(path.join(privateRoot, "original-full-TEST-unsigned-assembly.json"),
+      fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    try { fs.writeFileSync(unsignedFd, unsignedBytes); fs.fsyncSync(unsignedFd); } finally { fs.closeSync(unsignedFd); }
     return Object.freeze({ type: "original-full-TEST-diagnostics", status: "DIAGNOSTIC_RETAINED_HELD",
       atRestRuntimeRootHash: request.runtimeRootHash, runOverlay: request.runOverlay, attemptId: frame.attempt.attemptId,
       appendedStarts: accounting.appendedStarts, retentionObserved: true, ownerClosed: true, sqlAndFilesExact: true,

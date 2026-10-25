@@ -480,7 +480,7 @@ it.runIf(mounted && scopedOnly && connectedDay && originalStartupTest)("original
   } finally { fs.rmSync(root + "-forbidden.txt", { force: true }); }
 }, 180000);
 
-it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original current341 configured FULL retains diagnostics and holds before assembly", async () => {
+it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original current341 configured FULL retains diagnostics and holds after direct unsigned assembly", async () => {
   canary();
   try {
     const result = launchCurrent884NativeRenewal(prepared);
@@ -496,6 +496,29 @@ it.runIf(mounted && scopedOnly && connectedDay && originalFullTest)("original cu
     assert.equal(typeof output, "string");
     assert.equal(path.dirname(output), fs.realpathSync(evidenceRoot));
     fs.writeFileSync(output, bytes, { flag: "wx", mode: 0o600 });
+    assert.equal(evidence.unsignedDiagnosticFile, path.join(root, "original-full-TEST-unsigned-assembly.json"));
+    const unsignedBytes = fs.readFileSync(evidence.unsignedDiagnosticFile), unsigned = JSON.parse(unsignedBytes);
+    assert.equal(unsigned.type, "DIRECT_PRIVATE_FULL_UNSIGNED_ASSEMBLY_TEST_ONLY");
+    assert.equal(unsigned.route, "DIRECT_PRIVATE_FULL_COMPLETION"); assert.equal(unsigned.sameAuthenticatedOwnerObserved, true);
+    for (const key of ["normalRenewalRouteConnected", "ownerContinuationAllowed", "executionAuthority", "captureAllowed", "counted"]) assert.equal(unsigned[key], false);
+    assert.equal(unsigned.attemptId, evidence.attemptId); assert.equal(unsigned.evaluation.clockInputs, 12);
+    const assembly = unsigned.component;
+    assert.equal(assembly.nativeAssemblyReached, true); assert.equal(assembly.unsignedBindings, 2);
+    const { A6_PILOT_SCOPES } = await import("../shared/a6PilotScopes.js");
+    assert.deepEqual([...assembly.recordIds].sort(), [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds].sort());
+    assert.equal(assembly.heldBeforeSigningReservation, true); assert.equal(assembly.evaluationClockInputs, 12);
+    assert.match(assembly.unsignedBridgeHash, /^[a-f0-9]{64}$/);
+    for (const key of ["signingReservations", "signatures"]) assert.equal(assembly[key], 0);
+    for (const key of ["releaseWritten", "completeSqlAndFiles", "inputOwnerProvenanceQualified", "ownerContinuationAllowed", "executionAuthority", "captureAllowed", "counted"]) assert.equal(assembly[key], false);
+    const safeUnsigned = { type: unsigned.type, route: unsigned.route, attemptId: unsigned.attemptId,
+      sameAuthenticatedOwnerObserved: true, normalRenewalRouteConnected: false, ownerClosed: true,
+      unsignedBindings: 2, unsignedBridgeHash: assembly.unsignedBridgeHash, evaluationClockInputs: 12,
+      signingReservations: 0, signatures: 0, releaseWritten: false, ownerContinuationAllowed: false,
+      executionAuthority: false, captureAllowed: false, counted: false,
+      privateSummarySha256: crypto.createHash("sha256").update(unsignedBytes).digest("hex") };
+    const safeUnsignedBytes = JSON.stringify(safeUnsigned) + "\n";
+    scanGeneratedContent("original-full-TEST-unsigned-assembly.json", safeUnsignedBytes);
+    fs.writeFileSync(output + ".unsigned-assembly.json", safeUnsignedBytes, { flag: "wx", mode: 0o600 });
     assert.equal(evidence.stoppedAt, "K1_TEST_FULL_DIAGNOSTIC_HELD");
     assert.equal(evidence.sqlAndFilesExact, true);
     for (const flag of ["executionAuthority", "captureAllowed", "counted", "operationalAuthorization", "humanPresenceQualified"])
