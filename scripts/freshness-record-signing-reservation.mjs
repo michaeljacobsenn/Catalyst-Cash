@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "node:util";
-import { inspectPilotTestSigningOwnership } from "./freshness-pilot-day-state.mjs";
+import { beginPilotTestObservedRecordReservation, sealPilotTestObservedRecordReservation, completePilotTestObservedRecordReservation, abortPilotTestObservedSigningOperation, inspectPilotTestSigningOwnership } from "./freshness-pilot-day-state.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 const HASH = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const fail = detail => { throw Object.assign(new Error("record signing reservation: " + detail),
@@ -159,6 +159,8 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
       fail("legacy signature requested or signed; never retry");
   }
   const reservations = path.join(journalRoot, "record-signing-reservations");
+  const operation = beginPilotTestObservedRecordReservation({ handle: dayOwnership, binding: stable.binding, row: data });
+  try {
   let created = false;
   try { fs.mkdirSync(reservations, { mode: 0o700 }); created = true; } catch (error) { if (error.code !== "EEXIST") throw error; }
   directory(reservations);
@@ -173,11 +175,14 @@ export function reserveRecordJudgeSigning({ journalRoot, configSha256, row, bind
     bindingSha256: digest(canonicalCatalogJson(stable.binding)), reservedAt: new Date().toISOString(),
     executionAuthority: false };
   const bytes = Buffer.from(canonicalCatalogJson(record) + "\n");
+  sealPilotTestObservedRecordReservation(operation, record);
   const writerIdentity = createDurable(file, bytes);
   if (!readPrivate(path.join(days, data.civilDate + ".claim.json")).equals(claimBytes))
     fail("anchor claim changed after reservation; record stays burned");
-  if (ownership) inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate, attemptId: data.attemptId, binding: stable.binding });
   const reservation = Object.freeze({ file, sha256: digest(bytes), binding: stable.binding, dayOwnership: ownership, executionAuthority: false });
   reservationWrites.set(reservation, { file, sha256: reservation.sha256, identity: writerIdentity });
+  completePilotTestObservedRecordReservation(operation, reservation);
+  if (ownership) inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot, configSha256, civilDate: data.civilDate, attemptId: data.attemptId, binding: stable.binding });
   return reservation;
+  } catch (error) { abortPilotTestObservedSigningOperation(operation); throw error; }
 }

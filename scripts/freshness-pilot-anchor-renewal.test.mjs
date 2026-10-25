@@ -779,3 +779,61 @@ describe("C183 original journal FD provenance, default owner boundaries retained
     expect((await space.renew({ supervisor: "TEST-writer-durability" })).stoppedAt).toBe("ANCHOR_DAY_ALREADY_FAILED");
   }, 60_000);
 });
+
+
+// Injected compared-handoff only: these cases exercise the compiled caller's failure boundary,
+// not genuine observed-owner/native-view qualification. No phase registrar is exposed.
+describe("C185 observed signing request failure closure component", () => {
+  it.each(["bind-before-await", "pre-custody-rejection", "late-admitted-ACK"])("closes new admission for %s and retains already admitted completion", async kind => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const comparison = Object.freeze({}), state = { failed: false, firstRecord: null, admitted: [], closedAtAck: null };
+    let both, first;
+    const ready = new Promise(resolve => { both = resolve; });
+    const originalSign = space.environment.recordJudgeSign;
+    if (kind === "late-admitted-ACK") space.environment.recordJudgeSign = async request => {
+      state.admitted.push(request.binding.recordId);
+      if (!first) { first = request.binding.recordId; await ready; throw Object.assign(new Error("TEST first custody rejection"), { code: "TEST_CUSTODY_REJECTED" }); }
+      both(); await new Promise(resolve => setTimeout(resolve, 20));
+      const ack = await originalSign(request); state.closedAtAck = state.failed; return ack;
+    };
+    vi.doMock("./freshness-pilot-environment.mjs", async () => ({ ...await vi.importActual("./freshness-pilot-environment.mjs"),
+      readOriginalPilotTestFullRenewalHandoff: async () => ({ comparison, signingTest: true }),
+      bindOriginalPilotTestFullRenewalTicket: async () => {}, clearOriginalPilotTestFullRenewalTicket: async () => {},
+      readOriginalPilotTestCompletedSignatures: () => [] }));
+    vi.doMock("./freshness-k1-full-native-views.mjs", async () => ({ ...await vi.importActual("./freshness-k1-full-native-views.mjs"),
+      runOriginalFullComparedRenewalAssembly: async ({ ticket, comparison }) => {
+        const { consumeOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+        return consumeOriginalFullRenewalTicket({ ticket, comparison, ledger: f.ledger });
+      } }));
+    vi.doMock("./freshness-pilot-day-state.mjs", async () => {
+      const actual = await vi.importActual("./freshness-pilot-day-state.mjs");
+      return { ...actual, armPilotTestObservedSigning: async () => {},
+        bindPilotTestObservedSigningRequest: (handle, ticket, request) => {
+          if (state.failed) throw Object.assign(new Error("TEST admission closed"), { code: "TEST_ADMISSION_CLOSED" });
+          state.firstRecord ??= request.binding.recordId;
+          if (kind === "bind-before-await" && request.index === 0) throw Object.assign(new Error("TEST binding rejected"), { code: "TEST_BIND_REJECTED" });
+        },
+        inspectPilotTestSigningOwnership: input => {
+          if (kind === "pre-custody-rejection" && input.binding?.recordId === state.firstRecord)
+            throw Object.assign(new Error("TEST pre-custody rejected"), { code: "TEST_PRE_CUSTODY_REJECTED" });
+          return actual.inspectPilotTestSigningOwnership(input);
+        },
+        preparePilotTestObservedSigningJournal: (handle, row) => {
+          if (state.failed) throw Object.assign(new Error("TEST admission closed"), { code: "TEST_ADMISSION_CLOSED" });
+          return actual.preparePilotTestObservedSigningJournal(handle, row);
+        },
+        failPilotTestObservedSigning: handle => { state.failed = true; actual.closePilotTestDayOwnership(handle); },
+      };
+    });
+    try {
+      const outcome = await space.renew({ supervisor: "TEST-failure-component" });
+      expect(outcome.code).toBe(78); expect(state.failed).toBe(true);
+      if (kind === "late-admitted-ACK") {
+        expect(state.admitted).toHaveLength(2); expect(state.closedAtAck).toBe(true);
+        expect(space.signerCalls).toHaveLength(1); expect(outcome.signed).toHaveLength(1);
+      } else { expect(space.signerCalls).toHaveLength(0); expect(outcome.signed).toHaveLength(0); }
+    } finally {
+      vi.doUnmock("./freshness-pilot-day-state.mjs"); vi.doUnmock("./freshness-pilot-environment.mjs"); vi.doUnmock("./freshness-k1-full-native-views.mjs");
+    }
+  }, 60_000);
+});

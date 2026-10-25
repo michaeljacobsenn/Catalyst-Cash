@@ -15,6 +15,11 @@ import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonl
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { inspectOriginalFullInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
+import { predictK1TestRecordReservation, predictK1TestSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
+import { readRecordSigningReservationWriterReceipt } from "./freshness-record-signing-reservation.mjs";
+import { readOriginalSigningJournalWriterReceipt } from "./freshness-pilot-anchor-renewal.mjs";
+import { assertK1TestSignedBridgeSeal } from "./freshness-k1-signed-bridge.mjs";
+import { readPilotScopedRecordReleaseProducerSeal, readPilotScopedRecordReleaseWriterReceipt } from "./freshness-pilot-record-release.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const json = value => JSON.stringify(value, null, 2) + "\n";
@@ -975,7 +980,9 @@ export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSh
   if (owner.observedPreclaim) {
     if (owner.fullCompared) assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
     verifyK1ManagedBaseline(observedOwnerContext(owner));
-    fail("DAY_K1_SIGNING_NOT_QUALIFIED");
+    if (!owner.testSigning) fail("DAY_K1_SIGNING_NOT_QUALIFIED");
+    const record = signingRecord(owner, binding);
+    if (!record || !["BOUND", "RESERVED", "REQUESTED"].includes(record.phase)) fail("DAY_K1_SIGNING_PHASE_REFUSED");
   }
   if (!owner.anchorConsumed || !owner.anchorClaimSha256 || journalRoot !== owner.files.journal
     || configSha256 !== owner.config.configSha256 || civilDate !== owner.files.civilDate)
@@ -994,6 +1001,188 @@ export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSh
     || !validSubclaim(subclaim, owner.value, owner.claimSha256, owner.config)) fail("DAY_ANCHOR_SUBCLAIM_CHANGED");
   return Object.freeze({ ...ownerAssociation(owner), anchorClaimSha256: owner.anchorClaimSha256 });
 }
+
+// Fixed original-writer operations. Only a running authenticated confined TEST signing ticket
+// can arm these private owner fields; caller data never registers a baseline or writer identity.
+const signingOperations = new WeakMap();
+const signingIds = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds;
+function signingContext(handle, ticket = null) {
+  const owner = liveOwner(handle), state = owner.testSigning;
+  if (!state || state.failed || state.pending || ticket !== null && state.ticket !== ticket) fail("DAY_K1_SIGNING_PHASE_REFUSED");
+  assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
+  return owner;
+}
+function signingRecord(owner, binding) {
+  const record = owner.testSigning?.records.get(binding?.recordId);
+  if (!record || json(record.request.binding) !== json(binding) || owner.testSigning.failed) fail("DAY_K1_SIGNING_REQUEST_REFUSED");
+  return record;
+}
+export async function armPilotTestObservedSigning(ticket) {
+  const original = await import("./freshness-pilot-environment.mjs");
+  const context = await original.readOriginalPilotTestSigningContext(ticket), owner = liveOwner(context.owner);
+  if (owner.testSigning || owner.observedPhase !== "FULL_RENEWAL_METER_BOUND" || !owner.fullCompared)
+    fail("DAY_K1_SIGNING_PHASE_REFUSED");
+  assertPilotTestComparedFullRenewal(context.owner, owner.fullCompared.binding, owner.fullCompared.comparison);
+  owner.testSigning = { ticket, ...context, failed: false, pending: null, records: new Map(), release: null };
+}
+export function failPilotTestObservedSigning(handle) {
+  const owner = owners.get(handle);
+  if (owner?.testSigning) {
+    owner.testSigning.failed = true; owner.active = false;
+    if (owner.testSigning.pending) signingOperations.delete(owner.testSigning.pending);
+    owner.testSigning.pending = null;
+  }
+}
+export function bindPilotTestObservedSigningRequest(handle, ticket, request) {
+  const owner = signingContext(handle, ticket), state = owner.testSigning;
+  if (![0, 1].includes(request.index) || state.records.size >= 2 || state.records.has(request.binding?.recordId)
+    || [...state.records.values()].some(record => record.request.index === request.index)
+    || !signingIds.includes(request.binding?.recordId) || request.binding.surfaceId !== "REWARDS_CATALOG"
+    || request.approvedAt !== state.generatedAt || request.resolution.errors.length || request.resolution.warnings.length
+    || request.resolution.resolvedAssertions !== request.binding.assertions.length || request.binding.sources.length !== 1)
+    fail("DAY_K1_SIGNING_REQUEST_REFUSED");
+  const first = [...state.records.values()][0]?.request;
+  if (first && (request.recordContractHash !== first.recordContractHash
+    || json(request.bridge.document) !== json(first.bridge.document))) fail("DAY_K1_SIGNING_REQUEST_REFUSED");
+  state.records.set(request.binding.recordId, { request, phase: "BOUND", acknowledgement: null });
+}
+function signingOperation(handle, kind, record, extra = {}) {
+  const owner = signingContext(handle), token = Object.freeze({});
+  const operation = { owner, handle, kind, record, before: new Map(owner.fullCompared.baseline.files), ...extra };
+  owner.testSigning.pending = token; signingOperations.set(token, operation); return token;
+}
+function pendingSigningOperation(token, kind) {
+  const operation = signingOperations.get(token);
+  if (!operation || operation.kind !== kind || operation.owner.testSigning?.pending !== token
+    || operation.owner.testSigning.failed || !operation.owner.active) fail("DAY_K1_SIGNING_OPERATION_REFUSED");
+  liveOwner(operation.handle); return operation;
+}
+export function abortPilotTestObservedSigningOperation(token) {
+  const operation = signingOperations.get(token);
+  if (operation) { operation.owner.testSigning.failed = true; operation.owner.testSigning.pending = null;
+    operation.owner.active = false; signingOperations.delete(token); }
+}
+function completeSigningOperation(token, kind, witness, file) {
+  const operation = pendingSigningOperation(token, kind), owner = operation.owner;
+  if (!operation.model) fail("DAY_K1_SIGNING_OPERATION_REFUSED");
+  const current = k1ManagedInventory(owner.config.stateRoot);
+  assertK1TestSigningFiles(operation.model, [...current]);
+  if (witness && json(current.get(file)?.identity) !== json(witness.identity)) fail("DAY_K1_SIGNING_WRITER_REFUSED");
+  owner.fullCompared.baseline.files = current;
+  owner.testSigning.pending = null; signingOperations.delete(token); return operation;
+}
+export function beginPilotTestObservedRecordReservation({ handle, binding, row }) {
+  const owner = owners.get(handle); if (!owner?.observedPreclaim) return null;
+  signingContext(handle); const record = signingRecord(owner, binding);
+  if (record.phase !== "BOUND") fail("DAY_K1_SIGNING_PHASE_REFUSED");
+  if (row.civilDate !== owner.files.civilDate || row.attemptId !== owner.meteredAttemptId
+    || row.signingPath !== "K1_SUPERVISED" || row.supervisor !== owner.testSigning.supervisor)
+    fail("DAY_K1_SIGNING_REQUEST_REFUSED");
+  const token = signingOperation(handle, "RESERVATION", record, { row }); record.phase = "RESERVING"; return token;
+}
+export function sealPilotTestObservedRecordReservation(token, record) {
+  if (token === null) return;
+  const operation = pendingSigningOperation(token, "RESERVATION"), owner = operation.owner;
+  const expected = { schemaVersion: 1, type: "pilot-record-signing-reservation", ...operation.row,
+    configSha256: owner.config.configSha256, anchorClaimSha256: owner.anchorClaimSha256,
+    dayOwnership: { ...ownerAssociation(owner), anchorClaimSha256: owner.anchorClaimSha256 },
+    bindingSha256: hash(canonicalCatalogJson(operation.record.request.binding)), reservedAt: record.reservedAt, executionAuthority: false };
+  if (canonicalCatalogJson(record) !== canonicalCatalogJson(expected) || typeof record.reservedAt !== "string"
+    || record.reservedAt < owner.testSigning.generatedAt || Date.parse(record.reservedAt) > Date.now() + 1000)
+    fail("DAY_K1_SIGNING_RESERVATION_REFUSED");
+  operation.model = predictK1TestRecordReservation({ stateRoot: owner.config.stateRoot, before: [...operation.before], record });
+  operation.sha256 = hash(canonicalCatalogJson(record) + "\n");
+}
+export function completePilotTestObservedRecordReservation(token, reservation) {
+  if (token === null) return;
+  const operation = pendingSigningOperation(token, "RESERVATION");
+  const witness = readRecordSigningReservationWriterReceipt(reservation, reservation.file, operation.sha256);
+  completeSigningOperation(token, "RESERVATION", witness, reservation.file);
+  operation.record.reservation = reservation; operation.record.phase = "RESERVED";
+}
+function signingJournalPrefix(owner) {
+  const file = path.join(owner.files.journal, "record-judge-signing.jsonl"), expected = owner.fullCompared.baseline.files.get(file);
+  if (!expected) return "";
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  const identity = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
+  try {
+    if (json(identity(fs.fstatSync(fd, { bigint: true }))) !== json(expected.identity)) fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
+    const bytes = fs.readFileSync(fd);
+    if (bytes.length > 16384 || hash(bytes) !== expected.sha256
+      || json(identity(fs.fstatSync(fd, { bigint: true }))) !== json(expected.identity)) fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
+    return bytes.toString("utf8");
+  } finally { fs.closeSync(fd); }
+}
+export function preparePilotTestObservedSigningJournal(handle, row) {
+  const owner = owners.get(handle); if (!owner?.observedPreclaim) return null;
+  signingContext(handle); const record = owner.testSigning.records.get(row.recordId);
+  if (!record || row.attemptId !== owner.meteredAttemptId || row.civilDate !== owner.files.civilDate
+    || row.supervisor !== owner.testSigning.supervisor || row.signingPath !== "K1_SUPERVISED"
+    || row.type === "SIGNING_REQUESTED" && (record.phase !== "RESERVED" || row.reservationSha256 !== record.reservation.sha256
+      || json(row.dayOwnership) !== json(record.reservation.dayOwnership))
+    || row.type === "SIGNED" && record.phase !== "ACK_READY" || !["SIGNING_REQUESTED", "SIGNED"].includes(row.type))
+    fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
+  const previousText = signingJournalPrefix(owner), token = signingOperation(handle, "JOURNAL", record);
+  const operation = signingOperations.get(token);
+  operation.model = predictK1TestSigningJournalAppend({ stateRoot: owner.config.stateRoot, before: [...operation.before], previousText, row });
+  operation.rowHash = hash(JSON.stringify(row) + "\n"); operation.next = row.type === "SIGNED" ? "SIGNED" : "REQUESTED"; return token;
+}
+export function completePilotTestObservedSigningJournal(token, receipt) {
+  if (token === null) return;
+  const operation = pendingSigningOperation(token, "JOURNAL"), file = path.join(operation.owner.files.journal, "record-judge-signing.jsonl");
+  const witness = readOriginalSigningJournalWriterReceipt(receipt, file, operation.rowHash);
+  completeSigningOperation(token, "JOURNAL", witness, file); operation.record.phase = operation.next;
+}
+export function admitPilotTestObservedCustody(handle, ticket, request) {
+  const owner = signingContext(handle, ticket), record = signingRecord(owner, request.binding), original = record.request;
+  if (record.phase !== "REQUESTED" || request.index !== original.index || request.approvedAt !== original.approvedAt
+    || request.proofAttemptId !== owner.meteredAttemptId || request.recordContractHash !== original.recordContractHash
+    || json(request.bridge.document) !== json(original.bridge.document)) fail("DAY_K1_SIGNING_CUSTODY_REFUSED");
+  record.phase = "SIGNING";
+}
+export async function observePilotTestOriginalAcknowledgement(handle, ticket, receipt) {
+  // Completion observation survives a sibling's failure/owner close. It never admits another call.
+  const owner = owners.get(handle), state = owner?.testSigning;
+  if (!state || state.ticket !== ticket) fail("DAY_K1_SIGNING_ACK_REFUSED");
+  const { readOriginalPilotTestAcknowledgement } = await import("./freshness-pilot-environment.mjs");
+  const ack = readOriginalPilotTestAcknowledgement(ticket, receipt), record = state.records.get(ack.recordId);
+  if (!record || record.phase !== "SIGNING" || record.request.index !== ack.index || record.acknowledgement)
+    fail("DAY_K1_SIGNING_ACK_REFUSED");
+  record.acknowledgement = ack;
+  if (!state.failed && owner.active) record.phase = "ACK_READY";
+}
+export function preparePilotTestObservedSignedRelease(handle, release, directory) {
+  const owner = signingContext(handle), state = owner.testSigning, records = [...state.records.values()].sort((a,b) => a.request.index-b.request.index);
+  if (records.length !== 2 || records.some(record => record.phase !== "SIGNED" || !record.acknowledgement)
+    || state.release || directory !== path.join(state.stagingDirectory, owner.meteredAttemptId)) fail("DAY_K1_SIGNED_RELEASE_REFUSED");
+  const seal = readPilotScopedRecordReleaseProducerSeal(release);
+  if (seal.generatedAt !== state.generatedAt || seal.appSnapshotCommit !== owner.config.appSnapshotCommit
+    || seal.planSha256 !== state.planSha256 || seal.guidanceSha256 !== state.guidanceSha256
+    || seal.bindingsSha256 !== hash(json(records.map(record => record.request.binding)))
+    || seal.judgeAcknowledgementsSha256 !== hash(json(records.map(record => record.acknowledgement.ack))))
+    fail("DAY_K1_SIGNED_RELEASE_REFUSED");
+  assertK1TestSignedBridgeSeal({ unsignedBridge: records[0].request.bridge.document,
+    acknowledgements: records.map(record => record.acknowledgement.ack), receiptBridgeSha256: seal.receiptBridgeSha256 });
+  const umask = process.umask(), token = signingOperation(handle, "RELEASE", null, { release, directory, umask });
+  const operation = signingOperations.get(token);
+  operation.model = predictK1TestSignedReleaseWrite({ stateRoot: owner.config.stateRoot, before: [...operation.before], directory, files: seal.files, umask });
+  return token;
+}
+export function completePilotTestObservedSignedRelease(token) {
+  const operation = pendingSigningOperation(token, "RELEASE"), witness = readPilotScopedRecordReleaseWriterReceipt(operation.release, operation.directory);
+  const current = k1ManagedInventory(operation.owner.config.stateRoot);
+  if (witness.umask !== operation.umask || witness.files.some(file => json(file.identity) !== json(current.get(path.join(operation.directory,file.name))?.identity)))
+    fail("DAY_K1_SIGNING_WRITER_REFUSED");
+  completeSigningOperation(token, "RELEASE", null, null); operation.owner.testSigning.release = operation.directory;
+}
+export function inspectPilotTestObservedSigningCompletion(handle, ticket) {
+  const owner = signingContext(handle, ticket), state = owner.testSigning;
+  if (!state.release || state.records.size !== 2 || [...state.records.values()].some(record => record.phase !== "SIGNED"))
+    fail("DAY_K1_SIGNING_INCOMPLETE");
+  return { signingReservations: 2, signatures: 2, releaseWritten: true, releaseWriterCompared: true,
+    releaseDirectory: state.release, executionAuthority: false, ownerContinuationAllowed: false, counted: false };
+}
+
 /** Read-only classification, including a spent owner; never validates or grants continuation. */
 export function hasPilotTestComparedFullRenewalOwner(handle) {
   const owner = owners.get(handle);

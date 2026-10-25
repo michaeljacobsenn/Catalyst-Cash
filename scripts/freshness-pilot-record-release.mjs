@@ -616,6 +616,7 @@ export function assemblePilotScopedRecordRelease({
   producerSeals.set(release, copySealData({ generatedAt, appSnapshotCommit, recordContractHash: plan.recordContractHash,
     planSha256: sha256Bytes(encodedJson(plan)), bindingsSha256: sha256Bytes(encodedJson(bindings)),
     guidanceSha256: sha256Bytes(encodedJson(guidance)), receiptBridgeSha256: sha256Bytes(encodedJson(receiptBridge)),
+    judgeAcknowledgementsSha256: sha256Bytes(Buffer.from(receiptBridge.artifacts.find(artifact => artifact.name === "judge-acknowledgements.json").bytesBase64, "base64")),
     files: [...PILOT_RECORD_RELEASE_ARTIFACT_NAMES.map(name => ({ name, sha256: sha256Bytes(encoded[name]), byteLength: encoded[name].length })),
       { name: "manifest.json", sha256: sha256Bytes(encodedJson(manifest)), byteLength: encodedJson(manifest).length }],
     executionAuthority: false, ownerContinuationAllowed: false }));

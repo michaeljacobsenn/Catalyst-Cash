@@ -261,7 +261,8 @@ export async function runOriginalFullComparedRenewalAssembly(options) {
   const compared = readOriginalFullComparedModel(comparison);
   if (!iso(data.generatedAt) || data.generatedAt < compared.completedAt
     || Date.parse(data.generatedAt) - Date.parse(compared.completedAt) > 60000) fail();
-  clockVector(data.evaluationClocks, 12);
+  const { readOriginalFullRenewalEvaluationCount } = await import("./freshness-pilot-anchor-renewal.mjs");
+  clockVector(data.evaluationClocks, readOriginalFullRenewalEvaluationCount(ticket, comparison));
   if (data.evaluationClocks.some(at => at < compared.completedAt || at > data.generatedAt)) fail();
   const { consumeOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
   const result = await withModel(compared.sqlModel.expected, { ...compared.nativeContext, assemblyClocks: data.evaluationClocks },

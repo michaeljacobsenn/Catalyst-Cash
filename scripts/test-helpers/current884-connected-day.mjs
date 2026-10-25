@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 import { canonicalCatalogJson, signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { K1_TOUCHID_KEY_ID } from "../freshness-k1-presence.mjs";
@@ -167,14 +168,14 @@ export async function runCurrent884OriginalStartupTest({ context: c, config, env
 export async function runCurrent884OriginalFullTest({ context: c, config, environment, root, allocation }) {
   assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
   assert.equal(c.role, "native-driver"); assert.equal(c.anchor.originalFullTest, true);
-  const { prepareOriginalPilotTestFullEnvironment, prepareOriginalPilotTestFullRenewalEnvironment,
+  const { prepareOriginalPilotTestFullEnvironment, prepareOriginalPilotTestFullRenewalEnvironment, prepareOriginalPilotTestFullSigningEnvironment,
     inspectOriginalPilotTestFullEnvironment } = await import("../freshness-pilot-environment.mjs");
-  const normalRenewal = c.anchor.originalFullRenewalTest === true;
-  const holdCode = normalRenewal ? "DAY_K1_SIGNING_NOT_QUALIFIED" : "K1_TEST_FULL_DIAGNOSTIC_HELD";
+  const normalRenewal = c.anchor.originalFullRenewalTest === true, signingTest = c.anchor.originalFullSigningTest === true;
+  const holdCode = signingTest ? "DAY_K1_REGISTRATION_NOT_QUALIFIED" : normalRenewal ? "DAY_K1_SIGNING_NOT_QUALIFIED" : "K1_TEST_FULL_DIAGNOSTIC_HELD";
   const { preparePilotK1ObservedTestChallenge, inspectPilotTestDayOwnership } = await import("../freshness-pilot-day-state.mjs");
   const { renewConfiguredPilotAnchor } = await import("../freshness-pilot-anchor-renewal.mjs");
   const beforeLedger = fs.readFileSync(config.ledgerPath), previousFull = await environment.latestPublishedFullAttemptId();
-  assert.deepEqual(await (normalRenewal ? prepareOriginalPilotTestFullRenewalEnvironment : prepareOriginalPilotTestFullEnvironment)(environment), { closed: true, executionAuthority: false, captureAllowed: false });
+  assert.deepEqual(await (signingTest ? prepareOriginalPilotTestFullSigningEnvironment : normalRenewal ? prepareOriginalPilotTestFullRenewalEnvironment : prepareOriginalPilotTestFullEnvironment)(environment), { closed: true, executionAuthority: false, captureAllowed: false });
   assert.equal(inspectOriginalPilotTestFullEnvironment(environment).phase, "FULL_CLOSED");
   assert.equal(await environment.latestPublishedFullAttemptId(), previousFull);
   const context = { stageDigest: c.anchor.selectionHash, manifestDigest: c.anchor.manifestDigest,
@@ -215,15 +216,34 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
     assert.equal(result.sqlAndFilesExact, true); assert.equal(result.retentionObserved, true);
     assert.deepEqual(result.comparison, { comparedTables: 23, artifactCount: 8, zeroDeletionPredicted: true });
     const assembly = outcome.normalRenewalResult;
-    assert.equal(assembly.type, "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY");
-    for (const flag of ["normalRenewalRouteConnected", "predictedSqlOnly", "nativePolicyEvaluation", "heldBeforeSigningReservation"])
+    assert.equal(assembly.type, signingTest ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY" : "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY");
+    for (const flag of ["normalRenewalRouteConnected", "predictedSqlOnly", "nativePolicyEvaluation", signingTest ? "heldBeforeRegistration" : "heldBeforeSigningReservation"])
       assert.equal(assembly[flag], true);
-    assert.equal(assembly.unsignedBindings, 2); assert.equal(assembly.evaluationClockInputs, 12);
-    assert.equal(assembly.signingReservations, 0); assert.equal(assembly.signatures, 0);
-    for (const flag of ["releaseWritten", "ownerContinuationAllowed", "executionAuthority", "captureAllowed", "counted"])
+    if (!signingTest) assert.equal(assembly.unsignedBindings, 2);
+    assert.equal(assembly.evaluationClockInputs, signingTest ? 22 : 12);
+    assert.equal(assembly.signingReservations, signingTest ? 2 : 0); assert.equal(assembly.signatures, signingTest ? 2 : 0);
+    assert.equal(assembly.releaseWritten, signingTest);
+    if (signingTest) {
+      assert.equal(assembly.releaseWriterCompared, true); assert.equal(assembly.nativeReaderAccepted, true);
+      assert.equal(fs.readdirSync(assembly.releaseDirectory).length, 16);
+      assert.equal(fs.readdirSync(path.join(journal, "record-signing-reservations")).length, 2);
+      const rows = fs.readFileSync(path.join(journal, "record-judge-signing.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+      assert.equal(rows.length, 4); assert.equal(rows.filter(row => row.type === "SIGNING_REQUESTED").length, 2);
+      assert.equal(rows.filter(row => row.type === "SIGNED").length, 2);
+      assert.equal(outcome.signedFacts.length, 2);
+      const nonces = new Set();
+      for (const index of [0, 1]) {
+        const file = path.join(c.root, "original-full-TEST-judge-ack-" + index + ".json"), bytes = fs.readFileSync(file), ack = JSON.parse(bytes);
+        assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+        assert.equal(ack.proofAttemptId, result.attemptId); nonces.add(ack.authenticatedApproverReceipt.nonce);
+        assert.ok(outcome.signedFacts.some(fact => fact.recordId === ack.recordId && fact.sha256 === hash(bytes) && fact.evidencePersisted));
+      }
+      assert.equal(nonces.size, 2);
+    }
+    for (const flag of ["ownerContinuationAllowed", "executionAuthority", "captureAllowed", "counted"])
       assert.equal(assembly[flag], false);
-    assert.equal(fs.existsSync(path.join(journal, "record-signing-reservations")), false);
-    assert.equal(fs.existsSync(path.join(journal, "record-judge-signing.jsonl")), false);
+    assert.equal(fs.existsSync(path.join(journal, "record-signing-reservations")), signingTest);
+    assert.equal(fs.existsSync(path.join(journal, "record-judge-signing.jsonl")), signingTest);
     assert.equal(fs.existsSync(path.join(c.root, "original-full-TEST-unsigned-assembly.json")), false);
     assert.throws(() => environment.latestPublishedFullAttemptId(), /ORIGINAL_STARTUP_CONNECTION_HELD/);
     assert.throws(() => inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification: {}, route: "DAILY" }));
@@ -231,8 +251,8 @@ export async function runCurrent884OriginalFullTest({ context: c, config, enviro
     assert.throws(() => reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle }));
     assert.deepEqual(fs.readFileSync(config.ledgerPath).subarray(0, beforeLedger.length), beforeLedger);
     witnesses.forEach((file, index) => assert.deepEqual(fs.readFileSync(file), witnessBytes[index]));
-    const normalDiagnosticFile = path.join(c.root, "original-full-TEST-normal-renewal.json");
-    const summary = { type: "ORIGINAL_FULL_NORMAL_RENEWAL_CONFIGURED_TEST_HELD", stoppedAt: holdCode,
+    const normalDiagnosticFile = path.join(c.root, signingTest ? "original-full-TEST-signed-renewal.json" : "original-full-TEST-normal-renewal.json");
+    const summary = { type: signingTest ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_CONFIGURED_TEST_HELD" : "ORIGINAL_FULL_NORMAL_RENEWAL_CONFIGURED_TEST_HELD", stoppedAt: holdCode,
       attemptId: result.attemptId, comparison: result.comparison, appendedStarts: result.appendedStarts,
       sameAuthenticatedOwnerObserved: true, normalRenewalRouteConnected: true, ownerClosed: true,
       normalAssembly: assembly, repeatedOwnerRefused: true, repeatedCaptureRefused: true,

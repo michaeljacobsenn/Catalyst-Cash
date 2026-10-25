@@ -44,6 +44,7 @@ import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpe
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 
+const originalAcknowledgements = new WeakMap();
 const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap(), fullBindings = new WeakMap();
 export function inspectOriginalPilotTestStartupBinding(binding) {
   const state = startupBindings.get(binding);
@@ -114,7 +115,7 @@ export function isOriginalPilotTestFullCapture(capture) {
 export function inspectOriginalPilotTestFullEnvironment(environment) {
   const state = originalEnvironments.get(environment);
   if (!state) fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
-  return Object.freeze({ phase: state.phase, result: state.result ?? null, normalRenewalResult: state.normalRenewalResult ?? null, childObservation: state.childObservation ?? null,
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, normalRenewalResult: state.normalRenewalResult ?? null, signedFacts: state.signedFacts?.map(fact => ({ recordId: fact.recordId, sha256: fact.sha256, evidencePersisted: fact.evidencePersisted })) ?? [], childObservation: state.childObservation ?? null,
     executionAuthority: false, captureAllowed: false });
 }
 export async function prepareOriginalPilotTestFullEnvironment(environment) {
@@ -163,6 +164,29 @@ export async function prepareOriginalPilotTestFullRenewalEnvironment(environment
   originalEnvironments.get(environment).normalRenewal = true;
   return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
 }
+/** Confined disposable TEST profile only; final guard still stops before registration. */
+export async function prepareOriginalPilotTestFullSigningEnvironment(environment) {
+  const prepared = await prepareOriginalPilotTestFullRenewalEnvironment(environment);
+  const state = originalEnvironments.get(environment);
+  state.signingTest = true; state.signedFacts = []; return prepared;
+}
+/** Only the actual live configured ticket can expose this fixed TEST owner association. */
+export async function readOriginalPilotTestSigningContext(ticket) {
+  const { active, state } = await originalRenewalTicketState(ticket);
+  if (!state.signingTest || state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalTicket !== ticket)
+    fail("ORIGINAL_FULL_SIGNING_TICKET_REQUIRED");
+  return { owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
+    ...state.signingInputs };
+}
+export function readOriginalPilotTestAcknowledgement(ticket, receipt) {
+  const fact = originalAcknowledgements.get(receipt);
+  if (!fact || fact.ticket !== ticket) fail("ORIGINAL_FULL_ACK_RECEIPT_REQUIRED");
+  return Object.freeze({ index: fact.index, recordId: fact.recordId, sha256: fact.sha256, ack: JSON.parse(fact.bytes.toString("utf8")) });
+}
+export function readOriginalPilotTestCompletedSignatures(environment) {
+  const state = originalEnvironments.get(environment);
+  return state?.signingTest ? state.signedFacts.map(fact => ({ surfaceId: "REWARDS_CATALOG", recordId: fact.recordId })) : [];
+}
 export function assertOriginalPilotTestFullEnvironmentPair(environment, capture) {
   if (!originalEnvironments.has(environment) || originalEnvironments.get(environment) !== originalCaptures.get(capture))
     fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
@@ -181,7 +205,7 @@ export async function readOriginalPilotTestFullRenewalHandoff(environment, owner
   if (!hasOriginalPilotTestFullRenewalHandoff(environment, owner)) fail("ORIGINAL_FULL_RENEWAL_HANDOFF_REQUIRED");
   const ownership = await import("./freshness-pilot-day-state.mjs");
   ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
-  return Object.freeze({ comparison: state.comparison });
+  return Object.freeze({ comparison: state.comparison, signingTest: state.signingTest === true });
 }
 async function originalRenewalTicketState(ticket) {
   const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
@@ -197,7 +221,7 @@ export async function bindOriginalPilotTestFullRenewalTicket(ticket) {
   const { active, state } = await originalRenewalTicketState(ticket);
   if (state.phase !== "FULL_RENEWAL_HANDOFF" || state.renewalScratch) fail("ORIGINAL_FULL_RENEWAL_TICKET_REUSED");
   state.renewalScratch = { ledger: active.ledger, queries: runtimeLedgerQueries(active.ledger), generatedAt: active.generatedAt };
-  state.phase = "FULL_RENEWAL_ASSEMBLY";
+  state.renewalTicket = ticket; state.phase = "FULL_RENEWAL_ASSEMBLY";
 }
 export async function clearOriginalPilotTestFullRenewalTicket(ticket) {
   const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
@@ -208,7 +232,7 @@ export async function clearOriginalPilotTestFullRenewalTicket(ticket) {
     await originalRenewalTicketState(ticket);
     if (state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalScratch?.ledger !== active.ledger)
       fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
-  } finally { state.renewalScratch = null; state.phase = "FULL_RENEWAL_SPENT"; }
+  } finally { state.renewalScratch = null; state.renewalTicket = null; state.phase = "FULL_RENEWAL_SPENT"; }
 }
 export async function retainOriginalPilotTestFullRenewalResult(environment, owner, result) {
   const state = originalEnvironments.get(environment);
@@ -216,7 +240,8 @@ export async function retainOriginalPilotTestFullRenewalResult(environment, owne
     fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
   const { assertOriginalFullNormalRenewalResult } = await import("./freshness-k1-full-native-views.mjs");
   assertOriginalFullNormalRenewalResult(result, state.comparison);
-  if (result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY" || result.unsignedBindings !== 2
+  if ((state.signingTest ? result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY" || result.signatures !== 2 || result.nativeReaderAccepted !== true
+      : result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY" || result.unsignedBindings !== 2)
     || result.predictedSqlOnly !== true || result.executionAuthority !== false) fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
   const ownership = await import("./freshness-pilot-day-state.mjs");
   ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
@@ -893,16 +918,37 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
         return buildPilotEnvironmentAssemblyInputs({ ledger: scratch?.ledger ?? ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
           descriptor, proofSpec, meteredAttemptId, ...(scratch ? { releaseDate: scratch.generatedAt.slice(0, 10) } : {}) });
       },
-      recordJudgeSign: (...args) => {
+      recordJudgeSign: (request) => {
         const state = originalCaptures.get(captureAttempt);
-        if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
-        return recordJudgeSign(...args);
+        if (!state || state.phase === "OPEN") return recordJudgeSign(request);
+        if (!state.signingTest || state.phase !== "FULL_RENEWAL_ASSEMBLY" || !state.renewalTicket)
+          fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+        return (async () => {
+        const ticket = state.renewalTicket, ownership = await import("./freshness-pilot-day-state.mjs");
+        ownership.admitPilotTestObservedCustody(state.dayOwnership, ticket, request);
+        try {
+          const ack = await recordJudgeSign(request), bytes = Buffer.from(JSON.stringify(ack, null, 2) + "\n");
+          const receipt = Object.freeze({}), fact = { ticket, index: request.index, recordId: request.binding.recordId,
+            bytes, sha256: crypto.createHash("sha256").update(bytes).digest("hex"), evidencePersisted: false };
+          // Record actual completed crypto before any later observation/persistence failure.
+          state.signedFacts.push(fact); originalAcknowledgements.set(receipt, fact);
+          await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
+          const root = path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root, "original-full-TEST-judge-ack-" + request.index + ".json");
+          const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+          try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+          const parent = fs.openSync(root, fs.constants.O_RDONLY);
+          try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+          fact.evidencePersisted = true; return ack;
+        } catch (error) { ownership.failPilotTestObservedSigning(state.dayOwnership); throw error; }
+        })();
       },
       close: () => ledger.close(),
     });
     const original = typeof qualification?.captureAttempt === "function" ? null : originalCaptures.get(captureAttempt);
     if (original && original.descriptor === descriptor && original.config === config && original.ledger === ledger)
-      originalEnvironments.set(environment, original);
+      { originalEnvironments.set(environment, original);
+        const digest = value => crypto.createHash("sha256").update(JSON.stringify(value, null, 2) + "\n").digest("hex");
+        original.signingInputs = { planSha256: digest(plan), guidanceSha256: digest(descriptor.guidance), stagingDirectory: descriptor.anchors.stagingDirectory }; }
     return environment;
   } catch (error) {
     ledger.close();

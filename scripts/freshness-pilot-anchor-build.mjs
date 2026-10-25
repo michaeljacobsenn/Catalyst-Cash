@@ -304,7 +304,7 @@ export async function assemblePilotAnchorFromPublishedAttempt({
   hostAttestations, hostApprovals, approvalSets, signRecordJudge,
   appSnapshotCommit, releaseId, generatedAt,
   guidance, reconciliationVersion, directory, evidenceLifetimeMsFor,
-  approvalRoles = ["catalog-independent-safety-net", "catalog-maintenance-judge"],
+  approvalRoles = ["catalog-independent-safety-net", "catalog-maintenance-judge"], observedTestOwner = null,
 }) {
   if (!ledger || !exporter || !html || !recordControl) fail("ANCHOR_RUNTIME_INPUTS_REQUIRED");
   if (typeof signRecordJudge !== "function") fail("ANCHOR_RECORD_JUDGE_SIGNER_REQUIRED");
@@ -354,7 +354,13 @@ export async function assemblePilotAnchorFromPublishedAttempt({
     plan, appSnapshotCommit, releaseId, generatedAt, receiptBridge, bindings,
     guidance, reconciliationVersion, hashJson, approvalRoles,
   });
-  const written = writePilotScopedRecordRelease(directory, release);
+  const observation = observedTestOwner === null ? null : await import("./freshness-pilot-day-state.mjs");
+  const operation = observation?.preparePilotTestObservedSignedRelease(observedTestOwner, release, directory) ?? null;
+  let written;
+  try {
+    written = writePilotScopedRecordRelease(directory, release, operation !== null);
+    if (operation !== null) observation.completePilotTestObservedSignedRelease(operation);
+  } catch (error) { observation?.abortPilotTestObservedSigningOperation(operation); throw error; }
   const verified = recordControl.readCatalogRecordRelease({
     ledger, directory: written, expectedAppCommit: appSnapshotCommit, now: new Date(generatedAt),
   });
