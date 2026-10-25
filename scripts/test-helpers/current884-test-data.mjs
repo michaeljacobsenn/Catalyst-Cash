@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
-import { verifyCurrent884TestLedgerContinuity } from "./current884-test-ledger-continuity.mjs";
+import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullScopedRuntimeContinuity } from "./current884-test-ledger-continuity.mjs";
 
 export const CURRENT884_TEST_DATA_PINS = Object.freeze({
   "shared/a6FreshnessCapacity.js": "a7429bd418595ca98afba7dfa8019865504cd42aab912f074786d52ea506c126",
@@ -42,7 +42,7 @@ function ledgerBinding(bytes) {
   if (rows.length !== pin.starts || rows.some(row => row.type !== "START")) fail("FULL884_LEDGER_REQUIRED");
   return { ...pin, latestAt: rows.reduce((latest, row) => Math.max(latest, Date.parse(row.at)), 0) };
 }
-function privateFixture(root, bytes, recordedFixtureAt = null) {
+function privateFixture(root, bytes, recordedFixtureAt = null, originalFullContext = null) {
   if (typeof root !== "string" || !path.isAbsolute(root)
     || !path.basename(root).startsWith("bounded-offline-current884-")
     || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)) fail("PRIVATE_TEST_ROOT_REQUIRED");
@@ -58,7 +58,8 @@ function privateFixture(root, bytes, recordedFixtureAt = null) {
     const activeBytes = fs.readFileSync(fd);
     if (opened.dev !== stat.dev || opened.ino !== stat.ino
       || (recordedFixtureAt === null ? !activeBytes.equals(bytes)
-        : verifyCurrent884TestLedgerContinuity({ root, fixtureAt: recordedFixtureAt }).activeSha256 !== hash(activeBytes))) {
+        : (originalFullContext === null ? verifyCurrent884TestLedgerContinuity({ root, fixtureAt: recordedFixtureAt })
+          : verifyCurrent884OriginalFullScopedRuntimeContinuity(originalFullContext)).activeSha256 !== hash(activeBytes))) {
       fail("TEST_LEDGER_COPY_CHANGED");
     }
   } finally { fs.closeSync(fd); }
@@ -80,9 +81,13 @@ export function buildCurrent884TestData(options) { return constructTestData(opti
 
 // Separate future-child reconstruction; immutable seed plus every represented append must validate.
 // This function still installs no loader or grant and leaves executionAdmission NOT_INSTALLED.
-export function reconstructCurrent884TestDataAfterStarts(options) { return constructTestData(options, true); }
+export function reconstructCurrent884TestDataAfterStarts(options, originalFullContext = null) {
+  if (originalFullContext !== null && (originalFullContext.root !== options?.root
+    || originalFullContext.data?.descriptor?.fixtureAt !== options?.at)) fail("FULL_CONTEXT_MISMATCH");
+  return constructTestData(options, true, originalFullContext);
+}
 
-function constructTestData(options, recordedAppends = false) {
+function constructTestData(options, recordedAppends = false, originalFullContext = null) {
   if (!exact(options, ["sources", "ledgerBytes", "root", "at"])
     || !exact(options.sources, Object.keys(CURRENT884_TEST_DATA_PINS))) fail("EXACT_OPTIONS_REQUIRED");
   const { sources, ledgerBytes, root, at } = options;
@@ -94,7 +99,7 @@ function constructTestData(options, recordedAppends = false) {
     if (!Buffer.isBuffer(sources[file]) || hash(sources[file]) !== pin) fail("SOURCE_PIN_MISMATCH:" + file);
     return [file, sources[file].toString("utf8")];
   }));
-  const ledgerPath = privateFixture(root, ledgerBytes, recordedAppends ? at : null);
+  const ledgerPath = privateFixture(root, ledgerBytes, recordedAppends ? at : null, originalFullContext);
   const contextId = sha256Canonical({ root, at, ledgerSha256: binding.sha256 });
   const capacityGrantId = "TEST-current884-freshness-" + contextId.slice(0, 24);
   const catalogGrantId = "TEST-current884-catalog-" + contextId.slice(0, 24);

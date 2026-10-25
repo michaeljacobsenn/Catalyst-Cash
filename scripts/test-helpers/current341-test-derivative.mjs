@@ -73,7 +73,7 @@ function normalizedOptions(options) {
 }
 
 /** Construct only; all writes/staging/authority must be handled by separately authenticated owners. */
-export async function buildCurrent341TestDerivative(options) {
+export async function buildCurrent341TestDerivative(options, originalFullContext = null) {
   const pinned = normalizedOptions(options), basis = acceptedBasis(pinned), tuple = pinned.exactTuple;
   verifyExactTuple({ tuple, applicationRoot: pinned.applicationRoot, implementationRoot: ROOT, runtimeRoot: pinned.candidateRoot });
   for (const name of REQUIRED) if (!tuple.implementation.files[name]) fail("REQUIRED_TEST_INPUT_OMITTED");
@@ -89,7 +89,7 @@ export async function buildCurrent341TestDerivative(options) {
   const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
   const ledgerBytes = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
   // Revalidate the sealed full884 seed and every append without rebasing manifest identity or usage.
-  const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes, root: pinned.root, at: pinned.at });
+  const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes, root: pinned.root, at: pinned.at }, originalFullContext);
   if (Date.now() >= Date.parse(data.descriptor.fixtureExpiresAt)) fail("TEST_WINDOW_EXPIRED");
   const { manifestDigest: _basisDigest, ...body } = structuredClone(basis.manifest);
   const originalAccounting = structuredClone(body.accounting), originalInputs = structuredClone(body.inputs);
@@ -118,9 +118,9 @@ export async function buildCurrent341TestDerivative(options) {
     || !privateBytes(pinned.basisTupleFile, CURRENT341_TEST_BASIS.tupleSha256).equals(basis.tupleBytes)) fail("BASIS_CHANGED");
   return { manifest: derivative, bytes, data };
 }
-export async function authenticateCurrent341TestDerivative(bytes, options) {
+export async function authenticateCurrent341TestDerivative(bytes, options, originalFullContext = null) {
   if (!Buffer.isBuffer(bytes)) fail("DERIVATIVE_BYTES_REQUIRED");
-  const pinned = normalizedOptions(options), rebuilt = await buildCurrent341TestDerivative(pinned);
+  const pinned = normalizedOptions(options), rebuilt = await buildCurrent341TestDerivative(pinned, originalFullContext);
   if (!rebuilt.bytes.equals(bytes)) fail("COMPLETE_RECONSTRUCTION_REQUIRED");
   const capability = Object.freeze({ type: "current341-inactive-test-capability", operationalAuthorization: false,
     authorizedStarts: 0, counted: false, executionAdmission: "NOT_QUALIFIED" });
@@ -136,7 +136,11 @@ export function current341TestDerivativeBinding(capability) {
 /** Generated validator uses fixed emitted context; input fields never supply artifact locations or source pins. */
 export async function validateGeneratedCurrent341TestDerivative(manifest, context) {
   const tuple = resolveExactTuple(manifest.localMaintenanceTuple, context.candidateRoot);
-  const result = await buildCurrent341TestDerivative({ ...context, exactTuple: tuple });
+  const runtime = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  const originalFullContext = runtime?.anchor?.originalFullRegistrationTest === true
+    && runtime.root === context.root && runtime.candidateRoot === context.candidateRoot
+    && runtime.tuple?.digest === tuple.digest ? runtime : null;
+  const result = await buildCurrent341TestDerivative({ ...context, exactTuple: tuple }, originalFullContext);
   if (!same(result.manifest, manifest)) fail("COMPLETE_RECONSTRUCTION_REQUIRED");
   return { operationalAuthorization: false, authorizedStarts: 0, counted: false, executionAdmission: "NOT_QUALIFIED" };
 }

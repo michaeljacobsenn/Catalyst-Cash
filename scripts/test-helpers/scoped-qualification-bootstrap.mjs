@@ -68,9 +68,13 @@ export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
     if (reviewed.rootHash !== runtimeRootHash) fail("SCOPED_QUALIFICATION_RUNTIME_CHANGED");
     const testOptions = current341Test === null ? null : { ...current341Test, applicationRoot,
       implementationRoot, candidateRoot, exactTuple };
-    const built = testOptions ? await buildCurrent341TestDerivative(testOptions) : null;
+    const runtime = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+    const originalFullContext = testOptions && runtime?.anchor?.originalFullRegistrationTest === true
+      && runtime.root === testOptions.root && runtime.candidateRoot === candidateRoot
+      && runtime.implementationRoot === implementationRoot && runtime.tuple?.digest === exactTuple.digest ? runtime : null;
+    const built = testOptions ? await buildCurrent341TestDerivative(testOptions, originalFullContext) : null;
     const manifest = built ? built.manifest : deriveDisposableManifest(originalManifest, reviewed, { ledgerPath });
-    const current341TestCapability = built ? await authenticateCurrent341TestDerivative(built.bytes, testOptions) : null;
+    const current341TestCapability = built ? await authenticateCurrent341TestDerivative(built.bytes, testOptions, originalFullContext) : null;
     if (manifest.manifestDigest !== manifestDigest || typeof manifestFile !== "string"
       || path.resolve(manifestFile) !== manifestFile) fail("SCOPED_QUALIFICATION_MANIFEST_CHANGED");
     const manifestBytes = regular(path.dirname(manifestFile), path.basename(manifestFile));

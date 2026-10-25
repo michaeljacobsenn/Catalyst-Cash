@@ -1,5 +1,6 @@
 // Reconstruct data for later TEST children without resetting the active ledger; no execution/admission installed.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -65,3 +66,48 @@ it("the original constructor still works without a seed; the later-child path re
   assert.equal(buildCurrent884TestData(f.options).descriptor.ledger.starts, 884);
   assert.throws(() => reconstructCurrent884TestDataAfterStarts(f.options), /ENOENT/);
 });
+
+
+function fullContextFixture() {
+  const f=fixture(),initial=buildCurrent884TestData(f.options),digest=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
+  append(f,[row(f,1,"registration"),row(f,2,"registration"),
+    {...row(f,3),transport:"accounted:"+"b".repeat(32)+":1"},
+    {...row(f,4),transport:"accounted:"+"b".repeat(32)+":2"}]);
+  const stateRoot=path.join(f.root,"state"),civilDate=f.options.at.slice(0,10),claim=Buffer.from('{"TEST":"component-binding-only"}\n');
+  const claims=path.join(stateRoot,"pilot-anchor-renewal/cycle-days");fs.mkdirSync(claims,{recursive:true,mode:0o700});
+  const claimFile=path.join(claims,civilDate+".claim.json");fs.writeFileSync(claimFile,claim,{mode:0o600});
+  const context={root:f.root,contextDigest:"c".repeat(64),mode:"OFFLINE_QUALIFICATION",operationalAuthorization:false,counted:false,
+    tuple:{implementation:{commit:"d".repeat(40)}},data:{descriptor:{fixtureAt:f.options.at}},anchor:{originalFullRegistrationTest:true,stateRoot}};
+  const boundary={type:"ORIGINAL_FULL_SCOPED_PREFIX_TEST_ONLY",contextDigest:context.contextDigest,sourceCommit:context.tuple.implementation.commit,
+    openingStarts:886,fullClosingStarts:888,fullAttemptMarker:"b".repeat(32),fullPrefixSha256:digest(fs.readFileSync(f.ledger)),
+    canonicalClaimSha256:digest(claim),civilDate,captureAttemptId:"full-"+"a".repeat(8)+"-"+"a".repeat(4)+"-"+"a".repeat(4)+"-"+"a".repeat(4)+"-"+"a".repeat(12)};
+  const boundaryFile=path.join(f.root,"original-full-TEST-completion-prefix.json");fs.writeFileSync(boundaryFile,JSON.stringify(boundary),{mode:0o600});
+  fs.writeFileSync(path.join(f.root,"native-anchor-child-ticket.json"),JSON.stringify({type:"fixed-current884-native-anchor-child",contextDigest:context.contextDigest,fullRequest:JSON.stringify({openingStarts:886})}),{mode:0o600});
+  return {...f,initial,context,boundary,boundaryFile,claimFile};
+}
+it("C192 reconstructs unchanged data at actual FULL888 and SCOPED890 through the bound reader, while default stays strict",()=>{
+  const f=fullContextFixture();
+  for(const scoped of [false,true]){
+    if(scoped)append(f,[row(f,5,"scoped"),{...row(f,6,"scoped"),host:"www.paypal.com",campaign:"approved-option-b-two-record-pilot-20260929-group-1"}]);
+    const before=fs.readFileSync(f.ledger);
+    assert.throws(()=>reconstructCurrent884TestDataAfterStarts(f.options),/UNREPRESENTED_TEST_PHASE/);
+    assert.deepEqual(reconstructCurrent884TestDataAfterStarts(f.options,f.context),f.initial);
+    assert.deepEqual(fs.readFileSync(f.ledger),before);assert.equal(f.initial.descriptor.executionAdmission,"NOT_INSTALLED");
+    assert.equal(f.initial.descriptor.authorizedStarts,0);assert.equal(f.initial.descriptor.counted,false);
+  }
+});
+it.each(["root","fixtureAt","mode","counted","profile","contextDigest","sourceCommit","prefixHash","claim"])(
+  "C192 refuses mismatched%s FULL reconstruction context without rewriting consumption",fault=>{
+    const f=fullContextFixture();
+    if(fault==="root")f.context.root=f.root+"-foreign";
+    if(fault==="fixtureAt")f.context.data.descriptor.fixtureAt=new Date().toISOString();
+    if(fault==="mode")f.context.mode="PRODUCTION";
+    if(fault==="counted")f.context.counted=true;
+    if(fault==="profile")f.context.anchor.originalFullRegistrationTest=false;
+    if(fault==="contextDigest")f.context.contextDigest="e".repeat(64);
+    if(fault==="sourceCommit")f.context.tuple.implementation.commit="e".repeat(40);
+    if(fault==="prefixHash"){f.boundary.fullPrefixSha256="e".repeat(64);fs.writeFileSync(f.boundaryFile,JSON.stringify(f.boundary));}
+    if(fault==="claim")fs.writeFileSync(f.claimFile,'{"TEST":"changed"}\n');
+    const before=fs.readFileSync(f.ledger);assert.throws(()=>reconstructCurrent884TestDataAfterStarts(f.options,f.context));
+    assert.deepEqual(fs.readFileSync(f.ledger),before);
+  });
