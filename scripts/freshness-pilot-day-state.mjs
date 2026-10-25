@@ -1243,6 +1243,26 @@ export async function preparePilotTestObservedNativeRegistration(handle,anchor,d
     pending.request=request;pending.requestSha256=hash(bytes);return operation;
   }catch(error){abortPilotTestObservedSigningOperation(operation);throw error;}
 }
+
+/** Preserve the already-finished original child before cleanup; owner loss cannot erase that fact. */
+export async function preservePilotTestOriginalRegistrationExecution(operation,result){
+  const pending=signingOperations.get(operation);
+  if(!pending||pending.kind!=="NATIVE_REGISTRATION"||!pending.request||pending.executionEvidence)fail("DAY_K1_REGISTRATION_EXECUTION_REFUSED");
+  const{readOriginalPilotRegistrationExecution}=await import("./freshness-pilot-environment.mjs");
+  const execution=readOriginalPilotRegistrationExecution(result,operation),state=pending.owner.testSigning;
+  if(typeof result.stdout!=="string"||typeof result.stderr!=="string"||Buffer.byteLength(result.stdout)+Buffer.byteLength(result.stderr)>4*1024*1024)
+    fail("DAY_K1_REGISTRATION_EXECUTION_REFUSED");
+  const value={type:"ORIGINAL_REGISTRATION_CHILD_EXECUTION_TEST_ONLY",requestSha256:pending.requestSha256,
+    contextDigest:state.contextDigest,sourceCommit:state.sourceCommit,parentPid:process.pid,childPid:execution.pid,
+    recordedAt:new Date().toISOString(),status:result.status,signal:result.signal??null,timedOut:result.timedOut===true,
+    stdout:result.stdout,stderr:result.stderr,executionAuthority:false,counted:false};
+  const bytes=Buffer.from(JSON.stringify(value)+"\n"),file=path.join(state.fixtureRoot,"original-full-TEST-registration-execution.json");
+  const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
+  try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  const parent=fs.openSync(state.fixtureRoot,fs.constants.O_RDONLY);try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}
+  pending.executionEvidence=Object.freeze({file,sha256:hash(bytes),byteLength:bytes.length});return pending.executionEvidence;
+}
+
 export async function completePilotTestObservedNativeRegistration(operation,result) {
   const pending=pendingSigningOperation(operation,"NATIVE_REGISTRATION"),owner=pending.owner,state=owner.testSigning;
   const {readOriginalPilotRegistrationExecution}=await import("./freshness-pilot-environment.mjs");

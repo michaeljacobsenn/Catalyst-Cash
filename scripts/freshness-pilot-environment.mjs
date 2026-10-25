@@ -1026,10 +1026,22 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
     "--release", staged, "--expected-app-commit", descriptor.appSnapshotCommit,
     "--max-age-seconds", String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
   { cwd: descriptor.runtime.root, env: environmentVariables, timeoutMs: 120_000 });
-  if(registrationOperation)originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status});
+  let evidenceFailure=null;
+  if(registrationOperation){
+    originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status});
+    try{await ownership.preservePilotTestOriginalRegistrationExecution(registrationOperation,result);}
+    catch(error){
+      if(result.status===0)throw error;
+      evidenceFailure=typeof error.code==="string"?error.code:"EVIDENCE_WRITE_FAILED";
+    }
+  }
   if (result.status !== 0) {
-    if(registrationOperation)ownership.abortPilotTestObservedSigningOperation(registrationOperation);
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: null };
+    let cleanupFailure=null;
+    try{if(registrationOperation)ownership.abortPilotTestObservedSigningOperation(registrationOperation);}
+    catch(error){cleanupFailure=typeof error.code==="string"?error.code:"CLEANUP_FAILED";}
+    finally{if(ownership)ownership.failPilotTestObservedSigning(dayOwnership);}
+    return {status:result.status,stdout:result.stdout,stderr:result.stderr,stagedAt:staged,promotedTo:null,
+      ...(evidenceFailure?{evidenceFailure}:{}),...(cleanupFailure?{cleanupFailure}:{})};
   }
   if(registrationOperation)await ownership.completePilotTestObservedNativeRegistration(registrationOperation,result);
   const current = descriptor.anchors.currentDirectory;

@@ -652,6 +652,7 @@ it("C188 failed native comparison closes admission even when reference cleanup t
   vi.doMock("./freshness-pilot-day-state.mjs",async()=>({...await vi.importActual("./freshness-pilot-day-state.mjs"),
     preparePilotTestObservedNativeRegistration:async()=>operation,
     completePilotTestObservedNativeRegistration:async()=>{throw Object.assign(new Error("TEST native comparison failure"),{code:"TEST_NATIVE_COMPARE_FAILURE"});},
+    preservePilotTestOriginalRegistrationExecution:async()=>{},
     abortPilotTestObservedSigningOperation:()=>{cleanupCalls++;throw Object.assign(new Error("TEST cleanup denied"),{code:"EACCES"});},
     failPilotTestObservedSigning:()=>{closed=true;},
   }));
@@ -660,6 +661,58 @@ it("C188 failed native comparison closes admission even when reference cleanup t
     try{await day.registerAnchor({anchor:{directory,receipt:{directory}}});}catch(error){failure=error;}
     expect(closed).toBe(true);expect(cleanupCalls).toBeGreaterThan(0);
     expect(failure.code).toBe("TEST_NATIVE_COMPARE_FAILURE");expect(failure.cleanupFailure.code).toBe("EACCES");
+    expect(fs.existsSync(directory)).toBe(true);expect(fs.existsSync(anchors.currentDirectory)).toBe(false);
+  }finally{vi.doUnmock("./freshness-pilot-day-state.mjs");}
+});
+
+
+it("C190 persists the native exit before failed cleanup and preserves the primary refusal",async()=>{
+  const state=fs.realpathSync(fs.mkdtempSync(path.join(tmp,"primary-state-TEST-"))),runtime=fs.mkdtempSync(path.join(tmp,"primary-runtime-TEST-"));
+  fs.mkdirSync(path.join(runtime,"tools"));fs.writeFileSync(path.join(runtime,"tools/sync-record-release.mjs"),"process.stderr.write('TEST_PRIMARY_NATIVE_FAILURE');process.exitCode=9;\n");
+  const anchors={stagingDirectory:path.join(state,"pilot-anchors/staging"),currentDirectory:path.join(state,"pilot-anchors/current"),maxRecordReleaseAgeSeconds:600};
+  const space=renewalRoot({descriptor:{stateRoot:state,anchors,runtime:{root:runtime,rootHash:sealedRuntimeHash,applicationCheckout:path.resolve(HERE,"..")}},config:{stateRoot:state}});
+  const directory=path.join(anchors.stagingDirectory,"original-attempt");fs.mkdirSync(directory,{recursive:true,mode:0o700});
+  const operation=Object.freeze({}),owner=Object.freeze({}),order=[];let saved=null,closed=false;
+  vi.doMock("./freshness-pilot-day-state.mjs",async()=>({...await vi.importActual("./freshness-pilot-day-state.mjs"),
+    preparePilotTestObservedNativeRegistration:async()=>operation,
+    preservePilotTestOriginalRegistrationExecution:async(token,result)=>{expect(token).toBe(operation);order.push("preserve");saved={...result};},
+    abortPilotTestObservedSigningOperation:()=>{order.push("cleanup");throw Object.assign(new Error("TEST cleanup denied"),{code:"EACCES"});},
+    failPilotTestObservedSigning:()=>{closed=true;order.push("close");},
+  }));
+  try{
+    const day=bindDailyCycleEnvironment({config:space.config,root:space.root,dayOwnership:owner});
+    const result=await day.registerAnchor({anchor:{directory,receipt:{directory}}});
+    expect(saved.status).toBe(9);expect(saved.stderr).toContain("TEST_PRIMARY_NATIVE_FAILURE");
+    expect(result.status).toBe(9);expect(result.stderr).toContain("TEST_PRIMARY_NATIVE_FAILURE");expect(result.cleanupFailure).toBe("EACCES");
+    expect(closed).toBe(true);expect(order).toEqual(["preserve","cleanup","close"]);
+    expect(fs.existsSync(directory)).toBe(true);expect(fs.existsSync(anchors.currentDirectory)).toBe(false);
+  }finally{vi.doUnmock("./freshness-pilot-day-state.mjs");}
+});
+
+
+it.each([9,0])("C190 native exit%s survives diagnostic write refusal with admission closed",async(status)=>{
+  const state=fs.realpathSync(fs.mkdtempSync(path.join(tmp,"evidence-state-TEST-"))),runtime=fs.mkdtempSync(path.join(tmp,"evidence-runtime-TEST-"));
+  fs.mkdirSync(path.join(runtime,"tools"));fs.writeFileSync(path.join(runtime,"tools/sync-record-release.mjs"),"process.stderr.write('TEST_PRIMARY_NATIVE_FAILURE');process.exitCode="+status+";\n");
+  const anchors={stagingDirectory:path.join(state,"pilot-anchors/staging"),currentDirectory:path.join(state,"pilot-anchors/current"),maxRecordReleaseAgeSeconds:600};
+  const space=renewalRoot({descriptor:{stateRoot:state,anchors,runtime:{root:runtime,rootHash:sealedRuntimeHash,applicationCheckout:path.resolve(HERE,"..")}},config:{stateRoot:state}});
+  const directory=path.join(anchors.stagingDirectory,"original-attempt");fs.mkdirSync(directory,{recursive:true,mode:0o700});
+  const operation=Object.freeze({}),owner=Object.freeze({}),order=[];let closed=false;
+  vi.doMock("./freshness-pilot-day-state.mjs",async()=>({...await vi.importActual("./freshness-pilot-day-state.mjs"),
+    preparePilotTestObservedNativeRegistration:async()=>operation,
+    preservePilotTestOriginalRegistrationExecution:async()=>{order.push("preserve");throw Object.assign(new Error("TEST evidence disk full"),{code:"ENOSPC"});},
+    abortPilotTestObservedSigningOperation:()=>{order.push("cleanup");throw Object.assign(new Error("TEST cleanup denied"),{code:"EACCES"});},
+    failPilotTestObservedSigning:()=>{closed=true;order.push("close");},
+  }));
+  try{
+    const day=bindDailyCycleEnvironment({config:space.config,root:space.root,dayOwnership:owner});
+    if(status!==0){
+      const result=await day.registerAnchor({anchor:{directory,receipt:{directory}}});
+      expect(result.status).toBe(status);expect(result.stderr).toContain("TEST_PRIMARY_NATIVE_FAILURE");
+      expect(result.evidenceFailure).toBe("ENOSPC");expect(result.cleanupFailure).toBe("EACCES");
+    }else{
+      await expect(day.registerAnchor({anchor:{directory,receipt:{directory}}})).rejects.toMatchObject({code:"ENOSPC",cleanupFailure:{code:"EACCES"}});
+    }
+    expect(closed).toBe(true);expect(order).toEqual(["preserve","cleanup","close"]);
     expect(fs.existsSync(directory)).toBe(true);expect(fs.existsSync(anchors.currentDirectory)).toBe(false);
   }finally{vi.doUnmock("./freshness-pilot-day-state.mjs");}
 });

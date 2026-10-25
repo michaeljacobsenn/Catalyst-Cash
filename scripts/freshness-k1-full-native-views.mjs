@@ -279,6 +279,23 @@ export function assertOriginalFullNormalRenewalResult(result, comparison) {
   if (!normalRenewalResults.has(result) || normalRenewalResults.get(result) !== comparison) fail();
 }
 
+
+// Native FULL witnesses may contain sealed0550 directories. Unseal only this module's disposable copy.
+function removeRegistrationReferenceRoot(root){
+  if(!path.basename(root).startsWith("original-registration-reference-"))fail();
+  const walk=file=>{
+    let stat;try{stat=fs.lstatSync(file);}catch(error){if(error.code==="ENOENT")return;throw error;}
+    if(!stat.isDirectory()||stat.isSymbolicLink())return;
+    if(stat.uid!==process.getuid()||fs.realpathSync(file)!==file)fail();
+    const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_DIRECTORY|fs.constants.O_NOFOLLOW);
+    try{const owned=fs.fstatSync(fd);if(owned.dev!==stat.dev||owned.ino!==stat.ino||owned.uid!==process.getuid())fail();
+      fs.fchmodSync(fd,(owned.mode&0o777)|0o200);
+    }finally{fs.closeSync(fd);}
+    for(const name of fs.readdirSync(file))walk(path.join(file,name));
+  };
+  walk(root);fs.rmSync(root,{recursive:true,force:true});
+}
+
 /** Copy only pre-registration witness bytes. The opaque comparison authenticates the original SQL namespace. */
 export function prepareOriginalFullRegistrationReference(options) {
   const { handle, data } = parameters(options, "comparison", ["directory", "beforeFiles"]);
@@ -309,7 +326,7 @@ async function prepareRegistrationReference(comparison, data) {
     const ticket=Object.freeze({});
     registrationReferences.set(ticket,{comparison,compared,root,original,directory:root+data.directory.slice(original.length),beforeFiles:data.beforeFiles,files,phase:"PREPARED"});
     return ticket;
-  } catch(error) {fs.rmSync(root,{recursive:true,force:true});throw error;}
+  } catch(error) {removeRegistrationReferenceRoot(root);throw error;}
 }
 /** Run the unchanged native registrar on the isolated before-state, never target post-state bytes. */
 export async function deriveOriginalFullRegistrationReference(options) {
@@ -372,7 +389,7 @@ export async function deriveOriginalFullRegistrationReference(options) {
         translatedPacketPaths:paths.length,evaluationClockInputs:14,executionAuthority:false,counted:false};
     });
     registrationResults.set(result,reference);reference.phase="COMPLETE";return result;
-  } finally {fs.rmSync(root,{recursive:true,force:true});}
+  } finally {removeRegistrationReferenceRoot(root);}
 }
 /** Association only; a cloned or caller-shaped reference result is refused. */
 export function assertOriginalFullRegistrationReference(result,ticket) {
@@ -382,5 +399,5 @@ export function assertOriginalFullRegistrationReference(result,ticket) {
 /** Burn/clean only a previously prepared isolated reference, never an operational state root. */
 export function discardOriginalFullRegistrationReference(ticket) {
   const reference=registrationReferences.get(ticket);if(!reference)fail();
-  fs.rmSync(reference.root,{recursive:true,force:true});reference.phase="DISCARDED";
+  removeRegistrationReferenceRoot(reference.root);reference.phase="DISCARDED";
 }
