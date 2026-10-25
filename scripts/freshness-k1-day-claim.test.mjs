@@ -406,6 +406,25 @@ describe("observed SQL and managed-file preclaim to original canonical TEST clai
         claimedAt: new Date().toISOString(), pid: process.pid, mode: "QUALIFICATION", signingPath: config.signingPath,
         configSha256: config.configSha256, delegationSha256: null, supervisor: null, dayOwnership };
     }
+    it("settles both observed-owner signing refusals without creating reservations or changing retained state", async () => {
+      const handle = await owner();
+      await cycle(handle, async ({ recordProgress }) => {
+        await prefix(recordProgress); preparePilotTestObservedAnchorDirectory(handle);
+        createPilotTestObservedAnchorSubclaim(handle, proposed(handle));
+        const inventory = () => fs.readdirSync(root, { recursive: true }).sort().map(name => {
+          const file = path.join(root, name), stat = fs.lstatSync(file);
+          return [name, stat.mode, stat.ino, stat.isFile() ? sha(fs.readFileSync(file)) : null];
+        });
+        const before = inventory();
+        const settled = await Promise.allSettled(ids.map(async recordId => reserve(handle, recordId)));
+        expect(settled).toHaveLength(2);
+        for (const result of settled) expect(result).toMatchObject({ status: "rejected", reason: { code: "DAY_K1_SIGNING_NOT_QUALIFIED" } });
+        expect(inventory()).toEqual(before);
+        expect(fs.existsSync(path.join(journal, "record-signing-reservations"))).toBe(false);
+        expect(fs.existsSync(path.join(journal, "record-judge-signing.jsonl"))).toBe(false);
+        expect(() => assertPilotTestObservedCapturePhase(handle)).toThrow(/NEXT_PHASE_NOT_QUALIFIED/);
+      });
+    });
     it("the actual configured renewal persists the original subclaim and holds before its capture callback", async () => {
       const document = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: config.signingPath,
         stateRoot: root, ledgerPath: config.ledgerPath, appSnapshotCommit: config.appSnapshotCommit,

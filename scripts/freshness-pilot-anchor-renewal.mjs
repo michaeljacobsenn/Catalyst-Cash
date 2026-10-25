@@ -362,6 +362,7 @@ export function actionableDecisionLines(decisions) {
 }
 
 const ACTIONS = Object.freeze({
+  DAY_K1_SIGNING_NOT_QUALIFIED: "Retain the consumed TEST day and compared FULL. The observed owner stops before signing reservation; do not retry signing or renew this day. Qualify the protected signing phase before another eligible attempt.",
   DAY_K1_NEXT_PHASE_NOT_QUALIFIED: "Retain the consumed TEST day, prefix and anchor subclaim; do not retry capture or signing. Qualify the exact owned metered FULL and native-state transition before preparing another eligible day.",
   RENEWAL_CONFIGURATION_INACTIVE: "The configuration is staged INACTIVE. Activation is Michael's decision (packet rows J and K); nothing ran.",
   DELEGATION_REVOKED: "The A6 floor has revoked this lifecycle, so delegated signing is closed. A new authority lifecycle and a new delegation are required; switching to K1_SUPERVISED is the same-day alternative.",
@@ -593,6 +594,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
           || environment.receiptAttemptId(approvedBinding?.sources?.[0]?.provenanceReceiptHash) !== meteredAttemptId)
           fail("DAY_K1_METERED_RECEIPT_MISMATCH", "the signed claim must use its one original metered FULL attempt");
       }
+      // Refuse an observed TEST owner before invoking the reservation writer; keep its internal check as defense.
+      ownership.inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot: paths.root,
+        configSha256: config.configSha256, civilDate, attemptId: meteredAttemptId, binding: approvedBinding });
       const reservation = reserveRecordJudgeSigning({ journalRoot: paths.root, configSha256: config.configSha256,
         row, binding: approvedBinding, dayOwnership });
       appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString(),

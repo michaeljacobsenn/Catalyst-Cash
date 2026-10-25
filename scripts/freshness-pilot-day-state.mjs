@@ -919,6 +919,10 @@ function validSubclaim(subclaim, claim, claimSha256, config) {
 }
 export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSha256, civilDate, attemptId = null, binding = null }) {
   const owner = liveOwner(handle);
+  if (owner.observedPreclaim) {
+    verifyK1ManagedBaseline(observedOwnerContext(owner));
+    fail("DAY_K1_SIGNING_NOT_QUALIFIED");
+  }
   if (!owner.anchorConsumed || !owner.anchorClaimSha256 || journalRoot !== owner.files.journal
     || configSha256 !== owner.config.configSha256 || civilDate !== owner.files.civilDate)
     fail("DAY_SIGNING_OWNERSHIP_INVALID");
