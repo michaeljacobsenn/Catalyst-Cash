@@ -380,6 +380,35 @@ export function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
   return { set, attestations, hostApprovals };
 }
 
+/** Shared native receipt/host selection; callers supply already verified environment data; the conditional route supplies an explicit release date. */
+export function buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
+  descriptor, proofSpec, meteredAttemptId, releaseDate }) {
+  const selected = ledger.db.prepare("SELECT provenance.receipt_canonical_hash AS hash, observation.source_id AS source_id "
+    + "FROM observation_transport_provenance provenance JOIN observations observation ON observation.observation_id=provenance.observation_id "
+    + "WHERE observation.attempt_id=? ORDER BY observation.source_id, provenance.ordinal").all(meteredAttemptId)
+    .filter((row) => cohortSourceIds.includes(row.source_id));
+  const covered = sortedUnique(selected.map((row) => row.source_id));
+  if (JSON.stringify(covered) !== JSON.stringify(cohortSourceIds) || selected.some((row) => !HASH.test(row.hash || ""))) {
+    fail("METERED_ATTEMPT_COHORT_INCOMPLETE", `the metered attempt holds receipts for ${covered.length} of ${cohortSourceIds.length} cohort sources`);
+  }
+  const evidence = cohortSourceIds.map((sourceId) => verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId }));
+  const date = releaseDate ?? new Date().toISOString().slice(0, 10);
+  return {
+    ledger, exporter: modules.exporter, html: modules.html, recordControl: modules.recordControl,
+    hashJson: modules.control.hashJson, plan, records,
+    selectedReceiptCanonicalHashes: selected.map((row) => row.hash),
+    sourceIdForRecord: (record) => sourceByRecord.get(record.surfaceId + "\u0000" + record.recordId)?.sourceId
+      ?? fail("PILOT_COHORT_SOURCE_UNRESOLVED", `${record.surfaceId}/${record.recordId}`),
+    hostAttestations: evidence.flatMap((entry) => entry.attestations),
+    hostApprovals: evidence.flatMap((entry) => entry.hostApprovals),
+    approvalSets: evidence.map((entry) => entry.set),
+    releaseId: `scoped-pilot-anchor-${date}-${sha256(meteredAttemptId).slice(0, 12)}`,
+    guidance: { ...descriptor.guidance }, proofSpec,
+    reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION,
+    directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
+  };
+}
+
 function readVerifiedPacket(read, field) {
   let result;
   try { result = read(); } catch (error) { fail("PILOT_HOST_EVIDENCE_UNVERIFIED", String(error?.message || error).slice(0, 300)); }
@@ -778,30 +807,8 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
         const state = originalCaptures.get(captureAttempt);
         if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
         if (typeof meteredAttemptId !== "string" || !ID.test(meteredAttemptId)) fail("METERED_ATTEMPT_REQUIRED");
-        const selected = ledger.db.prepare("SELECT provenance.receipt_canonical_hash AS hash, observation.source_id AS source_id "
-          + "FROM observation_transport_provenance provenance JOIN observations observation ON observation.observation_id=provenance.observation_id "
-          + "WHERE observation.attempt_id=? ORDER BY observation.source_id, provenance.ordinal").all(meteredAttemptId)
-          .filter((row) => cohortSourceIds.includes(row.source_id));
-        const covered = sortedUnique(selected.map((row) => row.source_id));
-        if (JSON.stringify(covered) !== JSON.stringify(cohortSourceIds) || selected.some((row) => !HASH.test(row.hash || ""))) {
-          fail("METERED_ATTEMPT_COHORT_INCOMPLETE", `the metered attempt holds receipts for ${covered.length} of ${cohortSourceIds.length} cohort sources`);
-        }
-        const evidence = cohortSourceIds.map((sourceId) => verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId }));
-        const releaseDate = new Date().toISOString().slice(0, 10);
-        return {
-          ledger, exporter: modules.exporter, html: modules.html, recordControl: modules.recordControl,
-          hashJson: modules.control.hashJson, plan, records,
-          selectedReceiptCanonicalHashes: selected.map((row) => row.hash),
-          sourceIdForRecord: (record) => sourceByRecord.get(record.surfaceId + "\u0000" + record.recordId)?.sourceId
-            ?? fail("PILOT_COHORT_SOURCE_UNRESOLVED", `${record.surfaceId}/${record.recordId}`),
-          hostAttestations: evidence.flatMap((entry) => entry.attestations),
-          hostApprovals: evidence.flatMap((entry) => entry.hostApprovals),
-          approvalSets: evidence.map((entry) => entry.set),
-          releaseId: `scoped-pilot-anchor-${releaseDate}-${sha256(meteredAttemptId).slice(0, 12)}`,
-          guidance: { ...descriptor.guidance }, proofSpec,
-          reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION,
-          directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
-        };
+        return buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
+          descriptor, proofSpec, meteredAttemptId });
       },
       recordJudgeSign: (...args) => {
         const state = originalCaptures.get(captureAttempt);

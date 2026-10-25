@@ -100,7 +100,13 @@ async function withModel(state, context, namespace, operation) {
       try { const result = run(); if (result?.then || index !== vector.length || sqlDigest(ledger.db, state.tables) !== before) fail(); return copy(result); }
       finally { active = false; vector = []; }
     };
-    const result = operation(ledger, native, sample);
+    const before = sqlDigest(ledger.db, state.tables);
+    if (context.assemblyClocks) { vector = context.assemblyClocks; index = 0; active = true; }
+    let result;
+    try {
+      result = await operation(ledger, native, sample);
+      if (context.assemblyClocks && index !== vector.length || sqlDigest(ledger.db, state.tables) !== before) fail();
+    } finally { active = false; vector = []; }
     if (integrity.verifyRuntimePackageIntegrity({ root }).rootHash !== runtimeRootHash) fail();
     return freeze({ ...result, atRestRuntimeRootHash: runtimeRootHash, nativePolicyEvaluation: true, predictedSqlOnly: true,
       preRetentionProvenanceQualified: false, completeSqlAndFiles: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
@@ -152,4 +158,75 @@ export async function deriveOriginalFullPredictedRetentionPins(options) {
   return withModel(state, data, data.stateRoot, (ledger, _native, sample) => ({
     type: "ORIGINAL_FULL_PREDICTED_RETENTION_PINS_TEST_ONLY", pins: sample([], () => ledger.retentionPins()), originalClockInputs: 0,
   }));
+}
+
+/** Fixed conditional assembly over the compared predicted SQL, never a live-owner continuation or signer. */
+export async function deriveOriginalFullComparedUnsignedAssembly(options) {
+  if (arguments.length !== 1) fail();
+  const { handle, data: copied } = parameters(options, "comparison", ["generatedAt", "evaluationClocks", "proofSpec", "guidance", "stagingDirectory"]);
+  if (Object.hasOwn(copied, "runtimeRootHash")) fail();
+  const data = JSON.parse(JSON.stringify(copied));
+  const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
+  const compared = readOriginalFullComparedModel(handle), root = compared.stateRoot;
+  if (!iso(data.generatedAt) || data.generatedAt < compared.completedAt
+    || Date.parse(data.generatedAt) - Date.parse(compared.completedAt) > 60000
+    || typeof data.stagingDirectory !== "string" || !path.isAbsolute(data.stagingDirectory)
+    || path.resolve(data.stagingDirectory) !== data.stagingDirectory || !data.stagingDirectory.startsWith(root + path.sep)) fail();
+  clockVector(data.evaluationClocks, 12);
+  if (data.evaluationClocks.some(at => at < compared.completedAt || at > data.generatedAt)) fail();
+  const { A6_PILOT_SCOPES, isExactA6PilotScope } = await import("../shared/a6PilotScopes.js");
+  const { buildPilotEnvironmentAssemblyInputs, registeredSources, sourceForRecord } = await import("./freshness-pilot-environment.mjs");
+  const { validatePilotProofSpec } = await import("./freshness-pilot-proof-spec.mjs");
+  const { PILOT_GUIDANCE_CONTRACT_VERSION } = await import("./freshness-pilot-bootstrap.mjs");
+  const { snapshotRecordJudgeSigningRequest } = await import("./freshness-record-signing-reservation.mjs");
+  const { assemblePilotAnchorFromPublishedAttempt } = await import("./freshness-pilot-anchor-build.mjs");
+  const proofSpec = validatePilotProofSpec(data.proofSpec), scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
+  const recordIds = A6_PILOT_SCOPES[scope].recordIds;
+  return withModel(compared.sqlModel.expected, { ...compared.nativeContext, assemblyClocks: data.evaluationClocks }, root, async (ledger, control) => {
+    ledger.db.exec("PRAGMA query_only=ON");
+    const load = name => import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot, "lib", name)).href);
+    const modules = { control, recordControl: await load("record-control.mjs"), exporter: await load("watcher-transport-export.mjs"),
+      html: await load("catalog-record-html-proof.mjs"), approvals: await load("official-host-approval-set.mjs"),
+      host: await load("host-attestation.mjs"), reconciliation: await load("record-denominator-reconciliation.mjs") };
+    const registered = modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date(data.generatedAt) });
+    // This fixed first-FULL profile has no prior release proof bindings; native closure verifies the matching zero bridge count.
+    if (registered.manifest.rawEvidenceBreadth.numerator !== 0 || registered.plan.recordCount !== 341
+      || data.guidance?.contractVersion !== PILOT_GUIDANCE_CONTRACT_VERSION
+      || registered.manifest.automaticGuidanceControlContractHash !== data.guidance.controlContractHash
+      || registered.manifest.automaticGuidanceEnforcementBundleHash !== data.guidance.enforcementBundleHash) fail();
+    const plan = registered.plan, records = plan.records.filter(record => recordIds.includes(record.recordId));
+    if (records.length !== 2 || !isExactA6PilotScope(scope, plan.records.filter(record => record.transportEligible).map(record => record.recordId))) fail();
+    const sources = registeredSources(ledger), sourceByRecord = new Map(records.map(record => [record.surfaceId + "\u0000" + record.recordId, sourceForRecord(sources, record)]));
+    const cohortSourceIds = [...new Set([...sourceByRecord.values()].map(source => source.sourceId))].sort();
+    if (sources.length !== 2 || cohortSourceIds.length !== 2 || !equal(sources.map(source => source.sourceId), cohortSourceIds)) fail();
+    const inputs = buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
+      descriptor: { anchors: { stagingDirectory: data.stagingDirectory }, guidance: data.guidance }, proofSpec,
+      meteredAttemptId: compared.attemptId, releaseDate: data.generatedAt.slice(0, 10) });
+    const requests = [], promises = [], holdCode = "K1_FULL_UNSIGNED_ASSEMBLY_TEST_HELD";
+    const signRecordJudge = request => {
+      const pending = (async () => { requests.push(snapshotRecordJudgeSigningRequest(request));
+        throw Object.assign(new Error(holdCode), { code: holdCode }); })();
+      promises.push(pending); return pending;
+    };
+    let held = false, settled;
+    try {
+      await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: compared.appSnapshotCommit,
+        generatedAt: data.generatedAt, signRecordJudge });
+    } catch (error) { if (error.code !== holdCode) throw error; held = true; }
+    finally { settled = await Promise.allSettled(promises); }
+    if (!held || requests.length !== 2 || settled.length !== 2 || settled.some(result => result.status !== "rejected" || result.reason?.code !== holdCode)) fail();
+    requests.sort((a, b) => a.index - b.index);
+    const bridgeHash = hash(JSON.stringify(requests[0].bridge.document));
+    if (!equal(requests.map(request => request.index), [0, 1])
+      || !equal(requests.map(request => request.binding.recordId).sort(), [...recordIds].sort())
+      || requests.some(request => request.binding.surfaceId !== "REWARDS_CATALOG" || request.recordContractHash !== plan.recordContractHash
+        || request.approvedAt !== data.generatedAt || hash(JSON.stringify(request.bridge.document)) !== bridgeHash
+        || request.resolution.errors.length || request.resolution.warnings.length
+        || request.resolution.resolvedAssertions !== request.binding.assertions.length
+        || request.binding.sources.length !== 1 || !cohortSourceIds.includes(request.binding.sources[0].sourceId))) fail();
+    return { type: "ORIGINAL_FULL_CONDITIONAL_UNSIGNED_ASSEMBLY_HELD_TEST_ONLY", attemptId: compared.attemptId,
+      nativeAssemblyReached: true, unsignedBindings: 2, recordIds: [...recordIds].sort(), unsignedBridgeHash: bridgeHash,
+      evaluationClockInputs: 12, heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
+      completeSqlAndFiles: false, inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, captureAllowed: false };
+  });
 }

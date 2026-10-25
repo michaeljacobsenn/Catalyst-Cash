@@ -9,6 +9,8 @@ import {deriveOriginalFullPredictedRetentionPins,deriveOriginalFullPredictedWork
 import {predictOriginalFullFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {predictOriginalFullArtifactBytes} from "./freshness-k1-full-artifact-bytes.mjs";
 import {assertOriginalFullFiles} from "./freshness-k1-full-files.mjs";
+const comparedModels=new WeakMap();
+const frozen=value=>{if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.values(value).forEach(frozen);Object.freeze(value);}return value;};
 const fail=()=>{throw new Error("K1_FULL_PREDICTION_CONNECTION_REFUSED");};
 const equal=(a,b)=>canonical(a)===canonical(b);
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
@@ -54,6 +56,12 @@ export async function assertOriginalFullPredictionConnection(options){
   const artifactBytes={artifacts:artifactModel.artifacts,cacheText:artifactModel.cacheText,latestText:artifactModel.latestText,heartbeatText:artifactModel.heartbeatText};
   assertOriginalFullFiles({tailModel:sqlModel,actualSql:input.logicalAfter,before:input.filesBefore,after:input.filesAfter,stateRoot:root,attemptId:id,artifactBytes,
     observations:witnesses.verified.observations,objects:witnesses.objects,proofPath:input.proofPath,proofBytes:input.proofBytes});
-  return Object.freeze({type:"ORIGINAL_FULL_CONDITIONAL_PREDICTION_CONNECTION_MATCH_TEST_ONLY",comparedTables:23,artifactCount:8,zeroDeletionPredicted:true,
+  const result=Object.freeze({type:"ORIGINAL_FULL_CONDITIONAL_PREDICTION_CONNECTION_MATCH_TEST_ONLY",comparedTables:23,artifactCount:8,zeroDeletionPredicted:true,
     completeSqlAndFiles:false,inputOwnerProvenanceQualified:false,ownerContinuationAllowed:false,executionAuthority:false,captureAllowed:false,counted:false});
+  comparedModels.set(result,frozen({sqlModel,nativeContext:context,stateRoot:root,attemptId:id,completedAt:w.completedAt,appSnapshotCommit:witnesses.release.appSnapshotCommit}));
+  return result;
+}
+/** A model association only; even a genuine conditional result supplies no owner or execution authority. */
+export function readOriginalFullComparedModel(result){
+  if(!comparedModels.has(result))fail();return comparedModels.get(result);
 }
