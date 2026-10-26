@@ -266,10 +266,9 @@ export async function preparePilotK1ObservedTestChallenge(input) {
 
 /** Complete genuine observed TEST facts, internally projected into the original challenge and observed baseline. */
 export async function preparePilotK1MappedObservedTestChallenge(input) {
-  const { config, qualification, observation } = k1Data(input, ["config", "qualification", "observation"]);
+  const { qualification, observation } = k1Data(input, ["qualification", "observation"]);
+  const projection = projectProtectedPreclaimChallengeContext(observation), config = projection.config;
   assertPilotTestDayConfinement(config, qualification);
-  const projection = projectProtectedPreclaimChallengeContext(observation);
-  if (!Object.entries(projection.config).every(([key, value]) => config[key] === value)) fail("DAY_K1_OBSERVED_CONFIG_MISMATCH");
   const prepared = await preparePilotK1ObservedTestChallenge({ config, qualification, context: projection.context, route: "DAILY" });
   projectProtectedPreclaimChallengeContext(observation); // Revalidate the original facts after the real logical-snapshot await.
   return prepared;

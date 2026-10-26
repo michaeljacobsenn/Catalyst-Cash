@@ -255,11 +255,16 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(observed.missing).not.toContain("PROTECTED_SELECTION_MISSING");
     expect(projected.context.stageDigest).toBe(f.complete.stage.selectionHash);
     expect(projected.context.sourceWindowDigest).toBe(observed.stableBindings.window.recordSha256);
-    const config = readAnchorRenewalConfiguration(f.root), prepared = await preparePilotK1MappedObservedTestChallenge({ config, qualification: {}, observation: observed });
+    const config = readAnchorRenewalConfiguration(f.root), prepared = await preparePilotK1MappedObservedTestChallenge({ qualification: {}, observation: observed });
     expect(prepared.challenge.authorityDigest).toBe(observed.stableBindings.local.authorityHash);
+    await expect(preparePilotK1MappedObservedTestChallenge({ qualification: {}, observation: observed,
+      config: { ...config, expectedHosts: ["foreign.example", "other.example"] } })).rejects.toThrow("DAY_K1_DATA_REQUIRED");
+    expect(projected.config.expectedHosts).toEqual(config.expectedHosts);
+    expect(projected.config.maximumStarts).toBe(config.maximumStarts);
+    expect(projected.config.signingPath).toBe(config.signingPath);
     expect(prepared.challenge.floorDigest).toBe(digest(f.anchors.floor));
     for (const copy of [{ ...observed }, JSON.parse(JSON.stringify(observed))])
-      await expect(preparePilotK1MappedObservedTestChallenge({ config, qualification: {}, observation: copy })).rejects.toThrow("ORIGINAL_OBSERVATION_REQUIRED");
+      await expect(preparePilotK1MappedObservedTestChallenge({ qualification: {}, observation: copy })).rejects.toThrow("ORIGINAL_OBSERVATION_REQUIRED");
     reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle });
     const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");

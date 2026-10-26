@@ -8,6 +8,7 @@ import { scanGeneratedContent } from "../scan-generated-content.mjs";
 import { canonicalCatalogJson } from "../../shared/catalogEnvelopeSignature.js";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), windows = new WeakMap();
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const directoryIdentity = root => { const s = fs.lstatSync(root); return [s.dev, s.ino, s.uid, s.mode].join("|"); };
 const fail = code => { throw new TypeError("preclaim TEST window: " + code); };
 const MODULES = ["shared/a6FreshnessCapacity.js", "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js",
   "scripts/acquisition-approved-extension.mjs", "scripts/catalog-refresh-grant-policy.mjs", "scripts/acquisition-freshness-reservation.mjs",
@@ -56,13 +57,14 @@ export async function prepareCurrent341PreclaimWindowForTest(root, at) {
     operatingCeilingBefore: 913, operatingCeiling: 1133, globalCeiling: 1250, reservationStarts: 103,
     programmeStarts: 72, reserveStarts: 31, scope: c.scope, phaseMaxima: design.phaseMaxima };
   fs.writeFileSync(recordFile, canonicalCatalogJson(record), { flag: "wx", mode: 0o600 }); files.set(recordFile, capture(recordFile));
-  const capability = Object.freeze({}); windows.set(capability, { root, options, data, files, capacity, api, recordFile });
+  const capability = Object.freeze({}); windows.set(capability, { root, rootIdentity: directoryIdentity(root), options, data, files, capacity, api, recordFile });
   readCurrent341PreclaimWindowForTest(capability, { ledgerPath: c.ledgerPath }); return capability;
 }
 /** Revalidates exact source copies and record bytes. Its result is TEST provenance, never recorded production authority. */
 export function readCurrent341PreclaimWindowForTest(capability, { ledgerPath }) {
   const entry = windows.get(capability); if (!entry || ledgerPath !== entry.data.descriptor.ledgerPath) fail("ORIGINAL_WINDOW_REQUIRED");
   validateCurrent884TestData(entry.data, entry.options);
+  if (directoryIdentity(entry.root) !== entry.rootIdentity) fail("ROOT_CHANGED");
   for (const [file, previous] of entry.files) { const current = capture(file); if (current.sha256 !== previous.sha256 || current.identity !== previous.identity) fail("INPUT_CHANGED"); }
   const record = JSON.parse(capture(entry.recordFile).bytes), now = new Date();
   const bytes = capture(ledgerPath).bytes, history = entry.api.inspectProspectiveWindowStartHistory(record, bytes, ledgerPath);

@@ -425,7 +425,7 @@ async function inspect(input, dependencies, test) {
     executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
     authenticatedProductionProvider: false, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
-  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, stableBindingDigest: observation.stableBindingDigest });
+  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest });
   return observation;
 }
 /** Read-only origin/unchanged-input proof, never a freshness lease, provider approval or day-owner constructor. */
@@ -465,7 +465,6 @@ export function projectProtectedPreclaimChallengeContext(observation) {
     stageDigest: b.stage.selectionHash, manifestDigest: b.stage.manifestDigest, tupleDigest: b.stage.tupleDigest,
     authorityDigest: b.local.authorityHash, floorDigest: digest(b.workerExpected.floor),
     sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
-    protectedContextDigest: origin.stableBindingDigest }, config: { stateRoot: b.paths.stateRoot, ledgerPath: b.paths.acquisitionLedger,
-    configSha256: b.configSha256, appSnapshotCommit: b.appSnapshotCommit, ownerPrincipalId: b.ownerPrincipalId, ownerEpoch: b.ownerEpoch },
+    protectedContextDigest: origin.stableBindingDigest }, config: observations.get(observation).config,
     executionAuthority: false, claimAllowed: false, launchAllowed: false });
 }
