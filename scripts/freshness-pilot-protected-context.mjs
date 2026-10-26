@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { types } from "node:util";
 import { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
 import { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE, trustPolicies } from "./freshness-pilot-environment.mjs";
-import { captureExactInputs, verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { captureExactInputs, verifyExactTuple, EXACT_GENERATED_INPUTS } from "./freshness-exact-tuple.mjs";
 import { readExecutableSelectionContext } from "./option-b-protected-selection.mjs";
 import { readAuthenticatedScopedContext } from "./freshness-scoped-admission.mjs";
 import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
@@ -15,6 +15,7 @@ import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { inspectRecordedProspectiveStartHistory } from "./acquisition-prospective-window.mjs";
+import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
@@ -236,7 +237,10 @@ async function inspect(input, dependencies, test) {
   const implementationRoot = test ? input.implementationRoot : ROOT;
   if (test && !implementationRoot.startsWith(root + path.sep)) fail("PRIVATE_TEST_IMPLEMENTATION_REQUIRED");
   const implementationIdentity = identity(fs.lstatSync(implementationRoot, { bigint: true }));
-  const implementation = captureExactInputs(implementationRoot, config.implementationCommit);
+  const implementation = captureExactInputs(implementationRoot, config.implementationCommit, { generated: test });
+  if (test) for (const name of EXACT_GENERATED_INPUTS) {
+    const file = path.join(implementationRoot, name); if (fs.existsSync(file)) guard.watch(file, false);
+  }
   if (implementation.digest !== config.implementationInputDigest) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
   for (const [name, expected] of Object.entries(implementation.files))
     if (guard.watch(path.join(implementationRoot, name), false).sha256 !== expected.sha256) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
@@ -341,7 +345,9 @@ async function inspect(input, dependencies, test) {
   const ledgerBytes = guard.watch(config.ledgerPath), ledger = readAcquisitionLedger(config.ledgerPath);
   guard.verify();
   if (ledger.malformed) fail("ACQUISITION_LEDGER_INVALID");
-  const window = inspectRecordedProspectiveStartHistory(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+  const window = test && dependencies.testWindow
+    ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
+    : inspectRecordedProspectiveStartHistory(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
   if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
   if (test && input.workerAnchorFile !== null) {
     if (!input.workerAnchorFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
@@ -388,8 +394,10 @@ async function inspect(input, dependencies, test) {
     || identity(fs.lstatSync(applicationRoot, { bigint: true })) !== applicationIdentity
     || identity(fs.lstatSync(implementationRoot, { bigint: true })) !== implementationIdentity
     || captureExactInputs(applicationRoot, config.appSnapshotCommit).digest !== application.digest
-    || captureExactInputs(implementationRoot, config.implementationCommit).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
+    || captureExactInputs(implementationRoot, config.implementationCommit, { generated: test }).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
     workerAdoptionState?.verifyCurrent();
+    if (test && dependencies.testWindow && !same(readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath }), window))
+      fail("OBSERVED_TEST_WINDOW_CHANGED");
   };
   verifyObservation();
   const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
@@ -442,6 +450,22 @@ export function inspectProtectedPreclaimContextForTest(input, dependencies) {
   const pins = snapshot(dependencies.pinnedKeys), witness = dependencies.witnessDependencies;
   const witnessDependencies = { pinnedKeys: snapshot(witness.pinnedKeys), fetch: witness.fetch,
     readCredential: witness.readCredential, randomBytes: witness.randomBytes, clock: witness.clock };
-  return inspect(input, { readSelection: dependencies.readSelection, pinnedKeys: pins,
+  return inspect(input, { readSelection: dependencies.readSelection, pinnedKeys: pins, testWindow: dependencies.testWindow ?? null,
     witness: request => inspectWorkerAuthorityWitnessForTest(request, witnessDependencies) }, true);
+}
+
+/** Internally derives complete observed challenge facts only. This data projection creates no nonce, owner or authority. */
+export function projectProtectedPreclaimChallengeContext(observation) {
+  const origin = inspectProtectedPreclaimObservationOrigin(observation), b = observation.stableBindings;
+  if (!b.stage || !b.local || b.selected?.registration.recordDenominator !== 341 || !b.workerExpected
+    || !observation.evidence.workerObservation?.authenticated || !observation.evidence.workerObservation.activeAuthorityCurrent
+    || !b.window?.record || b.window.status !== "CONFINED_TEST_CURRENT_WINDOW_METADATA_ONLY"
+    || origin.mode !== "TEST_COMPONENT_COMPOSITION_ONLY") fail("COMPLETE_OBSERVED_CHALLENGE_FACTS_REQUIRED");
+  return snapshot({ mode: "CONFINED_TEST_OBSERVED_PROJECTION", context: {
+    stageDigest: b.stage.selectionHash, manifestDigest: b.stage.manifestDigest, tupleDigest: b.stage.tupleDigest,
+    authorityDigest: b.local.authorityHash, floorDigest: digest(b.workerExpected.floor),
+    sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
+    protectedContextDigest: origin.stableBindingDigest }, config: { stateRoot: b.paths.stateRoot, ledgerPath: b.paths.acquisitionLedger,
+    configSha256: b.configSha256, appSnapshotCommit: b.appSnapshotCommit, ownerPrincipalId: b.ownerPrincipalId, ownerEpoch: b.ownerEpoch },
+    executionAuthority: false, claimAllowed: false, launchAllowed: false });
 }

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
-import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, inspectProtectedPreclaimObservationOrigin, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS } from "./freshness-pilot-protected-context.mjs";
+import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, inspectProtectedPreclaimObservationOrigin, projectProtectedPreclaimChallengeContext, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS } from "./freshness-pilot-protected-context.mjs";
 import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
 import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
@@ -25,8 +25,13 @@ import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { buildDisposableContract, buildDisposableSelector, deriveDisposableManifest, verifyReviewedCandidate } from "./disposable-governed-tuple.mjs";
 import { writeCurrent884GeneratedSources } from "./test-helpers/current884-anchor-fixture.mjs";
 
+import { prepareCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
+import { preparePilotK1MappedObservedTestChallenge, reservePilotK1TestPresenceAttempt, claimPilotK1TestDay, readPilotDayState } from "./freshness-pilot-day-state.mjs";
+import { readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
+import { K1_TOUCHID_KEY_ID } from "./freshness-k1-presence.mjs";
 const REPO = fs.realpathSync(new URL("../", import.meta.url));
-const ENABLED = process.env.C117_TEST_COMPONENTS === "1";
+const COMPLETE = process.env.C205_COMPLETE_TEST_CONTEXT === "1";
+const ENABLED = process.env.C117_TEST_COMPONENTS === "1" || COMPLETE;
 const PRIOR = process.env.CURRENT341_TEST_PRIOR_RUNTIME;
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", IDS = A6_PILOT_SCOPES[SCOPE].recordIds;
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -57,7 +62,7 @@ function remove(root) {
 }
 const run = (overrides = {}, input = f.input) => inspectProtectedPreclaimContextForTest(input, { ...f.dependencies, ...overrides });
 afterEach(() => { vi.restoreAllMocks(); for (const restore of restorations.splice(0).reverse()) restore(); });
-afterAll(() => { f?.cleanupGenerated?.(); f?.native?.cleanup(); remove(f?.root); remove(f?.maintenanceRoot); });
+afterAll(() => { vi.useRealTimers(); f?.cleanupGenerated?.(); f?.native?.cleanup(); remove(f?.root); remove(f?.maintenanceRoot); });
 
 it("keeps root-only production inspection and empty independently recorded Worker anchors", async () => {
   expect(inspectProtectedPreclaimContext.length).toBe(1);
@@ -86,6 +91,13 @@ it("C202 refuses copied/serialized/getter/proxy observations without evaluating 
   expect(calls).toBe(0);
 });
 
+it("C205 rejects absent or forged original complete-context/window facts without fabricating a projection", async () => {
+  expect(() => projectProtectedPreclaimChallengeContext({})).toThrow("ORIGINAL_OBSERVATION_REQUIRED");
+  const reader = await import("./option-b-protected-selection.mjs");
+  for (const input of [{ root: "/not-opened", capability: {} }, { root: "/not-opened", capability: {}, allowTemp: true }])
+    await expect(reader.readCurrent341PreclaimSelectionForTest(input)).rejects.toThrow();
+});
+
 describe.runIf(ENABLED)("genuine signed/native exact-two component families; selected stage remains missing", () => {
   beforeAll(async () => {
     const commit = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }).trim();
@@ -98,30 +110,53 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     execFileSync("/usr/bin/git", ["checkout", "--quiet", "--detach", commit], { cwd: implementationRoot });
     execFileSync("/usr/bin/git", ["clone", "--quiet", "--shared", "--no-checkout", REPO, applicationRoot]);
     execFileSync("/usr/bin/git", ["checkout", "--quiet", "--detach", commit], { cwd: applicationRoot });
+    const applicationCommit = COMPLETE ? "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8" : commit;
+    if (COMPLETE) execFileSync("/usr/bin/git", ["checkout", "--quiet", "--detach", applicationCommit], { cwd: applicationRoot });
     const implementation = captureExactInputs(implementationRoot, commit);
+    let complete = null;
+    if (COMPLETE) {
+      if (!PRIOR || !process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT) throw Error("C205_FIXED_REUSE_INPUTS_REQUIRED");
+      // Genuine fixture time only. Test keys/window confer no live authority; no global clock override.
+      const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+      if (hour < 9) throw Error("C205_ACTUAL_ELIGIBLE_TEST_WINDOW_REQUIRED");
+      linkExistingTestDependencies(REPO, implementationRoot); linkExistingTestDependencies(REPO, applicationRoot);
+      const gateRoot = path.join(root, "bounded-offline-current884-preclaim"); fs.mkdirSync(gateRoot, { mode: 0o700 });
+      const gate = await import(pathToFileURL(path.join(implementationRoot, "scripts/test-helpers/current341-scoped-gate-fixture.mjs")).href);
+      const prepared = await gate.prepareCurrent341ScopedGateFixture({ root: gateRoot, applicationRoot,
+        priorRuntime: PRIOR, evidenceRoot: process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT, implementationCommit: commit });
+      const c = prepared.context, derivative = await import(pathToFileURL(path.join(implementationRoot, "scripts/test-helpers/current341-test-derivative.mjs")).href);
+      const options = { applicationRoot, implementationRoot, candidateRoot: c.candidateRoot, root: gateRoot,
+        at: c.data.descriptor.fixtureAt, exactTuple: c.tuple, basisManifestFile: c.gate.basisManifestFile, basisTupleFile: c.gate.basisTupleFile };
+      const capability = await derivative.authenticateCurrent341TestDerivative(fs.readFileSync(c.gate.manifestFile), options);
+      const selector = await import(pathToFileURL(path.join(implementationRoot, "scripts/disposable-option-b-protected-selection.mjs")).href);
+      const stage = await selector.verifyExecutableSelection(c.gate.stageDirectory);
+      const testWindow = await prepareCurrent341PreclaimWindowForTest(gateRoot, c.data.descriptor.fixtureAt);
+      complete = { c, stage, selector, capability, testWindow, manifest: JSON.parse(fs.readFileSync(c.gate.manifestFile)) };
+    }
     const now = new Date(), timestamp = new Date(now.getTime() - 15000).toISOString();
-    const native = await createDisposableNativeRewards({ now: timestamp, snapshot: commit, parent: root, selected: IDS });
+    const native = await createDisposableNativeRewards({ now: timestamp, snapshot: commit, parent: root, selected: IDS,
+      ...(complete ? { watcherRuntimePackageRootHash: complete.stage.candidate.rootHash } : {}) });
     f.native = native;
     const nativeAuthority = await prepareDisposableNativeRegistry(native, timestamp);
-    const governed = await buildGovernedPilotRelease({ root: path.join(root, "governed"), snapshot: commit, now: timestamp });
+    const governed = await buildGovernedPilotRelease({ root: path.join(root, "governed"), snapshot: applicationCommit, now: timestamp, ...(complete ? { runtime: path.join(complete.stage.directory, "runtime") } : {}) });
     const governance = await native.native("lib/governed-release.mjs");
     const bundle = governance.readGovernedReleaseBundle({ bundleRoot: governed.bundle, bindingReceiptPath: governed.binding,
       expectedAppCommit: commit, trustedNow: now, maxBundleAgeMs: 600000 });
     native.manifest = { ...governance.buildGovernedWatcherManifest(bundle).manifest, sources: native.sources };
     native.ledger.syncManifest(native.manifest); governance.registerGovernedRelease(native.ledger, bundle);
-    const release = await completeDisposableNativeRelease(native, { now: timestamp, snapshot: commit, authority: nativeAuthority });
+    const release = await completeDisposableNativeRelease(native, { now: timestamp, snapshot: applicationCommit, authority: nativeAuthority });
     const recordControl = await native.native("lib/record-control.mjs");
-    recordControl.registerCatalogRecordRelease({ ledger: native.ledger, directory: release.directory, expectedAppCommit: commit, now });
+    recordControl.registerCatalogRecordRelease({ ledger: native.ledger, directory: release.directory, expectedAppCommit: applicationCommit, now });
     const observation = await inspectPilotReadonlySelectedContext({ stateRoot: native.stateRoot, nativeRuntimeRoot: native.runtimeRoot,
       watcherRuntimePackageRootHash: native.ledger.watcherTransportRuntimePackageRootHash, officialHostTrustPolicy: native.trust.trustPolicy,
       watcherTransportTrustPolicy: { trustStorePath: native.transport.context.trustStore.trustStorePath,
         expectedTrustStoreHash: native.transport.context.trustStore.canonicalHash } });
-    const ledgerPath = path.join(root, "historical431-TEST-ledger.jsonl");
-    const seed = fs.readFileSync(path.join(REPO, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"), "utf8").split("\n").slice(0, 431).join("\n") + "\n";
-    write(ledgerPath, seed);
-    const selectionRoot = path.join(root, "selection"); fs.mkdirSync(selectionRoot, { mode: 0o700 });
+    const ledgerPath = complete ? complete.c.data.descriptor.ledgerPath : path.join(root, "historical431-TEST-ledger.jsonl");
+    const seed = complete ? fs.readFileSync(ledgerPath, "utf8") : fs.readFileSync(path.join(REPO, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"), "utf8").split("\n").slice(0, 431).join("\n") + "\n";
+    if (!complete) write(ledgerPath, seed);
+    const selectionRoot = complete ? path.join(complete.c.root, "preclaim-selection") : path.join(root, "selection"); fs.mkdirSync(selectionRoot, { mode: 0o700 });
     const maintenanceRoot = fs.realpathSync(fs.mkdtempSync(path.join(REPO, "tmp", "preclaim-context-TEST-"))); f.maintenanceRoot = maintenanceRoot;
-    const policyFile = path.join(root, "policy.json"), authorityFile = path.join(root, "authority.json");
+    const policyFile = path.join(root, "policy.json"), authorityFile = complete ? path.join(complete.c.root, "preclaim-authority.json") : path.join(root, "authority.json");
     const watcherEnvironment = {
       CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: native.trust.trustPolicy.trustStorePath,
       CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: native.trust.trustPolicy.expectedTrustStoreHash,
@@ -131,13 +166,13 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     };
     const hosts = [...new Set(observation.selected.flatMap(row => row.approvedHosts))].sort();
     const configuration = { schemaVersion: 2, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
-      stateRoot: native.stateRoot, ledgerPath, appSnapshotCommit: commit, implementationCommit: commit,
+      stateRoot: native.stateRoot, ledgerPath, appSnapshotCommit: applicationCommit, implementationCommit: commit,
       implementationInputDigest: implementation.digest, ownerPrincipalId: "controller-owner", ownerEpoch: 1,
       expectedHosts: hosts, expectedSourceCount: 2, maximumStarts: 4, environmentModule: null, environmentModuleSha256: null,
       delegation: null, revocation: null };
     write(path.join(root, "pilot-anchor-renewal.json"), configuration);
-    const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: commit,
-      runtime: { root: native.runtimeRoot, rootHash: native.ledger.watcherTransportRuntimePackageRootHash, applicationCheckout: applicationRoot },
+    const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: applicationCommit,
+      runtime: { root: complete ? path.join(complete.stage.directory, "runtime") : native.runtimeRoot, rootHash: native.ledger.watcherTransportRuntimePackageRootHash, applicationCheckout: applicationRoot },
       governedRelease: { binding: governed.binding, bundle: governed.bundle, maxBundleAgeSeconds: 600 }, watcherEnvironment,
       cohort: { hosts, recordIds: [...IDS] }, recordJudge: { credentialId: "TEST-judge", credentialRef: "file:/TEST-never-resolve", principalId: "TEST-judge" },
       anchors: { currentDirectory: path.join(native.stateRoot, "anchors/current"), stagingDirectory: path.join(native.stateRoot, "anchors/staged"), maxRecordReleaseAgeSeconds: 600 },
@@ -148,7 +183,8 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     write(path.join(root, "pilot-environment.json"), descriptor);
     const material = await signingMaterial(), pins = { [KEY_ID]: material.appPublicKeySpki };
     const policy = await makePolicy(material, { now, standingPolicy: await makeStandingPolicy(material, { now }) });
-    Object.assign(policy, { scope: SCOPE, appSnapshotCommit: commit, stateRoot: native.stateRoot, ledgerPath,
+    Object.assign(policy, { ...(complete ? { manifestDigest: complete.stage.manifestDigest, selectionHash: complete.stage.selectionHash,
+      sourceGroupsHash: digest(complete.manifest.sourceGroups) } : {}), scope: SCOPE, appSnapshotCommit: applicationCommit, stateRoot: native.stateRoot, ledgerPath,
       runtimeRootHash: descriptor.runtime.rootHash, releaseBundle: governed.bundle, releaseBinding: governed.binding,
       releaseBindingHash: hash(fs.readFileSync(governed.binding)), watcherEnvironment });
     for (const key of ["appSnapshotCommit", "manifestDigest", "runtimeRootHash", "selectionHash", "sourceGroupsHash", "releaseBindingHash", "ledgerPath"])
@@ -169,6 +205,9 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     }
     const authority = await signCatalogEnvelope(unsigned, { keyId: KEY_ID, privateKeyPkcs8: material.appPrivateKeyPkcs8 });
     write(policyFile, policy); write(authorityFile, authority);
+    if (complete) { const bytes = fs.readFileSync(authorityFile); write(path.join(selectionRoot, "current.json"), {
+      stageDirectory: complete.stage.directory, selectionHash: complete.stage.selectionHash, authorityFile, authorityHash: hash(bytes),
+      authorityBase64: bytes.toString("base64"), previousBase64: null }); }
     await initializeA6AuthorityRevocationFloor({ root: path.join(native.stateRoot, "a6-authority-revocations"), authority });
     const scoped = { schemaVersion: 2, type: "production-scoped-run", maintenanceRoot, owner: configuration.ownerPrincipalId, epoch: 1,
       policyFile, nativeReleaseDirectory: release.directory, endpoint: "https://api.catalystcash.test",
@@ -200,11 +239,44 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     };
     const witnessDependencies = { fetch, readCredential: reference => { reads.push(reference); return "r".repeat(48); },
       randomBytes: crypto.randomBytes, clock: () => new Date(now), pinnedKeys: pins };
-    Object.assign(f, { commit, implementationRoot, applicationRoot, configuration, descriptor, policy, policyFile, authorityFile, authority, anchors,
+    Object.assign(f, { complete, commit, implementationRoot, applicationRoot, configuration, descriptor, policy, policyFile, authorityFile, authority, anchors,
       workerAnchorFile, observation, calls, reads, now, fetch, witnessDependencies,
       input: { root, implementationRoot, nativeRuntimeRoot: native.runtimeRoot, workerAnchorFile },
-      dependencies: { readSelection: () => { throw Error("no TEST stage supplied"); }, pinnedKeys: pins, witnessDependencies } });
+      dependencies: { readSelection: complete ? root => complete.selector.readCurrent341PreclaimSelectionForTest({ root, capability: complete.capability })
+        : () => { throw Error("no TEST stage supplied"); }, pinnedKeys: pins, witnessDependencies, testWindow: complete?.testWindow ?? null } });
   }, 180000);
+
+
+  it.runIf(COMPLETE)("C205 genuine same-stage341, signed single-authority floor/witness and fixed TEST window project into original challenge/claim", async () => {
+    const observed = await run(), projected = projectProtectedPreclaimChallengeContext(observed);
+    expect(observed.stableBindings.selected.registration.recordDenominator).toBe(341);
+    expect(observed.stableBindings.stage.selectionHash).toBe(f.complete.stage.selectionHash);
+    expect(observed.stableBindings.ledger.starts).toBe(884);
+    expect(observed.missing).not.toContain("PROTECTED_SELECTION_MISSING");
+    expect(projected.context.stageDigest).toBe(f.complete.stage.selectionHash);
+    expect(projected.context.sourceWindowDigest).toBe(observed.stableBindings.window.recordSha256);
+    const config = readAnchorRenewalConfiguration(f.root), prepared = await preparePilotK1MappedObservedTestChallenge({ config, qualification: {}, observation: observed });
+    expect(prepared.challenge.authorityDigest).toBe(observed.stableBindings.local.authorityHash);
+    expect(prepared.challenge.floorDigest).toBe(digest(f.anchors.floor));
+    for (const copy of [{ ...observed }, JSON.parse(JSON.stringify(observed))])
+      await expect(preparePilotK1MappedObservedTestChallenge({ config, qualification: {}, observation: copy })).rejects.toThrow("ORIGINAL_OBSERVATION_REQUIRED");
+    reservePilotK1TestPresenceAttempt({ challengeHandle: prepared.challengeHandle });
+    const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+    const publicKeySpki = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+    const receipt = await signCatalogEnvelope(prepared.challenge, { keyId: K1_TOUCHID_KEY_ID, privateKeyPkcs8 });
+    const handle = await claimPilotK1TestDay({ challengeHandle: prepared.challengeHandle, receiptBytes: canonicalCatalogJson(receipt), pinnedKeys: { [K1_TOUCHID_KEY_ID]: publicKeySpki } });
+    expect(Object.isFrozen(handle)).toBe(true); expect(readPilotDayState(config).state).toBe("IN_PROGRESS");
+    expect(observed.executionAuthority).toBe(false); expect(projected.claimAllowed).toBe(false);
+    console.log("C205_COMPLETE_TEST_CONTEXT " + JSON.stringify({ nativeRecords: 341, ledgerStarts: 884,
+      sameStage: true, singleAuthority: true, originalTestClaim: true, softwareTestPresenceOnly: true, productionAuthority: false, actualCycles: 0 }));
+  }, 120000);
+  it.runIf(COMPLETE)("C205 readonly TEST selector rejects cloned capabilities and production TEMP policy remains held", async () => {
+    const selector = f.complete.selector, selectionRoot = f.descriptor.scopedRun.selectionRoot;
+    await expect(selector.readCurrent341PreclaimSelectionForTest({ root: selectionRoot, capability: { ...f.complete.capability } })).rejects.toThrow("AUTHENTICATED_TEST_CAPABILITY_REQUIRED");
+    await expect(selector.readExecutableSelectionContext(selectionRoot)).rejects.toThrow("PROTECTED_SELECTOR_SCOPE_REQUIRED");
+    await expect(selector.readCurrent341PreclaimSelectionForTest({ root: f.root, capability: f.complete.capability })).rejects.toThrow("TEST_CONTEXT_ROOT_REQUIRED");
+  }, 30000);
 
   it("C202 authenticates only original observed TEST origin, never production qualification or copied digests", async () => {
     const before = tree(f.root), observed = await run(), origin = inspectProtectedPreclaimObservationOrigin(observed);

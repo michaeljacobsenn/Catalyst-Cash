@@ -6,6 +6,7 @@ import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
+import { projectProtectedPreclaimChallengeContext } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
@@ -260,6 +261,18 @@ export async function preparePilotK1ObservedTestChallenge(input) {
   prepared.challenge = validateK1PresenceChallenge({ ...prepared.challenge,
     contextDigest: hash(canonicalCatalogJson(prepared.ownedContext)) }, new Date());
   return Object.freeze({ ...preparedPublic, challenge: prepared.challenge });
+}
+
+
+/** Complete genuine observed TEST facts, internally projected into the original challenge and observed baseline. */
+export async function preparePilotK1MappedObservedTestChallenge(input) {
+  const { config, qualification, observation } = k1Data(input, ["config", "qualification", "observation"]);
+  assertPilotTestDayConfinement(config, qualification);
+  const projection = projectProtectedPreclaimChallengeContext(observation);
+  if (!Object.entries(projection.config).every(([key, value]) => config[key] === value)) fail("DAY_K1_OBSERVED_CONFIG_MISMATCH");
+  const prepared = await preparePilotK1ObservedTestChallenge({ config, qualification, context: projection.context, route: "DAILY" });
+  projectProtectedPreclaimChallengeContext(observation); // Revalidate the original facts after the real logical-snapshot await.
+  return prepared;
 }
 
 function presenceIdentity(file) {

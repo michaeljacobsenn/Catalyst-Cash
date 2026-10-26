@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { types } from 'node:util';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullConfiguration,
@@ -311,7 +312,24 @@ async function authorization(root, stage, file, { restoreOnly = false, authority
   return { bytes, a, needsGenesis };
 }
 // Read-only structural observation; signatures, floor, custody and execution remain separate gates.
-export async function readExecutableSelectionContext(root) {
+export function readExecutableSelectionContext(root) {
+  return readSelectionContext(root, null);
+}
+/** Confined readonly TEST association, never execution/cutover or an authority constructor. */
+export async function readCurrent341PreclaimSelectionForTest(input) {
+  if (!input || types.isProxy(input) || Object.getPrototypeOf(input) !== Object.prototype) fail('TEST_CONTEXT_DATA_REQUIRED');
+  const fields = Object.getOwnPropertyDescriptors(input);
+  if (Reflect.ownKeys(fields).sort().join('|') !== 'capability|root'
+    || Object.values(fields).some(field => !field.enumerable || !Object.hasOwn(field, 'value'))) fail('TEST_CONTEXT_DATA_REQUIRED');
+  const { current341TestDerivativeBinding } = await import('./test-helpers/current341-test-derivative.mjs');
+  const binding = current341TestDerivativeBinding(fields.capability.value), base = rootPath(binding.options.root);
+  if (!base.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || !path.basename(base).startsWith('bounded-offline-current884-')
+    || fields.root.value !== path.join(base, 'preclaim-selection')) fail('TEST_CONTEXT_ROOT_REQUIRED');
+  return readSelectionContext(fields.root.value, Object.freeze({ base, manifestFile: path.join(base, 'manifest.json'),
+    authorityFile: path.join(base, 'preclaim-authority.json'), stageDirectory: path.join(base, 'inactive-stage'),
+    manifestDigest: binding.manifestDigest, runtimeRootHash: binding.runtimeRootHash, tupleDigest: binding.tupleDigest }));
+}
+async function readSelectionContext(root, testBinding) {
   root = rootPath(root);
   const rootIdentity = fs.lstatSync(root, { bigint: true });
   const capture = file => {
@@ -328,7 +346,10 @@ export async function readExecutableSelectionContext(root) {
   if (!authority || authority.type !== 'governed-bounded-pilot-authorization' || !['SUPERVISED', 'OFFLINE_QUALIFICATION'].includes(authority.mode)
     || (current.previousBase64 !== null && typeof current.previousBase64 !== 'string')) fail('PROTECTED_CONTEXT_AUTHORITY_INVALID');
   const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities');
-  if (authority.mode === 'OFFLINE_QUALIFICATION') {
+  if (testBinding) {
+    if (authority.mode !== 'SUPERVISED' || current.authorityFile !== testBinding.authorityFile
+      || current.stageDirectory !== testBinding.stageDirectory) fail('TEST_CONTEXT_BINDING_REQUIRED');
+  } else if (authority.mode === 'OFFLINE_QUALIFICATION') {
     const parent = rootPath(path.dirname(current.authorityFile));
     if (!parent.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || !parent.split(path.sep).some(part => part.startsWith('bounded-offline-'))
       || !root.startsWith(parent + path.sep) || !current.stageDirectory.startsWith(parent + path.sep)) fail('QUALIFICATION_CONTEXT_ISOLATION_REQUIRED');
@@ -339,12 +360,24 @@ export async function readExecutableSelectionContext(root) {
   if (stage.selectionHash !== current.selectionHash || authority.selectionHash !== stage.selectionHash
     || authority.manifestDigest !== stage.manifestDigest || authority.runtimeRootHash !== stage.candidate.rootHash
     || authority.appSnapshotCommit !== stage.app.applicationSnapshotCommit) fail('SELECTION_CHANGED');
+  let capturedManifest = null;
+  if (testBinding) {
+    if (stage.manifestFile !== testBinding.manifestFile || stage.manifestDigest !== testBinding.manifestDigest
+      || stage.candidate.rootHash !== testBinding.runtimeRootHash) fail('TEST_CONTEXT_BINDING_REQUIRED');
+    capturedManifest = capture(stage.manifestFile);
+    const manifest = JSON.parse(capturedManifest.bytes), { manifestDigest, ...body } = manifest;
+    const scope = 'EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY';
+    if (manifestDigest !== testBinding.manifestDigest || sha256Canonical(body) !== manifestDigest
+      || manifest.localMaintenanceTuple?.digest !== testBinding.tupleDigest || authority.scope !== scope
+      || !isExactA6PilotScope(scope, manifest.selectedRecords?.map(record => record.recordId))) fail('TEST_CONTEXT_BINDING_REQUIRED');
+  }
   stable(pointerFile, capturedPointer); stable(current.authorityFile, capturedAuthority);
+  if (capturedManifest) stable(stage.manifestFile, capturedManifest);
   const after = fs.lstatSync(root, { bigint: true });
   if (fs.realpathSync(root) !== root || ['dev', 'ino', 'mode', 'uid'].some(key => rootIdentity[key] !== after[key])
     || fs.existsSync(path.join(root, '.selection.lock'))) fail('CONTEXT_CHANGED_DURING_READ');
   const immutable = value => { if (value && typeof value === 'object') { for (const child of Object.values(value)) immutable(child); Object.freeze(value); } return value; };
-  return immutable({ type: 'readonly-executable-selection-context', humanContextDigest: null, mode: authority.mode, root, pointer: current,
+  return immutable({ type: 'readonly-executable-selection-context', humanContextDigest: null, mode: testBinding ? 'CONFINED_TEST_READONLY' : authority.mode, root, pointer: current,
     pointerSha256: hash(capturedPointer.bytes), authority, authorityBytesBase64: capturedAuthority.bytes.toString('base64'),
     authorityBytesSha256: hash(capturedAuthority.bytes), stage, executionAuthority: false, claimAllowed: false, launchAllowed: false, authenticatedAuthority: false });
 }
