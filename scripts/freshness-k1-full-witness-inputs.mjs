@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {copyOriginalFullSqlModelData as copy} from "./freshness-k1-full-sql-tail.mjs";
+import { inspectOriginalFullHttpsInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
 const sha=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse=()=>{throw new Error("K1_FULL_OBSERVED_WITNESS_REFUSED");};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -86,12 +87,18 @@ export async function verifyOriginalFullObservedWitnesses(options){
   const runtimeRoot=canonicalRoot(input.runtimeRoot),stateRoot=canonicalRoot(input.witnessRoot),packetRoot=canonicalRoot(input.gatewayWitnessRoot);
   if(typeof input.stateRoot!=="string"||!path.isAbsolute(input.stateRoot)||path.resolve(input.stateRoot)!==input.stateRoot)refuse();
   const frame={trace:input.trace,completedAt:input.completedAt};instant(frame.completedAt);
+  const httpsProvider = input.provider?.kind === "ORIGINAL_HTTPS_PREWRITE_INPUTS";
+  let pageTable = null, httpsProfile = null;
+  if (httpsProvider) {
+    if (Object.keys(input.provider).sort().join() !== "inputTrace,kind,prefix") refuse();
+  } else {
   if(!input.provider||Object.keys(input.provider).sort().join()!=="pageTablePath,pageTableSha256,sourceFile"||typeof input.provider.pageTableSha256!=="string"
     ||!/^[a-f0-9]{64}$/.test(input.provider.pageTableSha256))refuse();
   const providerBytes=readAbsolute(input.provider.sourceFile,16384),pageBytes=readAbsolute(input.provider.pageTablePath,16384);
   if(sha(providerBytes)!==PINS.provider||sha(pageBytes)!==input.provider.pageTableSha256)refuse();
-  const pageTable=JSON.parse(pageBytes);
+  pageTable=JSON.parse(pageBytes);
   if(Object.keys(pageTable).length!==2||Object.values(pageTable).some(v=>!v||Object.keys(v).join()!=="file"||typeof v.file!=="string"))refuse();
+  }
   const verifierBytes = read(runtimeRoot, "lib/runtime-package-integrity.mjs");
   if (sha(verifierBytes) !== PINS.verifier) refuse();
   const integrity = await import(pathToFileURL(path.join(runtimeRoot, "lib/runtime-package-integrity.mjs")).href);
@@ -112,6 +119,12 @@ export async function verifyOriginalFullObservedWitnesses(options){
     registryHash: meta.registry_hash, surfaceHash: meta.surface_hash, registrySourceCount: 2, scopedSourceCount: 2 };
   if (canonical(start.returned) !== canonical(expectedAttempt) || attemptId !== input.attemptId
     || !same(start.arguments[0].sourceIds, sources.map(row => row.source_id))) refuse();
+  if (httpsProvider) {
+    const replay = inspectOriginalFullHttpsInputTrace({ inputTrace: input.provider.inputTrace, prefix: input.provider.prefix,
+      trace: frame.trace, attemptId, stateRoot: input.stateRoot, terminal: true, starts: null,
+      bindings: sources.map(row => ({ sourceId: row.source_id, url: JSON.parse(row.registry_json).urls[0].url })) });
+    httpsProfile = replay.transportProfile;
+  }
   let previousClock = instant(startedAt);
   const observations = [], receipts = [], objectData = new Map();
   for (const [i, call] of calls.entries()) {
@@ -143,19 +156,28 @@ export async function verifyOriginalFullObservedWitnesses(options){
     const bindings = content.evaluateFactBindings(source, [{ ok: true, role: "PRIMARY",
       contentHash: verified.extract.contentHash, extract: verified.extract.bytes.toString("utf8") }]);
     const status = content.classifyObservation(row.accepted_hash, observedHash);
-    // Reviewed fixed provider returns exactly these pinned bytes with HTTP 200 and no Location.
-    // The separately pinned closed TEST provider and exact file-only table establish URL spelling and absent raw headers.
-    const url = source.urls[0].url, response = pageTable[url];
-    if (!response || Object.keys(response).join() !== "file" || typeof response.file !== "string" || receipt.requestedUrl !== url || receipt.finalUrl !== url || receipt.httpStatus !== 200) refuse();
-    const providerBody = readAbsolute(response.file, 2 * 1024 * 1024);
-    if (!providerBody.equals(verified.raw.bytes)) refuse();
+    const url = source.urls[0].url;
+    if (httpsProvider) {
+      const response = httpsProfile.records.find(record => record.sourceId === row.source_id);
+      if (!response || response.requestedUrl !== url || response.rawFinalUrl !== receipt.finalUrl
+        || receipt.requestedUrl !== url || receipt.httpStatus !== 200
+        || response.rawBodyHash !== verified.raw.contentHash || response.rawBodyByteLength !== verified.raw.byteLength
+        || response.headers["content-type"] !== receipt.mediaType
+        || !same(response.rawRedirectHosts.map(host => host.replace(/^www\./, "")), receipt.redirectHosts)) refuse();
+    } else {
+      // The legacy pinned closed TEST provider proves exact file bytes and absence of raw validators.
+      const response = pageTable[url];
+      if (!response || Object.keys(response).join() !== "file" || typeof response.file !== "string" || receipt.requestedUrl !== url || receipt.finalUrl !== url || receipt.httpStatus !== 200) refuse();
+      const providerBody = readAbsolute(response.file, 2 * 1024 * 1024);
+      if (!providerBody.equals(verified.raw.bytes)) refuse();
+    }
     receipts.push(receipt);
     for (const object of [verified.raw, verified.extract, verified.receiptObject]) {
       const bytes = object.bytes;
       if (!Buffer.isBuffer(bytes) || sha(bytes) !== object.objectHash || object.contentHash !== object.objectHash || bytes.length !== object.byteLength) refuse();
       objectData.set(object.objectHash, { contentHash: object.contentHash, bytesBase64: bytes.toString("base64") });
     }
-    const redirects = [new URL(url).hostname];
+    const redirects = httpsProvider ? [...httpsProfile.records.find(record => record.sourceId === row.source_id).rawRedirectHosts] : [new URL(url).hostname];
     if (canonical(redirects.map(host => host.replace(/^www\./, ""))) !== canonical(receipt.redirectHosts)) refuse();
     const evidence = { extractHash: observedHash, finalHost: new URL(receipt.finalUrl).hostname.replace(/^www\./, ""),
       httpStatus: receipt.httpStatus, contentType: source.urls[0].contentType, recipeVersion: source.recipe.version,
@@ -234,11 +256,11 @@ export async function verifyOriginalFullObservedWitnesses(options){
     artifactIndexCanonicalHash:"artifact_index_canonical_hash",releaseBindingReceiptCanonicalHash:"binding_receipt_canonical_hash",artifactCount:"artifact_count",componentCount:"component_count",generatedAt:"generated_at",checkedAt:"checked_at",verifiedAt:"verified_at",
     graphInventoryCount:"graph_inventory_count",graphInventoryHash:"graph_inventory_hash",graphReachabilityHash:"graph_reachability_hash",coverageUnitCount:"coverage_unit_count",coverageUnitHash:"coverage_unit_hash",factUnitCount:"fact_unit_count",factUnitHash:"fact_unit_hash",assetUnitCount:"asset_unit_count",assetUnitHash:"asset_unit_hash",surfaceCount:"surface_count",status:"status"};
   for(const [key,suffix]of Object.entries(bindings))if(String(release[key])!==meta["governed_release_"+suffix])refuse();
-  if(release.current!==false||release.surfaces.length!==2||release.surfaceCount!==2||!same(Object.keys(pageTable).sort(),sources.map(s=>JSON.parse(s.registry_json).urls[0].url).sort())||objectData.size!==6)refuse();
-  if(sha(readAbsolute(input.provider.sourceFile,16384))!==PINS.provider||sha(readAbsolute(input.provider.pageTablePath,16384))!==input.provider.pageTableSha256
+  if(release.current!==false||release.surfaces.length!==2||release.surfaceCount!==2||!same((httpsProvider?httpsProfile.records.map(record=>record.requestedUrl):Object.keys(pageTable)).sort(),sources.map(s=>JSON.parse(s.registry_json).urls[0].url).sort())||objectData.size!==6)refuse();
+  if((!httpsProvider&&(sha(readAbsolute(input.provider.sourceFile,16384))!==PINS.provider||sha(readAbsolute(input.provider.pageTablePath,16384))!==input.provider.pageTableSha256))
     ||integrity.verifyRuntimePackageIntegrity({root:runtimeRoot}).rootHash!==runtimeRootHash)refuse();
   return frozen({type:"ORIGINAL_FULL_NATIVE_WITNESS_DERIVATION_TEST_ONLY",verified:{type:"ORIGINAL_FULL_VERIFIED_RECEIPT_INPUTS_TEST_ONLY",runtimeRootHash,attempt:expectedAttempt,observations},
     receipts,objects:[...objectData.values()],release,hostPackets:{pairs,packetsVerified:4,uniqueCaptureObjectsVerified:6},
-    providerProfile:{sourceSha256:PINS.provider,headers:{"content-type":"text/html; charset=utf-8"},fileOnlyUrls:Object.keys(pageTable)},
+    providerProfile:httpsProvider?httpsProfile:{sourceSha256:PINS.provider,headers:{"content-type":"text/html; charset=utf-8"},fileOnlyUrls:Object.keys(pageTable)},
     completeSqlAndFiles:false,inputOwnerProvenanceQualified:false,currentSourceEligibilityQualified:false,ownerContinuationAllowed:false,executionAuthority:false,captureAllowed:false,counted:false});
 }

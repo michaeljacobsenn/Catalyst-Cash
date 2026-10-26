@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { canonicalCatalogJson as canonical } from "../shared/catalogEnvelopeSignature.js";
 import { copyOriginalFullSqlModelData as copy } from "./freshness-k1-full-sql-tail.mjs";
-import { parseOriginalFullInput } from "./freshness-k1-original-full-input-contract.mjs";
+import { parseOriginalFullInput, parseOriginalFullHttpsTransportProfile, ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
 const fail = () => { throw new Error("K1_FULL_ARTIFACT_BYTES_REFUSED"); };
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const equal = (a, b) => canonical(a) === canonical(b);
@@ -53,7 +53,11 @@ export function predictOriginalFullArtifactBytes(options) {
     || workPlan.currentness?.fullyCurrent !== false || !Array.isArray(workPlan.events)) fail();
   // This names an additional original configured-provider fact: receipt cache metadata alone cannot prove absent raw headers.
   // The private caller must authenticate this code pin, exact file-only URL entries and sole response header before using the model.
-  if (!exact(providerProfile, ["sourceSha256", "headers", "fileOnlyUrls"])
+  const httpsProfile = providerProfile?.profile === ORIGINAL_FULL_HTTPS_PROFILE
+    ? parseOriginalFullHttpsTransportProfile(providerProfile) : null;
+  if (httpsProfile) {
+    if (httpsProfile.attemptId !== a.attemptId || !equal(httpsProfile.records.map(record => record.requestedUrl).sort(), receipts.map(receipt => receipt.requestedUrl).sort())) fail();
+  } else if (!exact(providerProfile, ["sourceSha256", "headers", "fileOnlyUrls"])
     || providerProfile.sourceSha256 !== "c0c29c0c92874af5fa5cb9cf991c3f136ee308ea75fd00c0f254a140e38be8e0"
     || !equal(providerProfile.headers, { "content-type": "text/html; charset=utf-8" })
     || !Array.isArray(providerProfile.fileOnlyUrls) || providerProfile.fileOnlyUrls.length !== 2 || new Set(providerProfile.fileOnlyUrls).size !== 2
@@ -78,6 +82,13 @@ export function predictOriginalFullArtifactBytes(options) {
       || !equal(r.transportMetadata, { attempts: 1, cacheOutcome: "MISS_UNSTORED", conditionalRequest: false, retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
       || sourceIds.has(o.sourceId) || urls.has(r.requestedUrl) || o.evidence.bindings[0].ok !== false
       || v.metadataRelativePath !== "untrusted/attempts/" + a.attemptId + "/" + o.sourceId + "." + v.metadataHash + ".json" || typeof v.metadataHash !== "string" || !/^[a-f0-9]{64}$/.test(v.metadataHash)) fail();
+    if (httpsProfile) {
+      const raw = httpsProfile.records[i];
+      if (raw.sourceId !== o.sourceId || raw.requestedUrl !== r.requestedUrl || raw.rawFinalUrl !== r.finalUrl
+        || raw.rawBodyHash !== r.capture.contentHash || raw.rawBodyByteLength !== r.capture.byteLength
+        || raw.headers["content-type"] !== r.mediaType || !equal(raw.rawRedirectHosts, o.evidence.redirectHosts)
+        || !equal(raw.rawRedirectHosts.map(host => host.replace(/^www\./, "")), r.redirectHosts)) fail();
+    }
     sourceIds.add(o.sourceId); urls.add(r.requestedUrl);
     const id = i + 1, atStart = clocks.journalTimes[1 + i * 2], atEnd = clocks.journalTimes[2 + i * 2];
     if (!iso(r.retrievedAt) || !iso(o.observedAt) || Date.parse(r.retrievedAt) < Date.parse(atEnd) || o.observedAt < r.retrievedAt) fail();

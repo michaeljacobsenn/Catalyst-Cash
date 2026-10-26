@@ -92,6 +92,40 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("bounded first-FULL condition
     assert.deepEqual(changed.receipts[0].transportMetadata,input.receipts[0].transportMetadata);
     assert.throws(()=>predict(changed),/REFUSED/);
   });
+  // Deliberate lexical fixtures plus retained signed TEST receipts; no original HTTPS producer is asserted.
+  function httpsInput() {
+    const value=structuredClone(input);
+    value.providerProfile={profile:"ORIGINAL_HTTPS_TWO_200_HTML_NO_VALIDATORS_V1",attemptId:input.attempt.attemptId,
+      records:input.receipts.map((receipt,index)=>({attemptId:receipt.attemptId,sourceId:receipt.sourceId,phase:"FIRST_PASS",
+        admissionId:index+1,attempt:1,hop:0,requestedUrl:receipt.requestedUrl,hopUrl:receipt.requestedUrl,status:200,
+        headers:{"content-type":receipt.mediaType,"content-length":String(receipt.capture.byteLength),location:null,etag:null,"last-modified":null,"retry-after":null},
+        rawBodyHash:receipt.capture.contentHash,rawBodyByteLength:receipt.capture.byteLength,rawFinalUrl:receipt.finalUrl,
+        rawRedirectHosts:[new URL(receipt.finalUrl).hostname]}))};
+    return value;
+  }
+  it("C213 conditional HTTPS profile matches the same native8artifact/cache oracle and grants no provenance",()=>{
+    const result=compare(predict(httpsInput()),actual);assert.equal(result.artifactCount,8);
+    for(const key of ["completeSqlAndFiles","inputProvenanceQualified","ownerContinuationAllowed","executionAuthority","captureAllowed","counted"])assert.equal(result[key],false);
+    const absent=httpsInput();absent.providerProfile.records.forEach(row=>{row.headers["content-length"]=null;});
+    assert.deepEqual(predict(absent).artifacts,model.artifacts);
+  });
+  it.each(["unknown-profile","hybrid-provider","attempt","source","admission-order","body-hash","body-length","raw-www","raw-url","validator","receipt-retry","receipt-cache","receipt-conditional"])("C213 refuses HTTPS %s with fixed historical inputs",fault=>{
+    const changed=httpsInput(),record=changed.providerProfile.records[0];
+    if(fault==="unknown-profile")changed.providerProfile.profile+="_UNKNOWN";
+    if(fault==="hybrid-provider")changed.providerProfile.sourceSha256=input.providerProfile.sourceSha256;
+    if(fault==="attempt")record.attemptId="full-00000000-0000-4000-8000-000000000001";
+    if(fault==="source")record.sourceId="foreign-source";
+    if(fault==="admission-order")changed.providerProfile.records.reverse();
+    if(fault==="body-hash")record.rawBodyHash="0".repeat(64);
+    if(fault==="body-length"){record.rawBodyByteLength++;record.headers["content-length"]=String(record.rawBodyByteLength);}
+    if(fault==="raw-www")record.rawRedirectHosts=[new URL(record.rawFinalUrl).hostname.replace(/^www\./,"")];
+    if(fault==="raw-url")record.rawFinalUrl+="?different";
+    if(fault==="validator")record.headers.etag="unsupported";
+    if(fault==="receipt-retry")changed.receipts[0].transportMetadata.retryCount=1;
+    if(fault==="receipt-cache")changed.receipts[0].transportMetadata.cacheOutcome="HIT";
+    if(fault==="receipt-conditional")changed.receipts[0].transportMetadata.conditionalRequest=true;
+    assert.throws(()=>predict(changed),/REFUSED/);
+  });
   it("refuses getters/proxies without invoking traps and cloned full models",()=>{
     let calls=0;assert.throws(()=>predict({get attempt(){calls++;return input.attempt;}}),/REFUSED/);
     assert.throws(()=>predict(new Proxy(input,{getPrototypeOf(){calls++;return Object.prototype;}})),/REFUSED/);assert.equal(calls,0);

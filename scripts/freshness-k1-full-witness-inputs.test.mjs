@@ -6,6 +6,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import {beforeAll,describe,it} from "vitest";
 import {verifyOriginalFullObservedWitnesses as verify} from "./freshness-k1-full-witness-inputs.mjs";
+import {originalFullInputPrefix} from "./freshness-k1-original-full-input-contract.mjs";
 const evidenceRoot=process.env.CURRENT884_C149_EVIDENCE_ROOT,runtimeRoot=process.env.CURRENT884_C149_RUNTIME_ROOT;
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
 it("rejects getters/proxies before caller code",async()=>{
@@ -62,6 +63,81 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("native receipt/provider/host
       t.rows.find(([,c])=>Buffer.from(c[ki][1],"hex").toString()==="governed_release_contract_canonical_hash")[1][vi]=["text",Buffer.from("0".repeat(64)).toString("hex").toUpperCase()];}
     if(fault==="state-namespace")f.stateRoot+="-different";if(fault==="extra-field")f.targetSql=diagnostic.logicalAfter;
     await assert.rejects(verify(f));
+  });
+  // Explicit synthetic lexical clocks/headers around retained native signed bytes. No original producer or acquisition is claimed.
+  function syntheticHttpsInput() {
+    const value=structuredClone(input),trace=value.trace,id=value.attemptId,stateRoot=value.stateRoot;
+    const begin=trace.findIndex(row=>row.method==="begin"),pins=trace.findIndex(row=>row.method==="retentionPins");
+    const t=Date.parse(trace.find(row=>row.method==="beginAttempt").clocks[0]),rows=[];
+    const add=(kind,fact,methodCount=begin+1,afterAck=false)=>rows.push({index:rows.length,methodCount,attemptId:rows.length?id:null,afterAck,kind,value:fact});
+    add("run-start-clock",t-100,0);
+    const journal=(eventType,n,clock)=>({namespace:stateRoot+"/artifacts/inflight/"+id,kind:"FULL",attemptId:id,eventType,
+      id:n,sourceId:n?result.receipts[n-1].sourceId:null,url:n?result.receipts[n-1].requestedUrl:null,at:new Date(t+clock).toISOString()});
+    add("admission-journal-prewrite",journal("LIMITS",null,-90));
+    add("scheduler-created",{minimumDelayMs:2000,maximumDelayMs:2000,maximumCooldownMs:60000});
+    for(const [index,receipt] of result.receipts.entries()){
+      const requestId=index+1,key=new URL(receipt.requestedUrl).hostname;
+      add("scheduler-request",{requestId,hostname:key,key,deadlineAt:t+50000});add("scheduler-queue-installed",{requestId,key});
+    }
+    for(const [index,receipt] of result.receipts.entries()){
+      const requestId=index+1,key=new URL(receipt.requestedUrl).hostname;
+      const event=(kind,fact={})=>add("scheduler-"+kind,{requestId,...fact});
+      event("admitted",{key});event("random",{value:0});
+      event("times",{phase:"LOOP",loop:1,wall:t+(index?11:0),elapsed:index?20.285:10});
+      if(index){event("wait-enter",{remaining:500-(20.285-20)});event("wait-settled",{status:"FULFILLED"});
+        event("times",{phase:"LOOP",loop:2,wall:t+511,elapsed:520.4});}
+      event("times",{phase:"BEFORE_OPERATION",loop:index?2:1,wall:t+(index?512:1),elapsed:index?521:11});
+      event("operation-enter",{key});
+      add("admission-journal-prewrite",journal("STARTED",requestId,index?513:2));
+      const common={attemptId:id,sourceId:receipt.sourceId,phase:"FIRST_PASS",admissionId:requestId,attempt:1,hop:0,
+        requestedUrl:receipt.requestedUrl,rawBodyHash:receipt.capture.contentHash,rawBodyByteLength:receipt.capture.byteLength};
+      add("https-hop-input",{...common,hopUrl:receipt.requestedUrl,status:200,headers:{"content-type":receipt.mediaType,
+        "content-length":String(receipt.capture.byteLength),location:null,etag:null,"last-modified":null,"retry-after":null}});
+      add("admission-journal-prewrite",journal("SETTLED",requestId,index?515:5));
+      event("operation-settled",{status:"FULFILLED"});
+      event("times",{phase:"COMPLETION",loop:index?2:1,wall:t+(index?520:10),elapsed:index?530:20});
+      event("completion-updated",{key});event("released",{key});event("cleanup",{key,activeHostQueues:index?0:1});
+      add("https-final-input",{...common,rawFinalUrl:receipt.finalUrl,rawRedirectHosts:[new URL(receipt.finalUrl).hostname]});
+    }
+    add("cache-persist-clock",t+600,pins);add("scheduler-stats-begin",null,pins);
+    add("scheduler-stats-result",{requests:2,waitCount:1,totalWaitMs:500-(20.285-20),cooldownDeferrals:0,cooldownWaits:0,
+      totalCooldownWaitMs:0,maximumObservedCooldownMs:0,activeHostQueues:0,activeHostCooldowns:0},pins);
+    const prefix=originalFullInputPrefix(rows),capture={removedAttempts:0,removedMetadataFiles:0,removedObjects:0,
+      retainedPins:{metadataFiles:2,objectHashes:6},missingPins:0,unsafeEntries:0,objectPruneDeferred:false,
+      retainedBytes:{attemptMetadata:0,captureObjects:0,total:0},quota:{status:"WITHIN_LIMIT",softQuotaBytes:2*1024**3,hardQuotaBytes:4*1024**3,overageBytes:0}};
+    const operational={removedAttempts:0,removedDiagnostics:0,removedInflight:0,removedGatewayPackets:0,removedRollbackBundles:0,
+      retainedPins:{attemptIds:1,gatewayPackets:4,rollbackBundles:0},missingPins:0,
+      unresolvedInflight:{namespaces:0,associationInvalid:0,journalUnreadable:0,lifecycleInvalid:0,openRequests:0,schemaUnsupported:0},
+      unsafeEntries:0,pruneDeferred:false,retainedBytes:{attemptArtifacts:0,diagnostics:0,inflight:0,gatewayPackets:0,rollbackBundles:0,sqlite:0,total:0},
+      quota:{status:"WITHIN_LIMIT",softQuotaBytes:1024**3,hardQuotaBytes:2*1024**3,overageBytes:0}};
+    add("retention-capture-input",{stateRoot,nowMs:t+610,captureRetentionDays:45,softQuotaBytes:2*1024**3,hardQuotaBytes:4*1024**3,pins:trace[pins].returned},pins+1,true);
+    add("retention-capture-result",capture,pins+1,true);
+    add("retention-operational-input",{stateRoot,nowMs:t+611,attemptRetentionDays:400,diagnosticRetentionDays:90,inflightRetentionDays:7,
+      gatewayRetentionDays:400,rollbackRetentionDays:90,softQuotaBytes:1024**3,hardQuotaBytes:2*1024**3,pins:trace[pins].returned,activeAttemptIds:[id]},pins+1,true);
+    add("retention-operational-result",operational,pins+1,true);
+    add("retention-health-input",{attemptId:id,checkedAt:new Date(t+612).toISOString(),capture,operational},pins+1,true);
+    add("run-summary-clock",t+700,trace.findIndex(row=>row.method==="previewAttemptCommitState")+1,true);
+    const heartbeat=Date.parse(trace.at(-1).arguments[1].nextRetryAt)-15*60*1000;
+    add("remote-heartbeat-clock",heartbeat,trace.length-1,true);add("run-output-clock",heartbeat+1,trace.length,true);
+    value.provider={kind:"ORIGINAL_HTTPS_PREWRITE_INPUTS",inputTrace:rows,prefix};return value;
+  }
+  it("C213 verifies retained native receipts/hosts/governed bytes with declared synthetic HTTPS lexical facts",async()=>{
+    const actual=await verify(syntheticHttpsInput());
+    assert.deepEqual(actual.verified,result.verified);assert.deepEqual(actual.receipts,result.receipts);
+    assert.equal(actual.providerProfile.profile,"ORIGINAL_HTTPS_TWO_200_HTML_NO_VALIDATORS_V1");
+    for(const key of ["inputOwnerProvenanceQualified","currentSourceEligibilityQualified","ownerContinuationAllowed","executionAuthority","captureAllowed","counted"])assert.equal(actual[key],false);
+  });
+  it.each(["body-hash","body-length","source-url","raw-www","prefix","hybrid-provider"])("C213 refuses changed HTTPS %s at native witness association",async fault=>{
+    const changed=syntheticHttpsInput(),rows=changed.provider.inputTrace;
+    const pair=rows.filter(row=>row.kind.startsWith("https-")&&row.value.admissionId===1);
+    if(fault==="body-hash")pair.forEach(row=>{row.value.rawBodyHash="0".repeat(64);});
+    if(fault==="body-length")pair.forEach(row=>{row.value.rawBodyByteLength++;if(row.value.headers)row.value.headers["content-length"]=String(row.value.rawBodyByteLength);});
+    if(fault==="source-url")pair.forEach(row=>{row.value.requestedUrl+="?different";});
+    if(fault==="raw-www")pair.find(row=>row.kind==="https-final-input").value.rawRedirectHosts=["onepay.com"];
+    changed.provider.prefix=originalFullInputPrefix(rows.slice(0,rows.findIndex(row=>row.afterAck)));
+    if(fault==="prefix")changed.provider.prefix={...changed.provider.prefix,sha256:"0".repeat(64)};
+    if(fault==="hybrid-provider")changed.provider.pageTablePath=input.provider.pageTablePath;
+    await assert.rejects(verify(changed));
   });
   it("refuses non-file-only provider entries with unchanged signed receipt metadata",async()=>{
     const scratch=fs.mkdtempSync(path.join(os.tmpdir(),"C164-provider-refusal-"));try{

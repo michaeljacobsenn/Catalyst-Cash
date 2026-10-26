@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { it, describe } from "vitest";
 import { originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
-import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
+import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace, assertOriginalFullJournalSources, inspectOriginalFullHttpsInputTrace, parseOriginalFullHttpsTransportProfile, ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
 import { observeK1OriginalFullInput } from "./freshness-k1-original-full-preload.mjs";
 import { registeredSources, registeredPrimarySourceUrls } from "./freshness-pilot-environment.mjs";
 const id = "full-11111111-1111-4111-8111-111111111111", stateRoot = "/TEST/private/state";
@@ -275,4 +275,92 @@ it.each(["bare-key-for-www","foreign-host","wrong-journal-host"])("refuses a cha
   if(fault==="foreign-host"){request.value.hostname="www.foreign.example";request.value.key="www.foreign.example";}
   if(fault==="wrong-journal-host")f.inputTrace.find(r=>r.kind==="admission-journal-prewrite"&&r.value.eventType==="STARTED").value.url="https://onepay.com/TEST";
   assert.throws(()=>inspectOriginalFullInputTrace({inputTrace:f.inputTrace,trace:f.trace,attemptId:f.attemptId,stateRoot:f.stateRoot}));
+});
+
+function httpsFixture() {
+  const f = fixture(), rows = [];
+  f.bindings = f.inputTrace.filter(row => row.kind === "admission-journal-prewrite" && row.value.eventType === "STARTED")
+    .map(row => ({ sourceId: row.value.sourceId, url: row.value.url }));
+  for (const row of f.inputTrace) {
+    if (row.kind === "admission-journal-prewrite" && row.value.eventType === "SETTLED") {
+      const common = { attemptId: id, sourceId: row.value.sourceId, phase: "FIRST_PASS", admissionId: row.value.id,
+        attempt: 1, hop: 0, requestedUrl: row.value.url, rawBodyHash: "a".repeat(64), rawBodyByteLength: 42 };
+      rows.push({ ...row, kind: "https-hop-input", value: { ...common, hopUrl: row.value.url, status: 200,
+        headers: { "content-type": "text/html; charset=utf-8", "content-length": null,
+          location: null, etag: null, "last-modified": null, "retry-after": null } } });
+      rows.push(row);
+      rows.push({ ...row, kind: "https-final-input", value: { ...common, rawFinalUrl: row.value.url,
+        rawRedirectHosts: [new URL(row.value.url).hostname] } });
+    } else rows.push(row);
+  }
+  f.inputTrace = rows; f.inputTrace.forEach((row, index) => { row.index = index; }); resign(f);
+  return f;
+}
+const inspectHttps = f => { const { prefixTrace: unused, ...input } = f; void unused; return inspectOriginalFullHttpsInputTrace(input); };
+const resignHttps = f => { f.inputTrace.forEach((row, index) => { row.index = index; }); return resign(f); };
+describe("C213 strict HTTPS lexical facts (synthetic format only)", () => {
+  it("replays two exact admissions, raw header/body/final facts and original scheduler with no provenance or authority", () => {
+    const f = httpsFixture(), result = inspectHttps(f);
+    assert.equal(result.requestCount, 2); assert.equal(result.transportProfile.profile, ORIGINAL_FULL_HTTPS_PROFILE);
+    assert.equal(result.transportProfile.records[0].rawRedirectHosts[0], "www.onepay.com");
+    assert.equal(Object.isFrozen(result.transportProfile.records[0].headers), true);
+    for (const key of ["inputOwnerProvenanceQualified", "ownerContinuationAllowed", "executionAuthority", "counted"]) assert.equal(result[key], false);
+    assert.throws(() => inspectOriginalFullInputTrace(f)); // Historical replay never silently consumes the new branch.
+  });
+  it("accepts only absent or exact canonical content length without changing original journal/model inputs", () => {
+    const f = httpsFixture(), original = inspectHttps(f);
+    f.inputTrace.find(row => row.kind === "https-hop-input").value.headers["content-length"] = "42";
+    resign(f);
+    const result = inspectHttps(f); assert.deepEqual(result.originalInputs, original.originalInputs);
+    assert.equal(result.transportProfile.records[0].headers["content-length"], "42");
+  });
+  it.each(["missing-header", "extra-header", "etag", "last-modified", "retry-after", "location", "array-header",
+    "media", "length", "padded-length", "status", "source", "admission", "retry", "redirect", "body-hash", "body-length",
+    "raw-www", "raw-url", "extra-hop", "missing-final"])("refuses %s without changing signed receipt assumptions", fault => {
+      const f = httpsFixture(), hop = f.inputTrace.find(row => row.kind === "https-hop-input"),
+        final = f.inputTrace.find(row => row.kind === "https-final-input");
+      if (fault === "missing-header") delete hop.value.headers.etag;
+      if (fault === "extra-header") hop.value.headers["set-cookie"] = "DO_NOT_COLLECT";
+      if (["etag", "last-modified", "retry-after", "location"].includes(fault)) hop.value.headers[fault] = "unsupported";
+      if (fault === "array-header") hop.value.headers["content-type"] = ["text/html; charset=utf-8"];
+      if (fault === "media") hop.value.headers["content-type"] = "TEXT/HTML";
+      if (fault === "length") hop.value.headers["content-length"] = "43";
+      if (fault === "padded-length") hop.value.headers["content-length"] = "042";
+      if (fault === "status") hop.value.status = 304;
+      if (fault === "source") hop.value.sourceId = "foreign-source";
+      if (fault === "admission") hop.value.admissionId = 2;
+      if (fault === "retry") hop.value.attempt = 2;
+      if (fault === "redirect") hop.value.hop = 1;
+      if (fault === "body-hash") final.value.rawBodyHash = "b".repeat(64);
+      if (fault === "body-length") final.value.rawBodyByteLength = 43;
+      if (fault === "raw-www") final.value.rawRedirectHosts = ["onepay.com"];
+      if (fault === "raw-url") final.value.rawFinalUrl = "https://onepay.com/TEST";
+      if (fault === "extra-hop") f.inputTrace.splice(f.inputTrace.indexOf(hop), 0, structuredClone(hop));
+      if (fault === "missing-final") f.inputTrace.splice(f.inputTrace.indexOf(final), 1);
+      resignHttps(f); assert.throws(() => inspectHttps(f));
+    });
+  it.each(["before-start", "after-settlement", "early-final", "after-observation", "after-ack"])("refuses %s lexical ordering", fault => {
+    const f = httpsFixture(), hop = f.inputTrace.find(row => row.kind === "https-hop-input"),
+      final = f.inputTrace.find(row => row.kind === "https-final-input");
+    if (fault === "before-start") { f.inputTrace.splice(f.inputTrace.indexOf(hop), 1); f.inputTrace.splice(3, 0, hop); }
+    if (fault === "after-settlement") {
+      f.inputTrace.splice(f.inputTrace.indexOf(hop), 1);
+      const end = f.inputTrace.findIndex(row => row.kind === "admission-journal-prewrite" && row.value.eventType === "SETTLED");
+      f.inputTrace.splice(end + 1, 0, hop);
+    }
+    if (fault === "early-final") { f.inputTrace.splice(f.inputTrace.indexOf(final), 1); f.inputTrace.splice(f.inputTrace.indexOf(hop) + 1, 0, final); }
+    if (fault === "after-observation") { final.methodCount = 4; f.inputTrace.filter(row => row.index > final.index && row.methodCount < 4).forEach(row => { row.methodCount = 4; }); }
+    if (fault === "after-ack") final.afterAck = true;
+    resignHttps(f); assert.throws(() => inspectHttps(f));
+  });
+  it("rejects a changed authenticated prefix and hostile profile values without invoking accessors", () => {
+    const f = httpsFixture(); f.prefix = { ...f.prefix, sha256: "b".repeat(64) }; assert.throws(() => inspectHttps(f));
+  });
+  it("keeps header data descriptor-only and profile hash-shaped values strictly typed", () => {
+    const profile = structuredClone(inspectHttps(httpsFixture()).transportProfile); let calls = 0;
+    Object.defineProperty(profile.records[0].headers, "etag", { enumerable: true, get() { calls++; return null; } });
+    assert.throws(() => parseOriginalFullHttpsTransportProfile(profile)); assert.equal(calls, 0);
+    const bad = structuredClone(inspectHttps(httpsFixture()).transportProfile); bad.records[0].rawBodyHash = ["a".repeat(64)];
+    assert.throws(() => parseOriginalFullHttpsTransportProfile(bad));
+  });
 });

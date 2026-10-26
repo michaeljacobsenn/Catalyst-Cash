@@ -75,6 +75,8 @@ function retentionResult(kind, data) {
   if (quota.status !== status || quota.overageBytes !== Math.max(0, total - (status === "HARD_EXCEEDED" ? quota.hardQuotaBytes : quota.softQuotaBytes))) refuse();
 }
 export function parseOriginalFullInput(kind, value) {
+  if (kind === "https-hop-input") return closedHttpsHop(copyOriginalFullInputData(value));
+  if (kind === "https-final-input") return closedHttpsFinal(copyOriginalFullInputData(value));
   if (typeof kind !== "string" || !CLOCKS.has(kind) && !Object.hasOwn(SHAPES, kind) && kind !== "scheduler-stats-begin") refuse();
   const data = copyOriginalFullInputData(value);
   if (CLOCKS.has(kind)) { if (!number(data)) refuse(); }
@@ -259,4 +261,117 @@ export function assertOriginalFullJournalSources(inputTrace, bindings) {
     if (event.eventType === "STARTED") { seen.add(event.sourceId); starts++; }
   }
   if (starts < 2 || starts > 4 || seen.size !== 2) refuse();
+}
+
+export const ORIGINAL_FULL_HTTPS_PROFILE = "ORIGINAL_HTTPS_TWO_200_HTML_NO_VALIDATORS_V1";
+const HTTPS_HOP_KEYS = "attemptId sourceId phase admissionId attempt hop requestedUrl hopUrl status headers rawBodyHash rawBodyByteLength";
+const HTTPS_FINAL_KEYS = "attemptId sourceId phase admissionId attempt hop requestedUrl rawFinalUrl rawRedirectHosts rawBodyHash rawBodyByteLength";
+const HTTPS_HEADERS = "content-type content-length location etag last-modified retry-after";
+function closedHttpsIdentity(value) {
+  if (typeof value.attemptId !== "string" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.attemptId)
+    || typeof value.sourceId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.sourceId)
+    || value.phase !== "FIRST_PASS" || !Number.isSafeInteger(value.admissionId) || value.admissionId < 1 || value.admissionId > 2
+    || value.attempt !== 1 || value.hop !== 0 || typeof value.requestedUrl !== "string"
+    || typeof value.rawBodyHash !== "string" || !/^[a-f0-9]{64}$/.test(value.rawBodyHash)
+    || !integer(value.rawBodyByteLength) || value.rawBodyByteLength > 2 * 1024 * 1024) refuse();
+  let url;
+  try { url = new URL(value.requestedUrl); } catch { refuse(); }
+  if (url.protocol !== "https:" || url.username || url.password || url.hash || url.port || url.href !== value.requestedUrl) refuse();
+  return url;
+}
+function closedHttpsHop(value) {
+  if (!fields(value, HTTPS_HOP_KEYS)) refuse();
+  closedHttpsIdentity(value);
+  if (value.hopUrl !== value.requestedUrl || value.status !== 200 || !fields(value.headers, HTTPS_HEADERS)
+    || Object.values(value.headers).some(value => value !== null && (typeof value !== "string" || value.length > 512 || Array.from(value).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)))
+    || value.headers["content-type"] !== "text/html; charset=utf-8"
+    || ["location", "etag", "last-modified", "retry-after"].some(key => value.headers[key] !== null)
+    || value.headers["content-length"] !== null && value.headers["content-length"] !== String(value.rawBodyByteLength)) refuse();
+  return value;
+}
+function closedHttpsFinal(value) {
+  if (!fields(value, HTTPS_FINAL_KEYS)) refuse();
+  const url = closedHttpsIdentity(value);
+  if (value.rawFinalUrl !== value.requestedUrl || !Array.isArray(value.rawRedirectHosts)
+    || value.rawRedirectHosts.length !== 1 || value.rawRedirectHosts[0] !== url.hostname) refuse();
+  return value;
+}
+/** Conditional closed-profile data only. Even a valid copy authenticates no producer, receipt or private owner. */
+export function parseOriginalFullHttpsTransportProfile(input) {
+  const value = copyOriginalFullInputData(input);
+  if (!fields(value, "profile attemptId records") || value.profile !== ORIGINAL_FULL_HTTPS_PROFILE
+    || !Array.isArray(value.records) || value.records.length !== 2) refuse();
+  const sources = new Set(), urls = new Set();
+  for (const [index, record] of value.records.entries()) {
+    if (!fields(record, HTTPS_HOP_KEYS + " rawFinalUrl rawRedirectHosts")) refuse();
+    const { rawFinalUrl, rawRedirectHosts, ...hop } = record;
+    closedHttpsHop(hop);
+    closedHttpsFinal({ ...Object.fromEntries("attemptId sourceId phase admissionId attempt hop requestedUrl rawBodyHash rawBodyByteLength".split(" ").map(key => [key, record[key]])),
+      rawFinalUrl, rawRedirectHosts });
+    if (record.attemptId !== value.attemptId || record.admissionId !== index + 1
+      || sources.has(record.sourceId) || urls.has(record.requestedUrl)) refuse();
+    sources.add(record.sourceId); urls.add(record.requestedUrl);
+  }
+  return value;
+}
+/**
+ * Replay the same original scheduler/journal/retention contract plus two original HTTPS lexical facts.
+ * The enclosing prefix still needs private parent/child authentication; this result is data/model evidence only.
+ */
+export function inspectOriginalFullHttpsInputTrace(input) {
+  const data = copyOriginalFullInputData(input);
+  if (!fields(data, "inputTrace trace attemptId stateRoot prefix terminal starts bindings") || data.terminal !== true
+    || !Array.isArray(data.inputTrace) || data.inputTrace.length > 512 || !Array.isArray(data.bindings) || data.bindings.length !== 2
+    || !fields(data.prefix, "count sha256") || !integer(data.prefix.count) || data.prefix.count < 1
+    || data.prefix.count > data.inputTrace.length || hash(data.inputTrace.slice(0, data.prefix.count)) !== data.prefix.sha256) refuse();
+  const beforeAck = data.inputTrace.slice(0, data.prefix.count);
+  if (beforeAck.some(row => row.afterAck !== false) || data.inputTrace.slice(data.prefix.count).some(row => row.afterAck !== true)) refuse();
+  let priorMethod = 0;
+  for (const [index, row] of data.inputTrace.entries()) {
+    if (!fields(row, "index methodCount attemptId afterAck kind value") || row.index !== index || !integer(row.methodCount)
+      || row.methodCount < priorMethod || row.methodCount > data.trace.length) refuse();
+    priorMethod = row.methodCount;
+  }
+  const httpsKind = row => row.kind === "https-hop-input" || row.kind === "https-final-input";
+  const baseRows = data.inputTrace.filter(row => !httpsKind(row)).map((row, index) => ({ ...row, index }));
+  const basePrefixRows = baseRows.filter(row => !row.afterAck);
+  const base = inspectOriginalFullInputTrace({ inputTrace: baseRows, trace: data.trace, attemptId: data.attemptId,
+    stateRoot: data.stateRoot, prefix: originalFullInputPrefix(basePrefixRows), terminal: true, starts: data.starts });
+  assertOriginalFullJournalSources(baseRows, data.bindings);
+  const journal = data.inputTrace.map((row, index) => ({ row, index })).filter(({ row }) =>
+    row.kind === "admission-journal-prewrite" && row.value.eventType !== "LIMITS");
+  const starts = journal.filter(({ row }) => row.value.eventType === "STARTED");
+  const settled = journal.filter(({ row }) => row.value.eventType === "SETTLED");
+  if (base.requestCount !== 2 || starts.length !== 2 || settled.length !== 2
+    || data.inputTrace.filter(row => row.kind === "scheduler-defer-input").length) refuse();
+  const hops = new Map(), finals = new Map();
+  for (const [index, row] of data.inputTrace.entries()) if (httpsKind(row)) {
+    if (row.afterAck || row.attemptId !== data.attemptId) refuse();
+    const value = row.kind === "https-hop-input" ? closedHttpsHop(row.value) : closedHttpsFinal(row.value);
+    const started = starts.find(entry => entry.row.value.id === value.admissionId);
+    const ended = settled.find(entry => entry.row.value.id === value.admissionId);
+    const source = data.bindings.find(entry => entry.sourceId === value.sourceId);
+    const observationIndex = data.trace.findIndex(entry => entry.method === "recordObservation" && entry.arguments?.[1]?.sourceId === value.sourceId);
+    if (value.attemptId !== data.attemptId || !started || !ended || !source || source.url !== value.requestedUrl
+      || started.row.value.sourceId !== value.sourceId || started.row.value.url !== value.requestedUrl
+      || started.index >= index || observationIndex < 0 || row.methodCount > observationIndex) refuse();
+    if (row.kind === "https-hop-input") {
+      if (index >= ended.index || hops.has(value.admissionId)) refuse();
+      hops.set(value.admissionId, { value, index });
+    } else {
+      const hop = hops.get(value.admissionId);
+      if (!hop || ended.index >= index || finals.has(value.admissionId)
+        || hop.value.rawBodyHash !== value.rawBodyHash || hop.value.rawBodyByteLength !== value.rawBodyByteLength
+        || hop.value.sourceId !== value.sourceId || hop.value.requestedUrl !== value.requestedUrl) refuse();
+      finals.set(value.admissionId, { value, index });
+    }
+  }
+  if (hops.size !== 2 || finals.size !== 2) refuse();
+  const records = [1, 2].map(id => {
+    const { rawFinalUrl, rawRedirectHosts } = finals.get(id).value;
+    return { ...hops.get(id).value, rawFinalUrl, rawRedirectHosts };
+  });
+  const transportProfile = parseOriginalFullHttpsTransportProfile({ profile: ORIGINAL_FULL_HTTPS_PROFILE, attemptId: data.attemptId, records });
+  return Object.freeze({ ...base, inputCount: data.inputTrace.length, transportProfile,
+    inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
 }
