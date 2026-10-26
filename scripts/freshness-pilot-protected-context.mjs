@@ -14,7 +14,7 @@ import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
-import { inspectRecordedProspectiveStartHistory } from "./acquisition-prospective-window.mjs";
+import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX } from "./acquisition-prospective-window.mjs";
 import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
@@ -345,10 +345,15 @@ async function inspect(input, dependencies, test) {
   const ledgerBytes = guard.watch(config.ledgerPath), ledger = readAcquisitionLedger(config.ledgerPath);
   guard.verify();
   if (ledger.malformed) fail("ACQUISITION_LEDGER_INVALID");
-  const window = test && dependencies.testWindow
+  const testWindow = test && dependencies.testWindow;
+  const lapseFile = config.ledgerPath + PROSPECTIVE_WINDOW_LAPSE_SUFFIX;
+  if (!testWindow && present(lapseFile)) guard.watch(lapseFile);
+  const window = testWindow
     ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
-    : inspectRecordedProspectiveStartHistory(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+    : inspectRecordedProspectiveWindow(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
   if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
+  else if (!["RECORDED_WINDOW_BOUND_METADATA", "CONFINED_TEST_CURRENT_WINDOW_METADATA_ONLY"].includes(window.status))
+    missing.add("SOURCE_WINDOW_NOT_CURRENT");
   if (test && input.workerAnchorFile !== null) {
     if (!input.workerAnchorFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
     anchors = guard.json(input.workerAnchorFile);
@@ -396,8 +401,10 @@ async function inspect(input, dependencies, test) {
     || captureExactInputs(applicationRoot, config.appSnapshotCommit).digest !== application.digest
     || captureExactInputs(implementationRoot, config.implementationCommit, { generated: test }).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
     workerAdoptionState?.verifyCurrent();
-    if (test && dependencies.testWindow && !same(readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath }), window))
-      fail("OBSERVED_TEST_WINDOW_CHANGED");
+    const currentWindow = testWindow
+      ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
+      : inspectRecordedProspectiveWindow(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+    if (!same(currentWindow, window)) fail(testWindow ? "OBSERVED_TEST_WINDOW_CHANGED" : "OBSERVED_SOURCE_WINDOW_CHANGED");
   };
   verifyObservation();
   const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,

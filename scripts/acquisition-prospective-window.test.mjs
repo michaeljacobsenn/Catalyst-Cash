@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
   A6_PROSPECTIVE_WINDOW_DECISION } from "../shared/a6FreshnessCapacity.js";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, resolveRecordedProspectiveWindow,
-  prospectiveWindowResolverUnder, validateProspectiveWindowLedger } from "./acquisition-prospective-window.mjs";
+  prospectiveWindowResolverUnder, validateProspectiveWindowLedger, inspectRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS as exposedRegistry,
   inspectRecordedProspectiveWindows } from "./acquisition-successor-grant-record.mjs";
 import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant } from "./acquisition-approved-extension.mjs";
+
+import { PROSPECTIVE_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
 
 const bytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
 const ledgerPath = A6_FRESHNESS_CAPACITY.ledgerPath;
@@ -205,5 +207,80 @@ describe("distinct prospective window ledger resolver without active records or 
     expect(result).not.toHaveProperty("ceilings"); expect(result).not.toHaveProperty("admit");
     expect(result).not.toHaveProperty("activation"); expect(result).not.toHaveProperty("transportPolicy");
     expect(fs.readFileSync(oldWitness).equals(oldBytes)).toBe(true); expect(bytes.equals(before)).toBe(true);
+  });
+});
+
+describe("C207 read-only current-window inspection", () => {
+  const inspector = () => prospectiveWindowResolverUnder([{ ...record(),
+    transportPolicySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256 }], { witnessDirectory: directory });
+  it("keeps production empty with no file access or caller record/clock adoption", () => {
+    const open = vi.spyOn(fs, "openSync");
+    expect(inspectRecordedProspectiveWindow(bytes, { ledgerPath, now: inWindow, records: [record()] }))
+      .toEqual({ status: "HELD_NOT_RECORDED", window: null, executionAuthority: false });
+    expect(open).not.toHaveBeenCalled();
+  });
+  it("observes a current exact884 window and history without creating or changing evidence", () => {
+    const before = Buffer.from(bytes), inspect = inspector().inspect, write = vi.spyOn(fs, "writeSync");
+    expect(inspect(bytes, { ledgerPath, now: inWindow })).toMatchObject({
+      status: "RECORDED_WINDOW_BOUND_METADATA", readOnly: true, executionAuthority: false,
+      approvalAuthenticated: false, lapseWitnessed: false, lapseRecordingRequired: false,
+      reservation: { totalStarts: 884, programmeStarts: 0, nonProgrammeStarts: 884 },
+      history: { status: "HISTORICAL_WINDOW_START_BINDINGS_ONLY", starts: 0 } });
+    expect(write).not.toHaveBeenCalled(); expect(fs.existsSync(witness)).toBe(false);
+    expect(bytes.equals(before)).toBe(true);
+  });
+  it("observes future and expired boundaries without a write, leaving lapse persistence to the locked resolver", () => {
+    const resolve = inspector(), write = vi.spyOn(fs, "writeSync");
+    expect(resolve.inspect(bytes, { ledgerPath, now: new Date("2026-10-14T12:59:59.999Z") }).status).toBe("FUTURE");
+    expect(resolve.inspect(bytes, { ledgerPath, now: expired })).toMatchObject({
+      status: "EXPIRED", lapseWitnessed: false, lapseRecordingRequired: true });
+    expect(write).not.toHaveBeenCalled(); expect(fs.existsSync(witness)).toBe(false);
+    write.mockRestore();
+    expect(read(resolve, expired)).toMatchObject({ status: "EXPIRED", lapseWitnessed: true });
+    const retained = fs.readFileSync(witness);
+    expect(inspector().inspect(bytes, { ledgerPath, now: inWindow })).toMatchObject({
+      status: "EXPIRED", lapseWitnessed: true, lapseRecordingRequired: false });
+    expect(fs.readFileSync(witness)).toEqual(retained);
+  });
+  it("refuses malformed history instead of treating structurally counted usage as verified transport", () => {
+    expect(() => inspector().inspect(append(start(inWindow.toISOString())), { ledgerPath, now: inWindow }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_INVALID" }));
+    expect(fs.existsSync(witness)).toBe(false);
+  });
+  it.each(["torn", "public", "linked", "foreign"])("refuses %s lapse evidence without repair or mutation", kind => {
+    const resolve = inspector(); read(resolve, expired);
+    const original = fs.readFileSync(witness);
+    if (kind === "torn") fs.appendFileSync(witness, "{");
+    if (kind === "public") fs.chmodSync(witness, 0o644);
+    if (kind === "linked") fs.linkSync(witness, path.join(directory, "second-link"));
+    if (kind === "foreign") {
+      const row = JSON.parse(original); row.recordSha256 = "c".repeat(64);
+      fs.writeFileSync(witness, JSON.stringify(row) + "\n");
+    }
+    const before = fs.readFileSync(witness);
+    expect(() => resolve.inspect(bytes, { ledgerPath, now: inWindow }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNREADABLE" }));
+    expect(fs.readFileSync(witness)).toEqual(before);
+  });
+  it("refuses witness inode replacement during the exact read", () => {
+    const resolve = inspector(); read(resolve, expired);
+    const originalRead = fs.readFileSync.bind(fs), saved = fs.readFileSync(witness);
+    vi.spyOn(fs, "readFileSync").mockImplementation((...args) => {
+      const result = originalRead(...args);
+      if (typeof args[0] === "number") {
+        const replacement = path.join(directory, "new-witness");
+        fs.writeFileSync(replacement, saved, { mode: 0o600 }); fs.renameSync(replacement, witness);
+      }
+      return result;
+    });
+    expect(() => resolve.inspect(bytes, { ledgerPath, now: inWindow }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_WITNESS_UNREADABLE" }));
+  });
+  it("refuses replaced disposable directory for the read-only seam too", () => {
+    const resolve = inspector(), old = directory + "-old";
+    fs.renameSync(directory, old); fs.mkdirSync(directory, { mode: 0o700 });
+    try { expect(() => resolve.inspect(bytes, { ledgerPath, now: inWindow }))
+      .toThrow(expect.objectContaining({ code: "ACQUISITION_WINDOW_QUALIFICATION_REQUIRED" })); }
+    finally { fs.rmSync(old, { recursive: true, force: true }); }
   });
 });

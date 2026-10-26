@@ -139,7 +139,8 @@ function readWitnesses(file) {
     const before = checkPrivateRegular(fd);
     text = fs.readFileSync(fd, "utf8");
     const after = checkPrivateRegular(fd);
-    if (before.size !== after.size || before.mtimeMs !== after.mtimeMs)
+    if (fs.realpathSync(file) !== file || [after, fs.lstatSync(file)].some(current =>
+      ["dev", "ino", "size", "mtimeMs", "ctimeMs", "nlink", "mode", "uid"].some(key => before[key] !== current[key])))
       fail("ACQUISITION_WINDOW_WITNESS_UNREADABLE", "witness changed during read");
   } finally { fs.closeSync(fd); }
   if (text && !text.endsWith("\n")) fail("ACQUISITION_WINDOW_WITNESS_UNREADABLE", "torn witness");
@@ -200,24 +201,39 @@ function witnessLapse(file, binding, observedAt) {
  * function or its caller-supplied records. Production below closes over the reviewed empty registry.
  * Call inside the existing ledger lock when later used for admission; this never appends a START.
  */
+function windowState(windows, bytes, ledgerPath, now, file) {
+  if (windows.length === 0) return Object.freeze({ status: "HELD_NOT_RECORDED", window: null, executionAuthority: false });
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) invalid("unreadable clock");
+  const binding = validateProspectiveWindowLedger(windows[0], bytes, ledgerPath), window = binding.window;
+  const witnessed = readWitnesses(file).get(window.windowId);
+  if (witnessed && (witnessed.recordSha256 !== binding.recordSha256 || witnessed.expiresAt !== window.expiresAt
+    || witnessed.baselineSha256 !== window.baselineSha256)) fail("ACQUISITION_WINDOW_WITNESS_UNREADABLE", "witness does not match recorded window");
+  const expiryClock = Math.max(now.getTime(), binding.latestAt), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
+  return { binding, witnessed, expiryClock, status: expired ? "EXPIRED" : now.getTime() < instant(window.effectiveFrom) ? "FUTURE"
+    : "RECORDED_WINDOW_BOUND_METADATA", window, reservation: binding.reservation,
+    recordSha256: binding.recordSha256, lapseWitnessed: !!witnessed, executionAuthority: false };
+}
 function bindWindowResolver(records, lapseWitnessFileFor) {
   if (!Array.isArray(records) || records.length > 1) invalid("only the initial reviewed window is modeled");
   const windows = Object.freeze(records.map(record => validateA6ProspectiveAcquisitionWindow(record)));
-  return function resolve(bytes, { ledgerPath, now = new Date() } = {}) {
-    if (windows.length === 0) return Object.freeze({ status: "HELD_NOT_RECORDED", window: null, executionAuthority: false });
-    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) invalid("unreadable clock");
-    const binding = validateProspectiveWindowLedger(windows[0], bytes, ledgerPath);
-    const window = binding.window, file = lapseWitnessFileFor(ledgerPath);
-    const witnessed = readWitnesses(file).get(window.windowId);
-    if (witnessed && (witnessed.recordSha256 !== binding.recordSha256 || witnessed.expiresAt !== window.expiresAt
-      || witnessed.baselineSha256 !== window.baselineSha256)) fail("ACQUISITION_WINDOW_WITNESS_UNREADABLE", "witness does not match recorded window");
-    const expiryClock = Math.max(now.getTime(), binding.latestAt);
-    const expired = !!witnessed || expiryClock >= instant(window.expiresAt);
-    if (expired && !witnessed) witnessLapse(file, binding, expiryClock);
-    return Object.freeze({ status: expired ? "EXPIRED" : now.getTime() < instant(window.effectiveFrom) ? "FUTURE"
-      : "RECORDED_WINDOW_BOUND_METADATA", window, reservation: binding.reservation,
-      recordSha256: binding.recordSha256, lapseWitnessed: expired, executionAuthority: false });
+  const resolve = (bytes, { ledgerPath, now = new Date() } = {}) => {
+    if (!windows.length) return windowState(windows);
+    const file = lapseWitnessFileFor(ledgerPath), state = windowState(windows, bytes, ledgerPath, now, file);
+    if (state.status === "EXPIRED" && !state.witnessed) witnessLapse(file, state.binding, state.expiryClock);
+    const { binding: _binding, witnessed: _witnessed, expiryClock: _expiryClock, ...metadata } = state;
+    return Object.freeze({ ...metadata, lapseWitnessed: state.status === "EXPIRED" });
   };
+  // Read-only inspection shares exact ledger/time/lapse checks; it never records or renews a lapse.
+  // The original locked resolver still owns durable lapse persistence before any future START admission.
+  Object.defineProperty(resolve, "inspect", { value: (bytes, { ledgerPath, now = new Date() } = {}) => {
+    if (!windows.length) return windowState(windows);
+    const state = windowState(windows, bytes, ledgerPath, now, lapseWitnessFileFor(ledgerPath));
+    const history = inspectProspectiveWindowStartHistory(windows[0], bytes, ledgerPath);
+    const { binding: _binding, witnessed: _witnessed, expiryClock: _expiryClock, ...metadata } = state;
+    return Object.freeze({ ...metadata, history, readOnly: true, approvalAuthenticated: false,
+      lapseRecordingRequired: state.status === "EXPIRED" && !state.witnessed });
+  } });
+  return Object.freeze(resolve);
 }
 function qualificationDirectory(directory) {
   if (typeof directory !== "string" || !path.isAbsolute(directory))
@@ -245,12 +261,19 @@ export function prospectiveWindowResolverUnder(records, options) {
     fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "only a disposable witness directory is accepted");
   const identity = qualificationDirectory(options.witnessDirectory);
   const resolve = bindWindowResolver(records, () => path.join(identity.directory, "TEST-window-lapses.jsonl"));
-  return (bytes, input) => {
+  const verify = () => {
     const current = qualificationDirectory(identity.directory);
     if (current.dev !== identity.dev || current.ino !== identity.ino)
       fail("ACQUISITION_WINDOW_QUALIFICATION_REQUIRED", "disposable witness directory replaced");
-    return resolve(bytes, input);
   };
+  const confined = (bytes, input) => { verify(); return resolve(bytes, input); };
+  Object.defineProperty(confined, "inspect", { value: (bytes, input) => { verify(); return resolve.inspect(bytes, input); } });
+  return Object.freeze(confined);
 }
 export const resolveRecordedProspectiveWindow = bindWindowResolver(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
   ledgerPath => ledgerPath + PROSPECTIVE_WINDOW_LAPSE_SUFFIX);
+
+/** Actual-clock, fixed recorded-window inspection only; caller records/clocks cannot authorize production. */
+export function inspectRecordedProspectiveWindow(bytes, { ledgerPath } = {}) {
+  return resolveRecordedProspectiveWindow.inspect(bytes, { ledgerPath, now: new Date() });
+}
