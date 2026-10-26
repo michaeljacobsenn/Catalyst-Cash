@@ -25,6 +25,7 @@ import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
+const observations = new WeakMap();
 // The signed packet is external to the exact source closure, avoiding a final-tuple hash cycle.
 // Dedicated adoption keys require a separate human decision; Worker signing keys are not adoption keys.
 export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({});
@@ -229,7 +230,7 @@ async function inspect(input, dependencies, test) {
   if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
   const { root } = input; directory(root);
   if (test) privateTestRoot(root);
-  const guard = protectedInputs(), rootIdentity = directory(root), observedAt = new Date();
+  const guard = protectedInputs(), rootIdentity = directory(root), observedAt = new Date(), observationMonotonic = process.hrtime.bigint();
   const configBytes = guard.watch(path.join(root, ANCHOR_RENEWAL_CONFIG)), config = readAnchorRenewalConfiguration(root);
   if (configBytes.sha256 !== config.configSha256 || config.schemaVersion !== 2) fail("IMPLEMENTATION_SCHEMA2_REQUIRED");
   const implementationRoot = test ? input.implementationRoot : ROOT;
@@ -369,8 +370,18 @@ async function inspect(input, dependencies, test) {
     worker = await observeWithCurrentWorkerAdoption(workerAdoptionState, () => dependencies.witness({ root: selectionRoot, expected: anchors })); guard.verify();
     if (!worker.authenticated || !worker.activeAuthorityCurrent) missing.add("WORKER_AUTHORITY_NOT_CURRENT");
   } else missing.add("WORKER_WITNESS_UNAVAILABLE");
-  guard.verify();
-  if (identity(directory(root)) !== identity(rootIdentity)
+  const verifyObservation = () => {
+    guard.verify();
+    const current = new Date(), elapsed = Number(process.hrtime.bigint() - observationMonotonic) / 1e6;
+    if (current < observedAt || elapsed > 300000 || Math.abs(current - observedAt - elapsed) > 1000)
+      fail("OBSERVATION_EXPIRED_OR_INTERRUPTED");
+    if (local && (Date.parse(local.authority.validFrom) > current.getTime() || Date.parse(local.authority.validUntil) <= current.getTime()))
+      fail("OBSERVED_LOCAL_AUTHORITY_NOT_CURRENT");
+    if (worker) {
+      const { signature: _signature, ...unsigned } = worker.witness;
+      validateUnsignedAuthorityWitness(unsigned, { now: current });
+    }
+    if (identity(directory(root)) !== identity(rootIdentity)
     || [...rootState].some(([file, expected]) => identity(directory(file)) !== expected)
     || [...absent].some(file => fs.existsSync(file)) || fs.existsSync(path.join(selectionRoot, ".selection.lock"))
     || fs.existsSync(database + "-journal") || civilDateOf(new Date()) !== dayState.civilDate
@@ -378,7 +389,9 @@ async function inspect(input, dependencies, test) {
     || identity(fs.lstatSync(implementationRoot, { bigint: true })) !== implementationIdentity
     || captureExactInputs(applicationRoot, config.appSnapshotCommit).digest !== application.digest
     || captureExactInputs(implementationRoot, config.implementationCommit).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
-  workerAdoptionState?.verifyCurrent();
+    workerAdoptionState?.verifyCurrent();
+  };
+  verifyObservation();
   const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
     acquisitionLedger: config.ledgerPath, implementationRoot, applicationCheckout: descriptor.runtime.applicationCheckout,
     authorityFile: selection?.pointer.authorityFile ?? (test && local ? path.join(root, "authority.json") : null),
@@ -397,12 +410,25 @@ async function inspect(input, dependencies, test) {
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
     ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption };
-  return snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
+  const observation = snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
     observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,
     stableBindingDigest: digest(stableBindings), humanContextDigest: null,
     evidence: { localVerifiedAt: local?.verifiedAt ?? null, nativeObservation: selected, workerObservation: worker },
     executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
     authenticatedProductionProvider: false, fullK1Qualified: false, meteredTransitionsQualified: false });
+  verifyObservation();
+  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, stableBindingDigest: observation.stableBindingDigest });
+  return observation;
+}
+/** Read-only origin/unchanged-input proof, never a freshness lease, provider approval or day-owner constructor. */
+export function inspectProtectedPreclaimObservationOrigin(observation) {
+  const stored = observations.get(observation);
+  if (!stored) fail("ORIGINAL_OBSERVATION_REQUIRED");
+  stored.verify();
+  return snapshot({ type: "protected-preclaim-observation-origin", originAuthenticated: true,
+    mode: stored.mode, root: stored.root, stableBindingDigest: stored.stableBindingDigest,
+    protectedContextQualified: false, executionAuthority: false, claimAllowed: false, launchAllowed: false,
+    limit: "Origin and unchanged captured inputs only. Recollect Worker/source/provider evidence before any irreversible action." });
 }
 /** Root-only production inspection. Empty independent adoption-key pins prevent credential or network access. */
 export function inspectProtectedPreclaimContext(root) {

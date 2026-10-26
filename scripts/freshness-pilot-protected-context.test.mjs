@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
-import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS } from "./freshness-pilot-protected-context.mjs";
+import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, inspectProtectedPreclaimObservationOrigin, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS } from "./freshness-pilot-protected-context.mjs";
 import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
 import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
@@ -73,6 +73,16 @@ it("refuses a TEST seam outside its owner-private OS temporary namespace before 
   let calls = 0;
   const input = new Proxy({}, { ownKeys() { calls++; return []; } });
   expect(() => inspectProtectedPreclaimContextForTest(input, {})).toThrow("DATA_INPUT_REQUIRED");
+  expect(calls).toBe(0);
+});
+
+
+it("C202 refuses copied/serialized/getter/proxy observations without evaluating supplied authority", () => {
+  let calls = 0;
+  const getter = { get stableBindingDigest() { calls++; return "a".repeat(64); } };
+  const proxy = new Proxy({}, { ownKeys() { calls++; return []; }, get() { calls++; return true; } });
+  for (const value of [null, {}, { type: "protected-preclaim-context-observation", claimAllowed: true }, getter, proxy])
+    expect(() => inspectProtectedPreclaimObservationOrigin(value)).toThrow("ORIGINAL_OBSERVATION_REQUIRED");
   expect(calls).toBe(0);
 });
 
@@ -195,6 +205,31 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
       input: { root, implementationRoot, nativeRuntimeRoot: native.runtimeRoot, workerAnchorFile },
       dependencies: { readSelection: () => { throw Error("no TEST stage supplied"); }, pinnedKeys: pins, witnessDependencies } });
   }, 180000);
+
+  it("C202 authenticates only original observed TEST origin, never production qualification or copied digests", async () => {
+    const before = tree(f.root), observed = await run(), origin = inspectProtectedPreclaimObservationOrigin(observed);
+    expect(origin).toMatchObject({ originAuthenticated: true, mode: "TEST_COMPONENT_COMPOSITION_ONLY", root: f.root,
+      stableBindingDigest: observed.stableBindingDigest, protectedContextQualified: false, executionAuthority: false,
+      claimAllowed: false, launchAllowed: false });
+    for (const copy of [{ ...observed }, JSON.parse(JSON.stringify(observed)), { ...origin, mode: "READ_ONLY_PRODUCTION_INPUTS" }])
+      expect(() => inspectProtectedPreclaimObservationOrigin(copy)).toThrow("ORIGINAL_OBSERVATION_REQUIRED");
+    expect(observed.missing).toContain("PROTECTED_SELECTION_MISSING"); // No stage/tuple placeholders or fabricated challenge.
+    expect(tree(f.root)).toEqual(before);
+  }, 30000);
+  it("C202 revalidates exact original input custody when a later consumer checks origin", async () => {
+    const observed = await run();
+    replace(f.configuration.ledgerPath, Buffer.concat([fs.readFileSync(f.configuration.ledgerPath), Buffer.from("\n")]));
+    expect(() => inspectProtectedPreclaimObservationOrigin(observed)).toThrow("PROTECTED_INPUT_CHANGED");
+  }, 30000);
+  it("C202 refuses synthetic wall-clock drift after the original observation await", async () => {
+    const observed = await run();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 10000);
+      expect(() => inspectProtectedPreclaimObservationOrigin(observed)).toThrow("OBSERVATION_EXPIRED_OR_INTERRUPTED");
+    } finally { vi.useRealTimers(); }
+  }, 30000);
+
   it("keeps missing production Worker anchors explicit and never resolves a credential or sends a request", async () => {
     const before = tree(f.root), result = await run({}, { ...f.input, workerAnchorFile: null });
     expect(tree(f.root)).toEqual(before);
