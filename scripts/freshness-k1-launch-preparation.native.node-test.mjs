@@ -107,3 +107,46 @@ test("Apple kernel constraint admits only the pinned C142_LIBRARY_VALIDATED capa
     assert.equal(fs.existsSync(marker), false); // Ignoring the requirement would execute touch's main.
   } finally { fs.rmSync(root, { recursive: true }); }
 });
+
+test("C209 public image identity uses the framework encoder without authenticating or launching it", { skip: !enabled }, () => {
+  const value = prepare(["--prepare-public-image", expectedCDHash, expectedBinaryHash]);
+  assert.equal(value.status, 0, value.stderr);
+  const parsed = JSON.parse(value.stdout);
+  assert.equal(parsed.mode, "PUBLIC_IMAGE_IDENTITY_ONLY_NOT_ADOPTION");
+  assert.equal(parsed.launchRequirementBase64, requirementBase64);
+  assert.equal(parsed.launchRequirementSha256, expectedRequirementHash);
+  assert.equal(parsed.roundTripVerified, true);
+  assert.equal(parsed.inputIdentityAuthenticated, false);
+  for (const key of ["targetImageExecuted", "nativeHelperInvoked", "keychainAccessed", "providerAdopted",
+    "humanPresenceQualified", "executionAuthority", "claimAllowed", "productionDispatchQualified"]) assert.equal(parsed[key], false);
+  const other = prepare(["--prepare-public-image", "1".repeat(40), "2".repeat(64)]);
+  assert.equal(other.status, 0, other.stderr);
+  const changed = JSON.parse(other.stdout);
+  assert.equal(changed.codeDirectoryHash, "1".repeat(40)); assert.equal(changed.binarySha256, "2".repeat(64));
+  assert.notEqual(changed.launchRequirementBase64, requirementBase64);
+  assert.equal(changed.inputIdentityAuthenticated, false); assert.equal(changed.targetImageExecuted, false);
+});
+test("C209 public identity refuses malformed data and command/path substitution", { skip: !enabled }, () => {
+  for (const [cdHash, binaryHash] of [["A".repeat(40), expectedBinaryHash], ["a".repeat(39), expectedBinaryHash],
+    [expectedCDHash, "B".repeat(64)], [expectedCDHash, "b".repeat(63)], ["/usr/bin/touch", expectedBinaryHash],
+    ["a".repeat(39) + "\n", expectedBinaryHash]]) {
+    const value = prepare(["--prepare-public-image", cdHash, binaryHash]);
+    assert.equal(value.status, 78); assert.equal(value.stdout, "");
+    assert.equal(JSON.parse(value.stderr).refused, "PUBLIC_IMAGE_IDENTITY_REQUIRED");
+  }
+  for (const args of [["--prepare-public-image"], ["--prepare-public-image", expectedCDHash],
+    ["--prepare-public-image", expectedCDHash, expectedBinaryHash, "/usr/bin/touch"]]) {
+    const value = prepare(args); assert.equal(value.status, 78); assert.equal(value.stdout, "");
+    assert.equal(JSON.parse(value.stderr).refused, "PREPARATION_MODE_REQUIRED");
+  }
+});
+test("C209 public identity ignores environment claims and does not change the fixed profile", { skip: !enabled }, () => {
+  const args = ["--prepare-public-image", "1".repeat(40), "2".repeat(64)];
+  const value = prepare(args, { ...cleanEnvironment, CATALYST_K1_CDHASH: expectedCDHash,
+    CATALYST_K1_PROVIDER: "/usr/bin/touch", CATALYST_K1_ADOPTED: "true" });
+  assert.equal(value.status, 0, value.stderr); const result = JSON.parse(value.stdout);
+  assert.equal(result.codeDirectoryHash, args[1]); assert.equal(result.providerAdopted, false);
+  const fixed = prepare(); assert.equal(fixed.status, 0, fixed.stderr);
+  assert.equal(JSON.parse(fixed.stdout).launchRequirementBase64, requirementBase64);
+  assert.equal(JSON.parse(fixed.stdout).mode, "FIXED_C142_LIBRARY_VALIDATED_READONLY_TEST_IMAGE_ONLY");
+});
