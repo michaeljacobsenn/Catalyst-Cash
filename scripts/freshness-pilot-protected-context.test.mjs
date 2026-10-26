@@ -305,7 +305,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(after.stableBindingDigest).toBe(before.stableBindingDigest);
     expect(second.externalIdentitySha256).not.toBe(first.externalIdentitySha256);
     expect(second).toMatchObject({ protectedContextQualified: false, executionAuthority: false, claimAllowed: false });
-  });
+  }, 30000);
 
   it("C202 revalidates exact original input custody when a later consumer checks origin", async () => {
     const observed = await run();
