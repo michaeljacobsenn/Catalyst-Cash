@@ -6,7 +6,7 @@ import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
-import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature } from "./freshness-k1-presence.mjs";
+import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
@@ -321,6 +321,25 @@ export function reservePilotK1TestPresenceAttempt(input) {
   return Object.freeze({ type: "pilot-K1-TEST-presence-reservation", intentSha256: stored.sha256,
     nonceConsumed: true, dayConsumed: true, helperInvoked: false, executionAuthority: false, humanPresenceQualified: false });
 }
+
+/** One original reserved TEST attempt joins the fixed keyless approval transport; failure permanently consumes its return. */
+export async function dispatchPilotK1ReservedKeylessTestApproval(input) {
+  const { challengeHandle, providerRoot, signal } = k1Data(input, ["challengeHandle", "providerRoot", "signal"]);
+  const prepared = k1Challenges.get(challengeHandle);
+  if (!prepared || prepared.attempted || !prepared.presenceReservationAttempted || !prepared.presenceAttempt || prepared.route !== "DAILY")
+    fail("DAY_K1_PRESENCE_CHALLENGE_REQUIRED");
+  assertPilotTestDayConfinement(prepared.config, {});
+  assertPresenceAttempt(prepared.presenceAttempt); verifyK1ManagedBaseline(prepared);
+  validateK1PresenceChallenge(prepared.challenge, new Date());
+  prepared.attempted = true; // Before launch: no concurrent supplied receipt, second prompt or retry after any failure.
+  const requestBytes = canonicalCatalogJson(prepared.challenge);
+  const result = await inspectK1KeylessApprovalTransportForTest(providerRoot, requestBytes, signal);
+  assertPresenceAttempt(prepared.presenceAttempt); verifyK1ManagedBaseline(prepared);
+  validateK1PresenceChallenge(prepared.challenge, new Date());
+  return Object.freeze({ ...result, presenceAttemptSha256: prepared.presenceAttempt.intent.sha256,
+    nonceConsumed: true, dayConsumed: true, canonicalClaimCreated: false });
+}
+
 function readPresenceState(files, config) {
   try { fs.lstatSync(files.presenceAttempt); } catch (error) { if (error.code === "ENOENT") return null; throw error; }
   try {

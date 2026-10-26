@@ -260,7 +260,19 @@ export function inspectK1ReadonlyProviderForTest(root) {
 const SUPERVISOR_SHA256 = "1cea23bc95c84f2fb4ea74dba06a6b2cf8fc4ba40ac7b1670595e666399dcd9f";
 const SUPERVISOR_LIMIT = 4096;
 /** Private async transport. Only the confined fixed-image TEST wrapper calls this path. */
+const READONLY_SUPERVISION = Object.freeze({ stdin: null, deadline: 6000, terminal: 8000, nativeRefusal: false });
 function superviseFixedHelper(executable, script, signal) {
+  return superviseHelperProfile(executable, script, signal, READONLY_SUPERVISION);
+}
+function superviseFixedApprovalHelper(executable, script, signal, canonicalChallengeBytes) {
+  if (typeof canonicalChallengeBytes !== "string" || Buffer.byteLength(canonicalChallengeBytes) > 4096) fail("PROVIDER_APPROVAL_INPUT_INVALID");
+  const challenge = validateK1PresenceChallenge(JSON.parse(canonicalChallengeBytes));
+  if (challenge.schemaVersion !== 2 || canonicalCatalogJson(challenge) !== canonicalChallengeBytes) fail("PROVIDER_APPROVAL_INPUT_INVALID");
+  return superviseHelperProfile(executable, script, signal, Object.freeze({ stdin: canonicalChallengeBytes,
+    deadline: 56000, terminal: 58000, nativeRefusal: true }));
+}
+// Two internal fixed profiles only. No public caller chooses command, environment or lifecycle limits.
+function superviseHelperProfile(executable, script, signal, profile) {
   if (signal !== null) {
     try { if (Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted").get.call(signal)) fail("PROVIDER_CANCELLED"); }
     catch { fail("PROVIDER_CANCELLED"); }
@@ -268,7 +280,7 @@ function superviseFixedHelper(executable, script, signal) {
   return new Promise((resolve, reject) => {
     const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", script, executable], {
       cwd: "/", env: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" },
-      stdio: ["ignore", "pipe", "pipe", "pipe"],
+      stdio: [profile.stdin === null ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
     });
     const output = [], errors = [], controls = [];
     let bytes = 0, controlBytes = 0, failure = null, exited = false, closed = false, escalation = null, drain = null;
@@ -298,14 +310,14 @@ function superviseFixedHelper(executable, script, signal) {
     };
     child.stdout.on("data", stdoutData); child.stderr.on("data", stderrData);
     child.stdio[3].on("data", controlData);
-    for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.on("error", streamError);
+    for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3]].filter(Boolean)) stream.on("error", streamError);
     child.once("error", interpreterError); child.once("exit", interpreterExit);
     const abort = () => cancel("CANCELLED");
     if (signal !== null) EventTarget.prototype.addEventListener.call(signal, "abort", abort, { once: true });
     const timer = setInterval(() => {
       const elapsed = Number(process.hrtime.bigint() - monotonic) / 1000000;
       if (elapsed < 0 || Date.now() < wall || Math.abs(Date.now() - wall - elapsed) > 1000) cancel("CLOCK_INTERRUPTED");
-      else if (elapsed >= 6000) cancel("DEADLINE");
+      else if (elapsed >= profile.deadline) cancel("DEADLINE");
     }, 50);
     const cleanupTimers = () => {
       clearInterval(timer); clearTimeout(escalation); clearTimeout(drain); clearTimeout(terminal);
@@ -317,14 +329,14 @@ function superviseFixedHelper(executable, script, signal) {
       if (!exited) child.kill("SIGKILL");
       // A stopped or OS-uninterruptible descendant can retain inherited pipes after interpreter exit.
       // Close our endpoints and refuse without claiming EOF, reaping or descendant termination.
-      for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.destroy();
+      for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3]].filter(Boolean)) stream.destroy();
       reject(Object.assign(new TypeError("K1_PROVIDER_" + reason), { cleanupConfirmed: false }));
     };
-    const terminal = setTimeout(() => terminalRefusal("TERMINAL_LIFECYCLE_UNCONFIRMED"), 8000);
+    const terminal = setTimeout(() => terminalRefusal("TERMINAL_LIFECYCLE_UNCONFIRMED"), profile.terminal);
     child.once("close", (code, terminated) => {
       closed = true; cleanupTimers();
       child.stdout.off("data", stdoutData); child.stderr.off("data", stderrData); child.stdio[3].off("data", controlData);
-      for (const stream of [child.stdout, child.stderr, child.stdio[3]]) stream.off("error", streamError);
+      for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3]].filter(Boolean)) stream.off("error", streamError);
       child.off("error", interpreterError); child.off("exit", interpreterExit);
       if (settled) return;
       settled = true;
@@ -334,11 +346,14 @@ function superviseFixedHelper(executable, script, signal) {
         if (frames.length !== 3 || canonicalCatalogJson(frames[0]) !== '{"event":"ready"}'
           || Object.keys(frames[1]).sort().join() !== "event,pid" || frames[1].event !== "launched"
           || !Number.isSafeInteger(frames[1].pid) || frames[1].pid <= 1
-          || canonicalCatalogJson(frames[2]) !== '{"event":"reaped","reason":1,"status":0,"stop":null}')
+          || Object.keys(frames[2]).sort().join() !== "event,reason,status,stop" || frames[2].event !== "reaped"
+          || frames[2].reason !== 1 || frames[2].stop !== null
+          || ![0, ...(profile.nativeRefusal ? [78] : [])].includes(frames[2].status))
           fail("PROVIDER_COMPLETION_REFUSED");
-        resolve(Object.freeze({ stdout: Buffer.concat(output).toString("utf8"), stderr: Buffer.concat(errors).toString("utf8"), reaped: true }));
+        resolve(Object.freeze({ stdout: Buffer.concat(output).toString("utf8"), stderr: Buffer.concat(errors).toString("utf8"), reaped: true, nativeStatus: frames[2].status }));
       } catch { reject(new TypeError("K1_PROVIDER_COMPLETION_REFUSED")); }
     });
+    if (profile.stdin !== null) child.stdin.end(profile.stdin, "utf8"); // One bounded immutable write plus EOF; never an open prompt pipe.
   });
 }
 /** Async kernel-constrained TEST observation only; no production adoption or authority. */
@@ -370,5 +385,37 @@ export async function inspectK1SupervisedReadonlyProviderForTest(root, signal = 
       providerAdopted: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false,
       libraryEnforcementQualified: false, productionDispatchQualified: false,
       reason: "TEST_MAIN_IMAGE_CONSTRAINT_IS_NOT_LIBRARY_ENFORCEMENT_CUSTODY_ADOPTION_OR_PRODUCTION_HANDLE" });
+  } finally { for (const input of inputs) fs.closeSync(input.fd); }
+}
+
+const APPROVAL_SUPERVISOR_SHA256 = "7ca83d5d6f34d3390e36a9e85637a780f9361fb7b3147fc30ef3acc46270760c";
+/** Fixed KEYLESS TEST-image transport only. Native absence of enrollment is a refusal, never a presence receipt. */
+export async function inspectK1KeylessApprovalTransportForTest(root, canonicalChallengeBytes, signal = null) {
+  if (process.platform !== "darwin") fail("PROVIDER_MACOS_REQUIRED");
+  const rootIdentity = providerDirectory(root), inputs = [];
+  try {
+    for (const [file, expected, privateMode] of [
+      [fileURLToPath(new URL("./native/freshness-k1-touchid.swift", import.meta.url)), READONLY_BUILD.sourceSha256, false],
+      [fileURLToPath(new URL("./native/freshness-k1-approval-supervisor.jxa.js", import.meta.url)), APPROVAL_SUPERVISOR_SHA256, false],
+      [path.join(root, "build-record.json"), READONLY_BUILD.recordSha256, true],
+      [path.join(root, "k1-touchid-helper"), READONLY_BUILD.binarySha256, true],
+    ]) inputs.push(openProviderInput(file, expected, privateMode));
+    const scriptBytes = Buffer.alloc(Number(fs.fstatSync(inputs[1].fd).size));
+    if (fs.readSync(inputs[1].fd, scriptBytes, 0, scriptBytes.length, 0) !== scriptBytes.length
+      || providerHash(scriptBytes) !== APPROVAL_SUPERVISOR_SHA256) fail("PROVIDER_INPUT_CHANGED");
+    const before = Date.now(), monotonic = process.hrtime.bigint();
+    const result = await superviseFixedApprovalHelper(path.join(root, "k1-touchid-helper"), scriptBytes.toString("utf8"), signal, canonicalChallengeBytes);
+    for (const input of inputs) input.verify();
+    const elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
+    if (providerDirectory(root) !== rootIdentity || Date.now() < before || Math.abs(Date.now() - before - elapsed) > 1000)
+      fail("PROVIDER_OBSERVATION_INTERRUPTED");
+    if (result.nativeStatus !== 78 || result.stdout !== "" || result.stderr !== "K1_HUMAN_KEY_NOT_ENROLLED\n")
+      fail("PROVIDER_KEYLESS_APPROVAL_UNEXPECTED_RESULT");
+    return Object.freeze({ type: "k1-keyless-approval-transport-inspection", mode: "CONFINED_TEST_KEYLESS_C142_IMAGE",
+      status: "HOLD", nativeRefused: true, nativeStatus: 78, childReaped: result.reaped, nativeHelperInvoked: true,
+      challengeSha256: providerHash(canonicalChallengeBytes), supervisorSha256: APPROVAL_SUPERVISOR_SHA256,
+      authenticationRequested: false, keychainAccessed: false, signed: false, humanPresenceQualified: false,
+      executionAuthority: false, claimAllowed: false, counted: false,
+      limit: "Fixed keyless TEST image and prepared approval transport only. An actual adopted approval image/identity and production owner remain unqualified." });
   } finally { for (const input of inputs) fs.closeSync(input.fd); }
 }
