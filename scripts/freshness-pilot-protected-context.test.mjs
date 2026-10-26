@@ -141,7 +141,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     const governed = await buildGovernedPilotRelease({ root: path.join(root, "governed"), snapshot: applicationCommit, now: timestamp, ...(complete ? { runtime: path.join(complete.stage.directory, "runtime") } : {}) });
     const governance = await native.native("lib/governed-release.mjs");
     const bundle = governance.readGovernedReleaseBundle({ bundleRoot: governed.bundle, bindingReceiptPath: governed.binding,
-      expectedAppCommit: commit, trustedNow: now, maxBundleAgeMs: 600000 });
+      expectedAppCommit: applicationCommit, trustedNow: now, maxBundleAgeMs: 600000 });
     native.manifest = { ...governance.buildGovernedWatcherManifest(bundle).manifest, sources: native.sources };
     native.ledger.syncManifest(native.manifest); governance.registerGovernedRelease(native.ledger, bundle);
     const release = await completeDisposableNativeRelease(native, { now: timestamp, snapshot: applicationCommit, authority: nativeAuthority });
