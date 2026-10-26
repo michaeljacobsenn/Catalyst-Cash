@@ -12,6 +12,12 @@ import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initializeA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
+import { latestCalendarOccurrence, quiesceCalendar } from "./freshness-calendar-owner.mjs";
+import { runPilotWakeCommand } from "./freshness-pilot-wake.mjs";
+import { runRecordedPilotDay, readPilotDayState } from "./freshness-pilot-day-state.mjs";
+import { readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
+import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
+import { copyTask } from "./freshness-notification-outbox.mjs";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { productionScopedRunBridge, productionNotificationBridge } from "./freshness-maintenance-bridge.mjs";
 import { initializeOutbox, outboxStatus } from "./freshness-notification-outbox.mjs";
@@ -36,6 +42,11 @@ const KEY_ID = "catalog-p256-2026-07-30";
 const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const cohortHash = sha(JSON.stringify(cohort));
+const wakeBoundary206 = vi.hoisted(() => ({ dispatch: null }));
+vi.mock("./freshness-pilot-daily-cycle.mjs", async original => {
+  const actual = await original();
+  return { ...actual, runPilotDailyCycleCommand: input => wakeBoundary206.dispatch ? wakeBoundary206.dispatch(input) : actual.runPilotDailyCycleCommand(input) };
+});
 const cleanups = [];
 let previousHome;
 
@@ -49,7 +60,7 @@ function d1(file = null) {
   return { database, prepare, close() { if (!closed) { database.close(); closed = true; } }, async batch(statements) { database.exec("BEGIN IMMEDIATE"); try { const results = []; for (const statement of statements) results.push(await statement.run()); database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } } };
 }
 
-async function fixture({ now = NOW, validForMs, mode = null, current = false, fileBacked = false } = {}) {
+async function fixture({ now = NOW, authorityAt = NOW, validForMs, mode = null, current = false, fileBacked = false } = {}) {
   const cohort = [...A6_PILOT_SCOPES[current ? "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" : "EXACT_TEN_RECORD_CAPTURE"].recordIds];
   const cohortHash = sha(JSON.stringify([...cohort].sort()));
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "production-scoped-run-")));
@@ -62,13 +73,13 @@ async function fixture({ now = NOW, validForMs, mode = null, current = false, fi
   fs.writeFileSync(ledgerPath, Array.from({ length: 5 }, (_item, index) => JSON.stringify({ type: "START", n: index })).join("\n") + "\n");
   const manifestFile = path.join(stage, "manifest.json");
   fs.writeFileSync(manifestFile, JSON.stringify({ localMaintenanceTuple: {}, selectedRecords: cohort.map((recordId) => ({ recordId })), accounting: { ledgerPath } }));
-  initializeCalendar(maintenanceRoot, { owner: OWNER, now: "2026-09-20T12:00:00.000Z" });
-  initializeScopedOccurrenceState(maintenanceRoot, { owner: OWNER, now: "2026-09-20T12:00:00.000Z" });
+  initializeCalendar(maintenanceRoot, { owner: OWNER, now: new Date(Date.parse(now) - 3600000).toISOString() });
+  initializeScopedOccurrenceState(maintenanceRoot, { owner: OWNER, now: new Date(Date.parse(now) - 3600000).toISOString() });
   initializeOutbox(maintenanceRoot, OWNER);
   // Real signed admission material, with the standing policy owned by this Mac's owner/epoch.
   const material = await signingMaterial();
-  const standingPolicy = await makeStandingPolicy(material, { now: new Date(NOW) });
-  const policy = await makePolicy(material, { standingPolicy, now: new Date(NOW) });
+  const standingPolicy = await makeStandingPolicy(material, { now: new Date(authorityAt) });
+  const policy = await makePolicy(material, { standingPolicy, now: new Date(authorityAt) });
   policy.stateRoot = stateRoot; policy.ledgerPath = ledgerPath; policy.allocation.ledgerPath = ledgerPath;
   let currentManifest;
   if (current) {
@@ -90,8 +101,8 @@ async function fixture({ now = NOW, validForMs, mode = null, current = false, fi
       groupConsumedStarts: [0, 0], futureGroupStarts: [25, 25] });
   }
   // The standing policy binds the allocation (schema 2), so it is signed over the policy as finally edited.
-  policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(NOW) });
-  const unsigned = { ...(await makeAuthority(material, policy, new Date(NOW), validForMs ? { validForMs } : {})), ...(mode ? { mode } : {}) };
+  policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(authorityAt) });
+  const unsigned = { ...(await makeAuthority(material, policy, new Date(authorityAt), validForMs ? { validForMs } : {})), ...(mode ? { mode } : {}) };
   if (current) {
     for (const role of ["reviewer", "judge"]) {
       const { signatureBase64: _oldSignature, ...core } = unsigned.roleAuthorizations[role];
@@ -123,7 +134,8 @@ async function fixture({ now = NOW, validForMs, mode = null, current = false, fi
   const db = d1(databaseFile);
   cleanups.push(() => db.close());
   const databaseIdentity = databaseFile ? fs.statSync(databaseFile) : null;
-  const standing = { assignmentIdentity: sha(JSON.stringify([authority.authorityId, authority.authorityEpoch, policy.selectionHash, cohortHash])), authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, cohort, cohortHash, denominator: 339, owner: OWNER, selectionHash: policy.selectionHash, timeZone: "America/New_York", windowStart: "2026-09-20", windowEnd: "2026-09-20" };
+  const civilDate = latestCalendarOccurrence(now).civilDate;
+  const standing = { assignmentIdentity: sha(JSON.stringify([authority.authorityId, authority.authorityEpoch, policy.selectionHash, cohortHash])), authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch, cohort, cohortHash, denominator: 339, owner: OWNER, selectionHash: policy.selectionHash, timeZone: "America/New_York", windowStart: civilDate, windowEnd: civilDate };
   if (current) standing.inventoryBinding = {
     recordInventory: { ...CURRENT_REWARDS_RECORD_INVENTORY }, manifestDigest: policy.manifestDigest,
     appSnapshotCommit: policy.appSnapshotCommit, selectionHash: policy.selectionHash,
@@ -139,7 +151,7 @@ async function fixture({ now = NOW, validForMs, mode = null, current = false, fi
     const request = new Request(url, { method: init.method, headers: init.headers, body: init.body });
     return handleCatalogControlRoute({ request, url: new URL(request.url), env, workerLog: vi.fn() });
   });
-  const remote = async () => JSON.parse(new TextDecoder().decode(await (await fetch(`https://api.catalystcash.test/api/admin/catalog-control/scoped-occurrence-status?occurrence=daily:2026-09-20`, { method: "GET", headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer()));
+  const remote = async () => JSON.parse(new TextDecoder().decode(await (await fetch(`https://api.catalystcash.test/api/admin/catalog-control/scoped-occurrence-status?occurrence=daily:${civilDate}`, { method: "GET", headers: { Authorization: `Bearer ${TOKEN}` } })).arrayBuffer()));
   // Seed the Worker directly (as if an earlier process had posted), outside the transport under test.
   const seed = async (payload) => (await fetch("https://api.catalystcash.test/api/admin/catalog-control/scoped-occurrence-report", { method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) })).status;
   const verifySelection = vi.fn(async () => ({ selectionHash: policy.selectionHash, manifestDigest: policy.manifestDigest, directory: stage, manifestFile, app: { checkout: tmp, applicationSnapshotCommit: policy.appSnapshotCommit }, candidate: { rootHash: policy.runtimeRootHash }, prior: { root: priorRoot } }));
@@ -167,6 +179,13 @@ beforeEach(() => {
 // Real disposable process exits, original current341 association and durable bridges; all
 // authority pins/tuple/clock/execution/compiler/provider remain isolated TEST inputs.
 describe("current341 owned interruption recovery (component TEST only)", () => {
+  it("C206 binds evening standing and remote status to New York today across UTC midnight", async () => {
+    const now = "2026-10-27T00:30:00.000Z";
+    const f = await fixture({ now, authorityAt: now });
+    expect(f.standing).toMatchObject({ windowStart: "2026-10-26", windowEnd: "2026-10-26" });
+    await f.remote();
+    expect(new URL(f.worker.calls.at(-1).url).searchParams.get("occurrence")).toBe("daily:2026-10-26");
+  });
   it("settles an interrupted341claim through the Worker without a new execution or budget reset", async () => {
     const f = await fixture({ current: true }), ledger = fs.readFileSync(f.ledgerPath);
     const floorFile = path.join(f.stateRoot, "a6-authority-revocations", "genesis.json");
@@ -691,3 +710,104 @@ describe("current341 generated notice reconciliation (component TEST only)", () 
     expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
   });
 });
+
+// Connected local operations with explicit substituted FULL/native/child/compiler/provider boundaries.
+// This never reopens C199 or claims a production counted day; signed production A=E predicates remain original.
+it("C206 current eligible wake connects durable TEST day, single-authority341 Worker, notification reconciliation and independent recovery", async () => {
+  const now = new Date().toISOString(), hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
+  if (hour < 9) throw Error("C206_ACTUAL_ELIGIBLE_TEST_WINDOW_REQUIRED");
+  const priorFetch = globalThis.fetch; globalThis.fetch = () => { throw Error("C206_NO_NETWORK"); };
+  try {
+    const f = await fixture({ current: true, fileBacked: true, now, authorityAt: now }), ledger = fs.readFileSync(f.ledgerPath);
+    const floorFile = path.join(f.stateRoot, "a6-authority-revocations/genesis.json"), floor = fs.readFileSync(floorFile);
+    fs.chmodSync(f.ledgerPath, 0o600);
+    const renewalRoot = path.join(f.tmp, "TEST-renewal"); fs.mkdirSync(renewalRoot, { mode: 0o700 });
+    const config = { schemaVersion: 1, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED", stateRoot: f.stateRoot,
+      ledgerPath: f.ledgerPath, appSnapshotCommit: f.policy.appSnapshotCommit, ownerPrincipalId: OWNER, ownerEpoch: 1,
+      expectedHosts: ["onepay.com", "paypal.com"], expectedSourceCount: 2, maximumStarts: 4, environmentModule: null,
+      environmentModuleSha256: null, delegation: null, revocation: null };
+    fs.writeFileSync(path.join(renewalRoot, "pilot-anchor-renewal.json"), JSON.stringify(config), { mode: 0o600 });
+    let wakeCalls = 0, firstPost = true, produced;
+    wakeBoundary206.dispatch = ({ root }) => { wakeCalls++; return runRecordedPilotDay({ config: readAnchorRenewalConfiguration(root), qualification: {}, execute: async context => {
+      const scoped = await f.run({ fetch: async (url, init) => {
+        const response = await f.fetch(url, init);
+        if (init.method === "POST" && firstPost) { firstPost = false; throw Error("TEST_LOST_ACK_AFTER_REAL_SQL"); }
+        return response;
+      } });
+      expect(scoped.occurrence.status).toBe("REPORT_PENDING"); produced = scoped;
+      const receipt = { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", code: 78, counted: false,
+        completedSteps: [...CYCLE_STEPS], stoppedAt: "C206_SUBSTITUTED_ANCHOR_NATIVE_BOUNDARIES_NO_PRODUCTION_CREDIT",
+        ledgerPrefixSha256: sha(ledger), anchorReceipt: { TEST: "explicit-substituted-anchor-native-boundary" }, runReceipt: scoped,
+        verdict: { counted: false, civilDate: context.civilDate, reason: "TEST_BOUNDARIES_NOT_PRODUCTION_EVIDENCE" } };
+      const evidence = [{ ledgerPrefixSha256: receipt.ledgerPrefixSha256 }, { anchorReceipt: receipt.anchorReceipt },
+        { status: 0, anchorReceipt: receipt.anchorReceipt }, { runReceipt: receipt.runReceipt }, { verdict: receipt.verdict }];
+      for (const [i, step] of CYCLE_STEPS.entries()) await context.recordProgress({ step, evidence: evidence[i] });
+      return receipt;
+    } }); };
+    const wake = await runPilotWakeCommand(renewalRoot); expect(wake.counted).toBe(false); expect(wake.cycleReceipt.completedSteps).toEqual(CYCLE_STEPS);
+    const remote = await f.remote(); expect(remote.report.status).toBe("COMPLETED");
+    const payload = JSON.parse(remote.report.payload_json); expect(payload.denominator).toBe(341);
+    expect(payload.authorityEvidence.admissionCanonicalHash).toBe(payload.authorityEvidence.executionCanonicalHash);
+    const reportHash = sha(remote.report.payload_json); expect(produced.notification.status).toBe("PUBLISHED");
+    const localReport = scopedOccurrenceStatus(f.maintenanceRoot).rows[0].report;
+    expect((await f.run({ claimNew: false })).reconciliation).toEqual([expect.objectContaining({ status: "COMPLETED", dispatched: 0 })]);
+    expect(scopedOccurrenceStatus(f.maintenanceRoot).rows[0].report.payload).toEqual(localReport.payload);
+    expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
+    const task = outboxStatus(f.maintenanceRoot).messages[0], text = copyTask(f.maintenanceRoot, task.id);
+    expect(text).toMatch(/reconcil|report|SCOPED/i); expect(text).toContain(payload.occurrence);
+    const keyFile = path.join(path.dirname(f.config.reportCredentialRef.slice(5)), "C206-resend-TEST-only");
+    fs.writeFileSync(keyFile, "re_TESTFIXTUREKEY_not_a_real_credential\n", { mode: 0o600 });
+    const commands = (verb, at = now) => [verb, "--root", f.maintenanceRoot, "--owner", OWNER, "--epoch", "1", "--now", at];
+    const notify = (args, fetch) => productionNotificationBridge({ stage: f.stage, expectedRoot: f.maintenanceRoot, args, fetch,
+      verifySelection: f.verifySelection, verifyTuple: () => ({ digest: f.policy.selectionHash, authority: "NONE" }) });
+    const send = (extra = [], at = now) => [...commands("wake", at), "--online", "true", "--transport", "resend", "--credential-ref", "file:" + keyFile, ...extra];
+    const requests = []; let providerCall = 0;
+    const provider = async (url, init) => {
+      requests.push({ url: String(url), ...init }); providerCall++;
+      if (providerCall === 1) return new Response(JSON.stringify({ error: "TEST rate" }), { status: 429, headers: { "Retry-After": "17" } });
+      if (providerCall === 2) throw Error("TEST ambiguous provider acknowledgement");
+      return new Response(JSON.stringify({ id: "C206-TEST-provider", ...(init.method === "GET" ? { last_event: "delivered" } : {}) }));
+    };
+    expect((await notify(send(), provider)).outcome.status).toBe("RETRY");
+    const action = [...commands("resend"), "--id", task.id, "--action-key", "C206-same-manual-intent"];
+    await notify(action, provider); await notify(action, provider);
+    expect(outboxStatus(f.maintenanceRoot).actions).toHaveLength(1);
+    const retryAt = outboxStatus(f.maintenanceRoot).messages[0].nextAt;
+    expect((await notify(send([], retryAt), provider)).outcome.status).toBe("UNKNOWN");
+    expect((await notify(action, provider)).outcome.deduplicated).toBe(true);
+    await expect(notify([...commands("resend"), "--id", task.id, "--action-key", "C206-new-unknown-intent"], provider))
+      .rejects.toThrow("RETRY_FAILED_ONLY_RECONCILE_UNKNOWN");
+    expect((await notify(send(["--reconcile-id", task.id], retryAt), provider)).outcome.status).toBe("ACCEPTED");
+    expect((await notify(send(["--reconcile-id", task.id], retryAt), provider)).outcome.status).toBe("DELIVERED");
+    for (const request of requests.filter(request => request.method === "POST")) {
+      expect(request.headers["Idempotency-Key"]).toBe(task.id); expect(request.body).toBe(requests[0].body);
+    }
+    expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(1);
+    const again = await runPilotWakeCommand(renewalRoot); expect(again.stoppedAt).toBe("PILOT_DAY_REVIEW_REQUIRED"); expect(wakeCalls).toBe(1);
+    const restarted = spawnSync(process.execPath, ["scripts/freshness-pilot-wake.mjs", "--root", renewalRoot], { encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+    expect(restarted.status).toBe(78); expect(JSON.parse(restarted.stdout).stoppedAt).toBe("PILOT_DAY_REVIEW_REQUIRED");
+    const copied = path.join(f.tmp, "copied-day"); fs.cpSync(f.stateRoot, copied, { recursive: true });
+    const privateCopy = directory => { fs.chmodSync(directory, 0o700); for (const name of fs.readdirSync(directory)) {
+      const file = path.join(directory, name); if (fs.lstatSync(file).isDirectory()) privateCopy(file);
+    } }; privateCopy(copied); // Only the newly created TEST copy; preserve original ownership bytes.
+    expect(() => readPilotDayState({ ...readAnchorRenewalConfiguration(renewalRoot), stateRoot: copied })).toThrow("DAY_CLAIM_BINDING_CHANGED");
+    const expectedReports = f.env.DB.database.prepare("SELECT * FROM catalog_control_scoped_occurrence_reports").all(); f.env.DB.close();
+    const reopened = new DatabaseSync(f.databaseFile, { readOnly: true });
+    try { expect(reopened.prepare("SELECT * FROM catalog_control_scoped_occurrence_reports").all()).toEqual(expectedReports); } finally { reopened.close(); }
+    quiesceCalendar(f.maintenanceRoot, { owner: OWNER, epoch: 1, now });
+    await expect(notify(send(), provider)).rejects.toThrow(/QUIESCED|OWNER/);
+    expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger); expect(fs.readFileSync(floorFile)).toEqual(floor);
+    const missed = await fixture({ current: true, now, authorityAt: now }), tick = new Date(Date.parse(latestCalendarOccurrence(now).dueAt) + 30 * 60000);
+    for (let i = 0; i < 2; i++) expect(await monitorScopedOccurrences(missed.env, { now: tick })).toMatchObject({ ok: true, checked: true });
+    expect((await missed.remote()).incident.status).toBe("MISSING"); expect(missed.executeSelection).not.toHaveBeenCalled(); expect(missed.compileScoped).not.toHaveBeenCalled();
+    missed.env.DISCORD_CATALOG_CONTROL_WEBHOOK_URL = "https://discord.com/api/webhooks/1/fixture-token";
+    const independentNotice = vi.fn(async () => new Response("", { status: 200 }));
+    await dispatchScopedOccurrenceNotices(missed.env, { now: tick, fetchImpl: independentNotice });
+    await dispatchScopedOccurrenceNotices(missed.env, { now: tick, fetchImpl: independentNotice }); expect(independentNotice).toHaveBeenCalledOnce();
+    console.log("C206_CONNECTED_OPERATIONS_TEST " + JSON.stringify({ wakeDispatches: 1, denominator: 341, singleAuthority: true,
+      reportHash, lostAckReconciledWithoutExecution: true, originalTestDayDuplicateRefused: true, providerSubstituted: true,
+      providerRequests: requests.length, immutableSendRequest: true, manualIntentDeduplicated: true, readonlyReopen: true,
+      independentMissingNotice: 1, copiedOwnerRefused: true, quiescedRefused: true, actualCycles: 0, realEmailCalls: 0,
+      limit: "Anchor/native/child/compiler/provider substituted; no selector rollback execution, live wake/monitor provisioning or production day credit" }));
+  } finally { wakeBoundary206.dispatch = null; globalThis.fetch = priorFetch; }
+}, 30000);
