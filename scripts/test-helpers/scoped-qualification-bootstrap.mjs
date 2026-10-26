@@ -348,6 +348,33 @@ export async function resolveCurrent341ScopedReportAssociation(capability) {
     fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
   return ownData(entry.binding);
 }
+// Only the canonical child's already-checked source/OS boundary can set this temporary read context.
+let childReadContext = null;
+export function readCurrent341ScopedChildReconstructionContext({root,candidateRoot,tupleDigest}) {
+  const c=childReadContext;
+  return c?.anchor?.originalFullRegistrationTest===true&&c.root===root&&c.candidateRoot===candidateRoot
+    &&c.implementationRoot===LOCAL&&c.tuple?.digest===tupleDigest?ownData(c):null;
+}
+/** Structural TEST association only; no execution capability, grant or owner is returned. */
+export async function assertCurrent341ScopedChildHandoff(ticket,context) {
+  ticket=ownData(ticket);
+  const c=ownData(context),joined=c.anchor?.originalFullRegistrationTest===true;
+  if(!exact(ticket,["admissionSha256","authoritySha256","contextDigest","contextPath","contextSha256","driverPid",
+    ...(joined?["canonicalHandoffSha256"]:[])]))fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  if(!joined)return;
+  const root=c.root,bytes=regular(root,"original-full-TEST-scoped-handoff.json"),handoff=privateJson(root,path.join(root,"original-full-TEST-scoped-handoff.json"));
+  const{readCurrent884OriginalFullScopedBoundary}=await import("./current884-test-ledger-continuity.mjs");
+  const boundary=readCurrent884OriginalFullScopedBoundary(c);
+  if(ticket.canonicalHandoffSha256!==sha256(bytes)||handoff.type!=="ORIGINAL_SCOPED_HANDOFF_CONSUMED_TEST_ONLY"
+    ||handoff.contextDigest!==c.contextDigest||handoff.sourceCommit!==c.tuple.implementation.commit
+    ||handoff.runtimeRootHash!==c.anchor.runtimeRootHash||handoff.selectionHash!==c.anchor.selectionHash
+    ||handoff.manifestDigest!==c.anchor.manifestDigest||handoff.canonicalClaimSha256!==boundary.canonicalClaimSha256
+    ||canonicalHash(handoff.fullBoundary)!==canonicalHash(boundary)
+    ||handoff.scopedOwnerSha256!==sha256(Buffer.from(JSON.stringify(c.anchor.scopedOwner)))
+    ||handoff.releaseDirectory!==privateJson(root,c.anchor.descriptorFile).anchors.currentDirectory
+    ||handoff.canonicalOwnerClosed!==true||handoff.executionAuthority!==false||handoff.counted!==false)
+    fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+}
 // Each child reconstructs only read association, never driver execution capability.
 export async function reconstructCurrent341ScopedChildReadAssociation() {
   if (import.meta.url !== pathToFileURL(path.join(LOCAL, HELPER)).href)
@@ -388,8 +415,8 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
     execution = privateJson(root, path.join(root, "scoped-execution.json")),
     policy = privateJson(root, path.join(root, "scoped-policy.json")),
     ticket = privateJson(root, path.join(root, "scoped-child-ticket.json"));
-  if (!exact(ticket, ["admissionSha256", "authoritySha256", "contextDigest", "contextPath", "contextSha256", "driverPid"])
-    || ticket.contextDigest !== contextDigest || !Number.isSafeInteger(ticket.driverPid)
+  await assertCurrent341ScopedChildHandoff(ticket,context);
+  if (ticket.contextDigest !== contextDigest || !Number.isSafeInteger(ticket.driverPid)
     || ticket.authoritySha256 !== sha256(regular(root, "scoped-execution.json"))
     || ticket.admissionSha256 !== sha256(regular(root, "scoped-admission.json"))
     || admission.stateRoot !== path.join(root, "scoped-admission-state") || execution.stateRoot !== c.anchor.stateRoot)
@@ -400,6 +427,9 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
   mark("PAIR_BEGIN");
   const pair = await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
   mark("PAIR_DONE");
+  if(childReadContext!==null)fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  childReadContext=ownData(context);
+  try {
   mark("SELECTOR_IMPORT_BEGIN");
   const selector = await import(pathToFileURL(path.join(LOCAL, SELECTOR)).href);
   mark("SELECTOR_IMPORT_DONE");
@@ -419,4 +449,5 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
   bindReportReadEntry({ root, contextDigest, stage, manifest, admission,
     admissionHash: pair.admissionHash, executionHash: pair.executionHash });
   mark("READ_REGISTRY_DONE");
+  }finally{childReadContext=null;}
 }

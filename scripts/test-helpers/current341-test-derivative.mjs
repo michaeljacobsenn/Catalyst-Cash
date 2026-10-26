@@ -137,9 +137,11 @@ export function current341TestDerivativeBinding(capability) {
 export async function validateGeneratedCurrent341TestDerivative(manifest, context) {
   const tuple = resolveExactTuple(manifest.localMaintenanceTuple, context.candidateRoot);
   const runtime = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  const {readCurrent341ScopedChildReconstructionContext}=await import("./scoped-qualification-bootstrap.mjs");
   const originalFullContext = runtime?.anchor?.originalFullRegistrationTest === true
     && runtime.root === context.root && runtime.candidateRoot === context.candidateRoot
-    && runtime.tuple?.digest === tuple.digest ? runtime : null;
+    && runtime.tuple?.digest === tuple.digest ? runtime : readCurrent341ScopedChildReconstructionContext({
+      root:context.root,candidateRoot:context.candidateRoot,tupleDigest:tuple.digest});
   const result = await buildCurrent341TestDerivative({ ...context, exactTuple: tuple }, originalFullContext);
   if (!same(result.manifest, manifest)) fail("COMPLETE_RECONSTRUCTION_REQUIRED");
   return { operationalAuthorization: false, authorizedStarts: 0, counted: false, executionAdmission: "NOT_QUALIFIED" };

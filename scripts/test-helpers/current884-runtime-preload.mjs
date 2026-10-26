@@ -410,8 +410,29 @@ if (scopedRole) {
     fs.appendFileSync(path.join(root, "scoped-processes.jsonl"), JSON.stringify({ role: nextRole, parentPid: process.pid,
       entry: wantedArgs[0], args: wantedArgs.slice(1), cwd: c.anchor.runtimeRoot, contextDigest,
       selectionHash: c.anchor.selectionHash, ledgerSha256: hash(privateBytes(data.descriptor.ledgerPath, 0o600)) }) + "\n", { mode: 0o600 });
-    return originalSpawn(process.execPath, current884ScopedNodeArgs(c, nextRole), { cwd: c.anchor.runtimeRoot,
-      env: current884ScopedEnvironment(c, nextRole), stdio: role === "scoped-driver" ? ["ignore", "pipe", "pipe"] : "inherit" });
+    const diagnosticFd=c.anchor.originalFullRegistrationTest===true&&role==="scoped-driver"
+      ?fs.openSync(path.join(root,"scoped-wrapper-TEST-execution.json"),fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600):null;
+    let child;
+    try{child=originalSpawn(process.execPath,current884ScopedNodeArgs(c,nextRole),{cwd:c.anchor.runtimeRoot,
+      env:current884ScopedEnvironment(c,nextRole),stdio:role==="scoped-driver"?["ignore","pipe","pipe"]:"inherit"});}
+    catch(error){if(diagnosticFd!==null)fs.closeSync(diagnosticFd);throw error;}
+    if(diagnosticFd!==null){
+      const stdout=[],stderr=[];let retained=0,truncated=false,spawnError=null;
+      const retain=(chunks,bytes)=>{const remaining=1024*1024-retained;if(bytes.length>remaining)truncated=true;
+        if(remaining>0){const copy=Buffer.from(bytes.subarray(0,remaining));chunks.push(copy);retained+=copy.length;}};
+      child.stdout.on("data",bytes=>retain(stdout,bytes));child.stderr.on("data",bytes=>retain(stderr,bytes));
+      child.once("error",error=>{spawnError=typeof error.code==="string"?error.code:"SPAWN_ERROR";});
+      child.once("close",(code,signal)=>{
+        try{fs.writeFileSync(diagnosticFd,JSON.stringify({type:"ORIGINAL_SCOPED_WRAPPER_CHILD_EXECUTION_TEST_ONLY",
+          contextDigest,sourceCommit:c.tuple.implementation.commit,parentPid:process.pid,childPid:child.pid??null,
+          recordedAt:new Date().toISOString(),code,signal,spawnError,truncated,retainedBytes:retained,
+          stdout:Buffer.concat(stdout).toString("utf8"),stderr:Buffer.concat(stderr).toString("utf8"),executionAuthority:false,counted:false})+"\n");
+          fs.fsyncSync(diagnosticFd);const parent=fs.openSync(root,fs.constants.O_RDONLY);try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}}
+        catch{process.exitCode=78;}
+        finally{try{fs.closeSync(diagnosticFd);}catch{process.exitCode=78;}}
+      });
+    }
+    return child;
   };
 }
 if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (executable, args, options) => {

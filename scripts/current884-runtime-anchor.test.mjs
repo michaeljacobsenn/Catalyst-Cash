@@ -587,6 +587,11 @@ it.runIf(mounted&&scopedOnly&&connectedDay&&originalFullTest&&originalFullRegist
     assert.equal(summary.scoped.beforeStarts,888);assert.equal(summary.scoped.afterStarts,890);
     assert.equal(summary.scoped.occurrenceStatus,"COMPLETED");assert.equal(summary.scoped.reported,1);
     assert.equal(summary.scoped.recordDenominator,341);assert.equal(summary.scoped.eligibleRecords,2);assert.equal(summary.scoped.unavailableRecords,339);
+    const privateChild=JSON.parse(fs.readFileSync(path.join(root,"scoped-wrapper-TEST-execution.json")));
+    assert.equal(privateChild.type,"ORIGINAL_SCOPED_WRAPPER_CHILD_EXECUTION_TEST_ONLY");
+    assert.equal(privateChild.code,0);assert.equal(privateChild.truncated,false);assert.equal(privateChild.spawnError,null);
+    assert.equal(privateChild.sourceCommit,prepared.context.tuple.implementation.commit);
+    assert.equal(privateChild.executionAuthority,false);assert.equal(privateChild.counted,false);
     assert.equal(crypto.createHash("sha256").update(fs.readFileSync(summary.scoped.canonicalLineage.file)).digest("hex"),summary.scoped.canonicalLineage.sha256);
     const{scanGeneratedContent}=await import("./scan-generated-content.mjs");scanGeneratedContent("original-full-TEST-registration-scoped-worker.json",bytes.toString("utf8"));
     const output=process.env.CURRENT884_ORIGINAL_FULL_DIAGNOSTIC_OUTPUT;
