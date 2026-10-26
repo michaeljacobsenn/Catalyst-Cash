@@ -127,8 +127,9 @@ function adoptionBuild(value) {
 }
 /** Untrusted public-record format inspection only. This never inserts into the source-only adoption list. */
 export function inspectK1ProviderAdoptionCandidate(input) {
-  const value = adoptionData(input, ADOPTION_FIELDS);
-  if (value.schemaVersion !== 1 || value.type !== "k1-public-provider-adoption" || value.signingPath !== "K1_SUPERVISED"
+  const version = input && Object.getOwnPropertyDescriptor(input, "schemaVersion")?.value;
+  const value = adoptionData(input, [...ADOPTION_FIELDS, ...(version === 2 ? ["approvalLaunch"] : [])]);
+  if (![1, 2].includes(value.schemaVersion) || value.type !== "k1-public-provider-adoption" || value.signingPath !== "K1_SUPERVISED"
     || value.launchProtocol !== 2 || typeof value.ownerPrincipalId !== "string"
     || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.ownerPrincipalId)
     || !Number.isInteger(value.ownerEpoch) || value.ownerEpoch < 1 || value.ownerEpoch > 2147483647) fail("PROVIDER_ADOPTION_DOMAIN");
@@ -149,11 +150,12 @@ export function inspectK1ProviderAdoptionCandidate(input) {
       || providerHash(der) !== key.publicKeySpkiSha256) fail("PROVIDER_ADOPTION_KEY");
   } catch { fail("PROVIDER_ADOPTION_KEY"); }
   for (const field of ADOPTION_CEREMONY_FIELDS) adoptionHash(ceremony[field]);
-  const record = Object.freeze({ ...value, key, ceremony, helper: adoptionBuild(value.helper), capability: adoptionBuild(value.capability) });
+  const record = Object.freeze({ ...value, key, ceremony, helper: adoptionBuild(value.helper), capability: adoptionBuild(value.capability),
+    ...(version === 2 ? { approvalLaunch: approvalLaunchData(value.approvalLaunch) } : {}) });
   return Object.freeze({ type: "k1-provider-adoption-candidate-inspection", formatValid: true,
     recordSha256: providerHash(canonicalCatalogJson(record)), record,
     providerAdopted: false, custodyAuthenticated: false, humanPresenceQualified: false, executionAuthority: false,
-    claimAllowed: false, nativeHelperInvoked: false, productionDispatchQualified: false,
+    claimAllowed: false, nativeHelperInvoked: false, productionDispatchQualified: false, approvalProfileFormatValid: version === 2,
     reason: "PUBLIC_RECORD_CLAIMS_REQUIRE_INDEPENDENT_CEREMONY_REVIEW_HUMAN_ADOPTION_AND_SOURCE_PIN" });
 }
 
@@ -281,7 +283,7 @@ function superviseHelperProfile(executable, script, signal, profile) {
   return new Promise((resolve, reject) => {
     const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", "-e", script, executable], {
       cwd: "/", env: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" },
-      stdio: [profile.stdin === null ? "ignore" : "pipe", "pipe", "pipe", "pipe"],
+      stdio: [profile.stdin === null ? "ignore" : "pipe", "pipe", "pipe", "pipe", ...(profile.launchData ? ["pipe"] : [])],
     });
     const output = [], errors = [], controls = [];
     let bytes = 0, controlBytes = 0, failure = null, exited = false, closed = false, escalation = null, drain = null;
@@ -311,7 +313,7 @@ function superviseHelperProfile(executable, script, signal, profile) {
     };
     child.stdout.on("data", stdoutData); child.stderr.on("data", stderrData);
     child.stdio[3].on("data", controlData);
-    for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3]].filter(Boolean)) stream.on("error", streamError);
+    for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3], child.stdio[4]].filter(Boolean)) stream.on("error", streamError);
     child.once("error", interpreterError); child.once("exit", interpreterExit);
     const abort = () => cancel("CANCELLED");
     if (signal !== null) EventTarget.prototype.addEventListener.call(signal, "abort", abort, { once: true });
@@ -330,14 +332,14 @@ function superviseHelperProfile(executable, script, signal, profile) {
       if (!exited) child.kill("SIGKILL");
       // A stopped or OS-uninterruptible descendant can retain inherited pipes after interpreter exit.
       // Close our endpoints and refuse without claiming EOF, reaping or descendant termination.
-      for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3]].filter(Boolean)) stream.destroy();
+      for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3], child.stdio[4]].filter(Boolean)) stream.destroy();
       reject(Object.assign(new TypeError("K1_PROVIDER_" + reason), { cleanupConfirmed: false }));
     };
     const terminal = setTimeout(() => terminalRefusal("TERMINAL_LIFECYCLE_UNCONFIRMED"), profile.terminal);
     child.once("close", (code, terminated) => {
       closed = true; cleanupTimers();
       child.stdout.off("data", stdoutData); child.stderr.off("data", stderrData); child.stdio[3].off("data", controlData);
-      for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3]].filter(Boolean)) stream.off("error", streamError);
+      for (const stream of [child.stdin, child.stdout, child.stderr, child.stdio[3], child.stdio[4]].filter(Boolean)) stream.off("error", streamError);
       child.off("error", interpreterError); child.off("exit", interpreterExit);
       if (settled) return;
       settled = true;
@@ -354,6 +356,7 @@ function superviseHelperProfile(executable, script, signal, profile) {
         resolve(Object.freeze({ stdout: Buffer.concat(output).toString("utf8"), stderr: Buffer.concat(errors).toString("utf8"), reaped: true, nativeStatus: frames[2].status }));
       } catch { reject(new TypeError("K1_PROVIDER_COMPLETION_REFUSED")); }
     });
+    if (profile.launchData) child.stdio[4].end(profile.launchData, "utf8"); // Private bounded profile data+EOF, never executable script interpolation.
     if (profile.stdin !== null) child.stdin.end(profile.stdin, "utf8"); // One bounded immutable write plus EOF; never an open prompt pipe.
   });
 }
@@ -492,6 +495,8 @@ export async function observeProductionK1Provider(root) {
       providerRecordSha256: inspected.recordSha256, helperBinarySha256: record.helper.binarySha256,
       capabilityBinarySha256: record.capability.binarySha256, publicKeySpkiSha256: record.key.publicKeySpkiSha256,
       expiresAt: record.expiresAt, capability, availabilityObserved: true, available,
+      approvalLaunchProfileReady: record.schemaVersion === 2,
+      approvalLaunchProfileSha256: record.schemaVersion === 2 ? providerHash(canonicalCatalogJson(record.approvalLaunch)) : null,
       providerAdopted: true, nativeCapabilityInvoked: true, nativeApprovalInvoked: false, childReaped: true,
       authenticationRequested: false, keychainAccessed: false, signed: false,
       humanPresenceQualified: false, executionAuthority: false, claimAllowed: false });
@@ -507,5 +512,76 @@ export function inspectProductionK1ProviderObservationOrigin(observation) {
   return Object.freeze({ type: "k1-readonly-provider-origin", originAuthenticated: true, root: observation.root,
     configSha256: observation.configSha256, ownerPrincipalId: observation.ownerPrincipalId, ownerEpoch: observation.ownerEpoch,
     providerRecordSha256: observation.providerRecordSha256, available: observation.available,
+    approvalLaunchProfileReady: observation.approvalLaunchProfileReady,
+    approvalLaunchProfileSha256: observation.approvalLaunchProfileSha256,
     nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false });
+}
+
+const PRODUCTION_APPROVAL_SUPERVISOR_SHA256 = "20c4369ab42b25e75c1d08ff73b88d37e82e5c481363dc0cfee5585ca0c99523";
+
+const APPROVAL_LAUNCH_FIELDS = ["profile", "codeDirectoryHash", "codeDirectoryHashKind",
+  "launchRequirementBase64", "launchRequirementSha256", "supervisorSourceSha256"];
+function approvalLaunchData(value) {
+  const profile = adoptionData(value, APPROVAL_LAUNCH_FIELDS);
+  if (profile.profile !== "K1_SOURCE_ADOPTED_APPROVAL_V1"
+    || typeof profile.codeDirectoryHash !== "string" || !/^[a-f0-9]{40}$/.test(profile.codeDirectoryHash)
+    || profile.codeDirectoryHashKind !== "APPLE_CDHASH_SHA256_TRUNCATED_20_BYTES"
+    || profile.supervisorSourceSha256 !== PRODUCTION_APPROVAL_SUPERVISOR_SHA256
+    || typeof profile.launchRequirementBase64 !== "string" || profile.launchRequirementBase64.length > 5464
+    || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(profile.launchRequirementBase64))
+    fail("PROVIDER_APPROVAL_PROFILE_INVALID");
+  const bytes = Buffer.from(profile.launchRequirementBase64, "base64");
+  if (bytes.length < 1 || bytes.length > 4096 || bytes.toString("base64") !== profile.launchRequirementBase64
+    || typeof profile.launchRequirementSha256 !== "string" || providerHash(bytes) !== profile.launchRequirementSha256)
+    fail("PROVIDER_APPROVAL_PROFILE_INVALID");
+  return profile; // Format/hash only: source adoption and native image/CDHash association are separate proof.
+}
+function superviseSourceAdoptedApprovalHelper(executable, script, signal, canonicalChallengeBytes, launchProfile) {
+  const profile = approvalLaunchData(launchProfile);
+  if (providerHash(script) !== PRODUCTION_APPROVAL_SUPERVISOR_SHA256
+    || typeof canonicalChallengeBytes !== "string" || Buffer.byteLength(canonicalChallengeBytes) > 4096)
+    fail("PROVIDER_APPROVAL_INPUT_INVALID");
+  const challenge = validateK1PresenceChallenge(JSON.parse(canonicalChallengeBytes));
+  if (challenge.schemaVersion !== 2 || canonicalCatalogJson(challenge) !== canonicalChallengeBytes) fail("PROVIDER_APPROVAL_INPUT_INVALID");
+  return superviseHelperProfile(executable, script, signal, Object.freeze({ stdin: canonicalChallengeBytes,
+    deadline: 56000, terminal: 58000, nativeRefusal: true,
+    launchData: canonicalCatalogJson({ schemaVersion: 1, profile: profile.profile,
+      launchRequirementBase64: profile.launchRequirementBase64 }) }));
+}
+
+/** Confined known-keyless image checks the private profile transport only; no supplied profile or adoption. */
+export async function inspectK1ProfiledKeylessApprovalTransportForTest(root, canonicalChallengeBytes, signal = null) {
+  if (process.platform !== "darwin") fail("PROVIDER_MACOS_REQUIRED");
+  const rootIdentity = providerDirectory(root), inputs = [];
+  try {
+    for (const [file, expected, privateMode] of [
+      [fileURLToPath(new URL("./native/freshness-k1-touchid.swift", import.meta.url)), READONLY_BUILD.sourceSha256, false],
+      [fileURLToPath(new URL("./native/freshness-k1-production-approval-supervisor.jxa.js", import.meta.url)), PRODUCTION_APPROVAL_SUPERVISOR_SHA256, false],
+      [path.join(root, "build-record.json"), READONLY_BUILD.recordSha256, true],
+      [path.join(root, "k1-touchid-helper"), READONLY_BUILD.binarySha256, true],
+    ]) inputs.push(openProviderInput(file, expected, privateMode));
+    const scriptBytes = Buffer.alloc(Number(fs.fstatSync(inputs[1].fd).size));
+    if (fs.readSync(inputs[1].fd, scriptBytes, 0, scriptBytes.length, 0) !== scriptBytes.length
+      || providerHash(scriptBytes) !== PRODUCTION_APPROVAL_SUPERVISOR_SHA256) fail("PROVIDER_INPUT_CHANGED");
+    const before = Date.now(), monotonic = process.hrtime.bigint();
+    const launchProfile = { profile: "K1_SOURCE_ADOPTED_APPROVAL_V1",
+      codeDirectoryHash: "699d09eddd5d35655e4ab1887e268ee360592e10",
+      codeDirectoryHashKind: "APPLE_CDHASH_SHA256_TRUNCATED_20_BYTES",
+      launchRequirementBase64: "cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUaZ0J7d1dNWVeSrGIfiaO42BZLhAwCQwEdmVycwIBAQ==",
+      launchRequirementSha256: "4dc818bdafdcc1ffe31fd0d8fe9dabd51ef4be9020470fa707580f3e5070d981",
+      supervisorSourceSha256: PRODUCTION_APPROVAL_SUPERVISOR_SHA256 };
+    const result = await superviseSourceAdoptedApprovalHelper(path.join(root, "k1-touchid-helper"), scriptBytes.toString("utf8"), signal, canonicalChallengeBytes, launchProfile);
+    for (const input of inputs) input.verify();
+    const elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
+    if (providerDirectory(root) !== rootIdentity || Date.now() < before || Math.abs(Date.now() - before - elapsed) > 1000)
+      fail("PROVIDER_OBSERVATION_INTERRUPTED");
+    if (result.nativeStatus !== 78 || result.stdout !== "" || result.stderr !== "K1_HUMAN_KEY_NOT_ENROLLED\n")
+      fail("PROVIDER_KEYLESS_APPROVAL_UNEXPECTED_RESULT");
+    return Object.freeze({ type: "k1-keyless-approval-transport-inspection", mode: "CONFINED_TEST_FD4_PROFILE_KEYLESS_C142_IMAGE",
+      status: "HOLD", nativeRefused: true, nativeStatus: 78, childReaped: result.reaped, nativeHelperInvoked: true,
+      challengeSha256: providerHash(canonicalChallengeBytes), supervisorSha256: PRODUCTION_APPROVAL_SUPERVISOR_SHA256,
+      authenticationRequested: false, keychainAccessed: false, signed: false, humanPresenceQualified: false,
+      executionAuthority: false, claimAllowed: false, counted: false,
+      limit: "Fixed keyless TEST image and prepared approval transport only. An actual adopted approval image/identity and production owner remain unqualified." });
+  } finally { for (const input of inputs) fs.closeSync(input.fd); }
 }

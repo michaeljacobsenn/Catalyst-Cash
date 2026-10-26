@@ -15,7 +15,7 @@ import { scanGeneratedContent } from "./scan-generated-content.mjs";
 const recordFile = process.env.CATALYST_K1_TEST_BUILD_RECORD, enabled = process.platform === "darwin" && Boolean(recordFile);
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const source = fs.readFileSync(new URL("./freshness-k1-presence.mjs", import.meta.url), "utf8")
-  .replace('"../shared/catalogEnvelopeSignature.js"', JSON.stringify(new URL("../shared/catalogEnvelopeSignature.js", import.meta.url).href));
+  .replace(/from "(\.\.?\/[^"]+)"/g, (_all, relative) => "from " + JSON.stringify(new URL(relative, new URL("./freshness-k1-presence.mjs", import.meta.url)).href));
 const exposed = source + "\nexport { superviseFixedApprovalHelper };\n";
 scanGeneratedContent("keyless-approval-private-test-copy.mjs", exposed);
 const { superviseFixedApprovalHelper } = await import("data:text/javascript;base64," + Buffer.from(exposed).toString("base64"));

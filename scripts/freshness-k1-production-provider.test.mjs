@@ -101,7 +101,7 @@ describe("C208 root-only fixed conditional provider observation", () => {
       nativeApprovalInvoked: false, authenticationRequested: false, keychainAccessed: false, signed: false, claimAllowed: false });
     expect(f.calls()).toBe(1);
     expect(f.module.inspectProductionK1ProviderObservationOrigin(observation)).toMatchObject({ originAuthenticated: true,
-      available: true, claimAllowed: false, executionAuthority: false });
+      available: true, approvalLaunchProfileReady: false, approvalLaunchProfileSha256: null, claimAllowed: false, executionAuthority: false });
     expect(() => inspectProductionK1ProviderObservationOrigin(observation)).toThrow("K1_PROVIDER_ORIGINAL_OBSERVATION_REQUIRED");
     expect(() => f.module.inspectProductionK1ProviderObservationOrigin({ ...observation })).toThrow("K1_PROVIDER_ORIGINAL_OBSERVATION_REQUIRED");
   });

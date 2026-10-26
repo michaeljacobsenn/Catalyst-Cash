@@ -364,6 +364,7 @@ async function inspect(input, dependencies, test) {
         fail("PROVIDER_CONFIGURATION_MISMATCH");
       missing.delete("HUMAN_CUSTODY_UNQUALIFIED");
       if (!origin.available) missing.add("PROVIDER_AVAILABILITY_NOT_CURRENT");
+      if (!origin.approvalLaunchProfileReady) missing.add("PROVIDER_APPROVAL_PROFILE_MISSING");
     }
   }
   if (test && input.workerAnchorFile !== null) {
@@ -440,7 +441,8 @@ async function inspect(input, dependencies, test) {
     ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption,
     provider: provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY" ? { providerRecordSha256: provider.providerRecordSha256,
       helperBinarySha256: provider.helperBinarySha256, capabilityBinarySha256: provider.capabilityBinarySha256,
-      publicKeySpkiSha256: provider.publicKeySpkiSha256, deviceBindingSha256: provider.capability.deviceBindingSha256,
+      publicKeySpkiSha256: provider.publicKeySpkiSha256, approvalLaunchProfileSha256: provider.approvalLaunchProfileSha256,
+      deviceBindingSha256: provider.capability.deviceBindingSha256,
       accountBindingSha256: provider.capability.accountBindingSha256, expiresAt: provider.expiresAt } : null };
   const observation = snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
     observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,

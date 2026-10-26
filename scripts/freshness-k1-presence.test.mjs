@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { canonicalCatalogJson, signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, k1PresencePayload,
@@ -239,4 +240,48 @@ describe("untrusted K1 public adoption record contract", () => {
       .toThrow("K1_PROVIDER_ADOPTION_SHAPE");
     expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", pinnedHumanKeys: 0, claimAllowed: false });
   });
+});
+
+function approvalProfileCandidate() {
+  const value = providerCandidate(); value.schemaVersion = 2;
+  const requirement = "cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUaZ0J7d1dNWVeSrGIfiaO42BZLhAwCQwEdmVycwIBAQ==";
+  value.approvalLaunch = { profile: "K1_SOURCE_ADOPTED_APPROVAL_V1", codeDirectoryHash: "699d09eddd5d35655e4ab1887e268ee360592e10",
+    codeDirectoryHashKind: "APPLE_CDHASH_SHA256_TRUNCATED_20_BYTES", launchRequirementBase64: requirement,
+    launchRequirementSha256: crypto.createHash("sha256").update(Buffer.from(requirement, "base64")).digest("hex"),
+    supervisorSourceSha256: crypto.createHash("sha256").update(fs.readFileSync(new URL("./native/freshness-k1-production-approval-supervisor.jxa.js", import.meta.url))).digest("hex") };
+  return value;
+}
+describe("C210 untrusted schema2 approval launch profile", () => {
+  it("preserves schema1 and snapshots a complete closed public profile without authenticating image or adoption", () => {
+    expect(inspectK1ProviderAdoptionCandidate(providerCandidate())).toMatchObject({ approvalProfileFormatValid: false });
+    const input = approvalProfileCandidate(), checked = inspectK1ProviderAdoptionCandidate(input);
+    expect(checked).toMatchObject({ approvalProfileFormatValid: true, formatValid: true, providerAdopted: false,
+      productionDispatchQualified: false, nativeHelperInvoked: false, claimAllowed: false });
+    expect(Object.isFrozen(checked.record.approvalLaunch)).toBe(true);
+    input.approvalLaunch.codeDirectoryHash = "1".repeat(40);
+    expect(checked.record.approvalLaunch.codeDirectoryHash).toBe("699d09eddd5d35655e4ab1887e268ee360592e10");
+  });
+  it.each(["version1-extra", "missing", "extra", "accessor"])("refuses %s profile shape without evaluating accessors", kind => {
+    const input = approvalProfileCandidate(); let calls = 0;
+    if (kind === "version1-extra") input.schemaVersion = 1;
+    if (kind === "missing") delete input.approvalLaunch;
+    if (kind === "extra") input.approvalLaunch.nativeArgs = ["--capabilities"];
+    if (kind === "accessor") Object.defineProperty(input.approvalLaunch, "launchRequirementBase64",
+      { enumerable: true, get() { calls++; return ""; } });
+    expect(() => inspectK1ProviderAdoptionCandidate(input)).toThrow("K1_PROVIDER_ADOPTION_SHAPE"); expect(calls).toBe(0);
+  });
+  it.each(["profile", "cdHash", "kind", "base64", "empty", "noncanonical", "oversize", "hash", "script"])(
+    "refuses invalid %s public launch data", kind => {
+      const input = approvalProfileCandidate(), p = input.approvalLaunch;
+      if (kind === "profile") p.profile = "CALLER_DYNAMIC";
+      if (kind === "cdHash") p.codeDirectoryHash = "A".repeat(40);
+      if (kind === "kind") p.codeDirectoryHashKind = "WHOLE_FILE_SHA256";
+      if (kind === "base64") p.launchRequirementBase64 += "\n";
+      if (kind === "empty") p.launchRequirementBase64 = "";
+      if (kind === "noncanonical") p.launchRequirementBase64 = "Zh==";
+      if (kind === "oversize") p.launchRequirementBase64 = Buffer.alloc(4097).toString("base64");
+      if (kind === "hash") p.launchRequirementSha256 = "a".repeat(64);
+      if (kind === "script") p.supervisorSourceSha256 = "b".repeat(64);
+      expect(() => inspectK1ProviderAdoptionCandidate(input)).toThrow("K1_PROVIDER_APPROVAL_PROFILE_INVALID");
+    });
 });

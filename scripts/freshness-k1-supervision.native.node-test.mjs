@@ -12,7 +12,7 @@ const recordFile = process.env.CATALYST_K1_TEST_BUILD_RECORD;
 const enabled = process.platform === "darwin" && Boolean(recordFile);
 const sourceURL = new URL("./freshness-k1-presence.mjs", import.meta.url);
 const jxa = fs.readFileSync(new URL("./native/freshness-k1-supervisor.jxa.js", import.meta.url), "utf8");
-const source = fs.readFileSync(sourceURL, "utf8").replace('"../shared/catalogEnvelopeSignature.js"', JSON.stringify(new URL("../shared/catalogEnvelopeSignature.js", import.meta.url).href));
+const source = fs.readFileSync(sourceURL, "utf8").replace(/from "(\.\.?\/[^"]+)"/g, (_all, relative) => "from " + JSON.stringify(new URL(relative, sourceURL).href));
 const privateURL = "data:text/javascript;base64," + Buffer.from(source + "\nexport { superviseFixedHelper };\n").toString("base64");
 const { superviseFixedHelper } = await import(privateURL); // TEST copy exposes no production handle/authority.
 const cleanEnv = { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" };
