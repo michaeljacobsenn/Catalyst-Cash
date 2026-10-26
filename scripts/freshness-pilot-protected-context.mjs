@@ -199,6 +199,11 @@ function protectedInputs() {
     walk(root); return digest(rows);
   };
   return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
+    externalIdentityDigest(managedRoot) {
+      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep);
+      return digest({ files: [...files].filter(([file]) => external(file)).map(([file, row]) => [file, row.identity, row.sha256]),
+        trees: [...trees].filter(([file]) => external(file)) });
+    },
     tree(root) {
       const current = tree(root);
       if (trees.has(root) && trees.get(root) !== current) fail("PROTECTED_INPUT_CHANGED");
@@ -442,6 +447,7 @@ async function inspect(input, dependencies, test) {
     provider: provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY" ? { providerRecordSha256: provider.providerRecordSha256,
       helperBinarySha256: provider.helperBinarySha256, capabilityBinarySha256: provider.capabilityBinarySha256,
       publicKeySpkiSha256: provider.publicKeySpkiSha256, approvalLaunchProfileSha256: provider.approvalLaunchProfileSha256,
+      inputIdentitySha256: provider.inputIdentitySha256,
       deviceBindingSha256: provider.capability.deviceBindingSha256,
       accountBindingSha256: provider.capability.accountBindingSha256, expiresAt: provider.expiresAt } : null };
   const observation = snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
@@ -451,7 +457,10 @@ async function inspect(input, dependencies, test) {
     executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
-  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest });
+  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
+    externalIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot), applicationIdentity, implementationIdentity,
+      roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
+      absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }) });
   return observation;
 }
 /** Read-only origin/unchanged-input proof, never a freshness lease, provider approval or day-owner constructor. */
@@ -461,6 +470,7 @@ export function inspectProtectedPreclaimObservationOrigin(observation) {
   stored.verify();
   return snapshot({ type: "protected-preclaim-observation-origin", originAuthenticated: true,
     mode: stored.mode, root: stored.root, stableBindingDigest: stored.stableBindingDigest,
+    externalIdentitySha256: stored.externalIdentitySha256,
     protectedContextQualified: false, executionAuthority: false, claimAllowed: false, launchAllowed: false,
     limit: "Origin and unchanged captured inputs only. Recollect Worker/source/provider evidence before any irreversible action." });
 }
@@ -493,4 +503,46 @@ export function projectProtectedPreclaimChallengeContext(observation) {
     sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
     protectedContextDigest: origin.stableBindingDigest }, config: observations.get(observation).config,
     executionAuthority: false, claimAllowed: false, launchAllowed: false });
+}
+
+/** Root-only original production facts for the original day writer. Data inspection creates no nonce or permit. */
+export async function collectProductionK1DayPreparation(root) {
+  const observation = await inspectProtectedPreclaimContext(root);
+  inspectProtectedPreclaimObservationOrigin(observation);
+  const stored = observations.get(observation), b = observation.stableBindings, config = stored.config;
+  if (stored.mode !== "READ_ONLY_PRODUCTION_INPUTS") fail("PRODUCTION_OBSERVATION_REQUIRED");
+  const missing = new Set(observation.missing.filter(code =>
+    !["PRODUCTION_TUPLE_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"].includes(code)));
+  if (config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED"
+    || config.expectedSourceCount !== 2 || config.maximumStarts !== 4) missing.add("PRODUCTION_CONFIGURATION_INACTIVE");
+  const provider = observation.evidence.providerObservation, worker = observation.evidence.workerObservation;
+  if (!b.stage || !b.local || b.selected?.registration.recordDenominator !== 341 || !b.workerExpected
+    || !worker?.authenticated || !worker.activeAuthorityCurrent) missing.add("PRODUCTION_CONTEXT_INCOMPLETE");
+  if (!provider?.providerAdopted || !provider.available || !provider.approvalLaunchProfileReady)
+    missing.add("PRODUCTION_PROVIDER_INCOMPLETE");
+  if (b.window.status !== "RECORDED_WINDOW_BOUND_METADATA" || !b.window.window
+    || b.window.lapseRecordingRequired || b.window.lapseWitnessed) missing.add("PRODUCTION_WINDOW_NOT_CURRENT");
+  const allowance = b.window.reservation, window = b.window.window, history = b.window.history;
+  if (!allowance || !window || !history
+    || allowance.totalStarts + config.maximumStarts > Math.min(window.operatingCeiling, window.globalCeiling)
+    || allowance.nonProgrammeStarts + config.maximumStarts > allowance.generalCeiling
+    || history.phaseStarts.anchor + config.maximumStarts > window.phaseMaxima.anchor)
+    missing.add("PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE");
+  const expiry = [b.local?.authority.validUntil, b.window.window?.expiresAt, provider?.expiresAt]
+    .map(value => typeof value === "string" ? Date.parse(value) : NaN);
+  const validExpiry = expiry.every(Number.isFinite) ? Math.min(...expiry) : null;
+  if (validExpiry === null || validExpiry <= Date.now()) missing.add("PRODUCTION_CONTEXT_EXPIRED");
+  const { dayState, ...externalBindings } = b;
+  const facts = snapshot({ missing: [...missing].sort(), config, dayState,
+    context: b.stage && b.local && b.workerExpected && b.window.recordSha256 ? {
+      stageDigest: b.stage.selectionHash, manifestDigest: b.stage.manifestDigest, tupleDigest: b.stage.tupleDigest,
+      authorityDigest: b.local.authorityHash, floorDigest: digest(b.workerExpected.floor),
+      sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
+      protectedContextDigest: observation.stableBindingDigest } : null,
+    externalFactsSha256: digest(externalBindings), externalIdentitySha256: stored.externalIdentitySha256,
+    nativeLogicalStateSha256: b.nativeLogicalStateSha256,
+    providerRecordSha256: provider?.providerRecordSha256 ?? null, publicKeySpkiSha256: provider?.publicKeySpkiSha256 ?? null,
+    minimumExpiresAt: validExpiry === null ? null : new Date(validExpiry).toISOString(),
+    executionAuthority: false, claimAllowed: false, launchAllowed: false, fullK1Qualified: false });
+  return Object.freeze({ ...facts, observation }); // Preserve the original private provenance brand.
 }

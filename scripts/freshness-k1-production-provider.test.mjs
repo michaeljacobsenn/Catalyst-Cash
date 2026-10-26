@@ -1,5 +1,5 @@
 // C208 conditional software branches only. A copied module below substitutes source adoptions,
-// public keys, fixed image bytes and native capability transport. Its result cannot authenticate
+// public keys, fixed image bytes, native capability/approval transport and original dispatch token reader. Its result cannot authenticate
 // in the original module; no human ceremony, helper dispatch, key access or production claim occurs.
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -63,6 +63,10 @@ async function fixture({ alter = () => {}, omitPin = false } = {}) {
     "const PROVIDER_ADOPTIONS = Object.freeze(" + JSON.stringify([record]) + ");");
   text = once(text, 'const result = await superviseFixedHelper(record.capability.canonicalPath, scriptBytes.toString("utf8"), null);',
     'const result = await globalThis[Symbol.for("CatalystCash.C208.TEST_ONLY_SUBSTITUTED_CAPABILITY")](root);');
+  text = once(text, 'const { readProductionK1PresenceDispatch } = await import("./freshness-pilot-day-state.mjs");',
+    'const { readProductionK1PresenceDispatch } = globalThis[Symbol.for("CatalystCash.C208.TEST_ONLY_SUBSTITUTED_CAPABILITY")];');
+  text = once(text, 'const result = await superviseSourceAdoptedApprovalHelper(record.helper.canonicalPath, script.toString("utf8"), null,\n      context.canonicalChallengeBytes, record.approvalLaunch);',
+    'const result = await globalThis[Symbol.for("CatalystCash.C208.TEST_ONLY_SUBSTITUTED_CAPABILITY")].approval(context);');
   scanGeneratedContent("C208-source-copy-TEST-only.mjs", text);
   const moduleFile = path.join(root, "C208-source-copy-TEST-only.mjs");
   fs.writeFileSync(moduleFile, text, { flag: "wx", mode: 0o600 });
@@ -70,7 +74,10 @@ async function fixture({ alter = () => {}, omitPin = false } = {}) {
   const script = fs.readFileSync(new URL("./native/freshness-k1-supervisor.jxa.js", import.meta.url), "utf8");
   scanGeneratedContent("freshness-k1-supervisor.jxa.js", script);
   fs.writeFileSync(path.join(nativeDirectory, "freshness-k1-supervisor.jxa.js"), script, { flag: "wx", mode: 0o600 });
-  let calls = 0, after = () => {}, capabilityOverride = {};
+  const approvalScript = fs.readFileSync(new URL("./native/freshness-k1-production-approval-supervisor.jxa.js", import.meta.url), "utf8");
+  scanGeneratedContent("freshness-k1-production-approval-supervisor.jxa.js", approvalScript);
+  fs.writeFileSync(path.join(nativeDirectory, "freshness-k1-production-approval-supervisor.jxa.js"), approvalScript, { flag: "wx", mode: 0o600 });
+  let calls = 0, after = () => {}, capabilityOverride = {}, approvals = 0, approvalAfter = () => {};
   globalThis[domain] = async () => {
     calls++; await Promise.resolve(); after();
     return { reaped: true, nativeStatus: 0, stderr: "", stdout: JSON.stringify({ schemaVersion: 2,
@@ -81,9 +88,13 @@ async function fixture({ alter = () => {}, omitPin = false } = {}) {
       keyCreated: false, signed: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false,
       ...capabilityOverride }) };
   };
+  globalThis[domain].readProductionK1PresenceDispatch = () => ({ root, providerRecordSha256: sha(JSON.stringify(record, (_key, item) => item && !Array.isArray(item) && typeof item === "object" ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item)), canonicalChallengeBytes: "{}" });
+  globalThis[domain].approval = async () => { approvals++; await Promise.resolve(); approvalAfter();
+    return { nativeStatus: 0, reaped: true, stderr: "", stdout: "{}\n" }; };
   const module = await import(pathToFileURL(moduleFile).href);
   return { module, root, record, config, configFile, helper, calls: () => calls,
-    after: fn => { after = fn; }, capability: value => { capabilityOverride = value; } };
+    after: fn => { after = fn; }, capability: value => { capabilityOverride = value; },
+    approvals: () => approvals, approvalAfter: fn => { approvalAfter = fn; } };
 }
 describe("C208 root-only fixed conditional provider observation", () => {
   it("keeps actual empty source adoption zero-I/O and rejects all copied or declared origin objects", async () => {
@@ -133,5 +144,39 @@ describe("C208 root-only fixed conditional provider observation", () => {
     const g = await fixture(), current = await g.module.observeProductionK1Provider(g.root);
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 7000);
     expect(() => g.module.inspectProductionK1ProviderObservationOrigin(current)).toThrow("K1_PROVIDER_OBSERVATION_INTERRUPTED");
+  });
+});
+
+function withApprovalProfile({ record }) {
+  record.schemaVersion = 2;
+  const requirement = "cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQUaZ0J7d1dNWVeSrGIfiaO42BZLhAwCQwEdmVycwIBAQ==";
+  record.approvalLaunch = { profile: "K1_SOURCE_ADOPTED_APPROVAL_V1", codeDirectoryHash: "699d09eddd5d35655e4ab1887e268ee360592e10",
+    codeDirectoryHashKind: "APPLE_CDHASH_SHA256_TRUNCATED_20_BYTES", launchRequirementBase64: requirement,
+    launchRequirementSha256: sha(Buffer.from(requirement, "base64")),
+    supervisorSourceSha256: sha(fs.readFileSync(new URL("./native/freshness-k1-production-approval-supervisor.jxa.js", import.meta.url))) };
+}
+describe("C212 conditional source-adopted dispatcher (token and native transport substituted)", () => {
+  it("requires schema2 even when the software TEST source record otherwise matches", async () => {
+    const f = await fixture();
+    await expect(f.module.dispatchProductionK1Presence({})).rejects.toThrow("K1_PROVIDER_APPROVAL_ADOPTION_REQUIRED");
+    expect(f.approvals()).toBe(0);
+  });
+  it("selects the fixed adopted record and reads stable helper/script, returning bytes only once", async () => {
+    const f = await fixture({ alter: withApprovalProfile }), token = {};
+    expect(await f.module.dispatchProductionK1Presence(token)).toMatchObject({ receiptBytes: "{}", nativeReaped: true,
+      publicKeySpki: f.record.key.publicKeySpki });
+    expect(f.approvals()).toBe(1);
+    await expect(f.module.dispatchProductionK1Presence(token)).rejects.toThrow("K1_PROVIDER_ORIGINAL_DISPATCH_REQUIRED");
+    expect(f.approvals()).toBe(1);
+  });
+  it.each(["helper", "config"])("refuses changed %s after the substituted native await and never reuses its token", async kind => {
+    const f = await fixture({ alter: withApprovalProfile }), token = {};
+    f.approvalAfter(() => {
+      if (kind === "helper") fs.appendFileSync(f.helper, "C212 CHANGED\n");
+      else fs.writeFileSync(f.configFile, JSON.stringify({ ...f.config, ownerEpoch: 2 }));
+    });
+    await expect(f.module.dispatchProductionK1Presence(token)).rejects.toThrow();
+    await expect(f.module.dispatchProductionK1Presence(token)).rejects.toThrow("K1_PROVIDER_ORIGINAL_DISPATCH_REQUIRED");
+    expect(f.approvals()).toBe(1);
   });
 });

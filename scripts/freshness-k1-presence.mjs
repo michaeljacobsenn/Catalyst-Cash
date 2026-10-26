@@ -495,6 +495,7 @@ export async function observeProductionK1Provider(root) {
       providerRecordSha256: inspected.recordSha256, helperBinarySha256: record.helper.binarySha256,
       capabilityBinarySha256: record.capability.binarySha256, publicKeySpkiSha256: record.key.publicKeySpkiSha256,
       expiresAt: record.expiresAt, capability, availabilityObserved: true, available,
+      inputIdentitySha256: providerHash(canonicalCatalogJson(files.map(([file], index) => [file, identities[index]]))),
       approvalLaunchProfileReady: record.schemaVersion === 2,
       approvalLaunchProfileSha256: record.schemaVersion === 2 ? providerHash(canonicalCatalogJson(record.approvalLaunch)) : null,
       providerAdopted: true, nativeCapabilityInvoked: true, nativeApprovalInvoked: false, childReaped: true,
@@ -583,5 +584,38 @@ export async function inspectK1ProfiledKeylessApprovalTransportForTest(root, can
       authenticationRequested: false, keychainAccessed: false, signed: false, humanPresenceQualified: false,
       executionAuthority: false, claimAllowed: false, counted: false,
       limit: "Fixed keyless TEST image and prepared approval transport only. An actual adopted approval image/identity and production owner remain unqualified." });
+  } finally { for (const input of inputs) fs.closeSync(input.fd); }
+}
+
+const productionApprovalDispatches = new WeakSet();
+/** Consumes only an original private durable day-writer dispatch token. No public record, receipt or path selector. */
+export async function dispatchProductionK1Presence(token) {
+  if (!token || typeof token !== "object" || productionApprovalDispatches.has(token)) fail("PROVIDER_ORIGINAL_DISPATCH_REQUIRED");
+  productionApprovalDispatches.add(token); // Import, validation or launch failure never permits another dispatch.
+  const { readProductionK1PresenceDispatch } = await import("./freshness-pilot-day-state.mjs");
+  const context = readProductionK1PresenceDispatch(token), config = readAnchorRenewalConfiguration(context.root);
+  const selected = currentProductionProviderRecord(config, Date.now()), record = selected.record;
+  if (record.schemaVersion !== 2 || selected.recordSha256 !== context.providerRecordSha256)
+    fail("PROVIDER_APPROVAL_ADOPTION_REQUIRED");
+  const inputs = [];
+  try {
+    inputs.push(openProviderInput(record.helper.canonicalPath, record.helper.binarySha256, true));
+    inputs.push(openProviderInput(fileURLToPath(new URL("./native/freshness-k1-production-approval-supervisor.jxa.js", import.meta.url)),
+      PRODUCTION_APPROVAL_SUPERVISOR_SHA256, false));
+    const script = Buffer.alloc(Number(fs.fstatSync(inputs[1].fd).size));
+    if (fs.readSync(inputs[1].fd, script, 0, script.length, 0) !== script.length
+      || providerHash(script) !== PRODUCTION_APPROVAL_SUPERVISOR_SHA256) fail("PROVIDER_INPUT_CHANGED");
+    readProductionK1PresenceDispatch(token); // Recheck current original facts after the import, immediately before launch.
+    const result = await superviseSourceAdoptedApprovalHelper(record.helper.canonicalPath, script.toString("utf8"), null,
+      context.canonicalChallengeBytes, record.approvalLaunch);
+    for (const input of inputs) input.verify();
+    if (readAnchorRenewalConfiguration(context.root).configSha256 !== config.configSha256
+      || currentProductionProviderRecord(config, Date.now()).recordSha256 !== selected.recordSha256)
+      fail("PROVIDER_INPUT_CHANGED");
+    if (result.nativeStatus !== 0 || !result.reaped || result.stderr !== ""
+      || Buffer.byteLength(result.stdout) > 4096) fail("PROVIDER_APPROVAL_REFUSED");
+    const receiptBytes = result.stdout.endsWith("\n") ? result.stdout.slice(0, -1) : result.stdout;
+    return Object.freeze({ receiptBytes, publicKeySpki: record.key.publicKeySpki,
+      providerRecordSha256: selected.recordSha256, nativeReaped: true });
   } finally { for (const input of inputs) fs.closeSync(input.fd); }
 }

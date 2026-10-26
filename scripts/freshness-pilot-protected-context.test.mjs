@@ -293,6 +293,20 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(observed.missing).toContain("PROTECTED_SELECTION_MISSING"); // No stage/tuple placeholders or fabricated challenge.
     expect(tree(f.root)).toEqual(before);
   }, 30000);
+
+  it("C212 binds actual external-root metadata across fresh original observations", async () => {
+    const before = await run(), first = inspectProtectedPreclaimObservationOrigin(before);
+    expect(first.externalIdentitySha256).toMatch(/^[a-f0-9]{64}$/);
+    const marker = path.join(f.root, "C212-owner-private-external-metadata");
+    write(marker, "TEST root metadata change outside managed state\n");
+    restorations.push(() => fs.unlinkSync(marker));
+    expect(() => inspectProtectedPreclaimObservationOrigin(before)).toThrow("IMPLEMENTATION_OR_ROOT_CHANGED");
+    const after = await run(), second = inspectProtectedPreclaimObservationOrigin(after);
+    expect(after.stableBindingDigest).toBe(before.stableBindingDigest);
+    expect(second.externalIdentitySha256).not.toBe(first.externalIdentitySha256);
+    expect(second).toMatchObject({ protectedContextQualified: false, executionAuthority: false, claimAllowed: false });
+  });
+
   it("C202 revalidates exact original input custody when a later consumer checks origin", async () => {
     const observed = await run();
     replace(f.configuration.ledgerPath, Buffer.concat([fs.readFileSync(f.configuration.ledgerPath), Buffer.from("\n")]));
