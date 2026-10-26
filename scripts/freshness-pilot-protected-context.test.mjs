@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
-import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, RECORDED_PRECLAIM_WORKER_ANCHORS } from "./freshness-pilot-protected-context.mjs";
+import { inspectProtectedPreclaimContext, inspectProtectedPreclaimContextForTest, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS } from "./freshness-pilot-protected-context.mjs";
 import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
 import { pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
@@ -61,8 +61,8 @@ afterAll(() => { f?.cleanupGenerated?.(); f?.native?.cleanup(); remove(f?.root);
 
 it("keeps root-only production inspection and empty independently recorded Worker anchors", async () => {
   expect(inspectProtectedPreclaimContext.length).toBe(1);
-  expect(RECORDED_PRECLAIM_WORKER_ANCHORS).toEqual([]);
-  expect(Object.isFrozen(RECORDED_PRECLAIM_WORKER_ANCHORS)).toBe(true);
+  expect(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS).toEqual({});
+  expect(Object.isFrozen(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS)).toBe(true);
   let calls = 0;
   const root = { get root() { calls++; throw Error("not data"); } };
   await expect(inspectProtectedPreclaimContext(root)).rejects.toThrow("DATA_INPUT_REQUIRED");

@@ -18,13 +18,111 @@ import { inspectRecordedProspectiveStartHistory } from "./acquisition-prospectiv
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
-import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
+import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
+import { validateUnsignedAuthorityWitness, authorityWitnessReasons } from "../worker/src/routes/catalogControlA6AuthorityWitnessSchema.js";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
-export const RECORDED_PRECLAIM_WORKER_ANCHORS = Object.freeze([]);
+// The signed packet is external to the exact source closure, avoiding a final-tuple hash cycle.
+// Dedicated adoption keys require a separate human decision; Worker signing keys are not adoption keys.
+export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({});
+export const PRECLAIM_WORKER_ADOPTION_FILE = "pilot-worker-expected-adoption.json";
+export const PRECLAIM_WORKER_ADOPTION_KEY_ID = "catalystcash-worker-expected-adoption-v1";
+const ADOPTION_BINDING_FIELDS = ["renewalRoot", "stateRoot", "selectionRoot", "ownerPrincipalId", "ownerEpoch", "scope",
+  "configSha256", "descriptorSha256", "implementationCommit", "implementationInputDigest", "appSnapshotCommit", "applicationInputDigest"];
+const WORKER_EXPECTED_FIELDS = ["runtimeVersion", "publicCatalogCanonicalHash", "recordControl", "selection", "authority", "floor", "policyBindings"];
+function adoptionTime(value) {
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value))
+    || new Date(value).toISOString() !== value) fail("WORKER_ADOPTION_TIME_INVALID");
+  return Date.parse(value);
+}
+function adoptionBindings(value) {
+  value = snapshot(value);
+  if (!exact(value, ADOPTION_BINDING_FIELDS) || value.scope !== SCOPE
+    || typeof value.ownerPrincipalId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.ownerPrincipalId)
+    || !Number.isSafeInteger(value.ownerEpoch) || value.ownerEpoch < 1 || value.ownerEpoch > 2147483647)
+    fail("WORKER_ADOPTION_BINDING_INVALID");
+  for (const field of ["renewalRoot", "stateRoot", "selectionRoot"])
+    if (typeof value[field] !== "string" || !path.isAbsolute(value[field]) || path.resolve(value[field]) !== value[field])
+      fail("WORKER_ADOPTION_BINDING_INVALID");
+  for (const field of ["configSha256", "descriptorSha256", "implementationInputDigest", "applicationInputDigest"])
+    if (typeof value[field] !== "string" || !/^[a-f0-9]{64}$/.test(value[field])) fail("WORKER_ADOPTION_BINDING_INVALID");
+  for (const field of ["implementationCommit", "appSnapshotCommit"])
+    if (typeof value[field] !== "string" || !/^[a-f0-9]{40}$/.test(value[field])) fail("WORKER_ADOPTION_BINDING_INVALID");
+  return value;
+}
+function validateWorkerAdoption(packet, bindings, now) {
+  if (!exact(packet, ["schemaVersion", "type", "adoptedAt", "expiresAt", "bindings", "expected", "review", "signature"])
+    || packet.schemaVersion !== 1 || packet.type !== "pilot-worker-expected-adoption"
+    || !same(adoptionBindings(packet.bindings), bindings) || !exact(packet.expected, WORKER_EXPECTED_FIELDS)
+    || !exact(packet.review, ["independentReviewSha256", "humanDecisionSha256"])
+    || Object.values(packet.review).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
+    || !exact(packet.signature, ["algorithm", "keyId", "value"])
+    || packet.signature.algorithm !== "ECDSA-P256-SHA256" || packet.signature.keyId !== PRECLAIM_WORKER_ADOPTION_KEY_ID)
+    fail("WORKER_ADOPTION_PACKET_INVALID");
+  const from = adoptionTime(packet.adoptedAt), until = adoptionTime(packet.expiresAt);
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime()) || from > now.getTime()
+    || until <= now.getTime() || until <= from) fail("WORKER_ADOPTION_NOT_CURRENT");
+  // Schema validation only: this constructed value is neither a witness nor an authenticated observation.
+  validateUnsignedAuthorityWitness({ schemaVersion: 1, type: "catalog-control-a6-authority-witness",
+    challenge: "0".repeat(64), attestedAt: now.toISOString(), workerName: "catalystcash-api", ...packet.expected,
+    authorityState: "ACTIVE", decision: "HOLD", reasons: authorityWitnessReasons("ACTIVE"), executionAllowed: false }, { now });
+  if (packet.expected.selection.scope !== bindings.scope
+    || packet.expected.selection.appSnapshotCommit !== bindings.appSnapshotCommit) fail("WORKER_ADOPTION_BINDING_INVALID");
+}
+async function readWorkerAdoption(guard, root, bindings, pins) {
+  bindings = adoptionBindings(bindings); pins = snapshot(pins);
+  // Empty independent pins mean no packet read, credential resolution or network attempt.
+  if (!Object.hasOwn(pins, PRECLAIM_WORKER_ADOPTION_KEY_ID)) return null;
+  const rootIdentity = identity(directory(root)), stored = guard.watch(path.join(root, PRECLAIM_WORKER_ADOPTION_FILE));
+  if (stored.bytes.length > 64 * 1024) fail("WORKER_ADOPTION_PACKET_TOO_LARGE");
+  const packet = snapshot(JSON.parse(stored.bytes));
+  const before = new Date(), monotonic = process.hrtime.bigint();
+  validateWorkerAdoption(packet, bindings, before);
+  // Private closure retains the exact packet and initial monotonic interval across later composition awaits.
+  const verifyCurrent = () => {
+    guard.watch(path.join(root, PRECLAIM_WORKER_ADOPTION_FILE));
+    if (identity(directory(root)) !== rootIdentity) fail("PROTECTED_INPUT_CHANGED");
+    const after = new Date(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
+    if (after < before || Math.abs(after - before - elapsed) > 1000) fail("WORKER_ADOPTION_OBSERVATION_INTERRUPTED");
+    validateWorkerAdoption(packet, bindings, after);
+  };
+  const verified = await verifyCatalogEnvelopeSignature(packet, { pinnedKeys: pins });
+  guard.verify(); verifyCurrent();
+  if (!verified.valid) fail("WORKER_ADOPTION_SIGNATURE_INVALID");
+  return Object.freeze({ value: snapshot({ expected: packet.expected, packetSha256: stored.sha256, adoptedAt: packet.adoptedAt,
+    expiresAt: packet.expiresAt, keyId: packet.signature.keyId, review: packet.review }), verifyCurrent });
+}
+async function observeWithCurrentWorkerAdoption(adoption, observe) {
+  adoption?.verifyCurrent(); // Before the fixed production observer can resolve a credential or dispatch.
+  const result = await observe();
+  adoption?.verifyCurrent();
+  return result;
+}
+/** Confined packet-format/signature inspection; supplied TEST keys cannot enter production pins or a live handle. */
+export async function inspectPreclaimWorkerAdoptionForTest(input, dependencies) {
+  input = snapshot(input);
+  if (!exact(input, ["root", "bindings"])) fail("EXACT_INPUT_REQUIRED");
+  privateTestRoot(input.root);
+  const bindings = adoptionBindings(input.bindings);
+  if (bindings.renewalRoot !== input.root || [bindings.stateRoot, bindings.selectionRoot].some(root => !root.startsWith(input.root + path.sep)))
+    fail("PRIVATE_TEST_INPUTS_REQUIRED");
+  if (!dependencies || types.isProxy(dependencies) || Object.getPrototypeOf(dependencies) !== Object.prototype) fail("TEST_DEPENDENCIES_REQUIRED");
+  const fields = Object.getOwnPropertyDescriptors(dependencies);
+  if (!exact(fields, Object.hasOwn(fields, "witness") ? ["pinnedKeys", "witness"] : ["pinnedKeys"])
+    || Object.values(fields).some(field => !field.enumerable || !Object.hasOwn(field, "value"))
+    || fields.witness && typeof fields.witness.value !== "function") fail("TEST_DEPENDENCIES_REQUIRED");
+  const guard = protectedInputs(), rootIdentity = identity(directory(input.root));
+  const adoption = await readWorkerAdoption(guard, input.root, bindings, snapshot(fields.pinnedKeys.value));
+  if (adoption && fields.witness) await observeWithCurrentWorkerAdoption(adoption, fields.witness.value);
+  adoption?.verifyCurrent(); guard.verify();
+  if (identity(directory(input.root)) !== rootIdentity) fail("PROTECTED_INPUT_CHANGED");
+  return snapshot({ type: "preclaim-worker-adoption-inspection", mode: "TEST_PACKET_INSPECTION_ONLY", result: adoption?.value ?? null,
+    productionAdoptionAuthenticated: false, executionAuthority: false, claimAllowed: false, launchAllowed: false });
+}
+
 const fail = code => { throw Object.assign(new Error("protected preclaim context: " + code), { code }); };
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const digest = value => hash(canonicalCatalogJson(value));
@@ -152,7 +250,7 @@ async function inspect(input, dependencies, test) {
   for (const [name, expected] of Object.entries(application.files))
     if (guard.watch(path.join(applicationRoot, name), false).sha256 !== expected.sha256) fail("APPLICATION_CLOSURE_MISMATCH");
   const missing = new Set(["PRODUCTION_TUPLE_UNQUALIFIED", "HUMAN_CUSTODY_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"]);
-  let authorityBytesSha256 = null;
+  let authorityBytesSha256 = null, workerAdoption = null, workerAdoptionState = null;
   let selection = null, scoped = null, policy = null, local = null, selected = null, worker = null, anchors = null, tuple = null;
   const selectionRoot = descriptor.scopedRun.selectionRoot;
   if (test && [descriptor.stateRoot, config.ledgerPath, selectionRoot, descriptor.runtime.root,
@@ -247,7 +345,14 @@ async function inspect(input, dependencies, test) {
   if (test && input.workerAnchorFile !== null) {
     if (!input.workerAnchorFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
     anchors = guard.json(input.workerAnchorFile);
-  } else if (RECORDED_PRECLAIM_WORKER_ANCHORS.length) fail("RECORDED_WORKER_ANCHOR_READER_UNIMPLEMENTED");
+  } else if (!test) {
+    workerAdoptionState = await readWorkerAdoption(guard, root, { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
+      ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, scope: SCOPE, configSha256: config.configSha256,
+      descriptorSha256: descriptor.descriptorSha256, implementationCommit: implementation.commit, implementationInputDigest: implementation.digest,
+      appSnapshotCommit: application.commit, applicationInputDigest: application.digest }, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS);
+    guard.verify(); workerAdoption = workerAdoptionState?.value ?? null; anchors = workerAdoption?.expected ?? null;
+    if (!workerAdoption) missing.add("WORKER_EXPECTED_ADOPTION_UNAVAILABLE");
+  }
   if (!anchors) for (const name of ["EXPECTED_WORKER_DEPLOYMENT_MISSING", "EXPECTED_SOURCE_CATALOG_MISSING", "EXPECTED_WORKER_RECORD_CONTROL_MISSING"])
     missing.add(name);
   if (anchors && local && policy && scoped) {
@@ -255,13 +360,13 @@ async function inspect(input, dependencies, test) {
     const policyBindings = { issuancePolicyHash: await a6IssuancePolicyHash(policy),
       captureStandingPolicyHash: policy.standingPolicy ? digest(policy.standingPolicy) : null,
       recordJudgeDelegation: { status: "NOT_CONFIGURED", hash: null } };
-    guard.verify();
+    guard.verify(); workerAdoptionState?.verifyCurrent();
     if (!exact(anchors, ["runtimeVersion", "publicCatalogCanonicalHash", "recordControl", "selection", "authority", "floor", "policyBindings"])
       || !same(anchors.selection, localExpected.selection) || !same(anchors.authority, localExpected.authority)
       || !same(anchors.floor, localExpected.floor) || !same(anchors.policyBindings, policyBindings)
       || (selected && !same(anchors.recordControl, Object.fromEntries(["releaseId", "bundleCanonicalHash", "manifestBytesHash",
         "planCanonicalHash", "controlContractHash", "enforcementBundleHash"].map(key => [key, selected.registration[key]]))))) fail("WORKER_LOCAL_BINDING_MISMATCH");
-    worker = await dependencies.witness({ root: selectionRoot, expected: anchors }); guard.verify();
+    worker = await observeWithCurrentWorkerAdoption(workerAdoptionState, () => dependencies.witness({ root: selectionRoot, expected: anchors })); guard.verify();
     if (!worker.authenticated || !worker.activeAuthorityCurrent) missing.add("WORKER_AUTHORITY_NOT_CURRENT");
   } else missing.add("WORKER_WITNESS_UNAVAILABLE");
   guard.verify();
@@ -273,6 +378,7 @@ async function inspect(input, dependencies, test) {
     || identity(fs.lstatSync(implementationRoot, { bigint: true })) !== implementationIdentity
     || captureExactInputs(applicationRoot, config.appSnapshotCommit).digest !== application.digest
     || captureExactInputs(implementationRoot, config.implementationCommit).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
+  workerAdoptionState?.verifyCurrent();
   const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
     acquisitionLedger: config.ledgerPath, implementationRoot, applicationCheckout: descriptor.runtime.applicationCheckout,
     authorityFile: selection?.pointer.authorityFile ?? (test && local ? path.join(root, "authority.json") : null),
@@ -290,7 +396,7 @@ async function inspect(input, dependencies, test) {
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
-    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors };
+    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption };
   return snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
     observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,
     stableBindingDigest: digest(stableBindings), humanContextDigest: null,
@@ -298,7 +404,7 @@ async function inspect(input, dependencies, test) {
     executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
     authenticatedProductionProvider: false, fullK1Qualified: false, meteredTransitionsQualified: false });
 }
-/** Root-only production inspection. Empty recorded Worker anchors prevent credential or network access. */
+/** Root-only production inspection. Empty independent adoption-key pins prevent credential or network access. */
 export function inspectProtectedPreclaimContext(root) {
   return inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
     witness: observeWorkerAuthorityWitness }, false);
