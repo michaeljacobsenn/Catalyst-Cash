@@ -19,6 +19,7 @@ import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-p
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { observeProductionK1Provider, inspectProductionK1ProviderObservationOrigin } from "./freshness-k1-presence.mjs";
 import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { validateUnsignedAuthorityWitness, authorityWitnessReasons } from "../worker/src/routes/catalogControlA6AuthorityWitnessSchema.js";
 import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
@@ -255,7 +256,7 @@ async function inspect(input, dependencies, test) {
   for (const [name, expected] of Object.entries(application.files))
     if (guard.watch(path.join(applicationRoot, name), false).sha256 !== expected.sha256) fail("APPLICATION_CLOSURE_MISMATCH");
   const missing = new Set(["PRODUCTION_TUPLE_UNQUALIFIED", "HUMAN_CUSTODY_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"]);
-  let authorityBytesSha256 = null, workerAdoption = null, workerAdoptionState = null;
+  let authorityBytesSha256 = null, workerAdoption = null, workerAdoptionState = null, provider = null;
   let selection = null, scoped = null, policy = null, local = null, selected = null, worker = null, anchors = null, tuple = null;
   const selectionRoot = descriptor.scopedRun.selectionRoot;
   if (test && [descriptor.stateRoot, config.ledgerPath, selectionRoot, descriptor.runtime.root,
@@ -354,6 +355,17 @@ async function inspect(input, dependencies, test) {
   if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
   else if (!["RECORDED_WINDOW_BOUND_METADATA", "CONFINED_TEST_CURRENT_WINDOW_METADATA_ONLY"].includes(window.status))
     missing.add("SOURCE_WINDOW_NOT_CURRENT");
+  if (!test) {
+    provider = await observeProductionK1Provider(root); guard.verify();
+    if (provider.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY") {
+      const origin = inspectProductionK1ProviderObservationOrigin(provider);
+      if (origin.configSha256 !== config.configSha256 || origin.root !== root
+        || origin.ownerPrincipalId !== config.ownerPrincipalId || origin.ownerEpoch !== config.ownerEpoch)
+        fail("PROVIDER_CONFIGURATION_MISMATCH");
+      missing.delete("HUMAN_CUSTODY_UNQUALIFIED");
+      if (!origin.available) missing.add("PROVIDER_AVAILABILITY_NOT_CURRENT");
+    }
+  }
   if (test && input.workerAnchorFile !== null) {
     if (!input.workerAnchorFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
     anchors = guard.json(input.workerAnchorFile);
@@ -401,6 +413,7 @@ async function inspect(input, dependencies, test) {
     || captureExactInputs(applicationRoot, config.appSnapshotCommit).digest !== application.digest
     || captureExactInputs(implementationRoot, config.implementationCommit, { generated: test }).digest !== implementation.digest) fail("IMPLEMENTATION_OR_ROOT_CHANGED");
     workerAdoptionState?.verifyCurrent();
+    if (provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY") inspectProductionK1ProviderObservationOrigin(provider);
     const currentWindow = testWindow
       ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
       : inspectRecordedProspectiveWindow(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
@@ -424,13 +437,17 @@ async function inspect(input, dependencies, test) {
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
-    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption };
+    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption,
+    provider: provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY" ? { providerRecordSha256: provider.providerRecordSha256,
+      helperBinarySha256: provider.helperBinarySha256, capabilityBinarySha256: provider.capabilityBinarySha256,
+      publicKeySpkiSha256: provider.publicKeySpkiSha256, deviceBindingSha256: provider.capability.deviceBindingSha256,
+      accountBindingSha256: provider.capability.accountBindingSha256, expiresAt: provider.expiresAt } : null };
   const observation = snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
     observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,
     stableBindingDigest: digest(stableBindings), humanContextDigest: null,
-    evidence: { localVerifiedAt: local?.verifiedAt ?? null, nativeObservation: selected, workerObservation: worker },
+    evidence: { localVerifiedAt: local?.verifiedAt ?? null, nativeObservation: selected, workerObservation: worker, providerObservation: provider },
     executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
-    authenticatedProductionProvider: false, fullK1Qualified: false, meteredTransitionsQualified: false });
+    authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
   observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest });
   return observation;

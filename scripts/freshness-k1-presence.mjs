@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson, catalogEnvelopeSignaturePayload, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 
 export const K1_TOUCHID_KEY_ID = "catalystcash-k1-touchid-v1";
@@ -418,4 +419,93 @@ export async function inspectK1KeylessApprovalTransportForTest(root, canonicalCh
       executionAuthority: false, claimAllowed: false, counted: false,
       limit: "Fixed keyless TEST image and prepared approval transport only. An actual adopted approval image/identity and production owner remain unqualified." });
   } finally { for (const input of inputs) fs.closeSync(input.fd); }
+}
+
+const productionProviderObservations = new WeakMap();
+function productionProviderRoot(root) {
+  if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root
+    || fs.realpathSync(root) !== root) fail("PROVIDER_FIXED_ROOT_REQUIRED");
+  const stat = fs.lstatSync(root, { bigint: true });
+  if (!stat.isDirectory() || stat.uid !== BigInt(process.getuid()) || stat.mode & 0o077n)
+    fail("PROVIDER_FIXED_ROOT_REQUIRED");
+  return providerIdentity(stat);
+}
+function currentProductionProviderRecord(config, now) {
+  if (PROVIDER_ADOPTIONS.length !== 1) fail("PROVIDER_ADOPTION_NOT_UNIQUE");
+  const inspected = inspectK1ProviderAdoptionCandidate(PROVIDER_ADOPTIONS[0]), record = inspected.record;
+  if (record.ownerPrincipalId !== config.ownerPrincipalId || record.ownerEpoch !== config.ownerEpoch
+    || config.signingPath !== "K1_SUPERVISED"
+    || timestamp(record.adoptedAt).getTime() > now || timestamp(record.expiresAt).getTime() <= now
+    || PRODUCTION_HUMAN_KEYS[K1_TOUCHID_KEY_ID] !== record.key.publicKeySpki)
+    fail("PROVIDER_ADOPTION_NOT_CURRENT");
+  // Only the existing fixed read-only image is qualified for this capability protocol.
+  // Approval uses its separately adopted helper image and is never dispatched by this reader.
+  if (record.capability.binarySha256 !== READONLY_BUILD.binarySha256
+    || record.capability.sourceSha256 !== READONLY_BUILD.sourceSha256)
+    fail("PROVIDER_CAPABILITY_BUILD_NOT_QUALIFIED");
+  return inspected;
+}
+/** Root-only conditional production observation. Empty source adoptions do no I/O; no approval or claim is dispatched. */
+export async function observeProductionK1Provider(root) {
+  if (PROVIDER_ADOPTIONS.length === 0) return inspectProductionK1Provider();
+  if (process.platform !== "darwin") fail("PROVIDER_MACOS_REQUIRED");
+  const rootIdentity = productionProviderRoot(root), config = readAnchorRenewalConfiguration(root);
+  const before = Date.now(), monotonic = process.hrtime.bigint();
+  const inspected = currentProductionProviderRecord(config, before), record = inspected.record, inputs = [];
+  const files = [[record.helper.canonicalPath, record.helper.binarySha256, true],
+    [record.capability.canonicalPath, READONLY_BUILD.binarySha256, true],
+    [fileURLToPath(new URL("./native/freshness-k1-supervisor.jxa.js", import.meta.url)), SUPERVISOR_SHA256, false]];
+  const identities = [];
+  const verify = () => {
+    const elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6, now = Date.now();
+    if (now < before || elapsed > 6500 || Math.abs(now - before - elapsed) > 1000
+      || productionProviderRoot(root) !== rootIdentity
+      || readAnchorRenewalConfiguration(root).configSha256 !== config.configSha256
+      || currentProductionProviderRecord(config, now).recordSha256 !== inspected.recordSha256)
+      fail("PROVIDER_OBSERVATION_INTERRUPTED");
+    for (const [i, [file, expected, privateMode]] of files.entries()) {
+      const current = openProviderInput(file, expected, privateMode);
+      try { if (providerIdentity(fs.fstatSync(current.fd, { bigint: true })) !== identities[i]) fail("PROVIDER_INPUT_CHANGED"); }
+      finally { fs.closeSync(current.fd); }
+    }
+  };
+  try {
+    for (const [file, expected, privateMode] of files) {
+      const input = openProviderInput(file, expected, privateMode); inputs.push(input);
+      identities.push(providerIdentity(fs.fstatSync(input.fd, { bigint: true })));
+    }
+    const scriptBytes = Buffer.alloc(Number(fs.fstatSync(inputs[2].fd).size));
+    if (fs.readSync(inputs[2].fd, scriptBytes, 0, scriptBytes.length, 0) !== scriptBytes.length
+      || providerHash(scriptBytes) !== SUPERVISOR_SHA256) fail("PROVIDER_INPUT_CHANGED");
+    const result = await superviseFixedHelper(record.capability.canonicalPath, scriptBytes.toString("utf8"), null);
+    for (const input of inputs) input.verify();
+    verify(); // Recheck exact config, source-adopted identity, files and clock after the native await.
+    if (result.stderr !== "" || result.nativeStatus !== 0 || !result.reaped) fail("PROVIDER_COMPLETION_REFUSED");
+    const capability = capabilityData(result.stdout, before, Date.now());
+    if (capability.identityError !== null || capability.deviceBindingSha256 !== record.deviceBindingSha256
+      || capability.accountBindingSha256 !== record.accountBindingSha256) fail("PROVIDER_DEVICE_ACCOUNT_CHANGED");
+    const available = capability.biometricPolicyAvailable && capability.touchID
+      && capability.secureEnclaveAvailable && capability.errorCode === null;
+    const observation = Object.freeze({ type: "k1-readonly-provider-observation", mode: "SOURCE_ADOPTED_READONLY_CAPABILITY",
+      status: available ? "OBSERVED_READONLY_AVAILABILITY" : "HOLD", code: 78, root,
+      configSha256: config.configSha256, ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch,
+      providerRecordSha256: inspected.recordSha256, helperBinarySha256: record.helper.binarySha256,
+      capabilityBinarySha256: record.capability.binarySha256, publicKeySpkiSha256: record.key.publicKeySpkiSha256,
+      expiresAt: record.expiresAt, capability, availabilityObserved: true, available,
+      providerAdopted: true, nativeCapabilityInvoked: true, nativeApprovalInvoked: false, childReaped: true,
+      authenticationRequested: false, keychainAccessed: false, signed: false,
+      humanPresenceQualified: false, executionAuthority: false, claimAllowed: false });
+    productionProviderObservations.set(observation, { verify });
+    return observation;
+  } finally { for (const input of inputs) fs.closeSync(input.fd); }
+}
+/** Original read-only provenance and current captured inputs only; never a presence, execution lease or owner. */
+export function inspectProductionK1ProviderObservationOrigin(observation) {
+  const stored = productionProviderObservations.get(observation);
+  if (!stored) fail("PROVIDER_ORIGINAL_OBSERVATION_REQUIRED");
+  stored.verify();
+  return Object.freeze({ type: "k1-readonly-provider-origin", originAuthenticated: true, root: observation.root,
+    configSha256: observation.configSha256, ownerPrincipalId: observation.ownerPrincipalId, ownerEpoch: observation.ownerEpoch,
+    providerRecordSha256: observation.providerRecordSha256, available: observation.available,
+    nativeApprovalInvoked: false, humanPresenceQualified: false, executionAuthority: false, claimAllowed: false });
 }
