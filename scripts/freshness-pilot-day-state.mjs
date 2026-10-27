@@ -14,7 +14,8 @@ import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-sna
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
-import { inspectOriginalFullInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
+import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
+import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
 import { predictK1TestRecordReservation, predictK1TestSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
@@ -619,7 +620,7 @@ export function createPilotTestObservedAnchorSubclaim(handle, input) {
     "configSha256", "delegationSha256", "supervisor", "dayOwnership"]);
   const expected = ownerAssociation(owner), association = k1Data(value.dayOwnership, Object.keys(expected));
   if (value.schemaVersion !== 2 || value.type !== "pilot-anchor-day-claim" || value.civilDate !== owner.files.civilDate
-    || value.pid !== process.pid || value.mode !== "QUALIFICATION" || value.signingPath !== owner.config.signingPath
+    || value.pid !== process.pid || value.mode !== (owner.domain === "PRODUCTION" && owner.fullWorkflow ? "PRODUCTION" : "QUALIFICATION") || value.signingPath !== owner.config.signingPath
     || value.configSha256 !== owner.config.configSha256 || value.delegationSha256 !== null
     || !(value.supervisor === null || typeof value.supervisor === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.supervisor))
     || typeof value.claimedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.claimedAt)
@@ -742,25 +743,30 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
     verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
     if (!owner.observedPreclaim?.logicalState || !owner.cycleConsumed || !owner.anchorClaimSha256) fail("DAY_K1_PHASE_INVALID");
     owner.observedPhase = "FULL_DIAGNOSTIC_ATTEMPTED";
-    const original = await import("./freshness-pilot-environment.mjs"), metadata = original.inspectOriginalPilotTestFullBinding(binding);
+    const production = owner.domain === "PRODUCTION" && owner.fullWorkflow;
+    const original = await import("./freshness-pilot-environment.mjs"), metadata = production
+      ? original.inspectOriginalPilotProductionFullBinding(binding) : original.inspectOriginalPilotTestFullBinding(binding);
     const prefix = k1Ledger(owner.config);
     if (json(owner.config) !== json(metadata.config) || metadata.config.signingPath !== "K1_SUPERVISED"
       || owner.observedPreclaim.files.get(path.join(owner.config.stateRoot, "catalog-control.sqlite"))?.sha256 !== metadata.databaseSha256
       || hash(prefix) !== owner.value.k1.ownedContext.ledgerPrefixSha256
       || path.dirname(proofPath) !== path.join(owner.files.journal, "capture-proofs")
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("DAY_K1_FULL_BINDING_CHANGED");
-    const fullEvidence = await original.recheckOriginalPilotTestFullBinding(binding);
-    const { assertCurrent884OriginalFullConfigurationFiles: checkEvidence } = await import("./test-helpers/current884-original-full-binding.mjs");
+    const fullEvidence = production ? original.recheckOriginalPilotProductionFullBinding(binding) : await original.recheckOriginalPilotTestFullBinding(binding);
+    const checkEvidence = production ? () => original.recheckOriginalPilotProductionFullBinding(binding)
+      : (await import("./test-helpers/current884-original-full-binding.mjs")).assertCurrent884OriginalFullConfigurationFiles;
+    if (production) await refreshProductionK1Prepared(owner.productionPrepared);
     if (fullEvidence.stateRoot !== owner.config.stateRoot || fullEvidence.runtimeRoot !== metadata.runtimeRoot) fail("DAY_K1_FULL_BINDING_CHANGED");
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     verifyK1ManagedBaseline(observedOwnerContext(owner));
     if (logical.logicalStateSha256 !== owner.observedPreclaim.logicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
     validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
-    const request = Object.freeze({ schemaVersion: 1, domain: "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY",
+    const request = Object.freeze({ schemaVersion: 1, domain: production ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY",
       runtimeRoot: metadata.runtimeRoot, runtimeRootHash: metadata.runtimeRootHash, stateRoot: owner.config.stateRoot,
       ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
-      runOverlay: metadata.runOverlay, openingStarts: metadata.openingStarts });
-    const probe = { handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
+      ...(production ? { observationProtocolHash: metadata.observationProtocolHash, sourceUrls: metadata.sourceUrls }
+        : { runOverlay: metadata.runOverlay }), openingStarts: metadata.openingStarts });
+    const probe = { production, handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
     fullDiagnosticRequests.set(request, probe); owner.fullDiagnostic = probe;
     return request;
   } catch (error) { closePilotTestDayOwnership(handle); throw error; }
@@ -777,9 +783,25 @@ function originalFullDiagnosticProbe(request) {
 /** Consumes one private original request before dispatch; no returned execution permission. */
 export function assertPilotK1OriginalFullLaunch(request) {
   const probe = originalFullDiagnosticProbe(request);
-  if (probe.dispatched) fail("DAY_K1_FULL_LAUNCH_REUSED");
+  if (probe.production || probe.dispatched) fail("DAY_K1_FULL_LAUNCH_REUSED");
   probe.checkEvidence(probe.fullEvidence);
   probe.dispatched = true;
+}
+/** Only the original production owner/request can consume this dispatch. TEST requests cannot cross domains. */
+export function assertPilotK1OriginalFullProductionLaunch(request) {
+  const probe = originalFullDiagnosticProbe(request);
+  if (!probe.production || probe.owner.domain !== "PRODUCTION" || !probe.owner.fullWorkflow
+    || request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" || probe.dispatched) fail("DAY_K1_FULL_PRODUCTION_LAUNCH_REFUSED");
+  probe.checkEvidence(probe.fullEvidence); verifyK1ManagedBaseline(observedOwnerContext(probe.owner));
+  probe.dispatched = true;
+}
+function fullProtocolField(probe) { return probe.production ? "observationProtocolHash" : "runOverlay"; }
+function retainProductionFullInput(probe, name, value) {
+  const root = probe.owner.productionPrepared.evidenceRoot; directory(root);
+  const file = path.join(root, name + ".json");
+  create(file, { schemaVersion: 1, type: "ORIGINAL_PRODUCTION_FULL_UNQUALIFIED_INPUTS", value,
+    executionAuthority: false, captureAllowed: false, counted: false });
+  return file;
 }
 /** Fixed launcher-internal observation. A returned undefined value is not an execution permit. */
 export async function observePilotK1OriginalFullRetention(request, message, childPid) {
@@ -788,15 +810,15 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
     if (probe.pause !== null) fail("DAY_K1_FULL_PAUSE_REUSED");
     probe.pause = { attempted: true };
     const frame = k1Data(message, ["schemaVersion", "type", "nonce", "pid", "ppid", "attemptId", "atRestRuntimeRootHash",
-      "runOverlay", "inputPrefix", "pausedAt", "executionAuthority"]);
+      fullProtocolField(probe), "inputPrefix", "pausedAt", "executionAuthority"]);
     const inputPrefix = k1Data(frame.inputPrefix, ["count", "sha256"]);
     if (!Number.isSafeInteger(inputPrefix.count) || inputPrefix.count < 3 || inputPrefix.count > 512
       || !/^[a-f0-9]{64}$/.test(inputPrefix.sha256)) fail("DAY_K1_FULL_INPUT_PREFIX_REFUSED");
     const wall = Date.now();
-    if (frame.schemaVersion !== 1 || frame.type !== "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST" || frame.nonce !== request.nonce
+    if (frame.schemaVersion !== 1 || frame.type !== (probe.production ? "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST") || frame.nonce !== request.nonce
       || frame.pid !== childPid || frame.ppid !== process.pid || !Number.isSafeInteger(childPid) || childPid < 1
       || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(frame.attemptId)
-      || frame.atRestRuntimeRootHash !== request.runtimeRootHash || json(frame.runOverlay) !== json(request.runOverlay)
+      || frame.atRestRuntimeRootHash !== request.runtimeRootHash || json(frame[fullProtocolField(probe)]) !== json(request[fullProtocolField(probe)])
       || frame.executionAuthority !== false || typeof frame.pausedAt !== "string"
       || !Number.isFinite(Date.parse(frame.pausedAt)) || new Date(frame.pausedAt).toISOString() !== frame.pausedAt
       || Date.parse(frame.pausedAt) < probe.wall || wall - Date.parse(frame.pausedAt) < 0
@@ -816,15 +838,16 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
 export async function completePilotK1OriginalFull(handle, binding, request, result) {
   const probe = originalFullDiagnosticProbe(request), owner = liveOwner(handle);
   try {
+    if (probe.production) retainProductionFullInput(probe, "raw-child-observation", result);
     if (probe.handle !== handle || probe.binding !== binding || !probe.pause?.logical) fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
     const frame = k1Data(result?.fullFrame, ["schemaVersion", "type", "nonce", "pid", "ppid", "atRestRuntimeRootHash",
-      "runOverlay", "attempt", "namespace", "trace", "inputTrace", "inputPrefix", "diagnosticError", "accounting", "ledgerClosed", "released",
+      fullProtocolField(probe), "attempt", "namespace", "trace", "inputTrace", "inputPrefix", "diagnosticError", "accounting", "ledgerClosed", "released",
       "retentionAcknowledgments", "completedAt", "executionAuthority", "captureAllowed", "counted"]);
     if (result.status !== 4 || result.signal !== null || result.timedOut || result.spawnFailed || result.proofError
       || result.fullProtocolError || result.settlementUnknown || result.fullPauseCount !== 1 || result.fullFrameCount !== 1
-      || frame.schemaVersion !== 1 || frame.type !== "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST" || frame.nonce !== request.nonce
+      || frame.schemaVersion !== 1 || frame.type !== (probe.production ? "K1_ORIGINAL_FULL_OBSERVATION_PRODUCTION" : "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST") || frame.nonce !== request.nonce
       || frame.pid !== result.pid || frame.ppid !== process.pid || frame.atRestRuntimeRootHash !== request.runtimeRootHash
-      || json(frame.runOverlay) !== json(request.runOverlay) || frame.attempt?.attemptId !== probe.pause.frame.attemptId
+      || json(frame[fullProtocolField(probe)]) !== json(request[fullProtocolField(probe)]) || frame.attempt?.attemptId !== probe.pause.frame.attemptId
       || frame.namespace !== path.join(owner.config.stateRoot, "artifacts", "inflight", frame.attempt.attemptId)
       || json(frame.inputPrefix) !== json(probe.pause.frame.inputPrefix)
       || frame.diagnosticError !== null || frame.ledgerClosed !== true || frame.released !== true
@@ -869,8 +892,8 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.completedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     if (hash(ledger) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_AFTER_PAUSE_START_REFUSED");
     const starts = ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
-    const inputObservation = inspectOriginalFullInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
-      stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts });
+    const inputObservation = (probe.production ? inspectOriginalFullHttpsInputTrace : inspectOriginalFullInputTrace)({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
+      stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts, ...(probe.production ? { bindings: probe.sourceUrls } : {}) });
     assertOriginalFullJournalSources(frame.inputTrace, probe.sourceUrls);
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
@@ -879,7 +902,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       fail("DAY_K1_FULL_DATABASE_NOT_CLOSED");
     if (fs.existsSync(path.join(owner.config.stateRoot, ".run-lock"))) fail("DAY_K1_FULL_LOCK_RETAINED");
     const original = await import("./freshness-pilot-environment.mjs");
-    if (await original.recheckOriginalPilotTestFullBinding(binding) !== probe.fullEvidence) fail("DAY_K1_FULL_BINDING_CHANGED");
+    if ((probe.production ? original.recheckOriginalPilotProductionFullBinding(binding) : await original.recheckOriginalPilotTestFullBinding(binding)) !== probe.fullEvidence) fail("DAY_K1_FULL_BINDING_CHANGED");
     const proofBefore = presenceRead(request.proofPath), fd = fs.openSync(request.proofPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     let proofBytes;
     try { proofBytes = fs.readFileSync(fd); } finally { fs.closeSync(fd); }
@@ -892,26 +915,48 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     const comparisonInput = { witnessInput: {
       attemptId: attempt.attemptId, before: owner.observedPreclaim.logicalState, trace: frame.trace, completedAt: frame.completedAt,
       stateRoot: owner.config.stateRoot, witnessRoot: owner.config.stateRoot, gatewayWitnessRoot: owner.config.stateRoot,
-      runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies, provider: e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
+      runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies, provider: probe.production ? { kind: "ORIGINAL_HTTPS_PREWRITE_INPUTS", inputTrace: frame.inputTrace, prefix: frame.inputPrefix } : e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
       originalInputs: inputObservation.originalInputs, policies: e.policies,
       logicalAtRetention: probe.pause.logical.logicalState, logicalAfter: logical.logicalState,
       filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files],
       proofPath: request.proofPath, proofBytes: proofBytes.toString("utf8") };
     // Retain actual owner observations before composition can refuse; this is never a continuation permit.
     probe.checkEvidence(e);
-    const privateRoot = path.dirname(e.contextFile), privateStat = fs.lstatSync(privateRoot);
-    const privateBytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_COMPARISON_INPUTS_TEST_ONLY",
+    const privateRoot = probe.production ? owner.productionPrepared.evidenceRoot : path.dirname(e.contextFile), privateStat = fs.lstatSync(privateRoot);
+    const privateBytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: probe.production ? "ORIGINAL_FULL_COMPARISON_INPUTS_PRODUCTION_UNQUALIFIED" : "ORIGINAL_FULL_COMPARISON_INPUTS_TEST_ONLY",
       qualification: "UNQUALIFIED_OWNER_OBSERVATIONS_NOT_EXECUTION_PROOF", comparisonInput,
       executionAuthority: false, captureAllowed: false, counted: false }) + "\n");
     if (!privateStat.isDirectory() || privateStat.isSymbolicLink() || privateStat.uid !== process.getuid()
       || (privateStat.mode & 0o777) !== 0o700 || fs.realpathSync(privateRoot) !== privateRoot || privateBytes.length > 4 * 1024 * 1024)
       fail("DAY_K1_FULL_PRIVATE_INPUTS_REFUSED");
-    const privateFd = fs.openSync(path.join(privateRoot, "original-full-TEST-comparison-inputs.json"),
+    const privateFd = fs.openSync(path.join(privateRoot, probe.production ? "original-full-production-comparison-inputs.json" : "original-full-TEST-comparison-inputs.json"),
       fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
     try { fs.writeFileSync(privateFd, privateBytes); fs.fsyncSync(privateFd); } finally { fs.closeSync(privateFd); }
     const comparison = await assertOriginalFullPredictionConnection(comparisonInput);
     probe.checkEvidence(e);
     originalFullDiagnosticProbe(request);
+    if (probe.production) {
+      const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
+      const predicted = readOriginalFullComparedModel(comparison), prepared = owner.productionPrepared;
+      const next = await collectProductionK1DayPreparation(prepared.root);
+      originalFullDiagnosticProbe(request); probe.checkEvidence(e);
+      const missing = next.missing.filter(code => !["PILOT_DAY_ALREADY_OWNED", "PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
+      if (presenceRead(owner.files.claim).sha256 !== owner.claimSha256 || missing.length
+        || next.transitionFactsSha256 !== prepared.transitionFactsSha256
+        || next.transitionIdentitySha256 !== prepared.transitionIdentitySha256
+        || next.acquisitionLedgerSha256 !== hash(ledger)
+        || next.nativeLogicalStateSha256 !== hash(JSON.stringify(predicted.sqlModel.expected))
+        || inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+        || !k1Ledger(owner.config).equals(ledger) || presenceRead(request.proofPath).identity !== proofAfter.identity)
+        fail("DAY_K1_PRODUCTION_FULL_CONTEXT_CHANGED");
+      inspectProtectedPreclaimObservationOrigin(next.observation);
+      return Object.freeze({ type: "original-full-production-diagnostics", status: "COMPARED_HOLD",
+        atRestRuntimeRootHash: request.runtimeRootHash, observationProtocolHash: request.observationProtocolHash,
+        attemptId: attempt.attemptId, appendedStarts: accounting.appendedStarts, retentionObserved: true,
+        ownerClosed: true, sqlAndFilesExact: true, comparison: Object.freeze({ comparedTables: comparison.comparedTables,
+          artifactCount: comparison.artifactCount, zeroDeletionPredicted: comparison.zeroDeletionPredicted }),
+        evidenceRoot: prepared.evidenceRoot, executionAuthority: false, captureAllowed: false, counted: false });
+    }
     if (original.isOriginalPilotTestFullRenewalBinding(binding)) {
       const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
       const predicted = readOriginalFullComparedModel(comparison);
@@ -996,7 +1041,9 @@ export function assertPilotTestObservedCapturePhase(handle) {
 }
 
 export function consumePilotTestAnchorOwnership({ handle, config, qualification }) {
-  const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
+  const owner = liveOwner(handle);
+  const stable = owner.domain === "PRODUCTION" && owner.fullWorkflow && qualification === null
+    ? assertK1OwnedConfig(config) : assertPilotTestDayConfinement(config, qualification);
   if (json(stable) !== json(owner.config) || owner.anchorConsumed) fail("DAY_ANCHOR_OWNERSHIP_CONSUMED_OR_FOREIGN");
   if (owner.observedPreclaim) verifyObservedOwnerPhase(owner, "ANCHOR_DIRECTORY_PREPARED");
   owner.anchorConsumed = true;
@@ -1027,7 +1074,8 @@ function validSubclaim(subclaim, claim, claimSha256, config) {
     && value.signingPath === config.signingPath && value.dayOwnership?.canonicalClaimSha256 === claimSha256
     && value.dayOwnership?.claimToken === claim.claimToken
     && value.dayOwnership?.ownershipContextSha256 === claim.ownershipContextSha256
-    && value.dayOwnership?.route === claim.route && value.dayOwnership?.scope === "TEST_OWNERSHIP_ONLY"
+    && value.dayOwnership?.route === claim.route && value.dayOwnership?.scope === claim.scope
+    && value.mode === (claim.scope === "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY" ? "PRODUCTION" : "QUALIFICATION")
     && value.dayOwnership?.executionAuthority === false && (!claim.k1
       || value.dayOwnership.k1ReceiptSha256 === claim.k1.receiptSha256
         && value.dayOwnership.k1ContextDigest === claim.k1.challenge.contextDigest && value.dayOwnership.k1Nonce === claim.k1.challenge.nonce);
@@ -1551,13 +1599,20 @@ function refused(state) {
 
 /** The production command supplies its bound executor; this journal supplies no authority or credentials. */
 export async function runRecordedPilotDay({ config, execute, qualification = null, dayOwnership = null }) {
+  const productionOwner = dayOwnership === null ? null : liveOwner(dayOwnership);
+  const productionFull = productionOwner?.domain === "PRODUCTION" && productionOwner.fullWorkflow === true;
   if (dayOwnership !== null) {
-    if (!qualification) fail("DAY_TEST_OWNERSHIP_REQUIRED");
-    inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification, route: "DAILY" });
+    if (productionFull) {
+      if (qualification !== null || config !== productionOwner.config || productionOwner.value.route !== "DAILY") fail("DAY_TEST_OWNERSHIP_REQUIRED");
+      assertK1OwnedConfig(config); verifyObservedOwnerPhase(productionOwner, "CANONICAL_CLAIM");
+    } else {
+      if (!qualification) fail("DAY_TEST_OWNERSHIP_REQUIRED");
+      inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification, route: "DAILY" });
+    }
   }
   if (typeof execute !== "function") fail("DAY_EXECUTOR_REQUIRED");
   if (qualification) assertPilotTestDayConfinement(config, qualification);
-  else if (config.activation !== undefined) fail("DAY_TEST_OWNERSHIP_REQUIRED");
+  else if (config.activation !== undefined && !productionFull) fail("DAY_TEST_OWNERSHIP_REQUIRED");
   const started = new Date();
   const files = locations(config, started);
   const state = readPilotDayState(config, started);
@@ -1646,7 +1701,10 @@ async function refreshProductionK1Prepared(prepared) {
   const expectedDay = readPilotDayState(prepared.config);
   const ownsReserved = prepared.presenceAttempt && expectedDay.state === "K1_PRESENCE_RESERVED"
     && expectedDay.presenceAttempt === prepared.presenceAttempt.files.presenceAttempt;
-  const missing = next.missing.filter(code => !(ownsReserved && code === "PILOT_DAY_ALREADY_OWNED"));
+  const claimedOwner = prepared.ownerHandle && liveOwner(prepared.ownerHandle);
+  const ownsClaim = claimedOwner && claimedOwner.productionPrepared === prepared
+    && presenceRead(claimedOwner.files.claim).sha256 === claimedOwner.claimSha256;
+  const missing = next.missing.filter(code => !((ownsReserved || ownsClaim) && code === "PILOT_DAY_ALREADY_OWNED"));
   if (missing.length || canonicalCatalogJson(next.dayState) !== canonicalCatalogJson(expectedDay)
     || next.externalFactsSha256 !== prepared.externalFactsSha256
     || next.externalIdentitySha256 !== prepared.externalIdentitySha256
@@ -1675,7 +1733,16 @@ export function readProductionK1PresenceDispatch(token) {
  * Empty actual source/adoption pins cannot reach an intent, helper or claim.
  */
 export async function runProductionK1CanonicalClaimBoundary(root) {
-  let prepared = null, stable = null, ownerHandle = null, dispatchToken = null;
+  if (arguments.length !== 1) fail("DAY_K1_ROOT_ONLY_REQUIRED");
+  return runProductionK1Boundary(root, false);
+}
+/** One root-only original FULL comparison; closes at HOLD before any signing or registration. */
+export async function runProductionK1ObservedFullBoundary(root) {
+  if (arguments.length !== 1) fail("DAY_K1_ROOT_ONLY_REQUIRED");
+  return runProductionK1Boundary(root, true);
+}
+async function runProductionK1Boundary(root, fullWorkflow) {
+  let prepared = null, stable = null, ownerHandle = null, dispatchToken = null, environment = null;
   const diagnostic = extra => Object.freeze({ type: "pilot-k1-production-claim-boundary", status: "HOLD", code: 78,
     counted: false, executionAuthority: false, launchAllowed: false, anchorContinuationAllowed: false,
     presenceAttemptWriteAttempted: prepared?.presenceReservationAttempted === true,
@@ -1688,10 +1755,29 @@ export async function runProductionK1CanonicalClaimBoundary(root) {
     canonicalClaimCreated: prepared?.claimDurabilityConfirmed === true ? true : prepared?.claimWriteAttempted ? null : false,
     ...extra });
   try {
-    const initial = await collectProductionK1DayPreparation(root);
+    let initial = await collectProductionK1DayPreparation(root);
     if (initial.missing.length || !initial.dayState.newDayAllowed || !initial.context)
       return diagnostic({ stoppedAt: "K1_PRODUCTION_INPUTS_UNAVAILABLE", missing: initial.missing,
         presenceAttemptCreated: false, canonicalClaimCreated: false, nativeApprovalInvoked: false });
+    if (fullWorkflow) {
+      inspectProtectedPreclaimObservationOrigin(initial.observation);
+      const before = initial, { module: loaded } = await loadVerifiedEnvironmentModule(initial.config);
+      const original = await import("./freshness-pilot-environment.mjs");
+      if (loaded !== original) fail("DAY_K1_ORIGINAL_ENVIRONMENT_REQUIRED");
+      initial = await collectProductionK1DayPreparation(root);
+      if (initial.missing.length || initial.externalFactsSha256 !== before.externalFactsSha256
+        || initial.externalIdentitySha256 !== before.externalIdentitySha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+      environment = await original.bindAnchorRenewalEnvironment({ config: initial.config, root });
+      await original.prepareOriginalPilotProductionFullEnvironment(environment);
+      initial = await collectProductionK1DayPreparation(root);
+      if (initial.missing.length || !initial.dayState.newDayAllowed
+        || initial.transitionFactsSha256 !== before.transitionFactsSha256
+        || initial.transitionIdentitySha256 !== before.transitionIdentitySha256
+        || initial.acquisitionLedgerSha256 !== before.acquisitionLedgerSha256
+        || initial.nativeLogicalStateSha256 !== before.nativeLogicalStateSha256
+        || initial.config.configSha256 !== before.config.configSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+      inspectProtectedPreclaimObservationOrigin(initial.observation);
+    }
     stable = Object.freeze(Object.fromEntries(ownerKeys.map(key => [key, initial.config[key]])));
     productionContexts.set(stable, { root });
     assertK1OwnedConfig(stable);
@@ -1717,7 +1803,8 @@ export async function runProductionK1CanonicalClaimBoundary(root) {
       ...Object.fromEntries(k1Fields.filter(key => key !== "protectedContextDigest").map(key => [key, initial.context[key]])),
       contextDigest: hash(canonicalCatalogJson(ownedContext)), nonce: crypto.randomBytes(32).toString("hex"),
       appSnapshotCommit: stable.appSnapshotCommit, issuedAt: now.toISOString(), expiresAt: new Date(expires).toISOString() }, now);
-    prepared = { domain: "PRODUCTION", root, config: stable, route: "DAILY", ownedContext, challenge, attempted: false,
+    prepared = { domain: "PRODUCTION", fullWorkflow, root, config: stable,
+      transitionFactsSha256: initial.transitionFactsSha256, transitionIdentitySha256: initial.transitionIdentitySha256, route: "DAILY", ownedContext, challenge, attempted: false,
       presenceReservationAttempted: false, presenceAttempt: null, providerRecordSha256: initial.providerRecordSha256,
       publicKeySpkiSha256: initial.publicKeySpkiSha256, externalFactsSha256: initial.externalFactsSha256,
       externalIdentitySha256: initial.externalIdentitySha256, challengeHandle: Object.freeze({}),
@@ -1768,6 +1855,26 @@ export async function runProductionK1CanonicalClaimBoundary(root) {
     if (claim.sha256 !== owner.claimSha256) fail("DAY_K1_MANAGED_STATE_CHANGED");
     advanceK1ManagedBaseline(prepared, [[owner.files.claim, claim]], [owner.files.cycles]);
     owner.observedPreclaim = prepared.observedBaseline; owner.observedPhase = "CANONICAL_CLAIM";
+    if (fullWorkflow) {
+      owner.fullWorkflow = true; owner.productionPrepared = prepared; prepared.ownerHandle = ownerHandle;
+      prepared.evidenceRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-production-full-unqualified-")));
+      const day = await runRecordedPilotDay({ config: stable, dayOwnership: ownerHandle, execute: async ({ recordProgress }) => {
+        await refreshProductionK1Prepared(prepared);
+        await recordProgress({ step: CYCLE_STEPS[0], evidence: { ledgerPrefixSha256: prepared.ownedContext.ledgerPrefixSha256 } });
+        preparePilotTestObservedAnchorDirectory(ownerHandle);
+        const association = consumePilotTestAnchorOwnership({ handle: ownerHandle, config: stable, qualification: null });
+        createPilotTestObservedAnchorSubclaim(ownerHandle, { schemaVersion: 2, type: "pilot-anchor-day-claim",
+          civilDate: owner.files.civilDate, claimedAt: new Date().toISOString(), pid: process.pid, mode: "PRODUCTION",
+          signingPath: stable.signingPath, configSha256: stable.configSha256, delegationSha256: null, supervisor: null,
+          dayOwnership: association });
+        await refreshProductionK1Prepared(prepared);
+        const observed = await environment.captureAttempt(ownerHandle);
+        return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", completedSteps: [CYCLE_STEPS[0]],
+          stoppedAt: "K1_PRODUCTION_FULL_COMPARED_HOLD", code: 78, counted: false, verdict: null, observation: observed };
+      } });
+      return diagnostic({ stoppedAt: day.stoppedAt, canonicalClaimCreated: true, privateOwnerClosed: true,
+        humanPresenceQualified: true, dayOutcome: day, evidenceRoot: prepared.evidenceRoot });
+    }
     return diagnostic({ stoppedAt: "K1_PRODUCTION_CANONICAL_CLAIM_PHASE_HELD", canonicalClaimCreated: true,
       canonicalClaimSha256: owner.claimSha256, presenceAttemptCreated: true, nativeApprovalInvoked: true,
       privateOwnerClosed: true, humanPresenceQualified: true });
@@ -1776,6 +1883,7 @@ export async function runProductionK1CanonicalClaimBoundary(root) {
     return diagnostic({ stoppedAt: code, privateOwnerClosed: true });
   } finally {
     if (ownerHandle) closePilotTestDayOwnership(ownerHandle);
+    environment?.close();
     if (dispatchToken) productionPresenceDispatches.delete(dispatchToken);
     if (prepared) k1Challenges.delete(prepared.challengeHandle);
     if (stable) productionContexts.delete(stable);
