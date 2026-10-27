@@ -22,12 +22,12 @@ function row(value) {
     || !ids.includes(value.recordId) || value.signingPath !== "K1_SUPERVISED"
     || typeof value.supervisor !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.supervisor)) fail();
 }
-function association(value) {
+function association(value, scope) {
   if (!exact(value, ["canonicalClaimSha256", "claimToken", "ownershipContextSha256", "route", "scope", "executionAuthority",
     "k1ReceiptSha256", "k1ContextDigest", "k1Nonce", "anchorClaimSha256"])
     || !["canonicalClaimSha256", "ownershipContextSha256", "k1ReceiptSha256", "k1ContextDigest", "k1Nonce", "anchorClaimSha256"].every(key => hex(value[key]))
     || typeof value.claimToken !== "string" || !/^[a-f0-9-]{36}$/.test(value.claimToken)
-    || value.route !== "DAILY" || value.scope !== "TEST_OWNERSHIP_ONLY" || value.executionAuthority !== false) fail();
+    || value.route !== "DAILY" || value.scope !== scope || value.executionAuthority !== false) fail();
 }
 function entry(value, uid) {
   if (!value || !["file", "directory"].includes(value.kind)
@@ -80,9 +80,16 @@ function parents(state, folder) {
 const reservationName = value => hash(canonical(Object.fromEntries(["civilDate", "surfaceId", "recordId"].map(key => [key, value[key]])))) + ".json";
 /** Original reserveRecordJudgeSigning record, sealed before its first directory or file mutation. */
 export function predictK1TestRecordReservation(options) {
+  return predictRecordReservation(options, "TEST_OWNERSHIP_ONLY");
+}
+/** Pure production-scope file model; no owner, writer or signing permission. */
+export function predictK1ProductionRecordReservation(options) {
+  return predictRecordReservation(options, "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY");
+}
+function predictRecordReservation(options, scope) {
   const data = input(options, ["record"]), record = data.record;
   if (!exact(record, ["schemaVersion", "type", ...rowKeys, "configSha256", "anchorClaimSha256", "dayOwnership", "bindingSha256", "reservedAt", "executionAuthority"])) fail();
-  row(record); association(record.dayOwnership);
+  row(record); association(record.dayOwnership, scope);
   if (record.schemaVersion !== 1 || record.type !== "pilot-record-signing-reservation" || record.executionAuthority !== false
     || !hex(record.configSha256) || !hex(record.anchorClaimSha256) || !hex(record.bindingSha256) || !iso(record.reservedAt)
     || record.anchorClaimSha256 !== record.dayOwnership.anchorClaimSha256) fail();
@@ -97,6 +104,13 @@ export function predictK1TestRecordReservation(options) {
 }
 /** Original JSON.stringify row order and exact verified prefix, with per-record request→signed ordering. */
 export function predictK1TestSigningJournalAppend(options) {
+  return predictSigningJournalAppend(options, "TEST_OWNERSHIP_ONLY");
+}
+/** Fixed production-scope data model; mixed or TEST ownership history is refused. */
+export function predictK1ProductionSigningJournalAppend(options) {
+  return predictSigningJournalAppend(options, "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY");
+}
+function predictSigningJournalAppend(options, scope) {
   const data = input(options, ["previousText", "row"]), value = data.row;
   if (!["SIGNING_REQUESTED", "SIGNED"].includes(value?.type)
     || !exact(value, [...rowKeys, "type", "at", ...(value.type === "SIGNING_REQUESTED" ? ["reservationSha256", "dayOwnership"] : [])])) fail();
@@ -123,7 +137,7 @@ export function predictK1TestSigningJournalAppend(options) {
       || old.civilDate !== value.civilDate || old.attemptId !== value.attemptId || old.supervisor !== value.supervisor) fail();
     lastAt = old.at;
     if (old.type === "SIGNING_REQUESTED") {
-      association(old.dayOwnership);
+      association(old.dayOwnership, scope);
       if (commonOwner && !equal(commonOwner, old.dayOwnership)) fail();
       commonOwner = old.dayOwnership;
       const reservation = state.before.get(path.join(data.stateRoot, "pilot-anchor-renewal/record-signing-reservations", reservationName(old)));

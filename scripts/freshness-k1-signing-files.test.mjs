@@ -8,7 +8,7 @@ import { beforeEach, afterEach, describe, it } from "vitest";
 import { canonicalCatalogJson as canonical } from "../shared/catalogEnvelopeSignature.js";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { PILOT_RECORD_RELEASE_ARTIFACT_NAMES, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
-import { predictK1TestRecordReservation as reserve, predictK1TestSigningJournalAppend as append,
+import { predictK1ProductionRecordReservation as productionReserve, predictK1ProductionSigningJournalAppend as productionAppend, predictK1TestRecordReservation as reserve, predictK1TestSigningJournalAppend as append,
   predictK1TestSignedReleaseWrite as releaseWrite, assertK1TestSigningFiles as compare } from "./freshness-k1-signing-files.mjs";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const ids = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds;
@@ -178,4 +178,24 @@ it.each(["reservation", "first-request"])("refuses array-coerced FULL attemptId 
     assert.equal(row.reservationSha256, hash(fs.readFileSync(recordFile(record))));
     assert.throws(() => append({ stateRoot: root, before: inventory(), previousText: "", row }));
   }
+});
+
+
+it("C215 fixed production-scope models preserve TEST refusal and never grant authority", () => {
+  const record = structuredClone(records[0]); record.dayOwnership.scope = "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY";
+  assert.throws(() => reserve({ stateRoot: root, before: inventory(), record }));
+  assert.throws(() => productionReserve({ stateRoot: root, before: inventory(), record: records[0] }));
+  const model = productionReserve({ stateRoot: root, before: inventory(), record });
+  fs.mkdirSync(path.dirname(recordFile(record)), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(recordFile(record), canonical(record) + "\n", { flag: "wx", mode: 0o600 });
+  unqualified(compare(model, inventory()));
+  const row = { civilDate: record.civilDate, attemptId: record.attemptId, surfaceId: record.surfaceId, recordId: record.recordId,
+    signingPath: record.signingPath, supervisor: record.supervisor, type: "SIGNING_REQUESTED", at: at(2),
+    reservationSha256: hash(fs.readFileSync(recordFile(record))), dayOwnership: record.dayOwnership };
+  assert.throws(() => append({ stateRoot: root, before: inventory(), previousText: "", row }));
+  const journalModel = productionAppend({ stateRoot: root, before: inventory(), previousText: "", row });
+  fs.writeFileSync(journalFile(), JSON.stringify(row) + "\n", { flag: "wx", mode: 0o600 });
+  unqualified(compare(journalModel, inventory()));
+  const foreign = { ...row, dayOwnership: records[0].dayOwnership };
+  assert.throws(() => productionAppend({ stateRoot: root, before: inventory(), previousText: JSON.stringify(row) + "\n", row: foreign }));
 });
