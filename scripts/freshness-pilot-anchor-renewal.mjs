@@ -103,6 +103,7 @@ export async function consumeOriginalFullRenewalTicket({ ticket, comparison, led
       executionAuthority: false, captureAllowed: false, counted: false };
   } finally {
     try { await value.settleInflight(); await original.clearOriginalPilotTestFullRenewalTicket(ticket); }
+    catch (cleanup) { if (!thrown) throw cleanup; }
     finally { value.ledger = null; value.phase = "SPENT"; originalFullRenewalTickets.delete(ticket); }
   }
 }
@@ -709,7 +710,8 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   };
   let productionSignTail = Promise.resolve();
   const signRecordJudge = (request) => {
-    const running = mode === "PRODUCTION" ? productionSignTail.then(() => signOne(request)) : signOne(request);
+    const captured = mode === "PRODUCTION" ? snapshotRecordJudgeSigningRequest(request) : request;
+    const running = mode === "PRODUCTION" ? productionSignTail.then(() => signOne(captured)) : signOne(captured);
     if (mode === "PRODUCTION") productionSignTail = running.catch(() => undefined);
     inflight.add(running);
     if (normalAssemblyTicket) originalFullRenewalTickets.get(normalAssemblyTicket).promises.push(running);

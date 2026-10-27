@@ -63,7 +63,7 @@ async function configured(fault){
       .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
         prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
-    if(name==="freshness-pilot-anchor-renewal.mjs")copied=copied.replace("await settleInflight();\n    const original = await import", 'console.error("C215_TEST_RENEWAL_REFUSAL "+JSON.stringify({code:error.code,stack:error.stack})); await settleInflight();\n    const original = await import');
+    if(name==="freshness-pilot-anchor-renewal.mjs")copied=copied.replaceAll("failObservedSigningRequest(); throw error;", 'console.error("C215_FIRST_SIGNING_REFUSAL "+JSON.stringify({code:error.code,message:error.message,stack:error.stack})); failObservedSigningRequest(); throw error;').replace("await settleInflight();\n    const original = await import", 'console.error("C215_TEST_RENEWAL_REFUSAL "+JSON.stringify({code:error.code,stack:error.stack})); await settleInflight();\n    const original = await import');
     scanGeneratedContent("C215-TEST-"+name,copied);
     fs.writeFileSync(path.join(graph,name),copied,{flag:"wx",mode:0o600});
     substitutions.push({file:name,atRestSourceSha256:hash(original),executingTestSourceSha256:hash(copied),
