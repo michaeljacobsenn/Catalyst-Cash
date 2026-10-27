@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ import { runPilotWakeCommand } from "./freshness-pilot-wake.mjs";
 import { runRecordedPilotDay, readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
+import { scanGeneratedContent } from "./scan-generated-content.mjs";
 import { copyTask } from "./freshness-notification-outbox.mjs";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { productionScopedRunBridge, productionNotificationBridge } from "./freshness-maintenance-bridge.mjs";
@@ -810,4 +811,83 @@ it("C206 current eligible wake connects durable TEST day, single-authority341 Wo
       independentMissingNotice: 1, copiedOwnerRefused: true, quiescedRefused: true, actualCycles: 0, realEmailCalls: 0,
       limit: "Anchor/native/child/compiler/provider substituted; no selector rollback execution, live wake/monitor provisioning or production day credit" }));
   } finally { wakeBoundary206.dispatch = null; globalThis.fetch = priorFetch; }
+}, 30000);
+
+
+it("C214 rollback and crashed pointer recovery preserve pending341 report, notification, ledger and floor", async () => {
+  const now = new Date().toISOString(), f = await fixture({ current: true, fileBacked: true, now, authorityAt: now });
+  f.worker.fail = { status: 503, method: "POST" };
+  expect((await f.run()).occurrence.status).toBe("REPORT_PENDING");
+  const task = outboxStatus(f.maintenanceRoot).messages[0];
+  const floorFile = path.join(f.stateRoot, "a6-authority-revocations", "genesis.json");
+  const ledger = fs.readFileSync(f.ledgerPath), floor = fs.readFileSync(floorFile);
+  const authorityFile = path.join(f.tmp, "selector-TEST-authority.json");
+  fs.writeFileSync(authorityFile, f.authorityBytes, { mode: 0o600 });
+  const pointerFile = path.join(f.root, "current.json"), prior = Buffer.from(JSON.stringify({ testOnly: "prior-selection" }) + "\n");
+  fs.writeFileSync(pointerFile, JSON.stringify({ stageDirectory: f.stage, selectionHash: f.policy.selectionHash,
+    authorityFile, authorityHash: sha(f.authorityBytes), authorityBase64: f.authorityBytes.toString("base64"),
+    previousBase64: prior.toString("base64") }) + "\n", { mode: 0o600 });
+  // Only an explicit TEST copy substitutes stage/authority/floor admission. The atomic
+  // pointer, lock, transaction, durable history, crash and dead-writer recovery run unchanged.
+  // Original production admission must continue refusing this incomplete disposable stage.
+  const originalURL = new URL("./option-b-protected-selection.mjs", import.meta.url);
+  const original = await import(originalURL.href);
+  await expect(original.rollbackExecutableSelection({ root: f.root, authorityFile })).rejects.toThrow();
+  expect(fs.existsSync(path.join(f.root, ".selection.lock"))).toBe(false);
+  const boundaryFile = path.join(f.tmp, "selector-TEST-boundary.json");
+  fs.writeFileSync(boundaryFile, JSON.stringify({ root: f.root, stage: f.stage, authorityFile,
+    authority: { ...f.authority, mode: "OFFLINE_QUALIFICATION" }, floorFile, floorHash: sha(floor),
+    selectionHash: f.policy.selectionHash }), { mode: 0o600 });
+  const source = fs.readFileSync(originalURL, "utf8");
+  let copied = source.replace(/(from\s+|import\()(["'])(\.\.?\/[^"']+)\2/g,
+    (_all, start, _quote, relative) => start + JSON.stringify(new URL(relative, originalURL).href))
+    .replaceAll("fileURLToPath(import.meta.url)", JSON.stringify(fileURLToPath(originalURL)))
+    .replaceAll("await verifyExecutableSelection(", "await testStageBoundary(")
+    .replaceAll("await authorization(", "await testAuthorityBoundary(");
+  const floorImport = "const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);";
+  expect(copied.split(floorImport)).toHaveLength(3);
+  copied = copied.replaceAll(floorImport, "const floor = testFloorBoundary;");
+  copied += '\nconst testBoundary = JSON.parse(fs.readFileSync(' + JSON.stringify(boundaryFile) + '));\n'
+    + 'async function testStageBoundary(directory) { if (directory !== testBoundary.stage) throw new Error("TEST_STAGE_REFUSED"); return { directory, selectionHash: testBoundary.selectionHash }; }\n'
+    + 'async function testAuthorityBoundary(root, stage, file) { if (root !== testBoundary.root || stage.directory !== testBoundary.stage || file !== testBoundary.authorityFile) throw new Error("TEST_AUTHORITY_REFUSED"); return { a: testBoundary.authority, bytes: fs.readFileSync(file), needsGenesis: false }; }\n'
+    + 'const testFloorBoundary = { initializeA6RuntimeRevocationFloor() { throw new Error("TEST_FLOOR_INITIALIZATION_REFUSED"); }, verifyA6RuntimeRevocationFloor() { if (hash(fs.readFileSync(testBoundary.floorFile)) !== testBoundary.floorHash) throw new Error("TEST_FLOOR_CHANGED"); } };\n';
+  scanGeneratedContent("C214-selector-explicit-TEST.mjs", copied);
+  const copyFile = path.join(f.tmp, "selector-explicit-TEST.mjs");
+  fs.writeFileSync(copyFile, copied, { flag: "wx", mode: 0o600 });
+  const selector = await import(pathToFileURL(copyFile).href);
+  expect(await selector.rollbackExecutableSelection({ root: f.root, authorityFile }))
+    .toEqual({ state: "ROLLED_BACK", ledgerRestored: false, evidenceRemoved: false });
+  expect(fs.readFileSync(pointerFile)).toEqual(prior);
+  expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger); expect(fs.readFileSync(floorFile)).toEqual(floor);
+  expect(outboxStatus(f.maintenanceRoot).messages).toEqual([task]);
+  // A fresh child genuinely exits after the durable pointer switch, leaving its own lock.
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e",
+    'const s=await import(' + JSON.stringify(pathToFileURL(copyFile).href) + '); await s.cutoverExecutableSelection('
+      + JSON.stringify({ root: f.root, stageDirectory: f.stage, authorityFile, expectedCurrentHash: sha(prior), fault: "crash-after-switch" }) + ');'],
+  { encoding: "utf8", timeout: 10000 });
+  expect(child.error).toBeUndefined(); expect(child.signal).toBeNull(); expect(child.status, child.stderr).toBe(92);
+  expect(fs.readFileSync(pointerFile).equals(prior)).toBe(false);
+  const owner = JSON.parse(fs.readFileSync(path.join(f.root, ".selection.lock", "owner.json")));
+  expect(owner.pid).toBe(child.pid);
+  expect(await selector.recoverExecutableSelection({ root: f.root, authorityFile, ownerToken: owner.token }))
+    .toEqual({ state: "RECOVERED_TO_PRIOR", ledgerRestored: false });
+  expect(fs.readFileSync(pointerFile)).toEqual(prior);
+  expect(fs.existsSync(path.join(f.root, ".selection.lock"))).toBe(false);
+  await expect(selector.recoverExecutableSelection({ root: f.root, authorityFile, ownerToken: owner.token })).rejects.toThrow();
+  expect(fs.readFileSync(f.ledgerPath)).toEqual(ledger); expect(fs.readFileSync(floorFile)).toEqual(floor);
+  expect(outboxStatus(f.maintenanceRoot).messages).toEqual([task]);
+  f.worker.fail = null;
+  const settled = await f.run({ claimNew: false });
+  expect(settled.reconciliation).toEqual([expect.objectContaining({ before: "REPORT_PENDING", status: "COMPLETED", dispatched: 0 })]);
+  const remote = await f.remote(); expect(remote.report.status).toBe("COMPLETED");
+  expect(JSON.parse(remote.report.payload_json).denominator).toBe(341);
+  expect(f.executeSelection).toHaveBeenCalledOnce(); expect(f.compileScoped).toHaveBeenCalledOnce();
+  expect(outboxStatus(f.maintenanceRoot).messages).toEqual([task]);
+  const reports = f.env.DB.database.prepare("SELECT * FROM catalog_control_scoped_occurrence_reports").all(); f.env.DB.close();
+  const reopened = new DatabaseSync(f.databaseFile, { readOnly: true });
+  try { expect(reopened.prepare("SELECT * FROM catalog_control_scoped_occurrence_reports").all()).toEqual(reports); } finally { reopened.close(); }
+  console.log("C214_SELECTOR_RECOVERY_TEST " + JSON.stringify({ selectorSourceSha256: sha(source), executingTestSha256: sha(copied),
+    testStageAuthorityFloorSubstitutions: true, originalRefusal: true, actualChildCrash: child.status,
+    priorPointerRestored: true, ledgerAndFloorUnchanged: true, pending341Reconciled: true, noticeIdentityPreserved: true,
+    realEmailCalls: 0, actualSourceStarts: 0, counted: false, limitation: "TEST selection mechanics only; no production stage, authority or activation credit" }));
 }, 30000);
