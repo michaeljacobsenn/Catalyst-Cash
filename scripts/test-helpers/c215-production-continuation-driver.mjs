@@ -106,7 +106,7 @@ export async function runC215TestDriver(file){
     assert.equal(result.stoppedAt,"LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",JSON.stringify(result));
     assert.equal(result.privateOwnerClosed,true);
     assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR"]);
-    const state=day.readPilotDayState(config);assert.equal(state.state,"REVIEW_REQUIRED");
+    const state=day.readPilotDayState(config);assert.equal(state.state,"RECONCILE_ONLY");
     const journal=path.join(config.stateRoot,"pilot-anchor-renewal");
     assert.equal(fs.readdirSync(path.join(journal,"record-signing-reservations")).length,2);
     const rows=fs.readFileSync(path.join(journal,"record-judge-signing.jsonl"),"utf8").trim().split("\n").map(JSON.parse);

@@ -1120,7 +1120,7 @@ export function assertPilotTestObservedCapturePhase(handle) {
 export function consumePilotTestAnchorOwnership({ handle, config, qualification }) {
   const owner = liveOwner(handle);
   const stable = owner.domain === "PRODUCTION" && owner.fullWorkflow && qualification === null
-    ? (assertOriginalProductionContinuation(handle, config), owner.config) : assertPilotTestDayConfinement(config, qualification);
+    ? (owner.productionContinuation ? assertOriginalProductionContinuation(handle, config) : assertK1OwnedConfig(config), owner.config) : assertPilotTestDayConfinement(config, qualification);
   if (json(stable) !== json(owner.config) || owner.anchorConsumed) fail("DAY_ANCHOR_OWNERSHIP_CONSUMED_OR_FOREIGN");
   if (owner.observedPreclaim) verifyObservedOwnerPhase(owner, "ANCHOR_DIRECTORY_PREPARED");
   owner.anchorConsumed = true;
@@ -2016,7 +2016,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false)
           await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: renewed.receipt } });
           const original = await import("./freshness-pilot-environment.mjs");
           const daily = original.bindDailyCycleEnvironment({ config: initial.config, root, dayOwnership: ownerHandle });
-          const registered = await daily.registerAnchor({ anchor: renewed });
+          const registered = await daily.registerAnchor({ anchor: renewed.renewal });
           if (registered.status !== 0) fail("DAY_K1_PRODUCTION_REGISTRATION_REFUSED");
           await recordProgress({ step: CYCLE_STEPS[2], evidence: { status: 0, anchorReceipt: renewed.receipt } });
           // Native intake changes the local six-field tuple. It creates no Worker expectation or adoption.
