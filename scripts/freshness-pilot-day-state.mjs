@@ -752,6 +752,16 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       || hash(prefix) !== owner.value.k1.ownedContext.ledgerPrefixSha256
       || path.dirname(proofPath) !== path.join(owner.files.journal, "capture-proofs")
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("DAY_K1_FULL_BINDING_CHANGED");
+    if (production) {
+      // The original launcher creates this fixed directory before dispatch. Record
+      // that owned operation first so the final launch guard still checks every byte.
+      const proofs = path.dirname(proofPath);
+      if (!directory(proofs, true)) {
+        fs.mkdirSync(proofs, { mode: 0o700 }); syncDirectory(owner.files.journal);
+      }
+      directory(proofs);
+      advanceK1ManagedBaseline(observedOwnerContext(owner), [], [owner.files.journal, proofs]);
+    }
     const fullEvidence = production ? original.recheckOriginalPilotProductionFullBinding(binding) : await original.recheckOriginalPilotTestFullBinding(binding);
     const checkEvidence = production ? () => original.recheckOriginalPilotProductionFullBinding(binding)
       : (await import("./test-helpers/current884-original-full-binding.mjs")).assertCurrent884OriginalFullConfigurationFiles;
