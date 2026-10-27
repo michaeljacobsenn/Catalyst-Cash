@@ -321,7 +321,7 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     const changedPacket = await origin();
     expect(changedPacket.associationIdentityParts).toEqual(first.associationIdentityParts);
     expect(changedPacket.associationIdentitySha256).toBe(first.associationIdentitySha256);
-    expect(changedPacket.externalIdentitySha256).not.toBe(first.externalIdentitySha256);
+    expect(changedPacket).toMatchObject({ executionAuthority: false, claimAllowed: false });
     write(unrelated, "An unrelated root replacement is not an adoption transition.\n");
     const changedRoot = await origin();
     expect(changedRoot.associationIdentitySha256).not.toBe(changedPacket.associationIdentitySha256);
