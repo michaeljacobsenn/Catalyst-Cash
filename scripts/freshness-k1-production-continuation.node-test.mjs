@@ -50,6 +50,7 @@ async function configured(fault){
       .replace("const fail = code => {", 'const fail = code => { console.error("C215_TEST_REFUSAL "+JSON.stringify({code,stack:new Error().stack}));')
       .replaceAll("await collectProductionK1DayPreparation(","await "+prefix+".collect(")
       .replaceAll("await collectProductionK1ExternalPreparation(","await "+prefix+".collectExternal(")
+      .replaceAll("await collectProductionK1RegisteredAssociation(","await "+prefix+".collectAssociation(")
       .replaceAll("inspectProtectedPreclaimObservationOrigin(",prefix+".origin(")
       .replaceAll("await dispatchProductionK1Presence(","await "+prefix+".dispatch(")
       .replaceAll("await loadVerifiedEnvironmentModule(","await "+prefix+".load(")
@@ -104,13 +105,16 @@ async function isolated(fault){
   assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0);
 }
 if(process.argv[2]==="--c215-single-fixture"){
-  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE","FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","REGISTRATION_IPC_MISSING","RECEIPT_WINDOW_EXPIRY"].includes(process.argv[3]));
+  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE","FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","REGISTRATION_IPC_MISSING","RECEIPT_WINDOW_EXPIRY","ASSOCIATION_MATCH","ASSOCIATION_WRONG_WORKER","ASSOCIATION_CONTEXT_DRIFT","ASSOCIATION_EXPIRED"].includes(process.argv[3]));
   await configured(process.argv[3]);
 }else{
   test("same production-domain private owner reaches original two signatures and native intake then Worker-association HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("NONE");});
   test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:190000},async()=>{await isolated("AFTER_PRESENCE_CONTEXT");});
   for(const fault of ["FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","RECEIPT_WINDOW_EXPIRY","REGISTRATION_IPC_MISSING"]){
     test("C215 review repair "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});
+  }
+  for(const fault of ["ASSOCIATION_MATCH","ASSOCIATION_WRONG_WORKER","ASSOCIATION_CONTEXT_DRIFT","ASSOCIATION_EXPIRED"]){
+    test("C216 observed association "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});
   }
   for(const fault of ["BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"]){
     test("C215 custody repair "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});

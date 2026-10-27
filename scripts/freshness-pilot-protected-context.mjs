@@ -199,8 +199,8 @@ function protectedInputs() {
     walk(root); return digest(rows);
   };
   return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
-    externalIdentityDigest(managedRoot, acquisitionLedger = null) {
-      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && file !== acquisitionLedger;
+    externalIdentityDigest(managedRoot, acquisitionLedger = null, excludedFile = null) {
+      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && file !== acquisitionLedger && file !== excludedFile;
       return digest({ files: [...files].filter(([file]) => external(file)).map(([file, row]) => [file, row.identity, row.sha256]),
         trees: [...trees].filter(([file]) => external(file)) });
     },
@@ -460,6 +460,13 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
   observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
+    associationIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath,
+      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)), applicationIdentity, implementationIdentity,
+      // Independent adoption may replace its one packet. All other root identity and input bytes stay fixed.
+      roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep))
+        .map(([file, row]) => [file, file === root ? row.split("|").filter((_value,index)=>[0,1,5,6,7].includes(index)).join("|") : row]),
+      absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)
+        && file !== path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)) }),
     transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath), applicationIdentity, implementationIdentity,
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }),
@@ -515,6 +522,11 @@ export async function collectProductionK1DayPreparation(root) {
   const observation = await inspectProtectedPreclaimContext(root);
   return productionK1PreparationFacts(observation, false);
 }
+/** Fixed one-shot post-registration read. The original adoption and Worker verifiers remain authoritative. */
+export async function collectProductionK1RegisteredAssociation(root) {
+  if (arguments.length !== 1) fail("EXACT_INPUT_REQUIRED");
+  return collectProductionK1ExternalPreparation(root);
+}
 /** Root-only external facts during a private owner's already-observed native transition; no preclaim or execution authority. */
 export async function collectProductionK1ExternalPreparation(root) {
   const observation = await inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
@@ -558,6 +570,15 @@ function productionK1PreparationFacts(observation, externalOnly) {
       window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
         lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } }),
     transitionIdentitySha256: stored.transitionIdentitySha256,
+    associationContinuitySha256: digest({ ...externalBindings, nativeLogicalStateSha256:null, ledger:null,
+      selected: b.selected ? {...b.selected,registration:null} : null,
+      workerExpected: b.workerExpected ? {...b.workerExpected,recordControl:null} : null, workerAdoption:null,
+      window:{status:b.window.status,window:b.window.window??null,recordSha256:b.window.recordSha256??null,
+        lapseWitnessed:b.window.lapseWitnessed??null,lapseRecordingRequired:b.window.lapseRecordingRequired??null} }),
+    associationIdentitySha256:stored.associationIdentitySha256,
+    registeredNativeContext:b.selected?.registration??null,
+    adoptedWorkerRecordControl:b.workerExpected?.recordControl??null,
+    adoptionPacketSha256:b.workerAdoption?.packetSha256??null,
     acquisitionLedgerSha256: b.ledger.prefixSha256,
     nativeLogicalStateSha256: b.nativeLogicalStateSha256,
     providerRecordSha256: provider?.providerRecordSha256 ?? null, publicKeySpkiSha256: provider?.publicKeySpkiSha256 ?? null,

@@ -78,12 +78,30 @@ export async function runC215TestDriver(file){
         implementationCommit:c.tuple.implementation.commit,protectedContextDigest:c.contextDigest},
       externalFactsSha256:flags.drift?"0".repeat(64):external,externalIdentitySha256:external,
       transitionFactsSha256:flags.drift?"0".repeat(64):external,transitionIdentitySha256:external,
+      associationContinuitySha256:external,associationIdentitySha256:external,
       acquisitionLedgerSha256:hash(fs.readFileSync(current.ledgerPath)),nativeLogicalStateSha256:logical?.logicalStateSha256??null,
       providerRecordSha256:external,publicKeySpkiSha256:hash(Buffer.from(publicKeySpki,"base64url")),
       minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
     collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
+    // Explicit TEST external adoption/Worker edge only. The local tuple is read by the
+    // unchanged native selected-context reader; the owner's expected tuple is separately replayed.
+    async collectAssociation(){
+      const next=await collector(true),descriptor=JSON.parse(fs.readFileSync(c.anchor.descriptorFile));
+      const {inspectPilotReadonlySelectedContext}=await import("../freshness-pilot-readonly-selected-context.mjs");
+      const env=descriptor.watcherEnvironment;
+      const local=await inspectPilotReadonlySelectedContext({stateRoot:config.stateRoot,nativeRuntimeRoot:c.anchor.nativeTestVerifier.root,
+        watcherRuntimePackageRootHash:f.packaged.runtimeRootHash,
+        officialHostTrustPolicy:{trustStorePath:env.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,expectedTrustStoreHash:env.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256},
+        watcherTransportTrustPolicy:{trustStorePath:env.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH,expectedTrustStoreHash:env.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256}});
+      const tuple=Object.fromEntries(["releaseId","bundleCanonicalHash","manifestBytesHash","planCanonicalHash","controlContractHash","enforcementBundleHash"]
+        .map(key=>[key,local.registration[key]]));
+      if(f.fault==="ASSOCIATION_WRONG_WORKER")tuple.manifestBytesHash="f".repeat(64);
+      if(f.fault==="ASSOCIATION_CONTEXT_DRIFT")next.associationContinuitySha256="0".repeat(64);
+      if(f.fault==="ASSOCIATION_EXPIRED")next.minimumExpiresAt=new Date(0).toISOString();
+      return {...next,registeredNativeContext:local.registration,adoptedWorkerRecordControl:tuple,adoptionPacketSha256:external};
+    },
     // Declared TEST time fault only; production Date.now and native private-key crypto are not replaced there.
     custodyNow(index,until,receiptUntil){if(f.fault==="RECEIPT_WINDOW_EXPIRY")return receiptUntil;return f.fault==="FIRST_KEY_EXPIRY"&&index===0||f.fault==="SECOND_KEY_EXPIRY"&&index===1?until:Date.now();},
     sign(...args){flags.cryptoCalls++;return crypto.sign(...args);},
@@ -114,15 +132,31 @@ export async function runC215TestDriver(file){
     assert.throws(()=>day.assertPilotK1OriginalFullProductionRetentionAck(fake));
     assert.throws(()=>day.assertPilotK1OriginalFullLaunch(fake));
   }
+  const workflow=f.fault.startsWith("ASSOCIATION_")?day.runProductionK1AssociatedDayWorkflow:day.runProductionK1DayWorkflow;
   const before=fs.readFileSync(config.ledgerPath);
   const referenceRootsBefore=fs.readdirSync(path.dirname(c.root)).filter(name=>name.startsWith("original-registration-reference-")).sort();
   flags.missing=["PRODUCTION_PROVIDER_INCOMPLETE"];
-  assert.equal((await day.runProductionK1DayWorkflow(path.dirname(c.anchor.configFile))).canonicalClaimCreated,false);
+  assert.equal((await workflow(path.dirname(c.anchor.configFile))).canonicalClaimCreated,false);
   assert.equal(flags.dispatches,0);assert.deepEqual(fs.readFileSync(config.ledgerPath),before);
   flags.missing=[];
-  const result=await day.runProductionK1DayWorkflow(path.dirname(c.anchor.configFile));
+  const result=await workflow(path.dirname(c.anchor.configFile));
   fs.writeFileSync(path.join(c.root,"c215-private-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
-  if(f.fault==="NONE"){
+  if(f.fault.startsWith("ASSOCIATION_")){
+    const matched=f.fault==="ASSOCIATION_MATCH",association=result.dayOutcome.workerAssociation;
+    assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
+    assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR"]);
+    assert.equal(result.stoppedAt,matched?"SCOPED_OBSERVED_TRANSITION_MODEL_REQUIRED":"LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",JSON.stringify(result));
+    assert.equal(association.status,matched?"MATCHED":"HOLD");
+    if(matched){assert.equal(association.nativeRegistrationIndependentlyCompared,true);assert.match(association.recordControl.manifestBytesHash,/^[a-f0-9]{64}$/);}
+    else assert.equal(association.reason,f.fault==="ASSOCIATION_WRONG_WORKER"?"INDEPENDENT_EXACT_WORKER_ASSOCIATION_UNAVAILABLE":
+      f.fault==="ASSOCIATION_CONTEXT_DRIFT"?"DAY_K1_WORKER_ASSOCIATION_CONTEXT_CHANGED":"DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+    assert.equal(day.readPilotDayState(config).state,"REVIEW_REQUIRED");
+    assert.equal(flags.spawns,1);assert.equal(flags.acks,1);assert.equal(flags.cryptoCalls,2);
+    assert.equal(fs.existsSync(path.join(config.stateRoot,".run-lock")),false);
+    assert.equal(association.executionAuthority,false);assert.equal(association.counted,false);
+    const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
+    assert.equal(after.subarray(before.length).toString().trim().split("\n").length,2);
+  }else if(f.fault==="NONE"){
     assert.equal(flags.spawns,1);assert.equal(flags.acks,1);assert.equal(flags.cryptoCalls,2);
     assert.equal(result.stoppedAt,"LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",JSON.stringify(result));
     assert.equal(result.privateOwnerClosed,true);
@@ -174,7 +208,7 @@ export async function runC215TestDriver(file){
   assert.equal(flags.dispatches,1);
   assert.throws(()=>day.readProductionK1PresenceDispatch(flags.token));
   const ledger=fs.readFileSync(config.ledgerPath);
-  const again=await day.runProductionK1DayWorkflow(path.dirname(c.anchor.configFile));
+  const again=await workflow(path.dirname(c.anchor.configFile));
   assert.equal(again.canonicalClaimCreated,false);assert.equal(flags.dispatches,1);assert.deepEqual(fs.readFileSync(config.ledgerPath),ledger);
   console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({fault:f.fault,stoppedAt:result.stoppedAt,
     compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,actualTestCryptoCalls:flags.cryptoCalls,

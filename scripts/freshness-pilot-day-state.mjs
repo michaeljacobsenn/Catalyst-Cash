@@ -6,7 +6,7 @@ import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
-import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, inspectProtectedPreclaimObservationOrigin } from "./freshness-pilot-protected-context.mjs";
+import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest, dispatchProductionK1Presence } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
@@ -1222,6 +1222,45 @@ export async function refreshOriginalProductionContinuation(handle) {
     || next.config.configSha256 !== owner.config.configSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
   owner.productionObservation = next; assertProductionContinuationCurrent(owner);
 }
+/** One fixed post-intake join. Neither a packet nor this diagnostic can create or revive an owner. */
+async function completeOriginalProductionWorkerAssociation(handle) {
+  const owner=signingContext(handle),state=owner.testSigning,prepared=owner.productionPrepared;
+  assertOriginalProductionContinuation(handle,owner.config);
+  if(!state.registrationProgress||!state.registered?.registration||!state.promoted||owner.associationAttempted)
+    fail("DAY_K1_WORKER_ASSOCIATION_PHASE_REFUSED");
+  owner.associationAttempted=true;
+  const failHeld=reason=>Object.freeze({status:"HOLD",reason,executionAuthority:false,counted:false});
+  try {
+    const before=inventoryDigest(k1ManagedInventory(owner.config.stateRoot)),ledger=k1Ledger(owner.config);
+    const next=await collectProductionK1RegisteredAssociation(prepared.root);
+    // The post-intake logical state comes from the independent registration reference, never this collector.
+    signingContext(handle);verifyK1ManagedBaseline(observedOwnerContext(owner));
+    const logical=await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+    signingContext(handle);verifyK1ManagedBaseline(observedOwnerContext(owner));
+    if(inventoryDigest(k1ManagedInventory(owner.config.stateRoot))!==before||!k1Ledger(owner.config).equals(ledger)
+      ||logical.logicalStateSha256!==owner.fullCompared.baseline.logicalStateSha256
+      ||next.acquisitionLedgerSha256!==hash(ledger)
+      ||next.config.configSha256!==owner.config.configSha256
+      ||next.associationContinuitySha256!==prepared.associationContinuitySha256
+      ||next.associationIdentitySha256!==prepared.associationIdentitySha256)
+      fail("DAY_K1_WORKER_ASSOCIATION_CONTEXT_CHANGED");
+    assertPresenceAttempt(prepared.presenceAttempt);
+    assertProductionK1ObservationCurrent(prepared,next);
+    const missing=next.missing.filter(code=>!["PILOT_DAY_ALREADY_OWNED","PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
+    const registration=state.registered.registration;
+    const exactTuple=Object.fromEntries(["releaseId","bundleCanonicalHash","manifestBytesHash","planCanonicalHash",
+      "controlContractHash","enforcementBundleHash"].map(key=>[key,registration[key]]));
+    if(missing.length||typeof next.adoptionPacketSha256!=="string"||!/^[a-f0-9]{64}$/.test(next.adoptionPacketSha256)
+      ||canonicalCatalogJson(next.registeredNativeContext)!==canonicalCatalogJson(registration)
+      ||canonicalCatalogJson(next.adoptedWorkerRecordControl)!==canonicalCatalogJson(exactTuple))
+      return failHeld("INDEPENDENT_EXACT_WORKER_ASSOCIATION_UNAVAILABLE");
+    owner.workerAssociation={observation:next,tuple:exactTuple,adoptionPacketSha256:next.adoptionPacketSha256};
+    return Object.freeze({status:"MATCHED",recordControl:exactTuple,adoptionPacketSha256:next.adoptionPacketSha256,
+      nativeRegistrationIndependentlyCompared:true,executionAuthority:false,counted:false});
+  } catch(error) {
+    return failHeld(typeof error?.code==="string"?error.code:"WORKER_ASSOCIATION_UNAVAILABLE");
+  }
+}
 // Fixed original-writer operations. Only a running authenticated confined TEST signing ticket
 // can arm these private owner fields; caller data never registers a baseline or writer identity.
 const signingOperations = new WeakMap();
@@ -1543,7 +1582,7 @@ export async function completePilotTestObservedNativeRegistration(operation,resu
   if(inventoryDigest(expected)!==inventoryDigest(current))fail("DAY_K1_REGISTRATION_FILES_REFUSED");
   owner.fullCompared.baseline.files=current;owner.fullCompared.baseline.logicalState=reference.expectedSql;
   owner.fullCompared.baseline.logicalStateSha256=hash(JSON.stringify(reference.expectedSql));
-  state.registered={summary:reference.summary,requestSha256:pending.requestSha256,frameSha256: production ? hash(JSON.stringify(frame)) : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
+  state.registered={summary:reference.summary,registration:reference.registration,requestSha256:pending.requestSha256,frameSha256: production ? hash(JSON.stringify(frame)) : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
   state.pending=null;signingOperations.delete(operation);
 }
 /** First-profile promotion only: no prior current directory or supersession is silently admitted. */
@@ -1892,7 +1931,12 @@ export async function runProductionK1DayWorkflow(root) {
   if (arguments.length !== 1) fail("DAY_K1_ROOT_ONLY_REQUIRED");
   return runProductionK1Boundary(root, true, true);
 }
-async function runProductionK1Boundary(root, fullWorkflow, continuation = false) {
+/** Root-only association attempt; existing C212/C214/C215 entrypoints keep their accepted stops. */
+export async function runProductionK1AssociatedDayWorkflow(root) {
+  if(arguments.length!==1)fail("DAY_K1_ROOT_ONLY_REQUIRED");
+  return runProductionK1Boundary(root,true,true,true);
+}
+async function runProductionK1Boundary(root, fullWorkflow, continuation = false, associateWorker = false) {
   let prepared = null, stable = null, ownerHandle = null, dispatchToken = null, environment = null;
   const diagnostic = extra => Object.freeze({ type: "pilot-k1-production-claim-boundary", status: "HOLD", code: 78,
     counted: false, executionAuthority: false, launchAllowed: false, anchorContinuationAllowed: false,
@@ -1955,7 +1999,8 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false)
       contextDigest: hash(canonicalCatalogJson(ownedContext)), nonce: crypto.randomBytes(32).toString("hex"),
       appSnapshotCommit: stable.appSnapshotCommit, issuedAt: now.toISOString(), expiresAt: new Date(expires).toISOString() }, now);
     prepared = { domain: "PRODUCTION", fullWorkflow, root, config: stable,
-      transitionFactsSha256: initial.transitionFactsSha256, transitionIdentitySha256: initial.transitionIdentitySha256, route: "DAILY", ownedContext, challenge, attempted: false,
+      transitionFactsSha256: initial.transitionFactsSha256, transitionIdentitySha256: initial.transitionIdentitySha256,
+      associationContinuitySha256:initial.associationContinuitySha256,associationIdentitySha256:initial.associationIdentitySha256, route: "DAILY", ownedContext, challenge, attempted: false,
       presenceReservationAttempted: false, presenceAttempt: null, providerRecordSha256: initial.providerRecordSha256,
       publicKeySpkiSha256: initial.publicKeySpkiSha256, externalFactsSha256: initial.externalFactsSha256,
       externalIdentitySha256: initial.externalIdentitySha256, challengeHandle: Object.freeze({}),
@@ -2025,6 +2070,14 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false)
           const registered = await daily.registerAnchor({ anchor: renewed.renewal });
           if (registered.status !== 0) fail("DAY_K1_PRODUCTION_REGISTRATION_REFUSED");
           await recordProgress({ step: CYCLE_STEPS[2], evidence: { status: 0, anchorReceipt: renewed.receipt } });
+          if(associateWorker){
+            const association=await completeOriginalProductionWorkerAssociation(ownerHandle);
+            return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",
+              completedSteps:CYCLE_STEPS.slice(0,3),stoppedAt:association.status==="MATCHED"
+                ? "SCOPED_OBSERVED_TRANSITION_MODEL_REQUIRED" : "LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",
+              code:78,counted:false,verdict:null,anchorReceipt:renewed.receipt,localRegistration:registered,
+              workerAssociation:association,privateOwnerClosed:true};
+          }
           // Native intake changes the local six-field tuple. It creates no Worker expectation or adoption.
           // The Worker witness still derives recordControl from its independently deployed static environment.
           return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",

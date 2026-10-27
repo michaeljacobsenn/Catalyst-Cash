@@ -340,9 +340,21 @@ export async function deriveOriginalFullRegistrationReference(options) {
       const paths=ledger.db.prepare("SELECT rowid AS id,packet_path FROM verified_packets ORDER BY rowid").all();
       if(paths.length!==8||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
       for(const row of paths) ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
-      const {registerCatalogRecordRelease}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
+      const {registerCatalogRecordRelease,readRegisteredCatalogRecordWatchPlan}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
       const eventsBefore=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all();
       const summary=registerCatalogRecordRelease({ledger,directory:reference.directory,expectedAppCommit:compared.appSnapshotCommit});
+      // The original native reader supplies every field, including exact immutable manifest bytes.
+      // Passing the already observed instant performs no extra clock acquisition.
+      const registered=readRegisteredCatalogRecordWatchPlan(ledger,{now:new Date(data.clocks.at(-1))});
+      const {manifest,plan}=registered;
+      const registration = {
+        releaseId:manifest.releaseId,controlContractHash:manifest.automaticGuidanceControlContractHash,
+        enforcementBundleHash:manifest.automaticGuidanceEnforcementBundleHash,
+        summaryCanonicalHash:registered.summary.summaryCanonicalHash,manifestBytesHash:registered.manifestBytesHash,
+        bundleCanonicalHash:manifest.bundleCanonicalHash,planCanonicalHash:plan.planCanonicalHash,
+        watcherRegistryHash:ledger.getMeta("registry_hash"),recordDenominator:plan.recordCount,
+        recordCounts:structuredClone(plan.counts),sourceRegistration:structuredClone(registered.summary.sourceRegistration),
+      };
       const eventsAfter=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all(),changed=[];
       if(eventsBefore.length!==eventsAfter.length)fail();
       for(let index=0;index<eventsBefore.length;index++){
@@ -385,7 +397,7 @@ export async function deriveOriginalFullRegistrationReference(options) {
       assertK1TestRegistrationDirectoryClosure({stateRoot:original,releaseRoot,registrationReceipt:path.join(original,summary.registrationReceiptRelativePath),
         beforeDirectories:reference.beforeFiles.filter(([,entry])=>entry.kind==="directory").map(([name])=>name),
         addedDirectories:added.filter(entry=>entry.kind==="directory").map(entry=>entry.name)});
-      return {type:"ORIGINAL_NATIVE_REGISTRATION_REFERENCE_TEST_ONLY",expectedSql:expected,expectedAddedFiles:added,summary,
+      return {type:"ORIGINAL_NATIVE_REGISTRATION_REFERENCE_TEST_ONLY",expectedSql:expected,expectedAddedFiles:added,summary,registration,
         translatedPacketPaths:paths.length,evaluationClockInputs:14,executionAuthority:false,counted:false};
     });
     registrationResults.set(result,reference);reference.phase="COMPLETE";return result;
