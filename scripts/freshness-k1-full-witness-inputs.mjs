@@ -161,6 +161,8 @@ export async function verifyOriginalFullObservedWitnesses(options){
       const response = httpsProfile.records.find(record => record.sourceId === row.source_id);
       if (!response || response.requestedUrl !== url || response.rawFinalUrl !== receipt.finalUrl
         || receipt.requestedUrl !== url || receipt.httpStatus !== 200
+        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: "MISS_UNSTORED", conditionalRequest: false,
+          retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
         || response.rawBodyHash !== verified.raw.contentHash || response.rawBodyByteLength !== verified.raw.byteLength
         || response.headers["content-type"] !== receipt.mediaType
         || !same(response.rawRedirectHosts.map(host => host.replace(/^www\./, "")), receipt.redirectHosts)) refuse();

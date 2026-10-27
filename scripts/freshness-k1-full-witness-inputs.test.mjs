@@ -139,6 +139,29 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("native receipt/provider/host
     if(fault==="hybrid-provider")changed.provider.pageTablePath=input.provider.pageTablePath;
     await assert.rejects(verify(changed));
   });
+  it("C213 repair rejects incompatible metadata at the witness boundary after retained native verification (explicit TEST copy)",async()=>{
+    const sourceUrl=new URL("./freshness-k1-full-witness-inputs.mjs",import.meta.url),key=Symbol.for("CatalystCash.C213.TEST_VERIFIED_RECEIPT_METADATA_BOUNDARY");
+    // Native signatures/objects are verified unchanged first. This labelled source copy then substitutes
+    // only the verified-receipt metadata boundary; it is not a claim of a newly signed historical receipt.
+    const source=fs.readFileSync(sourceUrl,"utf8").replace(/from "(\.\.?\/[^"]+)"/g,(_all,relative)=>"from "+JSON.stringify(new URL(relative,sourceUrl).href));
+    const anchor="const receipt = verified.receipt, derived = derivedDocument(receipt, source);";
+    assert.equal(source.split(anchor).length,2);
+    const copied=source.replace(anchor,'const receipt = structuredClone(verified.receipt); globalThis[Symbol.for("CatalystCash.C213.TEST_VERIFIED_RECEIPT_METADATA_BOUNDARY")](receipt); const derived = derivedDocument(receipt, source);');
+    const module=await import("data:text/javascript;base64,"+Buffer.from(copied).toString("base64"));
+    let boundaryCalls=0;
+    try{
+      globalThis[key]=()=>{boundaryCalls++;};
+      assert.equal((await module.verifyOriginalFullObservedWitnesses(syntheticHttpsInput())).receipts.length,2);
+      assert.equal(boundaryCalls,2);
+      const faults={attempts:2,cacheOutcome:"HIT",conditionalRequest:true,retryCount:1,retryDelayMs:1,
+        retryEvents:[{reason:"TEST_UNSUPPORTED"}],revalidationStatus:304,extra:"unsupported"};
+      for(const [field,value] of Object.entries(faults)){
+        boundaryCalls=0;globalThis[key]=receipt=>{boundaryCalls++;receipt.transportMetadata[field]=value;};
+        await assert.rejects(module.verifyOriginalFullObservedWitnesses(syntheticHttpsInput()),/K1_FULL_OBSERVED_WITNESS_REFUSED/);
+        assert.equal(boundaryCalls,1,field);
+      }
+    }finally{delete globalThis[key];}
+  });
   it("refuses non-file-only provider entries with unchanged signed receipt metadata",async()=>{
     const scratch=fs.mkdtempSync(path.join(os.tmpdir(),"C164-provider-refusal-"));try{
       const table=JSON.parse(fs.readFileSync(input.provider.pageTablePath));table[Object.keys(table)[0]].location="https://attacker.example/";
