@@ -59,7 +59,7 @@ test("genuine current-source package stages disabled341 selection with the canon
   assert.equal(stage.manifestDigest,manifest.manifestDigest);
   assert.equal(fs.existsSync(path.join(root,"current.json")),false);
 });
-for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING_1133","INPUT_HASH_CHANGED"]){
+for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING_1133","INPUT_HASH_CHANGED","BASELINE_RESET"]){
   test("self-consistent "+fault+" cannot replace reconstructed inactive admission",{skip:!mounted,timeout:180000},async()=>{
     const corrupted=mutate(value=>{
       if(fault==="ACTIVE_LABEL")value.authorityStatus="ACTIVE";
@@ -67,8 +67,9 @@ for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING
       if(fault==="SOURCE_CHANGED")value.selectedRecords[0].sourceUrl="https://attacker.invalid/";
       if(fault==="OPERATING_1133")value.accounting.operatingCeiling=1133;
       if(fault==="INPUT_HASH_CHANGED")value.inputs.executableWatcherInputs["scripts/acquisition-grant-ledger.mjs"]="0".repeat(64);
+      if(fault==="BASELINE_RESET")value.accounting.baselineStarts=600;
     });
-    await assert.rejects(check(corrupted),/ADMISSION_INACTIVE_NONTEST_REQUIRED|ADMISSION_RECONSTRUCTION_MISMATCH/);
+    await assert.rejects(check(corrupted),/ADMISSION_INACTIVE_NONTEST_REQUIRED|ADMISSION_RECONSTRUCTION_MISMATCH|ADMISSION_BASELINE_REFUSED/);
   });
 }
 test("repaired selection digest cannot substitute caller package identity",{skip:!mounted,timeout:180000},async()=>{
