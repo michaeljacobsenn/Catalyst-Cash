@@ -13,9 +13,9 @@ export async function installC214TestData(file){
   const {verifyExactTuple}=await import("../freshness-exact-tuple.mjs");
   verifyExactTuple({tuple:c.tuple,applicationRoot:c.applicationRoot,implementationRoot:ROOT,runtimeRoot:f.packaged.runtimeRoot});
   const {contextDigest,...body}=c;assert.equal(sha256Canonical(body),contextDigest);
-  const {buildCurrent884TestData,CURRENT884_TEST_DATA_PINS}=await import("./current884-test-data.mjs");
+  const {reconstructCurrent884TestDataAfterStarts,CURRENT884_TEST_DATA_PINS}=await import("./current884-test-data.mjs");
   const sources=Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(name=>[name,fs.readFileSync(path.join(ROOT,name))]));
-  const data=buildCurrent884TestData({sources,ledgerBytes:fs.readFileSync(path.join(c.root,"full884-seed.jsonl")),root:c.root,at:c.data.descriptor.fixtureAt});
+  const data=reconstructCurrent884TestDataAfterStarts({sources,ledgerBytes:fs.readFileSync(path.join(c.root,"full884-seed.jsonl")),root:c.root,at:c.data.descriptor.fixtureAt});
   assert.equal(sha256Canonical(data),sha256Canonical(c.data));
   const modules=new Map(),runtimeDataPaths={"shared/a6FreshnessCapacity.js":"lib/a6-freshness-capacity.mjs",
     "scripts/acquisition-approved-extension.mjs":"lib/acquisition-approved-extension.mjs","scripts/catalog-refresh-grant-policy.mjs":"lib/catalog-refresh-grant-policy.mjs"};
