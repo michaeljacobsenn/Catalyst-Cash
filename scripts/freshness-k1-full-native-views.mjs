@@ -413,3 +413,13 @@ export function discardOriginalFullRegistrationReference(ticket) {
   const reference=registrationReferences.get(ticket);if(!reference)fail();
   removeRegistrationReferenceRoot(reference.root);reference.phase="DISCARDED";
 }
+
+/** Read-only baseline for the next original operation; copied/caller-created results have no association. */
+export function readOriginalFullRegistrationBaseline(registration) {
+  const stored=registrationResults.get(registration);
+  if(arguments.length!==1||!stored||stored.phase!=="COMPLETE")fail();
+  return freeze({type:"ORIGINAL_REGISTERED_SQL_BASELINE_CONDITIONAL_ONLY",stateRoot:stored.original,
+    expectedSql:registration.expectedSql,nativeContext:stored.compared.nativeContext,
+    appSnapshotCommit:stored.compared.appSnapshotCommit,registration:registration.registration,
+    executionAuthority:false,counted:false});
+}
