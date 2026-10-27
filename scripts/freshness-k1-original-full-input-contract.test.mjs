@@ -307,6 +307,16 @@ describe("C213 strict HTTPS lexical facts (synthetic format only)", () => {
     for (const key of ["inputOwnerProvenanceQualified", "ownerContinuationAllowed", "executionAuthority", "counted"]) assert.equal(result[key], false);
     assert.throws(() => inspectOriginalFullInputTrace(f)); // Historical replay never silently consumes the new branch.
   });
+  it("C214 validates the exact pre-retention HTTPS prefix without fabricating terminal clocks or continuation", () => {
+    const f=httpsFixture(); f.inputTrace=f.inputTrace.slice(0,f.prefix.count);
+    f.trace=f.trace.slice(0,f.trace.findIndex(row=>row.method==="retentionPins")+1);f.terminal=false;
+    const result=inspectHttps(f);assert.equal(result.requestCount,2);assert.equal(result.originalInputs,null);
+    assert.equal(result.transportProfile.records.length,2);assert.equal(result.ownerContinuationAllowed,false);
+    assert.equal(result.executionAuthority,false);
+    const missing=structuredClone(f);missing.inputTrace.pop();missing.prefix=originalFullInputPrefix(missing.inputTrace);
+    assert.throws(()=>inspectHttps(missing));
+    const premature=structuredClone(f);premature.terminal=true;assert.throws(()=>inspectHttps(premature));
+  });
   it("accepts only absent or exact canonical content length without changing original journal/model inputs", () => {
     const f = httpsFixture(), original = inspectHttps(f);
     f.inputTrace.find(row => row.kind === "https-hop-input").value.headers["content-length"] = "42";

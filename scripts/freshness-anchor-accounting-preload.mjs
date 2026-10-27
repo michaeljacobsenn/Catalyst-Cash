@@ -25,12 +25,31 @@ function refuse(code, detail) {
   throw Object.assign(new Error("anchor accounting preload: " + code + (detail ? ": " + detail : "")), { code });
 }
 
+const productionFullEncoded = process.env.CC_K1_ORIGINAL_FULL_PRODUCTION;
+if (productionFullEncoded !== undefined && (!isMainThread || !process.connected || process.env.NODE_OPTIONS
+  || Object.keys(process.env).some(key => /(?:CC_CURRENT884|CC_PROSPECTIVE_FULL_TEST|CC_K1_ORIGINAL_.*TEST|CC_ANCHOR_PAGE)/.test(key))))
+  refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
 if (process.env.CC_K1_ORIGINAL_STARTUP_TEST !== undefined) {
   const { installK1TestOriginalStartupProbe } = await import("./freshness-k1-original-startup-preload.mjs");
   await installK1TestOriginalStartupProbe();
 }
 
 let fullProbe = null;
+if (productionFullEncoded !== undefined) {
+  if (typeof productionFullEncoded !== "string" || Buffer.byteLength(productionFullEncoded) > 4096) refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  const request = JSON.parse(productionFullEncoded);
+  if (request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" || typeof request.runtimeRoot !== "string"
+    || process.argv[1] !== path.join(request.runtimeRoot, "run.mjs")
+    || process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE !== path.join(request.runtimeRoot, "lib/acquisition-grant-ledger.mjs"))
+    refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(request.runtimeRoot);
+  if (packaged.runtimeRootHash !== request.runtimeRootHash || packaged.observationProtocolHash !== request.observationProtocolHash)
+    refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  const { pathToFileURL } = await import("node:url");
+  const { installK1ProductionOriginalFullProbe } = await import(pathToFileURL(path.join(request.runtimeRoot, "lib/k1-production-full-observer.mjs")).href);
+  fullProbe = await installK1ProductionOriginalFullProbe();
+}
 if (process.env.CC_K1_ORIGINAL_FULL_TEST !== undefined) {
   const { installK1TestOriginalFullProbe } = await import("./freshness-k1-original-full-preload.mjs");
   fullProbe = await installK1TestOriginalFullProbe();
