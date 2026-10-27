@@ -54,6 +54,10 @@ export async function runC215TestDriver(file){
     flags.collects++;
     const current=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile)),dayState=day.readPilotDayState(current);
     const logical=externalOnly?null:await inspectPilotReadonlyLogicalState(current.stateRoot),observation=Object.freeze({testOnly:true});
+    const signingFile=path.join(current.stateRoot,"pilot-anchor-renewal/record-judge-signing.jsonl");
+    const signingRows=fs.existsSync(signingFile)?fs.readFileSync(signingFile,"utf8").trim().split("\n").filter(Boolean).map(JSON.parse):[];
+    if(externalOnly&&(f.fault==="BEFORE_FIRST_SIGNATURE"&&signingRows.length===1
+      ||f.fault==="BEFORE_SECOND_SIGNATURE"&&signingRows.some(row=>row.type==="SIGNED")))flags.drift=true;
     seen.add(observation);
     return {...(externalOnly?{type:"PRODUCTION_EXTERNAL_TRANSITION_DATA_ONLY"}:{}),config:current,dayState,missing:[...flags.missing,...(!dayState.newDayAllowed?["PILOT_DAY_ALREADY_OWNED"]:[])],observation,
       context:{stageDigest:c.anchor.selectionHash,manifestDigest:c.anchor.manifestDigest,tupleDigest:c.tuple.digest,
@@ -106,7 +110,7 @@ export async function runC215TestDriver(file){
     assert.equal(result.stoppedAt,"LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",JSON.stringify(result));
     assert.equal(result.privateOwnerClosed,true);
     assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR"]);
-    const state=day.readPilotDayState(config);assert.equal(state.state,"RECONCILE_ONLY");
+    const state=day.readPilotDayState(config);assert.equal(state.state,"REVIEW_REQUIRED");
     const journal=path.join(config.stateRoot,"pilot-anchor-renewal");
     assert.equal(fs.readdirSync(path.join(journal,"record-signing-reservations")).length,2);
     const rows=fs.readFileSync(path.join(journal,"record-judge-signing.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
@@ -114,6 +118,17 @@ export async function runC215TestDriver(file){
     assert.equal(new Set(rows.map(row=>row.recordId)).size,2);
     assert.ok(fs.existsSync(path.join(result.evidenceRoot,"original-full-production-registration-execution.json")));
     assert.equal(fs.existsSync(path.join(config.stateRoot,".run-lock")),false);
+    const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
+    assert.equal(after.subarray(before.length).toString().trim().split("\n").length,2);
+  } else if(["BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"].includes(f.fault)) {
+    assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
+    assert.equal(result.stoppedAt,"DAY_K1_PRODUCTION_CONTEXT_CHANGED",JSON.stringify(result));
+    assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX"]);
+    const journal=path.join(config.stateRoot,"pilot-anchor-renewal");
+    const rows=fs.readFileSync(path.join(journal,"record-judge-signing.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+    assert.deepEqual(rows.map(row=>row.type),f.fault==="BEFORE_FIRST_SIGNATURE"?["SIGNING_REQUESTED"]:["SIGNING_REQUESTED","SIGNED"]);
+    assert.equal(fs.readdirSync(path.join(journal,"record-signing-reservations")).length,1);
+    assert.equal(fs.existsSync(path.join(result.evidenceRoot,"original-full-production-registration-request.json")),false);
     const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
     assert.equal(after.subarray(before.length).toString().trim().split("\n").length,2);
   } else {

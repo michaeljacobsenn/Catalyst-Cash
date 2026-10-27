@@ -99,12 +99,12 @@ async function isolated(fault){
   assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0);
 }
 if(process.argv[2]==="--c215-single-fixture"){
-  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT"].includes(process.argv[3]));
+  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"].includes(process.argv[3]));
   await configured(process.argv[3]);
 }else{
   test("same production-domain private owner reaches original two signatures and native intake then Worker-association HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("NONE");});
   test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:190000},async()=>{await isolated("AFTER_PRESENCE_CONTEXT");});
-  for(const fault of ["AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT"]){
+  for(const fault of ["BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"]){
     test("C215 custody repair "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});
   }
 }
