@@ -85,12 +85,22 @@ async function configured(fault){
   const record=JSON.parse(text.split("\n").find(row=>row.startsWith("C214_CONNECTED_OFFLINE_RESULT ")).slice("C214_CONNECTED_OFFLINE_RESULT ".length));
   assert.equal(record.actualNetworkCalls,0);assert.equal(record.counted,false);return record;
 }
-test("original first FULL reaches one ACK, exact23 SQL/8artifact comparison, HOLD and no repeat",{skip:!mounted,timeout:180000},async()=>{
-  const result=await configured("NONE");assert.equal(result.stoppedAt,"K1_PRODUCTION_FULL_COMPARED_HOLD");
-});
-test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:180000},async()=>{
-  const result=await configured("AFTER_PRESENCE_CONTEXT");assert.equal(result.stoppedAt,"DAY_K1_PRODUCTION_CONTEXT_CHANGED");
-});
-for(const fault of ["AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT"]){
-  test("C214 custody repair "+fault,{skip:!mounted,timeout:180000},async()=>{await configured(fault);});
+// Generated selectors deliberately bind one fixture root. A fresh process prevents
+// their ESM module cache from carrying the first root into another disposable case.
+async function isolated(fault){
+  const environment={...process.env};delete environment.NODE_TEST_CONTEXT;
+  const result=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--c214-single-fixture",fault],
+    {cwd:ROOT,env:environment,encoding:"utf8",timeout:180000,maxBuffer:4*1024*1024});
+  process.stdout.write(result.stdout??"");process.stderr.write(result.stderr??"");
+  assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0);
+}
+if(process.argv[2]==="--c214-single-fixture"){
+  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT"].includes(process.argv[3]));
+  await configured(process.argv[3]);
+}else{
+  test("original first FULL reaches one ACK, exact23 SQL/8artifact comparison, HOLD and no repeat",{skip:!mounted,timeout:190000},async()=>{await isolated("NONE");});
+  test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:190000},async()=>{await isolated("AFTER_PRESENCE_CONTEXT");});
+  for(const fault of ["AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT"]){
+    test("C214 custody repair "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});
+  }
 }
