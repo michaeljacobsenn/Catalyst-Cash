@@ -81,7 +81,7 @@ export async function verifyOriginalScopedObservedWitnesses(options){
     runtimeRootHash:baseline.nativeContext.runtimeRootHash,watcherTransportTrustPolicy:baseline.nativeContext.policies.watcherTransportTrustPolicy,
     completedAt:frame.completedAt??frame.pausedAt,attemptId:frame.attempt?.attemptId??frame.attemptId,
     provider:{inputTrace:frame.inputTrace,prefix:frame.inputPrefix},terminal:frame.type==="K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION"};
-  if(!["K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION","K1_ORIGINAL_SCOPED_RETENTION_INPUTS_PRODUCTION"].includes(frame.type)
+  if(!["K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION","K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION"].includes(frame.type)
     ||frame.atRestRuntimeRootHash!==input.runtimeRootHash||typeof input.runtimeRootHash!=="string"||!/^[a-f0-9]{64}$/.test(input.runtimeRootHash))refuse();
   const runtimeRoot=canonicalRoot(input.runtimeRoot),runtimeRootHash=input.runtimeRootHash,stateRoot=canonicalRoot(input.stateRoot);
   instant(input.completedAt);frame.completedAt=input.completedAt;
@@ -95,7 +95,7 @@ export async function verifyOriginalScopedObservedWitnesses(options){
   const content = await import(pathToFileURL(path.join(runtimeRoot, "lib/content.mjs")).href);
   const canonical = transport.canonicalWatcherTransportJson, hashJson = transport.watcherTransportHashJson;
   const trustStore = transport.loadWatcherTransportTrustStore({ stateRoot,
-    trustPolicy: input.watcherTransportTrustPolicy });
+    trustPolicy: { ...input.watcherTransportTrustPolicy } });
   const meta = Object.fromEntries(beforeRows(input.before, "schema_meta").map(row => [row.key, row.value]));
   const sources = beforeRows(input.before, "sources");
   const calls = frame.trace.filter(row => row.method === "recordObservation");

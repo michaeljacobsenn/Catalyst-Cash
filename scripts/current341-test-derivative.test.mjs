@@ -160,6 +160,7 @@ mountedIt("generated selector/bootstrap reconstructs and stages an inert disable
 }, 120000);
 mountedIt("all generated pointer/execution/recovery entrypoints refuse before opening root or authority", async () => {
   const { selector: module } = await verifiedScopedQualification(capability);
+  await assert.rejects(module.stageK1ProductionExecutableSelection({}), /DISPOSABLE_PRODUCTION_STAGE_REFUSED/);
   for (const name of ["cutoverExecutableSelection", "rollbackExecutableSelection", "recoverExecutableSelection",
     "reconcileExecutableSelection", "supervisedExecutableSelection"]) {
     await assert.rejects(module[name]("/never-open-this"), /CURRENT341_TEST_EXECUTION_NOT_QUALIFIED|SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED/);

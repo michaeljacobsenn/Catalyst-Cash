@@ -13,6 +13,7 @@ import {copyOriginalFullSqlModelData as copy} from "./freshness-k1-full-sql-tail
 const references=new WeakMap();
 const fail=()=>{throw new Error("K1_SCOPED_NATIVE_REFERENCE_REFUSED");};
 const hash=value=>crypto.createHash("sha256").update(value).digest("hex");
+const freeze=value=>{if(value&&typeof value==="object"){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 const DATABASE_FILES=new Set(["catalog-control.sqlite","catalog-control.sqlite-wal","catalog-control.sqlite-shm","catalog-control.sqlite-journal"]);
 function parameters(input){
   if(!input||typeof input!=="object"||types.isProxy(input)||![Object.prototype,null].includes(Object.getPrototypeOf(input)))fail();
@@ -194,7 +195,8 @@ export async function deriveOriginalScopedPreRetentionReference(options){
   };
   try{
     for(const object of witness.objects){const bytes=Buffer.from(object.bytesBase64,"base64");if(hash(bytes)!==object.contentHash)fail();capture.persistCaptureObject(root,bytes);}
-    ledger=new control.CatalogLedger(path.join(root,"catalog-control.sqlite"),{...context.policies,watcherTransportRuntimePackageRootHash:context.runtimeRootHash,clock});
+    const policies=Object.fromEntries(Object.entries(context.policies).map(([name,value])=>[name,{...value}]));
+    ledger=new control.CatalogLedger(path.join(root,"catalog-control.sqlite"),{...policies,watcherTransportRuntimePackageRootHash:context.runtimeRootHash,clock});
     seed(ledger.db,baseline.expectedSql);
     const packets=ledger.db.prepare("SELECT rowid AS id,packet_path FROM verified_packets ORDER BY rowid").all();
     for(const row of packets){if(!row.packet_path.startsWith(original+"/gateway/"))fail();ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);}
@@ -229,14 +231,15 @@ export async function deriveOriginalScopedPreRetentionReference(options){
         if(value===null)return["null"];if(typeof value==="bigint")return["integer",String(value)];
         if(typeof value==="string")return["text",Buffer.from(remap(value,root,original)).toString("hex").toUpperCase()];fail();})])
         .sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);}
-    const result=Object.freeze({type:"ORIGINAL_SCOPED_PRE_RETENTION_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql:expected,
+    const result=freeze({type:"ORIGINAL_SCOPED_PRE_RETENTION_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql:expected,
       artifacts:artifacts.map(({name,text})=>({name,text})),pins:remap(pins,root,original),originalNativePrefix:true,
       completeSqlAndFiles:false,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
-    prefixResults.set(result,reference);reference.phase="PREFIX_DERIVED";return result;
+    prefixResults.set(result,{reference,expected});reference.phase="PREFIX_DERIVED";return result;
   }finally{ledger?.close();}
 }
 /** Exact comparison still creates no owner capability or permission to continue. */
 export function compareOriginalScopedPreRetentionReference(result,logical){
-  if(arguments.length!==2||!prefixResults.has(result)||canonical(result.expectedSql)!==canonical(copy(logical)))fail();
+  const stored=prefixResults.get(result);
+  if(arguments.length!==2||!stored||stored.reference.phase!=="PREFIX_DERIVED"||canonical(stored.expected)!==canonical(copy(logical)))fail();
   return Object.freeze({comparedTables:23,scope:"SCOPED_PREFIX_ONLY",completeSqlAndFiles:false,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
 }

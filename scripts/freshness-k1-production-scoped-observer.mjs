@@ -276,7 +276,9 @@ export async function pauseK1ProductionOriginalScopedRetention() {
   const message = { schemaVersion: 1, type: "K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION", nonce: s.request.nonce,
     pid: process.pid, ppid: process.ppid, attemptId: s.attempt.attemptId, atRestRuntimeRootHash: s.request.runtimeRootHash,
     observationProtocolHash: s.request.observationProtocolHash, scopedOccurrence: s.request.scopedOccurrence,
-    canonicalClaimSha256: s.request.canonicalClaimSha256, inputPrefix: s.inputPrefix, pausedAt: new Date().toISOString(), executionAuthority: false };
+    canonicalClaimSha256: s.request.canonicalClaimSha256, inputPrefix: s.inputPrefix,
+    attempt: copy(s.attempt), namespace: s.namespace, trace: copy(s.trace), inputTrace: copy(s.inputTrace),
+    pausedAt: new Date().toISOString(), executionAuthority: false };
   await new Promise((resolve, reject) => {
     let done = false;
     const refuse = code => { s.error ??= code; process.exitCode = 79; };

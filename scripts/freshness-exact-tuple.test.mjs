@@ -103,7 +103,8 @@ it("specializes only disposable contract and selector for the new application/so
   expect(contract.content).toContain(`pilotSnapshot: '${f.commit}'`);
   const selector = buildDisposableSelector({ source: new URL("./option-b-protected-selection.mjs", import.meta.url), rootHash: candidate, manifestDigest: manifest.manifestDigest, exactTuple: f.tuple });
   expect(selector.content.startsWith("#!/usr/bin/env node\n")).toBe(true);
-  expect(selector.content.match(/verifyExactTuple\(\{/g)).toHaveLength(2);
+  expect(selector.content.match(/if \(manifest\.localMaintenanceTuple\.digest !== /g)).toHaveLength(2);
+  expect(selector.content).toContain("DISPOSABLE_PRODUCTION_STAGE_REFUSED");
   expect(selector.content).toContain("EXACT_TUPLE_PIN_MISMATCH");
   const file = path.join(f.root, ".git/generated-selector.mjs");
   fs.writeFileSync(file, selector.content);

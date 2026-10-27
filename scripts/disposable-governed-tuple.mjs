@@ -228,16 +228,23 @@ export function buildDisposableSelector({ source, rootHash, manifestDigest, exac
   let generated = original.replace(rootLiteral, `export const QUALIFIED_CANDIDATE_ROOT = '${rootHash}';`)
     .replace(digestLiteral, `export const QUALIFIED_MANIFEST_DIGEST = '${manifestDigest}';`)
     .replace("from './option-b-installation-contract.mjs';", "from './disposable-option-b-installation-contract.mjs';");
+  const productionStage = "export async function stageK1ProductionExecutableSelection(input) {";
+  if (generated.split(productionStage).length !== 2) fail("production stage entry is not singular");
+  // A generated TEST selector cannot prepare or promote a production package, even with copied source bytes.
+  generated = generated.replace(productionStage, productionStage + "\n  fail('DISPOSABLE_PRODUCTION_STAGE_REFUSED');");
   if (exactTuple) {
-    generated = generated.replace("#!/usr/bin/env node\n", "#!/usr/bin/env node\nimport { verifyExactTuple } from \"./freshness-exact-tuple.mjs\";\n");
+    const tupleImport = /import \{ verifyExactTuple \} from ["']\.\/freshness-exact-tuple\.mjs["'];/g;
+    const imports = generated.match(tupleImport) ?? [];
+    if (imports.length > 1) fail("selector tuple import is not singular");
+    if (imports.length === 0) generated = generated.replace("#!/usr/bin/env node\n", "#!/usr/bin/env node\nimport { verifyExactTuple } from \"./freshness-exact-tuple.mjs\";\n");
     generated = generated.replace("const dependencies = Object.fromEntries([", "const dependencies = Object.fromEntries(['scripts/disposable-option-b-installation-contract.mjs', 'scripts/disposable-option-b-protected-selection.mjs', 'scripts/freshness-maintenance-bridge.mjs', 'scripts/freshness-exact-tuple.mjs', " );
     generated = generated.replace("  const app = verifyFrozenPilotApplication", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: frozenApp, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   const app = verifyFrozenPilotApplication`);
     // A successor manifest's snapshot boundary tolerates exactly the harness's own generated modules in this checkout.
-    const successorCall = "await validateSuccessorPilotManifest(manifest);";
+    const successorCall = "try { await validateSuccessorPilotManifest(manifest); } catch";
     if (generated.split(successorCall).length !== 2) fail("selector successor validation is not singular");
-    generated = generated.replace(successorCall, "await validateSuccessorPilotManifest(manifest, { exactHarnessGenerated: true });");
+    generated = generated.replace(successorCall, "try { await validateSuccessorPilotManifest(manifest, { exactHarnessGenerated: true }); } catch");
     generated = generated.replace("  return { ...doc, directory };", `  verifyExactTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: body.app.checkout, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
   if (manifest.localMaintenanceTuple.digest !== "${exactTuple.digest}") fail("EXACT_TUPLE_PIN_MISMATCH");
   return { ...doc, directory };`);
@@ -280,8 +287,8 @@ function specializeCurrent341TestStage(source, binding, scopedProfile) {
       + JSON.stringify(context.root + path.sep) + ")) fail('TEST_STAGE_PATH_REFUSED');\n"
       + "  const parent = rootPath(path.dirname(path.resolve(output)));\n"
       + "  if (parent !== " + JSON.stringify(context.root) + ") fail('TEST_STAGE_PATH_REFUSED');");
-  replaceOne("  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);",
-    "  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);\n"
+  replaceOne("  validateBoundedPilotManifest(manifest, production ? manifest.manifestDigest : QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);",
+    "  validateBoundedPilotManifest(manifest, production ? manifest.manifestDigest : QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);\n"
       + "  if (candidateRoot !== " + JSON.stringify(context.candidateRoot) + " || frozenApp !== "
       + JSON.stringify(context.applicationRoot) + ") fail('TEST_STAGE_INPUT_REFUSED');");
   replaceOne("  const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);",

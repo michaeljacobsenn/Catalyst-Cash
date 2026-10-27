@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {readOriginalFullRegistrationBaseline} from "./freshness-k1-full-native-views.mjs";
-import {prepareOriginalScopedNativeReference,inspectOriginalScopedNativeReference,discardOriginalScopedNativeReference} from "./freshness-k1-scoped-native-reference.mjs";
+import {prepareOriginalScopedNativeReference,inspectOriginalScopedNativeReference,discardOriginalScopedNativeReference,deriveOriginalScopedPreRetentionReference,compareOriginalScopedPreRetentionReference} from "./freshness-k1-scoped-native-reference.mjs";
 it.each([null,{},Object.freeze({}),{expectedSql:{tables:[]}}])("refuses forged registration/reference capabilities before namespace access",registration=>{
   expect(()=>readOriginalFullRegistrationBaseline(registration)).toThrow();
   expect(()=>prepareOriginalScopedNativeReference({registration,beforeFiles:[]})).toThrow();
@@ -11,5 +11,17 @@ it("refuses accessors and proxies without invoking caller hooks",()=>{
   let hooks=0;const getter={registration:{},beforeFiles:[]};Object.defineProperty(getter,"registration",{enumerable:true,get(){hooks++;throw Error("hook");}});
   const proxy=new Proxy({},{ownKeys(){hooks++;return[];}});
   for(const value of [getter,proxy,{registration:{},beforeFiles:[],root:"/not-opened"}])expect(()=>prepareOriginalScopedNativeReference(value)).toThrow();
+  expect(hooks).toBe(0);
+});
+
+it("SCOPED reference and witness derivation reject forged or accessor-bearing data before filesystem access",async()=>{
+  const {verifyOriginalScopedObservedWitnesses,readOriginalScopedVerifiedWitnesses}=await import("./freshness-k1-scoped-witness-inputs.mjs");
+  let hooks=0;const getter={ticket:{},frame:{},witnesses:{}};
+  Object.defineProperty(getter,"ticket",{enumerable:true,get(){hooks++;throw Error("forbidden");}});
+  const proxy=new Proxy({},{ownKeys(){hooks++;return[];},getPrototypeOf(){hooks++;return Object.prototype;}});
+  for(const input of [getter,proxy,{ticket:{},frame:{},witnesses:{}}])await expect(deriveOriginalScopedPreRetentionReference(input)).rejects.toThrow();
+  await expect(verifyOriginalScopedObservedWitnesses({registration:{},frame:{}})).rejects.toThrow();
+  expect(()=>readOriginalScopedVerifiedWitnesses({},{})).toThrow();
+  expect(()=>compareOriginalScopedPreRetentionReference({expectedSql:{tables:[]}}, {tables:[]})).toThrow();
   expect(hooks).toBe(0);
 });
