@@ -801,12 +801,18 @@ function productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope 
       actor: RECORD_JUDGE_ACTOR, capability: "APPROVE_CATALOG_RECORD", eventIds: [eventId], eventScopeHash: ack.eventScopeHash,
       subjectHash: hash(ack), decision: ack.decision, issuedAt: approvedAt, expiresAt: new Date(expiresAtMs).toISOString(),
       nonce: tooling.generateOfficialHostSigningNonce("judge"), signatureAlgorithm: "Ed25519" };
-    const signature = crypto.sign(null, auth.officialHostRoleReceiptSigningBytes(receiptCore, auth.CATALOG_RECORD_JUDGE_SIGNATURE_DOMAIN),
-      context.privateKey);
+    // Payload approvedAt is historical context, never permission to use an expired key now.
+    const signingBytes = auth.officialHostRoleReceiptSigningBytes(receiptCore, auth.CATALOG_RECORD_JUDGE_SIGNATURE_DOMAIN);
+    const signedAtMs = Date.now();
+    if (!Number.isFinite(signedAtMs) || signedAtMs < context.trustedKey.validFromMs || signedAtMs >= context.trustedKey.validUntilMs)
+      fail("RECORD_JUDGE_KEY_NOT_LIVE", "the record-judge key is not live at actual crypto dispatch");
+    if (signedAtMs < approvedAtMs || signedAtMs >= expiresAtMs || signedAtMs >= Date.parse(binding.expiresAt))
+      fail("RECORD_JUDGE_TIME_INVALID", "the binding or receipt window is not live at actual crypto dispatch");
+    const signature = crypto.sign(null, signingBytes, context.privateKey);
     const signedBase = { ...ack, authenticatedApproverReceipt: { ...receiptCore, signatureBase64: signature.toString("base64") } };
     auth.verifyCatalogRecordJudgeAuthentication({ authenticatedApproverReceipt: signedBase.authenticatedApproverReceipt,
       eventId, eventScopeHash: ack.eventScopeHash, subjectHash: hash(ack), decision: ack.decision, issuedAt: approvedAt,
-      trustStore: context.trustStore, verificationTime: new Date(approvedAtMs) });
+      trustStore: context.trustStore, verificationTime: new Date(signedAtMs) });
     return Object.freeze({ ...signedBase, ackCanonicalHash: hash(signedBase) });
   };
 }
@@ -1133,12 +1139,12 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
   if(registrationOperation){
     originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status,
       ...(production ? {frame: result.registrationFrame} : {})});
-    if(production && (result.registrationProtocolError || result.registrationFrameCount !== 1)) fail("ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED");
     try{await ownership.preservePilotTestOriginalRegistrationExecution(registrationOperation,result);}
     catch(error){
       if(result.status===0)throw error;
       evidenceFailure=typeof error.code==="string"?error.code:"EVIDENCE_WRITE_FAILED";
     }
+    if(production && (result.registrationProtocolError || result.registrationFrameCount !== 1)) fail("ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED");
   }
   if (result.status !== 0) {
     let cleanupFailure=null;

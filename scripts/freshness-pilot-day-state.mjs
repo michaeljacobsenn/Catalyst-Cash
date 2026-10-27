@@ -1489,7 +1489,13 @@ export async function preservePilotTestOriginalRegistrationExecution(operation,r
   const execution=readOriginalPilotRegistrationExecution(result,operation),state=pending.owner.testSigning;
   if(typeof result.stdout!=="string"||typeof result.stderr!=="string"||Buffer.byteLength(result.stdout)+Buffer.byteLength(result.stderr)>4*1024*1024)
     fail("DAY_K1_REGISTRATION_EXECUTION_REFUSED");
-  const value={type:"ORIGINAL_REGISTRATION_CHILD_EXECUTION_TEST_ONLY",requestSha256:pending.requestSha256,
+  const production = pending.owner.domain === "PRODUCTION";
+  if (production && (Buffer.byteLength(JSON.stringify(result.registrationFrame ?? null)) > 16384
+    || !Number.isSafeInteger(result.registrationFrameCount) || result.registrationFrameCount < 0))
+    fail("DAY_K1_REGISTRATION_EXECUTION_REFUSED");
+  const value={type:production ? "ORIGINAL_REGISTRATION_CHILD_EXECUTION_PRODUCTION_UNQUALIFIED" : "ORIGINAL_REGISTRATION_CHILD_EXECUTION_TEST_ONLY",
+    ...(production ? { protocol: { error: result.registrationProtocolError ?? null, frameCount: result.registrationFrameCount,
+      frame: result.registrationFrame ?? null }, qualifiedForPromotion: false } : {}),requestSha256:pending.requestSha256,
     contextDigest:state.contextDigest,sourceCommit:state.sourceCommit,parentPid:process.pid,childPid:execution.pid,
     recordedAt:new Date().toISOString(),status:result.status,signal:result.signal??null,timedOut:result.timedOut===true,
     stdout:result.stdout,stderr:result.stderr,executionAuthority:false,counted:false};

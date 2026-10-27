@@ -63,6 +63,11 @@ async function configured(fault){
       .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
         prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
+    if(name==="freshness-pilot-environment.mjs")copied=copied
+      .replace("const signedAtMs = Date.now();", "const signedAtMs = "+prefix+".custodyNow(index, context.trustedKey.validUntilMs, expiresAtMs);")
+      .replace("const signature = crypto.sign(null, signingBytes, context.privateKey);", "const signature = "+prefix+".sign(null, signingBytes, context.privateKey);")
+      .replace('["--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),',
+        '["--import",'+JSON.stringify(bootstrap)+',"--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),');
     if(name==="freshness-pilot-anchor-renewal.mjs")copied=copied.replaceAll("failObservedSigningRequest(); throw error;", 'console.error("C215_FIRST_SIGNING_REFUSAL "+JSON.stringify({code:error.code,message:error.message,stack:error.stack})); failObservedSigningRequest(); throw error;').replace("await settleInflight();\n    const original = await import", 'console.error("C215_TEST_RENEWAL_REFUSAL "+JSON.stringify({code:error.code,stack:error.stack})); await settleInflight();\n    const original = await import');
     scanGeneratedContent("C215-TEST-"+name,copied);
     fs.writeFileSync(path.join(graph,name),copied,{flag:"wx",mode:0o600});
@@ -70,7 +75,7 @@ async function configured(fault){
       role:name.includes("day-state")?"FIXED_COLLECTOR_PRESENCE_LOADER_AUTH_TEST_COPY":name.includes("launcher")?"CONSISTENT_GRAPH_AND_FIXED_OFFLINE_PRELOAD":"CONSISTENT_GRAPH_IMPORTS_ONLY"});
   }
   // Production native registrar stays the packaged original; its fixed IPC observer receives only the parent's private request.
-  const bootstrapText='import {installC215TestData} from '+JSON.stringify(new URL("./test-helpers/c215-production-continuation-driver.mjs",import.meta.url).href)+';await installC215TestData('+JSON.stringify(fixtureFile)+');\n';
+  const bootstrapText='import {installC215TestData,installC215RegistrationTestFault} from '+JSON.stringify(new URL("./test-helpers/c215-production-continuation-driver.mjs",import.meta.url).href)+';if(process.env.CC_K1_ORIGINAL_REGISTRATION_PRODUCTION)await installC215RegistrationTestFault('+JSON.stringify(fixtureFile)+');else await installC215TestData('+JSON.stringify(fixtureFile)+');\n';
   scanGeneratedContent("C215-bootstrap.mjs",bootstrapText);fs.writeFileSync(bootstrap,bootstrapText,{flag:"wx",mode:0o600});
   const data={context:c,packaged,graph,fault,substitutions};
   scanGeneratedContent("c215-test-fixture.json",JSON.stringify(data));fs.writeFileSync(fixtureFile,JSON.stringify(data)+"\n",{flag:"wx",mode:0o600});
@@ -99,11 +104,14 @@ async function isolated(fault){
   assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0);
 }
 if(process.argv[2]==="--c215-single-fixture"){
-  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"].includes(process.argv[3]));
+  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE","FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","REGISTRATION_IPC_MISSING","RECEIPT_WINDOW_EXPIRY"].includes(process.argv[3]));
   await configured(process.argv[3]);
 }else{
   test("same production-domain private owner reaches original two signatures and native intake then Worker-association HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("NONE");});
   test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:190000},async()=>{await isolated("AFTER_PRESENCE_CONTEXT");});
+  for(const fault of ["FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","RECEIPT_WINDOW_EXPIRY","REGISTRATION_IPC_MISSING"]){
+    test("C215 review repair "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});
+  }
   for(const fault of ["BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"]){
     test("C215 custody repair "+fault,{skip:!mounted,timeout:190000},async()=>{await isolated(fault);});
   }

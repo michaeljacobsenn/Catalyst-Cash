@@ -38,6 +38,19 @@ export async function installC215TestData(file){
   }
   return f;
 }
+// Explicit TEST IPC loss after original native close; the packaged registrar/observer are unchanged.
+export async function installC215RegistrationTestFault(file){
+  const f=JSON.parse(fs.readFileSync(file));
+  if(f.fault!=="REGISTRATION_IPC_MISSING")return;
+  const request=JSON.parse(process.env.CC_K1_ORIGINAL_REGISTRATION_PRODUCTION);
+  assert.equal(process.argv[1],path.join(f.packaged.runtimeRoot,"tools/sync-record-release.mjs"));
+  assert.equal(request.runtimeRootHash,f.packaged.runtimeRootHash);assert.equal(process.connected,true);
+  process.send=function(message,callback){
+    assert.equal(message.type,"ORIGINAL_REGISTRATION_CLOCK_FRAME_PRODUCTION");assert.equal(message.closed,true);
+    assert.equal(message.clocks.length,14);assert.equal(message.nonce,request.nonce);
+    console.error("C215_TEST_IPC_LOSS_AFTER_NATIVE_CLOSE");callback?.(null);return true;
+  };
+}
 export async function runC215TestDriver(file){
   const f=await installC215TestData(file),c=f.context;
   const day=await import(pathToFileURL(path.join(f.graph,"freshness-pilot-day-state.mjs")).href);
@@ -48,7 +61,7 @@ export async function runC215TestDriver(file){
   const pair=await crypto.webcrypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
   const privateKeyPkcs8=Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8",pair.privateKey)).toString("base64url");
   const publicKeySpki=Buffer.from(await crypto.webcrypto.subtle.exportKey("spki",pair.publicKey)).toString("base64url");
-  const seen=new WeakSet(),flags={collects:0,dispatches:0,spawns:0,acks:0,missing:[],drift:false,expired:false,token:null};
+  const seen=new WeakSet(),flags={collects:0,dispatches:0,spawns:0,acks:0,cryptoCalls:0,missing:[],drift:false,expired:false,token:null};
   const external=hash(fs.readFileSync(c.anchor.descriptorFile)),config=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile));
   const collector=async(externalOnly=false)=>{
     flags.collects++;
@@ -71,6 +84,9 @@ export async function runC215TestDriver(file){
   };
   globalThis[symbol]={
     collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
+    // Declared TEST time fault only; production Date.now and native private-key crypto are not replaced there.
+    custodyNow(index,until,receiptUntil){if(f.fault==="RECEIPT_WINDOW_EXPIRY")return receiptUntil;return f.fault==="FIRST_KEY_EXPIRY"&&index===0||f.fault==="SECOND_KEY_EXPIRY"&&index===1?until:Date.now();},
+    sign(...args){flags.cryptoCalls++;return crypto.sign(...args);},
     afterPreparationSnapshot(){if(f.fault==="AFTER_PREPARATION_SNAPSHOT")flags.drift=true;},
     afterLauncherImport(){if(f.fault==="AFTER_LAUNCH_IMPORT")flags.expired=true;},
     afterRetentionSnapshot(){if(f.fault==="AFTER_RETENTION_SNAPSHOT")flags.drift=true;},
@@ -99,6 +115,7 @@ export async function runC215TestDriver(file){
     assert.throws(()=>day.assertPilotK1OriginalFullLaunch(fake));
   }
   const before=fs.readFileSync(config.ledgerPath);
+  const referenceRootsBefore=fs.readdirSync(path.dirname(c.root)).filter(name=>name.startsWith("original-registration-reference-")).sort();
   flags.missing=["PRODUCTION_PROVIDER_INCOMPLETE"];
   assert.equal((await day.runProductionK1DayWorkflow(path.dirname(c.anchor.configFile))).canonicalClaimCreated,false);
   assert.equal(flags.dispatches,0);assert.deepEqual(fs.readFileSync(config.ledgerPath),before);
@@ -106,7 +123,7 @@ export async function runC215TestDriver(file){
   const result=await day.runProductionK1DayWorkflow(path.dirname(c.anchor.configFile));
   fs.writeFileSync(path.join(c.root,"c215-private-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
   if(f.fault==="NONE"){
-    assert.equal(flags.spawns,1);assert.equal(flags.acks,1);
+    assert.equal(flags.spawns,1);assert.equal(flags.acks,1);assert.equal(flags.cryptoCalls,2);
     assert.equal(result.stoppedAt,"LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",JSON.stringify(result));
     assert.equal(result.privateOwnerClosed,true);
     assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR"]);
@@ -120,6 +137,26 @@ export async function runC215TestDriver(file){
     assert.equal(fs.existsSync(path.join(config.stateRoot,".run-lock")),false);
     const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
     assert.equal(after.subarray(before.length).toString().trim().split("\n").length,2);
+  } else if(["FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","RECEIPT_WINDOW_EXPIRY"].includes(f.fault)) {
+    assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
+    assert.equal(result.stoppedAt,f.fault==="RECEIPT_WINDOW_EXPIRY"?"RECORD_JUDGE_TIME_INVALID":"RECORD_JUDGE_KEY_NOT_LIVE",JSON.stringify(result));
+    const second=f.fault==="SECOND_KEY_EXPIRY";assert.equal(flags.cryptoCalls,second?1:0);
+    const journal=path.join(config.stateRoot,"pilot-anchor-renewal");
+    const rows=fs.readFileSync(path.join(journal,"record-judge-signing.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+    assert.deepEqual(rows.map(row=>row.type),second?["SIGNING_REQUESTED","SIGNED","SIGNING_REQUESTED"]:["SIGNING_REQUESTED"]);
+    assert.equal(fs.readdirSync(path.join(journal,"record-signing-reservations")).length,second?2:1);
+    assert.equal(fs.existsSync(path.join(result.evidenceRoot,"original-full-production-registration-request.json")),false);
+  } else if(f.fault==="REGISTRATION_IPC_MISSING") {
+    assert.equal(result.privateOwnerClosed,true);assert.equal(flags.cryptoCalls,2);
+    assert.equal(result.dayOutcome.detail,"ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED",JSON.stringify(result));
+    assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR"]);
+    const evidence=JSON.parse(fs.readFileSync(path.join(result.evidenceRoot,"original-full-production-registration-execution.json")));
+    assert.equal(evidence.status,0);assert.equal(evidence.signal,null);assert.equal(evidence.qualifiedForPromotion,false);
+    assert.equal(evidence.protocol.frameCount,0);assert.equal(evidence.protocol.frame,null);
+    assert.deepEqual(fs.readdirSync(path.dirname(c.root)).filter(name=>name.startsWith("original-registration-reference-")).sort(),referenceRootsBefore);
+    const descriptor=JSON.parse(fs.readFileSync(c.anchor.descriptorFile));
+    assert.equal(fs.existsSync(descriptor.anchors.currentDirectory),false);
+    assert.ok(fs.existsSync(JSON.parse(fs.readFileSync(path.join(result.evidenceRoot,"original-full-production-registration-request.json"))).releaseDirectory));
   } else if(["BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE"].includes(f.fault)) {
     assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
     assert.equal(result.stoppedAt,"DAY_K1_PRODUCTION_CONTEXT_CHANGED",JSON.stringify(result));
@@ -140,7 +177,7 @@ export async function runC215TestDriver(file){
   const again=await day.runProductionK1DayWorkflow(path.dirname(c.anchor.configFile));
   assert.equal(again.canonicalClaimCreated,false);assert.equal(flags.dispatches,1);assert.deepEqual(fs.readFileSync(config.ledgerPath),ledger);
   console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({fault:f.fault,stoppedAt:result.stoppedAt,
-    compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,
+    compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,actualTestCryptoCalls:flags.cryptoCalls,
     originalPackageRootHash:f.packaged.runtimeRootHash,observationProtocolHash:f.packaged.observationProtocolHash,
     sourceSubstitutions:f.substitutions,actualNetworkCalls:0,executionAuthority:false,counted:false}));
 }
