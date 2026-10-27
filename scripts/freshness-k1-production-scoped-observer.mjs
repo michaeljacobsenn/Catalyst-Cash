@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { readK1ProductionFullPackage } from "./freshness-k1-production-full-package.mjs";
-import { parseOriginalFullInput, originalFullInputPrefix, copyOriginalFullInputData, inspectOriginalScopedHttpsInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
+import { parseOriginalScopedInput, originalFullInputPrefix, copyOriginalFullInputData, inspectOriginalScopedHttpsInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = () => { if (live) { live.error ??= "PROBE_REFUSED"; process.exitCode = 79; } throw Object.assign(new Error("K1_PRODUCTION_SCOPED_OBSERVATION_REFUSED"), { code: "K1_PRODUCTION_SCOPED_OBSERVATION_REFUSED" }); };
 /** Diagnostic coordinates only; never return error text, values, permission or a qualification result. */
@@ -238,7 +238,7 @@ export function observeK1ProductionOriginalScopedInput(kind, value) {
         admissionId: owner.id, attempt: 1, hop: 0, requestedUrl: owner.url, ...value };
       if (hop) owner.hop = true; else owner.final = true;
     }
-    const data = parseOriginalFullInput(kind, observed);
+    const data = parseOriginalScopedInput(kind, observed);
     if (kind === "admission-journal-prewrite") {
       if (!state.attempt || data.attemptId !== state.attempt.attemptId || data.kind !== "SCOPED"
         || data.namespace !== state.namespace) fail();

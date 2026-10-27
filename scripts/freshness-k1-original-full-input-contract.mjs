@@ -272,8 +272,8 @@ export const ORIGINAL_FULL_HTTPS_PROFILE = "ORIGINAL_HTTPS_TWO_200_HTML_NO_VALID
 const HTTPS_HOP_KEYS = "attemptId sourceId phase admissionId attempt hop requestedUrl hopUrl status headers rawBodyHash rawBodyByteLength";
 const HTTPS_FINAL_KEYS = "attemptId sourceId phase admissionId attempt hop requestedUrl rawFinalUrl rawRedirectHosts rawBodyHash rawBodyByteLength";
 const HTTPS_HEADERS = "content-type content-length location etag last-modified retry-after";
-function closedHttpsIdentity(value) {
-  if (typeof value.attemptId !== "string" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.attemptId)
+function closedHttpsIdentity(value, runKind = "FULL") {
+  if (typeof value.attemptId !== "string" || !new RegExp("^"+runKind.toLowerCase()+"-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$").test(value.attemptId)
     || typeof value.sourceId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.sourceId)
     || value.phase !== "FIRST_PASS" || !Number.isSafeInteger(value.admissionId) || value.admissionId < 1 || value.admissionId > 2
     || value.attempt !== 1 || value.hop !== 0 || typeof value.requestedUrl !== "string"
@@ -284,9 +284,9 @@ function closedHttpsIdentity(value) {
   if (url.protocol !== "https:" || url.username || url.password || url.hash || url.port || url.href !== value.requestedUrl) refuse();
   return url;
 }
-function closedHttpsHop(value) {
+function closedHttpsHop(value, runKind = "FULL") {
   if (!fields(value, HTTPS_HOP_KEYS)) refuse();
-  closedHttpsIdentity(value);
+  closedHttpsIdentity(value, runKind);
   if (value.hopUrl !== value.requestedUrl || value.status !== 200 || !fields(value.headers, HTTPS_HEADERS)
     || Object.values(value.headers).some(value => value !== null && (typeof value !== "string" || value.length > 512 || Array.from(value).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)))
     || value.headers["content-type"] !== "text/html; charset=utf-8"
@@ -294,15 +294,15 @@ function closedHttpsHop(value) {
     || value.headers["content-length"] !== null && value.headers["content-length"] !== String(value.rawBodyByteLength)) refuse();
   return value;
 }
-function closedHttpsFinal(value) {
+function closedHttpsFinal(value, runKind = "FULL") {
   if (!fields(value, HTTPS_FINAL_KEYS)) refuse();
-  const url = closedHttpsIdentity(value);
+  const url = closedHttpsIdentity(value, runKind);
   if (value.rawFinalUrl !== value.requestedUrl || !Array.isArray(value.rawRedirectHosts)
     || value.rawRedirectHosts.length !== 1 || value.rawRedirectHosts[0] !== url.hostname) refuse();
   return value;
 }
 /** Conditional closed-profile data only. Even a valid copy authenticates no producer, receipt or private owner. */
-export function parseOriginalFullHttpsTransportProfile(input) {
+function parseOriginalHttpsTransportProfile(input, runKind) {
   const value = copyOriginalFullInputData(input);
   if (!fields(value, "profile attemptId records") || value.profile !== ORIGINAL_FULL_HTTPS_PROFILE
     || !Array.isArray(value.records) || value.records.length !== 2) refuse();
@@ -310,9 +310,9 @@ export function parseOriginalFullHttpsTransportProfile(input) {
   for (const [index, record] of value.records.entries()) {
     if (!fields(record, HTTPS_HOP_KEYS + " rawFinalUrl rawRedirectHosts")) refuse();
     const { rawFinalUrl, rawRedirectHosts, ...hop } = record;
-    closedHttpsHop(hop);
+    closedHttpsHop(hop, runKind);
     closedHttpsFinal({ ...Object.fromEntries("attemptId sourceId phase admissionId attempt hop requestedUrl rawBodyHash rawBodyByteLength".split(" ").map(key => [key, record[key]])),
-      rawFinalUrl, rawRedirectHosts });
+      rawFinalUrl, rawRedirectHosts }, runKind);
     if (record.attemptId !== value.attemptId || record.admissionId !== index + 1
       || sources.has(record.sourceId) || urls.has(record.requestedUrl)) refuse();
     sources.add(record.sourceId); urls.add(record.requestedUrl);
@@ -352,7 +352,7 @@ function inspectOriginalHttpsInputTrace(input, runKind) {
   const hops = new Map(), finals = new Map();
   for (const [index, row] of data.inputTrace.entries()) if (httpsKind(row)) {
     if (row.afterAck || row.attemptId !== data.attemptId) refuse();
-    const value = row.kind === "https-hop-input" ? closedHttpsHop(row.value) : closedHttpsFinal(row.value);
+    const value = row.kind === "https-hop-input" ? closedHttpsHop(row.value, runKind) : closedHttpsFinal(row.value, runKind);
     const started = starts.find(entry => entry.row.value.id === value.admissionId);
     const ended = settled.find(entry => entry.row.value.id === value.admissionId);
     const source = data.bindings.find(entry => entry.sourceId === value.sourceId);
@@ -376,7 +376,7 @@ function inspectOriginalHttpsInputTrace(input, runKind) {
     const { rawFinalUrl, rawRedirectHosts } = finals.get(id).value;
     return { ...hops.get(id).value, rawFinalUrl, rawRedirectHosts };
   });
-  const transportProfile = parseOriginalFullHttpsTransportProfile({ profile: ORIGINAL_FULL_HTTPS_PROFILE, attemptId: data.attemptId, records });
+  const transportProfile = parseOriginalHttpsTransportProfile({ profile: ORIGINAL_FULL_HTTPS_PROFILE, attemptId: data.attemptId, records }, runKind);
   return Object.freeze({ ...base, inputCount: data.inputTrace.length, transportProfile,
     inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
 }
@@ -385,3 +385,12 @@ function inspectOriginalHttpsInputTrace(input, runKind) {
 export function inspectOriginalFullInputTrace(input) { return inspectOriginalInputTrace(input, "FULL"); }
 export function inspectOriginalFullHttpsInputTrace(input) { return inspectOriginalHttpsInputTrace(input, "FULL"); }
 export function inspectOriginalScopedHttpsInputTrace(input) { return inspectOriginalHttpsInputTrace(input, "SCOPED"); }
+
+/** Fixed SCOPED lexical parsing never changes the accepted FULL domain. */
+export function parseOriginalScopedInput(kind,value){
+  if(kind==="https-hop-input")return closedHttpsHop(copyOriginalFullInputData(value),"SCOPED");
+  if(kind==="https-final-input")return closedHttpsFinal(copyOriginalFullInputData(value),"SCOPED");
+  return parseOriginalFullInput(kind,value);
+}
+export function parseOriginalFullHttpsTransportProfile(input){return parseOriginalHttpsTransportProfile(input,"FULL");}
+export function parseOriginalScopedHttpsTransportProfile(input){return parseOriginalHttpsTransportProfile(input,"SCOPED");}

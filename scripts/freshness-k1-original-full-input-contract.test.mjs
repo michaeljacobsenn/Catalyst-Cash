@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { it, describe } from "vitest";
 import { originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
-import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace, assertOriginalFullJournalSources, inspectOriginalFullHttpsInputTrace, parseOriginalFullHttpsTransportProfile, ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
+import { copyOriginalFullInputData, parseOriginalFullInput, originalFullInputPrefix, inspectOriginalFullInputTrace, assertOriginalFullJournalSources, inspectOriginalFullHttpsInputTrace, parseOriginalFullHttpsTransportProfile, ORIGINAL_FULL_HTTPS_PROFILE, inspectOriginalScopedHttpsInputTrace, parseOriginalScopedInput, parseOriginalScopedHttpsTransportProfile } from "./freshness-k1-original-full-input-contract.mjs";
 import { observeK1OriginalFullInput } from "./freshness-k1-original-full-preload.mjs";
 import { registeredSources, registeredPrimarySourceUrls } from "./freshness-pilot-environment.mjs";
 const id = "full-11111111-1111-4111-8111-111111111111", stateRoot = "/TEST/private/state";
@@ -373,4 +373,35 @@ describe("C213 strict HTTPS lexical facts (synthetic format only)", () => {
     const bad = structuredClone(inspectHttps(httpsFixture()).transportProfile); bad.records[0].rawBodyHash = ["a".repeat(64)];
     assert.throws(() => parseOriginalFullHttpsTransportProfile(bad));
   });
+});
+
+describe("C217 fixed SCOPED domain (synthetic format only)",()=>{
+  const scoped=()=>{
+    const f=JSON.parse(JSON.stringify(httpsFixture()).replaceAll(id,id.replace("full-","scoped-")));
+    f.inputTrace=f.inputTrace.filter(row=>row.kind!=="remote-heartbeat-clock");
+    f.trace.pop();
+    f.inputTrace.forEach((row,index)=>{row.index=index;if(row.kind==="admission-journal-prewrite")row.value.kind="SCOPED";
+      if(row.kind==="run-output-clock")row.methodCount=f.trace.length;});
+    return resignHttps(f);
+  };
+  const inspectScoped=f=>{const{prefixTrace:unused,...input}=f;void unused;return inspectOriginalScopedHttpsInputTrace(input);};
+  it("replays exact scoped journal/HTTPS/publication without a FULL heartbeat",()=>{
+    const f=scoped(),result=inspectScoped(f);assert.equal(result.requestCount,2);assert.equal(result.counted,false);
+    assert.equal(parseOriginalScopedHttpsTransportProfile(result.transportProfile).attemptId,f.attemptId);
+    const hop=f.inputTrace.find(row=>row.kind==="https-hop-input").value;
+    assert.equal(JSON.stringify(parseOriginalScopedInput("https-hop-input",hop)),JSON.stringify(hop));
+    assert.throws(()=>parseOriginalFullInput("https-hop-input",hop));
+    assert.throws(()=>parseOriginalFullHttpsTransportProfile(result.transportProfile));
+    assert.throws(()=>inspectHttps(f));
+  });
+  for(const fault of ["fulljournal","fullidentity","heartbeat","missingterminal"]){
+    it("refuses scoped "+fault,()=>{
+      const f=scoped();
+      if(fault==="fulljournal")f.inputTrace.find(row=>row.kind==="admission-journal-prewrite").value.kind="FULL";
+      if(fault==="fullidentity")f.inputTrace.find(row=>row.kind==="https-hop-input").value.attemptId=id;
+      if(fault==="heartbeat")f.inputTrace.splice(-1,0,{...f.inputTrace.at(-1),kind:"remote-heartbeat-clock",value:12500});
+      if(fault==="missingterminal")f.inputTrace.pop();
+      resignHttps(f);assert.throws(()=>inspectScoped(f));
+    });
+  }
 });
