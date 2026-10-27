@@ -470,15 +470,17 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     executionAuthority: false, claimAllowed: false, launchAllowed: false, deploymentAllowed: false,
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
-  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
-    associationIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath,
+  const associationIdentity = { inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath,
       path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)), applicationIdentity, implementationIdentity,
       rootEntries: associationRootEntries(root, config.stateRoot),
       // Independent adoption may replace its one packet. All other root identity and input bytes stay fixed.
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep))
         .map(([file, row]) => [file, file === root ? row.split("|").filter((_value,index)=>[0,1,5,6,7].includes(index)).join("|") : row]),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)
-        && file !== path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)) }),
+        && file !== path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)) };
+  observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
+    associationIdentitySha256: digest(associationIdentity),
+    associationIdentityParts: Object.fromEntries(Object.entries(associationIdentity).map(([key,value]) => [key,digest(value)])),
     transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath), applicationIdentity, implementationIdentity,
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }),
@@ -495,6 +497,7 @@ export function inspectProtectedPreclaimObservationOrigin(observation) {
   return snapshot({ type: "protected-preclaim-observation-origin", originAuthenticated: true,
     mode: stored.mode, root: stored.root, stableBindingDigest: stored.stableBindingDigest,
     externalIdentitySha256: stored.externalIdentitySha256, associationIdentitySha256: stored.associationIdentitySha256,
+    associationIdentityParts: stored.associationIdentityParts,
     protectedContextQualified: false, executionAuthority: false, claimAllowed: false, launchAllowed: false,
     limit: "Origin and unchanged captured inputs only. Recollect Worker/source/provider evidence before any irreversible action." });
 }
