@@ -224,7 +224,7 @@ if (scopedRole) {
 }
 if (role === "native-anchor" && c.anchor?.originalFullTest === true) {
   const builder = "scripts/freshness-k1-original-full-input-overlays.mjs";
-  for (const name of [builder, "scripts/freshness-k1-original-full-preload.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"]) {
+  for (const name of [builder, "scripts/freshness-k1-original-full-preload.mjs", "scripts/freshness-k1-original-full-input-contract.mjs", "scripts/freshness-k1-original-full-mechanics.mjs"]) {
     if (hash(fs.readFileSync(path.join(ROOT, name))) !== c.tuple.implementation.files[name]?.sha256)
       fail("ORIGINAL_FULL_INSTRUMENTATION_REFUSED");
   }
