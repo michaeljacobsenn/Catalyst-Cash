@@ -650,6 +650,10 @@ export async function runPilotTestObservedCapture(handle, environment) {
   try {
     verifyObservedOwnerPhase(owner, "ANCHOR_BOUND");
     original = await import("./freshness-pilot-environment.mjs");
+    if (owner.domain === "PRODUCTION" && owner.productionContinuation) {
+      original.assertOriginalPilotTestFullEnvironmentPair(environment, capture);
+      return await capture(handle);
+    }
     if (original.isOriginalPilotTestFullCapture(capture)) original.assertOriginalPilotTestFullEnvironmentPair(environment, capture);
     if (!original.isOriginalPilotTestStartupCapture(capture) && !original.isOriginalPilotTestFullCapture(capture)) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
     return await capture(handle);
@@ -1013,10 +1017,20 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
         || !k1Ledger(owner.config).equals(ledger) || presenceRead(request.proofPath).identity !== proofAfter.identity)
         fail("DAY_K1_PRODUCTION_FULL_CONTEXT_CHANGED");
       inspectProtectedPreclaimObservationOrigin(next.observation);
-      return Object.freeze({ type: "original-full-production-diagnostics", status: "COMPARED_HOLD",
+      if (owner.productionContinuation) {
+        owner.fullCompared = { binding, comparison, attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
+          proofPath: request.proofPath, proofIdentity: proofAfter.identity, proofSha256: proofAfter.sha256,
+          checkEvidence: probe.checkEvidence, evidence: e,
+          baseline: { files, logicalState: predicted.sqlModel.expected,
+            logicalStateSha256: hash(JSON.stringify(predicted.sqlModel.expected)),
+            wall: owner.observedPreclaim.wall, monotonic: owner.observedPreclaim.monotonic } };
+        owner.observedPhase = "FULL_RENEWAL_HANDOFF";
+        owner.productionObservation = next;
+      }
+      return Object.freeze({ type: "original-full-production-diagnostics", status: owner.productionContinuation ? "COMPARED_PRIVATE_CONTINUATION" : "COMPARED_HOLD",
         atRestRuntimeRootHash: request.runtimeRootHash, observationProtocolHash: request.observationProtocolHash,
         attemptId: attempt.attemptId, appendedStarts: accounting.appendedStarts, retentionObserved: true,
-        ownerClosed: true, sqlAndFilesExact: true, comparison: Object.freeze({ comparedTables: comparison.comparedTables,
+        ownerClosed: !owner.productionContinuation, sqlAndFilesExact: true, comparison: Object.freeze({ comparedTables: comparison.comparedTables,
           artifactCount: comparison.artifactCount, zeroDeletionPredicted: comparison.zeroDeletionPredicted }),
         evidenceRoot: prepared.evidenceRoot, executionAuthority: false, captureAllowed: false, counted: false });
     }
@@ -1106,7 +1120,7 @@ export function assertPilotTestObservedCapturePhase(handle) {
 export function consumePilotTestAnchorOwnership({ handle, config, qualification }) {
   const owner = liveOwner(handle);
   const stable = owner.domain === "PRODUCTION" && owner.fullWorkflow && qualification === null
-    ? assertK1OwnedConfig(config) : assertPilotTestDayConfinement(config, qualification);
+    ? (assertOriginalProductionContinuation(handle, config), owner.config) : assertPilotTestDayConfinement(config, qualification);
   if (json(stable) !== json(owner.config) || owner.anchorConsumed) fail("DAY_ANCHOR_OWNERSHIP_CONSUMED_OR_FOREIGN");
   if (owner.observedPreclaim) verifyObservedOwnerPhase(owner, "ANCHOR_DIRECTORY_PREPARED");
   owner.anchorConsumed = true;
@@ -1170,6 +1184,44 @@ export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSh
   return Object.freeze({ ...ownerAssociation(owner), anchorClaimSha256: owner.anchorClaimSha256 });
 }
 
+/** Same private owner only; a caller cannot turn a generic ACTIVE invocation into a continuation. */
+export function assertOriginalProductionContinuation(handle, config, environment = null) {
+  const owner = liveOwner(handle), prepared = owner.productionPrepared;
+  if (owner.domain !== "PRODUCTION" || !owner.productionContinuation || !prepared
+    || ownerKeys.some(key => config[key] !== owner.config[key])
+    || environment !== null && prepared.environment !== environment) fail("DAY_K1_PRODUCTION_CONTINUATION_REQUIRED");
+  assertK1OwnedConfig(owner.config);
+  return ownerAssociation(owner);
+}
+export function originalProductionContinuationContext(handle) {
+  const owner = liveOwner(handle); assertOriginalProductionContinuation(handle, owner.config);
+  return Object.freeze({ evidenceRoot: owner.productionPrepared.evidenceRoot,
+    sourceCommit: owner.value.k1.ownedContext.projection.implementationCommit,
+    contextDigest: owner.value.k1.challenge.contextDigest,
+    selectionHash: owner.value.k1.ownedContext.projection.stageDigest,
+    manifestDigest: owner.value.k1.ownedContext.projection.manifestDigest });
+}
+function assertProductionContinuationCurrent(owner) {
+  assertOriginalProductionContinuation(owner.productionPrepared.ownerHandle, owner.config);
+  assertPresenceAttempt(owner.productionPrepared.presenceAttempt);
+  assertProductionK1ObservationCurrent(owner.productionPrepared, owner.productionObservation);
+  verifyK1ManagedBaseline(observedOwnerContext(owner));
+  if (hash(k1Ledger(owner.config)) !== owner.fullCompared.ledgerSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+}
+/** Fresh actual external observation after awaits. The following synchronous fence consumes no new permit. */
+export async function refreshOriginalProductionContinuation(handle) {
+  const owner = liveOwner(handle); assertOriginalProductionContinuation(handle, owner.config);
+  const prepared = owner.productionPrepared;
+  assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
+  const next = await collectProductionK1ExternalPreparation(prepared.root);
+  assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
+  const missing = next.missing.filter(code => !["PILOT_DAY_ALREADY_OWNED", "PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
+  if (missing.length || next.transitionFactsSha256 !== prepared.transitionFactsSha256
+    || next.transitionIdentitySha256 !== prepared.transitionIdentitySha256
+    || next.acquisitionLedgerSha256 !== owner.fullCompared.ledgerSha256
+    || next.config.configSha256 !== owner.config.configSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+  owner.productionObservation = next; assertProductionContinuationCurrent(owner);
+}
 // Fixed original-writer operations. Only a running authenticated confined TEST signing ticket
 // can arm these private owner fields; caller data never registers a baseline or writer identity.
 const signingOperations = new WeakMap();
@@ -1189,6 +1241,7 @@ function signingRecord(owner, binding) {
 export async function armPilotTestObservedSigning(ticket) {
   const original = await import("./freshness-pilot-environment.mjs");
   const context = await original.readOriginalPilotTestSigningContext(ticket), owner = liveOwner(context.owner);
+  if (owner.domain === "PRODUCTION" && (!owner.productionContinuation || context.domain !== "PRODUCTION")) fail("DAY_K1_SIGNING_PHASE_REFUSED");
   if (owner.testSigning || owner.observedPhase !== "FULL_RENEWAL_METER_BOUND" || !owner.fullCompared)
     fail("DAY_K1_SIGNING_PHASE_REFUSED");
   assertPilotTestComparedFullRenewal(context.owner, owner.fullCompared.binding, owner.fullCompared.comparison);
@@ -1310,6 +1363,7 @@ export function admitPilotTestObservedCustody(handle, ticket, request) {
   if (record.phase !== "REQUESTED" || request.index !== original.index || request.approvedAt !== original.approvedAt
     || request.proofAttemptId !== owner.meteredAttemptId || request.recordContractHash !== original.recordContractHash
     || json(request.bridge.document) !== json(original.bridge.document)) fail("DAY_K1_SIGNING_CUSTODY_REFUSED");
+  if (owner.domain === "PRODUCTION") assertProductionContinuationCurrent(owner);
   record.phase = "SIGNING";
 }
 export async function observePilotTestOriginalAcknowledgement(handle, ticket, receipt) {
@@ -1381,7 +1435,7 @@ export function completePilotTestObservedRenewalOutcome(operation,ticket) {
     sourceCommit:owner.testSigning.sourceCommit,civilDate:owner.files.civilDate,canonicalClaimSha256:owner.claimSha256,
     captureAttemptId:owner.meteredAttemptId,openingStarts:owner.testSigning.openingStarts,fullClosingStarts:rows.length,
     fullPrefixSha256:hash(ledger),fullAttemptMarker:marker[1]};
-  const fileName=path.join(owner.testSigning.fixtureRoot,"original-full-TEST-completion-prefix.json");
+  const fileName=path.join(owner.testSigning.fixtureRoot, owner.domain === "PRODUCTION" ? "original-full-production-completion-prefix.json" : "original-full-TEST-completion-prefix.json");
   const fd=fs.openSync(fileName,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
   try{fs.writeFileSync(fd,JSON.stringify(boundary)+"\n");fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
   owner.testSigning.fullBoundary=boundary;
@@ -1397,13 +1451,15 @@ export async function preparePilotTestObservedNativeRegistration(handle,anchor,d
     fail("DAY_K1_REGISTRATION_REFUSED");
   const operation=signingOperation(handle,"NATIVE_REGISTRATION",null,{startedAt:new Date().toISOString()}),pending=signingOperations.get(operation);
   try {
+    if (owner.domain === "PRODUCTION") await refreshOriginalProductionContinuation(handle);
     pending.reference=await prepareOriginalFullRegistrationReference({comparison:owner.fullCompared.comparison,
       directory:state.release,beforeFiles:[...pending.before]});
     assertPilotTestComparedFullRenewal(handle,owner.fullCompared.binding,owner.fullCompared.comparison);
-    const request={type:"ORIGINAL_REGISTRATION_REQUEST_TEST_ONLY",nonce:crypto.randomBytes(32).toString("hex"),
+    const request={type:owner.domain === "PRODUCTION" ? "ORIGINAL_REGISTRATION_REQUEST_PRODUCTION" : "ORIGINAL_REGISTRATION_REQUEST_TEST_ONLY",nonce:crypto.randomBytes(32).toString("hex"),
       contextDigest:state.contextDigest,parentPid:process.pid,runtimeRootHash:state.runtimeRootHash,sourceCommit:state.sourceCommit,
+      ...(owner.domain === "PRODUCTION" ? { runtimeRoot: state.runtimeRoot, stateRoot: owner.config.stateRoot } : {}),
       claimSha256:owner.claimSha256,releaseBundleHash:state.renewalReceipt.bundleCanonicalHash,releaseDirectory:state.release};
-    const bytes=Buffer.from(JSON.stringify(request)+"\n"),file=path.join(state.fixtureRoot,"original-full-TEST-registration-request.json");
+    const bytes=Buffer.from(JSON.stringify(request)+"\n"),file=path.join(state.fixtureRoot, owner.domain === "PRODUCTION" ? "original-full-production-registration-request.json" : "original-full-TEST-registration-request.json");
     const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
     try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
     const parent=fs.openSync(state.fixtureRoot,fs.constants.O_RDONLY);try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}
@@ -1411,6 +1467,20 @@ export async function preparePilotTestObservedNativeRegistration(handle,anchor,d
   }catch(error){abortPilotTestObservedSigningOperation(operation);throw error;}
 }
 
+/** Private original registrar request; returned data alone cannot authenticate a parent dispatch. */
+export function originalProductionRegistrationRequest(operation) {
+  const pending=pendingSigningOperation(operation,"NATIVE_REGISTRATION");
+  assertOriginalProductionContinuation(pending.handle,pending.owner.config);
+  if(!pending.request || pending.dispatched)fail("DAY_K1_PRODUCTION_REGISTRATION_REFUSED");
+  return pending.request;
+}
+export function assertOriginalProductionRegistrationDispatch(operation) {
+  const pending=pendingSigningOperation(operation,"NATIVE_REGISTRATION");
+  originalProductionRegistrationRequest(operation);
+  assertProductionContinuationCurrent(pending.owner);
+  pending.owner.fullCompared.checkEvidence(pending.owner.fullCompared.evidence);
+  pending.dispatched=true;
+}
 /** Preserve the already-finished original child before cleanup; owner loss cannot erase that fact. */
 export async function preservePilotTestOriginalRegistrationExecution(operation,result){
   const pending=signingOperations.get(operation);
@@ -1423,7 +1493,7 @@ export async function preservePilotTestOriginalRegistrationExecution(operation,r
     contextDigest:state.contextDigest,sourceCommit:state.sourceCommit,parentPid:process.pid,childPid:execution.pid,
     recordedAt:new Date().toISOString(),status:result.status,signal:result.signal??null,timedOut:result.timedOut===true,
     stdout:result.stdout,stderr:result.stderr,executionAuthority:false,counted:false};
-  const bytes=Buffer.from(JSON.stringify(value)+"\n"),file=path.join(state.fixtureRoot,"original-full-TEST-registration-execution.json");
+  const bytes=Buffer.from(JSON.stringify(value)+"\n"),file=path.join(state.fixtureRoot, pending.owner.domain === "PRODUCTION" ? "original-full-production-registration-execution.json" : "original-full-TEST-registration-execution.json");
   const fd=fs.openSync(file,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600);
   try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
   const parent=fs.openSync(state.fixtureRoot,fs.constants.O_RDONLY);try{fs.fsyncSync(parent);}finally{fs.closeSync(parent);}
@@ -1434,8 +1504,9 @@ export async function completePilotTestObservedNativeRegistration(operation,resu
   const pending=pendingSigningOperation(operation,"NATIVE_REGISTRATION"),owner=pending.owner,state=owner.testSigning;
   const {readOriginalPilotRegistrationExecution}=await import("./freshness-pilot-environment.mjs");
   const execution=readOriginalPilotRegistrationExecution(result,operation);
-  const frame=presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json"))?.value;
-  if(execution.status!==0||result.status!==0||result.timedOut||!frame||frame.type!=="ORIGINAL_REGISTRATION_CLOCK_FRAME_TEST_ONLY"
+  const production = owner.domain === "PRODUCTION";
+  const frame = production ? execution.frame : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json"))?.value;
+  if(execution.status!==0||result.status!==0||result.timedOut||!frame||frame.type!==(production ? "ORIGINAL_REGISTRATION_CLOCK_FRAME_PRODUCTION" : "ORIGINAL_REGISTRATION_CLOCK_FRAME_TEST_ONLY")
     ||frame.requestSha256!==pending.requestSha256||frame.nonce!==pending.request.nonce||frame.contextDigest!==state.contextDigest
     ||frame.parentPid!==process.pid||frame.childPid!==execution.pid||frame.runtimeRootHash!==state.runtimeRootHash
     ||frame.sourceCommit!==state.sourceCommit||frame.releaseBundleHash!==state.renewalReceipt.bundleCanonicalHash
@@ -1466,7 +1537,7 @@ export async function completePilotTestObservedNativeRegistration(operation,resu
   if(inventoryDigest(expected)!==inventoryDigest(current))fail("DAY_K1_REGISTRATION_FILES_REFUSED");
   owner.fullCompared.baseline.files=current;owner.fullCompared.baseline.logicalState=reference.expectedSql;
   owner.fullCompared.baseline.logicalStateSha256=hash(JSON.stringify(reference.expectedSql));
-  state.registered={summary:reference.summary,requestSha256:pending.requestSha256,frameSha256:presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
+  state.registered={summary:reference.summary,requestSha256:pending.requestSha256,frameSha256: production ? hash(JSON.stringify(frame)) : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
   state.pending=null;signingOperations.delete(operation);
 }
 /** First-profile promotion only: no prior current directory or supersession is silently admitted. */
@@ -1810,7 +1881,12 @@ export async function runProductionK1ObservedFullBoundary(root) {
   if (arguments.length !== 1) fail("DAY_K1_ROOT_ONLY_REQUIRED");
   return runProductionK1Boundary(root, true);
 }
-async function runProductionK1Boundary(root, fullWorkflow) {
+/** Fixed same-owner continuation. Existing claim and comparison entries retain their terminal stops. */
+export async function runProductionK1DayWorkflow(root) {
+  if (arguments.length !== 1) fail("DAY_K1_ROOT_ONLY_REQUIRED");
+  return runProductionK1Boundary(root, true, true);
+}
+async function runProductionK1Boundary(root, fullWorkflow, continuation = false) {
   let prepared = null, stable = null, ownerHandle = null, dispatchToken = null, environment = null;
   const diagnostic = extra => Object.freeze({ type: "pilot-k1-production-claim-boundary", status: "HOLD", code: 78,
     counted: false, executionAuthority: false, launchAllowed: false, anchorContinuationAllowed: false,
@@ -1925,11 +2001,31 @@ async function runProductionK1Boundary(root, fullWorkflow) {
     advanceK1ManagedBaseline(prepared, [[owner.files.claim, claim]], [owner.files.cycles]);
     owner.observedPreclaim = prepared.observedBaseline; owner.observedPhase = "CANONICAL_CLAIM";
     if (fullWorkflow) {
-      owner.fullWorkflow = true; owner.productionPrepared = prepared; prepared.ownerHandle = ownerHandle;
+      owner.fullWorkflow = true; owner.productionContinuation = continuation; owner.productionPrepared = prepared; prepared.ownerHandle = ownerHandle; prepared.environment = environment;
       prepared.evidenceRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-production-full-unqualified-")));
       const day = await runRecordedPilotDay({ config: stable, dayOwnership: ownerHandle, execute: async ({ recordProgress }) => {
         await refreshProductionK1Prepared(prepared);
         await recordProgress({ step: CYCLE_STEPS[0], evidence: { ledgerPrefixSha256: prepared.ownedContext.ledgerPrefixSha256 } });
+        if (continuation) {
+          const renewal = await import("./freshness-pilot-anchor-renewal.mjs");
+          const renewed = await renewal.renewConfiguredPilotAnchor({ root, environment, dayOwnership: ownerHandle,
+            expectedConfigSha256: stable.configSha256 });
+          if (renewed.code !== 0) return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
+            completedSteps: [CYCLE_STEPS[0]], stoppedAt: renewed.stoppedAt, detail: renewed.reason ?? null,
+            code: 78, counted: false, verdict: null, anchorReceipt: renewed };
+          await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: renewed.receipt } });
+          const original = await import("./freshness-pilot-environment.mjs");
+          const daily = original.bindDailyCycleEnvironment({ config: initial.config, root, dayOwnership: ownerHandle });
+          const registered = await daily.registerAnchor({ anchor: renewed });
+          if (registered.status !== 0) fail("DAY_K1_PRODUCTION_REGISTRATION_REFUSED");
+          await recordProgress({ step: CYCLE_STEPS[2], evidence: { status: 0, anchorReceipt: renewed.receipt } });
+          // Native intake changes the local six-field tuple. It creates no Worker expectation or adoption.
+          // The Worker witness still derives recordControl from its independently deployed static environment.
+          return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
+            completedSteps: CYCLE_STEPS.slice(0, 3), stoppedAt: "LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",
+            code: 78, counted: false, verdict: null, anchorReceipt: renewed.receipt,
+            localRegistration: registered, privateOwnerClosed: true };
+        }
         preparePilotTestObservedAnchorDirectory(ownerHandle);
         const association = consumePilotTestAnchorOwnership({ handle: ownerHandle, config: stable, qualification: null });
         createPilotTestObservedAnchorSubclaim(ownerHandle, { schemaVersion: 2, type: "pilot-anchor-day-claim",

@@ -202,7 +202,7 @@ export async function prepareOriginalPilotProductionFullEnvironment(environment)
 }
 export function inspectOriginalPilotProductionFullBinding(binding){
   const state=fullBindings.get(binding);
-  if(!state||!["PRODUCTION_FULL_CLOSED","PRODUCTION_FULL_ATTEMPTED"].includes(state.phase))fail("ORIGINAL_PRODUCTION_FULL_BINDING_REQUIRED");
+  if(!state||!["PRODUCTION_FULL_CLOSED","PRODUCTION_FULL_ATTEMPTED","FULL_RENEWAL_HANDOFF","FULL_RENEWAL_ASSEMBLY","FULL_RENEWAL_SPENT"].includes(state.phase))fail("ORIGINAL_PRODUCTION_FULL_BINDING_REQUIRED");
   return state.metadata;
 }
 export function recheckOriginalPilotProductionFullBinding(binding){
@@ -232,9 +232,18 @@ export async function prepareOriginalPilotTestFullSigningEnvironment(environment
 /** Only the actual live configured ticket can expose this fixed TEST owner association. */
 export async function readOriginalPilotTestSigningContext(ticket) {
   const { active, state } = await originalRenewalTicketState(ticket);
-  if (!state.signingTest || state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalTicket !== ticket)
+  if ((!state.signingTest && !active.production) || state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalTicket !== ticket)
     fail("ORIGINAL_FULL_SIGNING_TICKET_REQUIRED");
-  return { owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
+  if (active.production) {
+    const ownership = await import("./freshness-pilot-day-state.mjs");
+    const owned = ownership.originalProductionContinuationContext(active.dayOwnership);
+    return { domain: "PRODUCTION", owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
+      ...state.signingInputs, registrationTest: true, fixtureRoot: owned.evidenceRoot, contextDigest: owned.contextDigest,
+      runtimeRoot: state.metadata.runtimeRoot, runtimeRootHash: state.metadata.runtimeRootHash, openingStarts: state.metadata.openingStarts,
+      sourceCommit: owned.sourceCommit, selectionHash: owned.selectionHash, manifestDigest: owned.manifestDigest,
+      scopedOwnerSha256: null, descriptorSha256: state.descriptor.descriptorSha256, currentDirectory: state.descriptor.anchors.currentDirectory };
+  }
+  return { domain: "TEST", owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
     ...state.signingInputs, registrationTest:state.registrationTest===true,
     fixtureRoot:path.dirname(state.metadata.fullEvidence.contextFile),contextDigest:state.metadata.fullEvidence.contextDigest,
     runtimeRoot:state.metadata.runtimeRoot,runtimeRootHash:state.metadata.runtimeRootHash,openingStarts:state.metadata.openingStarts,
@@ -250,12 +259,12 @@ export async function prepareOriginalPilotTestFullRegistrationEnvironment(enviro
 }
 export async function retainOriginalPilotTestRegistrationAssembly(ticket,assembly) {
   const {active,state}=await originalRenewalTicketState(ticket);
-  if(!state.registrationTest||!active.registrationTest||state.registrationAssembly||!assembly?.verified)fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
+  if((!state.registrationTest&&!active.production)||(!active.registrationTest&&!active.production)||state.registrationAssembly||!assembly?.verified)fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
   state.registrationAssembly=assembly;
 }
 export async function takeOriginalPilotTestRegistrationAssembly(environment,owner,result) {
   const state=originalEnvironments.get(environment);
-  if(!state?.registrationTest||state.normalRenewalResult!==result||state.dayOwnership!==owner||!state.registrationAssembly||state.registrationAssemblyTaken)
+  if((!state?.registrationTest&&!state?.productionContinuation)||state.normalRenewalResult!==result||state.dayOwnership!==owner||!state.registrationAssembly||state.registrationAssemblyTaken)
     fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
   const {assertOriginalFullNormalRenewalResult}=await import("./freshness-k1-full-native-views.mjs");
   assertOriginalFullNormalRenewalResult(result,state.comparison);
@@ -270,7 +279,7 @@ export function readOriginalPilotTestAcknowledgement(ticket, receipt) {
 }
 export function readOriginalPilotTestCompletedSignatures(environment) {
   const state = originalEnvironments.get(environment);
-  return state?.signingTest ? state.signedFacts.map(fact => ({ surfaceId: "REWARDS_CATALOG", recordId: fact.recordId })) : [];
+  return state?.signingTest || state?.productionContinuation ? state.signedFacts.map(fact => ({ surfaceId: "REWARDS_CATALOG", recordId: fact.recordId })) : [];
 }
 export function assertOriginalPilotTestFullEnvironmentPair(environment, capture) {
   if (!originalEnvironments.has(environment) || originalEnvironments.get(environment) !== originalCaptures.get(capture))
@@ -278,7 +287,7 @@ export function assertOriginalPilotTestFullEnvironmentPair(environment, capture)
 }
 export function isOriginalPilotTestFullRenewalBinding(binding) {
   const state = fullBindings.get(binding);
-  return state?.normalRenewal === true && state.phase === "FULL_ATTEMPTED";
+  return state?.normalRenewal === true && ["FULL_ATTEMPTED", "PRODUCTION_FULL_ATTEMPTED"].includes(state.phase);
 }
 export function hasOriginalPilotTestFullRenewalHandoff(environment, owner) {
   const state = originalEnvironments.get(environment);
@@ -290,7 +299,8 @@ export async function readOriginalPilotTestFullRenewalHandoff(environment, owner
   if (!hasOriginalPilotTestFullRenewalHandoff(environment, owner)) fail("ORIGINAL_FULL_RENEWAL_HANDOFF_REQUIRED");
   const ownership = await import("./freshness-pilot-day-state.mjs");
   ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
-  return Object.freeze({ comparison: state.comparison, signingTest: state.signingTest === true, registrationTest:state.registrationTest===true });
+  return Object.freeze({ comparison: state.comparison, signingTest: state.signingTest === true,
+    registrationTest: state.registrationTest === true, production: state.productionContinuation === true });
 }
 async function originalRenewalTicketState(ticket) {
   const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
@@ -325,7 +335,7 @@ export async function retainOriginalPilotTestFullRenewalResult(environment, owne
     fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
   const { assertOriginalFullNormalRenewalResult } = await import("./freshness-k1-full-native-views.mjs");
   assertOriginalFullNormalRenewalResult(result, state.comparison);
-  if ((state.signingTest ? result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY" || result.signatures !== 2 || result.nativeReaderAccepted !== true
+  if (((state.signingTest || state.productionContinuation) ? result?.type !== (state.productionContinuation ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_PRODUCTION" : "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY") || result.signatures !== 2 || result.nativeReaderAccepted !== true
       : result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY" || result.unsignedBindings !== 2)
     || result.predictedSqlOnly !== true || result.executionAuthority !== false) fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
   const ownership = await import("./freshness-pilot-day-state.mjs");
@@ -703,8 +713,12 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
       }
       if (closedTest) {
         state.result = await (fullTest || productionFull ? ownership.completePilotK1OriginalFull : ownership.completePilotK1OriginalStartup)(dayOwnership, state.binding, request, result);
-        if (productionFull) return state.result;
-        if (fullTest && state.normalRenewal === true) {
+        if (productionFull && state.result.status !== "COMPARED_PRIVATE_CONTINUATION") return state.result;
+        if (productionFull) {
+          ownership.assertOriginalProductionContinuation(dayOwnership, state.config, state.environment);
+          state.productionContinuation = true; state.normalRenewal = true; state.signedFacts = [];
+        }
+        if ((fullTest || productionFull) && state.normalRenewal === true) {
           const comparison = ownership.readPilotTestComparedFullRenewal(dayOwnership, state.binding);
           const { normalizeOriginalFullComparedCapture } = await import("./freshness-k1-full-native-views.mjs");
           const normalized = await normalizeOriginalFullComparedCapture({ comparison, latestBefore,
@@ -992,7 +1006,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
       captureAttempt,
       latestPublishedFullAttemptId: () => {
         const state = originalCaptures.get(captureAttempt);
-        if (state?.phase === "CLOSED" || state?.phase === "FULL_CLOSED") return state.metadata.latestBefore;
+        if (["CLOSED", "FULL_CLOSED", "PRODUCTION_FULL_CLOSED"].includes(state?.phase)) return state.metadata.latestBefore;
         return currentQueries().latestPublishedFullAttemptId();
       },
       publishedFullAttemptsSince: (instant) => currentQueries().publishedFullAttemptsSince(instant),
@@ -1008,10 +1022,11 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
       recordJudgeSign: (request) => {
         const state = originalCaptures.get(captureAttempt);
         if (!state || state.phase === "OPEN") return recordJudgeSign(request);
-        if (!state.signingTest || state.phase !== "FULL_RENEWAL_ASSEMBLY" || !state.renewalTicket)
+        if ((!state.signingTest && !state.productionContinuation) || state.phase !== "FULL_RENEWAL_ASSEMBLY" || !state.renewalTicket)
           fail("ORIGINAL_STARTUP_CONNECTION_HELD");
         return (async () => {
         const ticket = state.renewalTicket, ownership = await import("./freshness-pilot-day-state.mjs");
+        if (state.productionContinuation) await ownership.refreshOriginalProductionContinuation(state.dayOwnership);
         ownership.admitPilotTestObservedCustody(state.dayOwnership, ticket, request);
         try {
           const ack = await recordJudgeSign(request), bytes = Buffer.from(JSON.stringify(ack, null, 2) + "\n");
@@ -1020,7 +1035,9 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
           // Record actual completed crypto before any later observation/persistence failure.
           state.signedFacts.push(fact); originalAcknowledgements.set(receipt, fact);
           await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
-          const root = path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root, "original-full-TEST-judge-ack-" + request.index + ".json");
+          const root = state.productionContinuation ? ownership.originalProductionContinuationContext(state.dayOwnership).evidenceRoot
+            : path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root,
+              (state.productionContinuation ? "original-full-production-judge-ack-" : "original-full-TEST-judge-ack-") + request.index + ".json");
           const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
           try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
           const parent = fs.openSync(root, fs.constants.O_RDONLY);
@@ -1033,7 +1050,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     });
     const original = typeof qualification?.captureAttempt === "function" ? null : originalCaptures.get(captureAttempt);
     if (original && original.descriptor === descriptor && original.config === config && original.ledger === ledger)
-      { originalEnvironments.set(environment, original); original.renewalRoot=root;
+      { originalEnvironments.set(environment, original); original.renewalRoot=root; original.environment=environment;
         const digest = value => crypto.createHash("sha256").update(JSON.stringify(value, null, 2) + "\n").digest("hex");
         original.signingInputs = { planSha256: digest(plan), guidanceSha256: digest(descriptor.guidance), stagingDirectory: descriptor.anchors.stagingDirectory }; }
     return environment;
@@ -1055,6 +1072,36 @@ function spawnCollect(command, args, { cwd, env, timeoutMs }) {
   });
 }
 
+async function spawnOriginalProductionRegistration(operation, descriptor, staged, environmentVariables) {
+  const ownership=await import("./freshness-pilot-day-state.mjs");
+  const request=ownership.originalProductionRegistrationRequest(operation);
+  const { readK1ProductionFullPackage }=await import("./freshness-k1-production-full-package.mjs");
+  if((await readK1ProductionFullPackage(descriptor.runtime.root)).runtimeRootHash!==request.runtimeRootHash)
+    fail("ORIGINAL_PRODUCTION_REGISTRATION_PACKAGE_CHANGED");
+  // Import/setup awaits have ended before the private freshness check and synchronous spawn fence.
+  const handle=originalRegistrationOwners.get(operation);
+  if(!handle)fail("ORIGINAL_PRODUCTION_REGISTRATION_REQUIRED");
+  await ownership.refreshOriginalProductionContinuation(handle);
+  const env={...environmentVariables,CC_K1_ORIGINAL_REGISTRATION_PRODUCTION:JSON.stringify(request)};
+  if(Object.keys(env).some(key=>key.startsWith("CC_") && /TEST|PROFILE|OVERLAY/.test(key)))fail("ORIGINAL_PRODUCTION_REGISTRATION_REQUIRED");
+  return new Promise(resolve=>{
+    ownership.assertOriginalProductionRegistrationDispatch(operation);
+    const child=spawn(process.execPath,["--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),
+      path.join(descriptor.runtime.root,"tools/sync-record-release.mjs"),"--release",staged,
+      "--expected-app-commit",descriptor.appSnapshotCommit,"--max-age-seconds",String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
+      {cwd:descriptor.runtime.root,env,stdio:["ignore","pipe","pipe","ipc"]});
+    let stdout="",stderr="",frame=null,count=0,timedOut=false,protocolError=null;
+    const stop=()=>{protocolError="ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED";child.kill("SIGKILL");};
+    const timer=setTimeout(()=>{timedOut=true;child.kill("SIGKILL");},120000);
+    child.stdout.on("data",bytes=>{stdout+=bytes;if(Buffer.byteLength(stdout)+Buffer.byteLength(stderr)>4*1024*1024)stop();});
+    child.stderr.on("data",bytes=>{stderr+=bytes;if(Buffer.byteLength(stdout)+Buffer.byteLength(stderr)>4*1024*1024)stop();});
+    child.on("message",(message,handle)=>{count++;if(handle||count!==1||Buffer.byteLength(JSON.stringify(message))>16384){handle?.destroy?.();stop();}else frame=message;});
+    child.on("error",()=>{protocolError="ORIGINAL_PRODUCTION_REGISTRATION_SPAWN_REFUSED";});
+    child.on("close",(status,signal)=>{clearTimeout(timer);resolve({status,signal,stdout,stderr,pid:child.pid,timedOut,
+      registrationFrame:frame,registrationProtocolError:protocolError,registrationFrameCount:count});});
+  });
+}
+const originalRegistrationOwners=new WeakMap();
 /**
  * Register a renewed anchor, then promote it to the one directory the scoped run reads.
  *
@@ -1075,13 +1122,18 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
     fail("ANCHOR_NOT_FROM_THIS_ENVIRONMENT", "the anchor was not assembled into this environment's staging directory");
   }
   if(ownership)registrationOperation=await ownership.preparePilotTestObservedNativeRegistration(dayOwnership,anchor,descriptor);
-  const result = await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
+  const production = dayOwnership !== null && (()=>{try{ownership.originalProductionContinuationContext(dayOwnership);return true;}catch{return false;}})();
+  if(production)originalRegistrationOwners.set(registrationOperation,dayOwnership);
+  const result = production ? await spawnOriginalProductionRegistration(registrationOperation,descriptor,staged,environmentVariables)
+    : await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
     "--release", staged, "--expected-app-commit", descriptor.appSnapshotCommit,
     "--max-age-seconds", String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
   { cwd: descriptor.runtime.root, env: environmentVariables, timeoutMs: 120_000 });
   let evidenceFailure=null;
   if(registrationOperation){
-    originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status});
+    originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status,
+      ...(production ? {frame: result.registrationFrame} : {})});
+    if(production && (result.registrationProtocolError || result.registrationFrameCount !== 1)) fail("ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED");
     try{await ownership.preservePilotTestOriginalRegistrationExecution(registrationOperation,result);}
     catch(error){
       if(result.status===0)throw error;

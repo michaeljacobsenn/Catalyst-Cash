@@ -16,6 +16,7 @@ const IMPLEMENTATION = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const PACKAGED = path.basename(path.dirname(fileURLToPath(import.meta.url))) === "lib";
 const CLOSURE = Object.freeze({
   "freshness-k1-production-full-observer.mjs": "k1-production-full-observer.mjs",
+  "freshness-k1-production-registration-observer.mjs": "k1-production-registration-observer.mjs",
   "freshness-k1-production-full-package.mjs": "freshness-k1-production-full-package.mjs",
   "freshness-k1-original-full-mechanics.mjs": "freshness-k1-original-full-mechanics.mjs",
   "freshness-k1-original-full-input-contract.mjs": "freshness-k1-original-full-input-contract.mjs",
