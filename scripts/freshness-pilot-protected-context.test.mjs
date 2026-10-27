@@ -307,6 +307,23 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
     expect(second).toMatchObject({ protectedContextQualified: false, executionAuthority: false, claimAllowed: false });
   }, 30000);
 
+  it("C216 association masks only the adoption entry and detects unrelated root changes", async () => {
+    const origin = async () => inspectProtectedPreclaimObservationOrigin(await run());
+    const first = await origin(), adoption = path.join(f.root, "pilot-worker-expected-adoption.json");
+    expect(first.associationIdentitySha256).toMatch(/^[a-f0-9]{64}$/);
+    write(adoption, "TEST unsigned packet placeholder; no adoption authority\n");
+    restorations.push(() => fs.unlinkSync(adoption));
+    const changedPacket = await origin();
+    expect(changedPacket.associationIdentitySha256).toBe(first.associationIdentitySha256);
+    expect(changedPacket.externalIdentitySha256).not.toBe(first.externalIdentitySha256);
+    const unrelated = path.join(f.root, "C216-unrelated-entry");
+    write(unrelated, "An unrelated root entry is not an adoption transition.\n");
+    restorations.push(() => fs.unlinkSync(unrelated));
+    const changedRoot = await origin();
+    expect(changedRoot.associationIdentitySha256).not.toBe(changedPacket.associationIdentitySha256);
+    expect(changedRoot).toMatchObject({ protectedContextQualified: false, executionAuthority: false, claimAllowed: false });
+  }, 30000);
+
   it("C202 revalidates exact original input custody when a later consumer checks origin", async () => {
     const observed = await run();
     replace(f.configuration.ledgerPath, Buffer.concat([fs.readFileSync(f.configuration.ledgerPath), Buffer.from("\n")]));
