@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { sha256Canonical, sha256Bytes } from './catalog-maintenance-adapter-contracts.mjs';
+import { captureExactInputs } from './freshness-exact-tuple.mjs';
 
 // Tooling evolves separately; product bytes remain the exact approved snapshot.
 export function verifyFrozenPilotApplication({ checkout, manifest, implementation }) {
@@ -18,6 +19,14 @@ export function verifyFrozenPilotApplication({ checkout, manifest, implementatio
   }
   const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ...productRoots], { cwd: implementation, env, encoding: 'utf8' }).trim();
   if (untracked) throw new TypeError('untracked application source is outside the frozen snapshot');
+  if (manifest.schemaVersion === 2 && manifest.preparationQualification?.builder === 'option-b-current-inventory-admission-preparation/v2') {
+    const input = captureExactInputs(root, manifest.applicationSnapshotCommit);
+    const expected = { baseCommit: input.commit, sourceTree: input.tree,
+      qualification: 'CLEAN_COMMITTED_SOURCE', sourceDigest: input.digest };
+    if (sha256Canonical(manifest.applicationSnapshot) !== sha256Canonical(expected))
+      throw new TypeError('frozen current341 application snapshot mismatch');
+    return { checkout: root, applicationSnapshotCommit: input.commit, productBytesCompatible: true, clean: true };
+  }
   const files = manifest.applicationSnapshot.overlayFiles;
   for (const [name, expected] of Object.entries(files)) {
     const file = path.join(root, name), stat = fs.lstatSync(file);

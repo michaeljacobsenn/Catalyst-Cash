@@ -44,6 +44,7 @@ function selectorProgram(dependencies) {
   return SELECTOR_MODULE;
 }
 const SUCCESSOR_BUILDER = 'option-b-pilot-manifest-successor/v1';
+const CURRENT341_ADMISSION_BUILDER = 'option-b-current-inventory-admission-preparation/v2';
 // Evidence a successor manifest may rest on in operation. TEST evidence (and any other label) never qualifies.
 const OPERATIONAL_EVIDENCE = new Set(['ACCOUNTED_V6', 'RETAINED_V5_BASIS', 'MIXED_ACCOUNTED_V6_AND_RETAINED_V5_BASIS']);
 export function requireReconciledOperationalPreparation(manifest) {
@@ -56,6 +57,20 @@ export function requireReconciledOperationalPreparation(manifest) {
     // A historical manifest: the ten-record builder's own shape, and nothing a successor would add.
     if (manifest.evidenceAuthority !== undefined || manifest.selectedRecords?.some((record) => record.currentSemanticEvidence !== undefined)
       || !isExactA6PilotScope('EXACT_TEN_RECORD_CAPTURE', manifest.selectedRecords?.map((record) => record.recordId))) fail('UNRESOLVED_SEMANTIC_CLAIM_BINDING');
+    return;
+  }
+  // A current341 artifact remains inactive and grants zero STARTs. Its entire
+  // fixed-foundation/current-source reconstruction is separately required by production staging.
+  if (preparation.builder === CURRENT341_ADMISSION_BUILDER) {
+    if (manifest.schemaVersion !== 2 || manifest.deliveryTarget !== 'LOCAL_SUPERVISED_PILOT_ADMISSION'
+      || manifest.authorityStatus !== 'INACTIVE_NO_EXECUTION_AUTHORITY' || manifest.operationallyReady !== false
+      || manifest.evidenceAuthority !== 'RETAINED_V5_BASIS' || manifest.accounting?.grantedStarts !== 0
+      || manifest.accounting.capacityStatus !== 'EXPIRED' || manifest.executionPreparation?.executionAuthority !== false
+      || manifest.testDerivation !== undefined || preparation.authorizedStarts !== 0
+      || !Array.isArray(manifest.selectedRecords) || manifest.selectedRecords.some(record => record.currentSemanticEvidence?.test !== false)
+      || preparation.pilotScope !== 'EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY'
+      || !isExactA6PilotScope(preparation.pilotScope, manifest.selectedRecords.map(record => record.recordId)))
+      fail('CURRENT341_ADMISSION_PREPARATION_INVALID');
     return;
   }
   // A successor manifest (review PR3, TEST-acceptance defect): never TEST evidence, never a TEST delivery target, every
@@ -191,7 +206,10 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
       || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
       || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
   }
-  if (manifest.preparationQualification?.builder !== undefined) {
+  if (production && manifest.preparationQualification?.builder === CURRENT341_ADMISSION_BUILDER) {
+    const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
+    await validateCurrent341AdmissionPreparation({ bytes: readRegular(manifestFile), applicationRoot: frozenApp, runtimeRoot: candidateRoot });
+  } else if (manifest.preparationQualification?.builder !== undefined) {
     // After the pin comparison above (which refuses a self-consistent manifest with an unpinned input on its own), a
     // successor manifest is re-validated from its recorded inputs: its ledger baseline against the approved ledger,
     // every production acquisition block against that ledger, its snapshot boundary, and its non-TEST evidence.
@@ -204,7 +222,7 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
   const fullBytes = readRegular(fullPlist), full = parsePlist(fullBytes);
   if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
   validateFullConfiguration(full, prior.root);
-  const dependencies = Object.fromEntries(['scripts/freshness-k1-production-full-package.mjs', 'scripts/freshness-k1-production-full-observer.mjs', 'scripts/freshness-k1-production-scoped-observer.mjs', 'scripts/freshness-k1-production-scoped-preload.mjs', 'scripts/freshness-k1-production-observer-route.mjs', 'scripts/freshness-k1-production-registration-observer.mjs', 'scripts/freshness-k1-original-full-mechanics.mjs', 'scripts/freshness-k1-original-full-input-contract.mjs', 'scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
+  const dependencies = Object.fromEntries(['scripts/option-b-current-inventory-operational.mjs', 'scripts/freshness-k1-production-full-package.mjs', 'scripts/freshness-k1-production-full-observer.mjs', 'scripts/freshness-k1-production-scoped-observer.mjs', 'scripts/freshness-k1-production-scoped-preload.mjs', 'scripts/freshness-k1-production-observer-route.mjs', 'scripts/freshness-k1-production-registration-observer.mjs', 'scripts/freshness-k1-original-full-mechanics.mjs', 'scripts/freshness-k1-original-full-input-contract.mjs', 'scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
     'scripts/disposable-governed-tuple.mjs',
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
@@ -289,8 +307,13 @@ export async function verifyExecutableSelection(directory) {
   verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
   if (productionPackage) {
     requireReconciledOperationalPreparation(manifest);
-    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
-    await validateSuccessorPilotManifest(manifest);
+    if (manifest.preparationQualification?.builder === CURRENT341_ADMISSION_BUILDER) {
+      const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
+      await validateCurrent341AdmissionPreparation({ bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot });
+    } else {
+      const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
+      await validateSuccessorPilotManifest(manifest);
+    }
     for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
       const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
       if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected)

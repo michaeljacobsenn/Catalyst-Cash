@@ -1,5 +1,6 @@
 // Reconstructed current341 basis only. No source acquisition, signing, selection or live authority.
 import fs from "node:fs";
+import { types } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256Bytes, sha256Canonical, exactKeys, isCanonicalIso } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -141,4 +142,138 @@ export async function validateCurrent341OperationalBasis(bytes, { frozenRoot, ma
   return Object.freeze({ type: "verified-inactive-current341-operational-basis",
     manifestDigest, recordInventory: pilotInventoryContract(manifest), authorizedStarts: 0,
     operationallyReady: false, operationalAuthorization: false, domain: "OFFLINE_QUALIFICATION_ONLY" });
+}
+
+
+// The accepted reconciliation stays an inactive historical basis. Current admission
+// preparation binds it to today's exact source/package and actual ledger prefix;
+// it issues no grant, source proof, signature, selection, claim or activation.
+export const CURRENT341_ADMISSION_PREPARATION_BUILDER = "option-b-current-inventory-admission-preparation/v2";
+const ACCEPTED_CURRENT341_BASIS = Object.freeze({
+  commit: "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8",
+  manifestSha256: "0be68e31711d1c79f8af98d49aaa365ddfb181dddb7166e3b43b0c99ab00afc7",
+  manifestDigest: "dface475b6ae18d6bfb3a33de924c96a6516db595496a9886c69ed7b419a4cb6",
+});
+function admissionParameters(input, fields) {
+  if (!input || typeof input !== "object" || types.isProxy(input)
+    || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const descriptors = Object.getOwnPropertyDescriptors(input), names = Reflect.ownKeys(descriptors);
+  if (names.some(name => typeof name !== "string") || names.sort().join() !== [...fields].sort().join()
+    || names.some(name => !descriptors[name].enumerable || !Object.hasOwn(descriptors[name], "value")))
+    fail("ADMISSION_OWN_DATA_REQUIRED");
+  return Object.fromEntries(names.map(name => [name, descriptors[name].value]));
+}
+function admissionBytes(file, maximum = 4 * 1024 * 1024) {
+  if (typeof file !== "string" || !path.isAbsolute(file) || path.resolve(file) !== file
+    || fs.realpathSync(file) !== file) fail("ADMISSION_PATH_REFUSED");
+  const before = fs.lstatSync(file, { bigint: true });
+  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n
+    || before.uid !== BigInt(process.getuid()) || before.mode & 0o022n || before.size > BigInt(maximum))
+    fail("ADMISSION_FILE_REFUSED");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true }), value = fs.readFileSync(fd), after = fs.lstatSync(file, { bigint: true });
+    for (const key of ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"])
+      if (opened[key] !== before[key] || after[key] !== before[key]) fail("ADMISSION_FILE_CHANGED");
+    if (BigInt(value.length) !== before.size) fail("ADMISSION_FILE_CHANGED");
+    return value;
+  } finally { fs.closeSync(fd); }
+}
+function admissionPrefix(bytes, starts) {
+  if (!Number.isSafeInteger(starts) || starts < 884) fail("ADMISSION_BASELINE_REFUSED");
+  let end = 0;
+  for (let index = 0; index < starts; index++) {
+    const next = bytes.indexOf(10, end);
+    if (next < 0) fail("ADMISSION_BASELINE_REFUSED");
+    end = next + 1;
+  }
+  return bytes.subarray(0, end);
+}
+async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, runtimeRoot, preparedAt }, recordedBaseline = null) {
+  if (!isCanonicalIso(preparedAt) || Date.parse(preparedAt) > Date.now()) fail("ADMISSION_TIME_REFUSED");
+  const retainedBytes = admissionBytes(basisManifestFile, 256 * 1024), retained = JSON.parse(retainedBytes);
+  if (sha256Bytes(retainedBytes) !== ACCEPTED_CURRENT341_BASIS.manifestSha256
+    || retained.manifestDigest !== ACCEPTED_CURRENT341_BASIS.manifestDigest
+    || retained.preparationQualification?.builder !== CURRENT341_OPERATIONAL_BASIS_BUILDER
+    || retained.deliveryTarget !== "OFFLINE_QUALIFICATION_ONLY"
+    || retained.authorityStatus !== "INACTIVE_NO_EXECUTION_AUTHORITY" || retained.operationallyReady !== false
+    || retained.accounting?.grantedStarts !== 0 || Date.parse(preparedAt) < Date.parse(retained.preparedAt))
+    fail("ADMISSION_ACCEPTED_BASIS_REQUIRED");
+  const tuple = JSON.parse(admissionBytes(path.join(runtimeRoot, "lib/local-maintenance-inputs.json")));
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot });
+  if (tuple.application.commit !== ACCEPTED_CURRENT341_BASIS.commit
+    || tuple.application.tree !== retained.applicationSnapshot.sourceTree
+    || tuple.application.digest !== retained.applicationSnapshot.sourceDigest) fail("ADMISSION_APPLICATION_CHANGED");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(runtimeRoot, { exactTuple: tuple, applicationRoot });
+  const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+  const { verifyLedgerBaseline } = await import("./option-b-pilot-package-successor.mjs");
+  if (retained.accounting.ledgerPath !== APPROVED_ACQUISITION_LEDGER) fail("ADMISSION_LEDGER_SUBSTITUTED");
+  const ledger = admissionBytes(APPROVED_ACQUISITION_LEDGER), rows = ledger.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  if (ledger.at(-1) !== 10 || rows.some(row => row.type !== "START") || rows.length < 884 || rows.length > 913)
+    fail("ADMISSION_LEDGER_REFUSED");
+  const full884 = admissionPrefix(ledger, 884);
+  if (full884.length !== retained.accounting.baselineLedgerBytes
+    || sha256Bytes(full884) !== retained.accounting.baselineLedgerHash) fail("ADMISSION_FULL884_PREFIX_CHANGED");
+  const starts = recordedBaseline ?? rows.length, prefix = admissionPrefix(ledger, starts);
+  const state = verifyLedgerBaseline({ starts, prefixSha256: sha256Bytes(prefix), ledgerPath: APPROVED_ACQUISITION_LEDGER });
+  // The generic reader's historical600 grant is not an effective grant at884.
+  // Only its complete actual accounting is consumed; independent current authority remains mandatory.
+  if (state.starts !== rows.length || state.starts - starts > retained.accounting.maximumPilotStarts
+    || starts + retained.accounting.maximumPilotStarts > 913) fail("ADMISSION_LEDGER_ENVELOPE_REFUSED");
+  const catalogBytes = read("public/data/catalog.json"), plan = await buildCatalogRecordWatchPlan({ root: ROOT, generatedAt: preparedAt });
+  if (sha256Bytes(catalogBytes) !== retained.inputs.catalogSha256) fail("ADMISSION_CATALOG_CHANGED");
+  const reconciled = reconcileCurrent341Records({ catalog: JSON.parse(catalogBytes), plan, foundation: retained });
+  const runtimeInputs = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS).map(([runtimeFile, sourceFile]) => {
+    const expected = sha256Bytes(executableInputSourceBytes(runtimeFile, read(sourceFile)));
+    if (sha256Bytes(admissionBytes(path.join(runtimeRoot, runtimeFile))) !== expected) fail("ADMISSION_RUNTIME_INPUT_CHANGED");
+    return [sourceFile, expected];
+  }));
+  const { manifestDigest: _retainedDigest, ...body } = structuredClone(retained);
+  Object.assign(body, {
+    preparedAt, deliveryTarget: "LOCAL_SUPERVISED_PILOT_ADMISSION",
+    selectedRecords: reconciled.selectedRecords, sourceGroups: reconciled.sourceGroups,
+    admissionBasis: { manifestFile: basisManifestFile, manifestSha256: ACCEPTED_CURRENT341_BASIS.manifestSha256,
+      manifestDigest: ACCEPTED_CURRENT341_BASIS.manifestDigest, domain: "RETAINED_INACTIVE_RECONCILIATION_NOT_CURRENT_SOURCE_PROOF" },
+    executionPreparation: { runtimeRootHash: packaged.runtimeRootHash, observationProtocolHash: packaged.observationProtocolHash,
+      sourceRootHash: packaged.sourceRootHash, executionAuthority: false },
+    preparationQualification: { ...body.preparationQualification, builder: CURRENT341_ADMISSION_PREPARATION_BUILDER,
+      currentSelectedRecordsHash: sha256Canonical(reconciled.selectedRecords), sourceGroupsHash: sha256Canonical(reconciled.sourceGroups) },
+    accounting: { ...body.accounting, baselineStarts: starts, baselineLedgerHash: sha256Bytes(prefix), baselineLedgerBytes: prefix.length,
+      fullCurrentUsage: { ...body.accounting.fullCurrentUsage, domain: "ACTUAL_LEDGER_PREFIX_AT_PREPARATION_NO_GRANT_RESOLUTION",
+        starts, bytes: prefix.length, sha256: sha256Bytes(prefix) }, operatingCeiling: 913,
+      operatingCeilingStatus: "EXISTING_CEILING_NOT_ACTIVE_SOURCE_PERMISSION" },
+    localMaintenanceTuple: exactTupleReference(tuple),
+    inputs: { ...body.inputs, executableWatcherInputs: runtimeInputs,
+      executableWatcherPatchSha256: sha256Bytes(read("scripts/runtime-patches/bounded-executable.patch")),
+      builderSha256: sha256Bytes(read("scripts/option-b-current-inventory-operational.mjs")) },
+  });
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot });
+  if (!admissionBytes(APPROVED_ACQUISITION_LEDGER).equals(ledger)
+    || !admissionBytes(basisManifestFile).equals(retainedBytes) || !read("public/data/catalog.json").equals(catalogBytes))
+    fail("ADMISSION_INPUT_CHANGED_DURING_BUILD");
+  return serialize(body);
+}
+/** Inactive preparation only. The original independent A6/floor/source/signing gates remain required. */
+export async function buildCurrent341AdmissionPreparation(input) {
+  if (arguments.length !== 1) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const data = admissionParameters(input, ["basisManifestFile", "applicationRoot", "runtimeRoot", "preparedAt"]);
+  return rebuildCurrent341Admission(data);
+}
+/** Exact reconstruction, including actual cumulative usage; never accepts a TEST derivative or a self-selected digest. */
+export async function validateCurrent341AdmissionPreparation(input) {
+  if (arguments.length !== 1) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const data = admissionParameters(input, ["bytes", "applicationRoot", "runtimeRoot"]);
+  if (!Buffer.isBuffer(data.bytes) || data.bytes.length > 256 * 1024) fail("ADMISSION_BYTES_REQUIRED");
+  const bytes = Buffer.from(data.bytes), manifest = JSON.parse(bytes);
+  if (manifest.preparationQualification?.builder !== CURRENT341_ADMISSION_PREPARATION_BUILDER
+    || manifest.authorityStatus !== "INACTIVE_NO_EXECUTION_AUTHORITY" || manifest.operationallyReady !== false
+    || manifest.accounting?.grantedStarts !== 0 || manifest.accounting.capacityStatus !== "EXPIRED"
+    || manifest.admissionBasis?.manifestSha256 !== ACCEPTED_CURRENT341_BASIS.manifestSha256
+    || manifest.testDerivation !== undefined) fail("ADMISSION_INACTIVE_NONTEST_REQUIRED");
+  const rebuilt = await rebuildCurrent341Admission({ basisManifestFile: manifest.admissionBasis.manifestFile,
+    applicationRoot: data.applicationRoot, runtimeRoot: data.runtimeRoot, preparedAt: manifest.preparedAt }, manifest.accounting.baselineStarts);
+  if (!rebuilt.equals(bytes)) fail("ADMISSION_RECONSTRUCTION_MISMATCH");
+  return Object.freeze({ type: "verified-current341-inactive-admission-preparation", manifestDigest: manifest.manifestDigest,
+    recordDenominator: 341, authorizedStarts: 0, operationalAuthorization: false, executionAuthority: false });
 }
