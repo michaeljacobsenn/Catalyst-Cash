@@ -12,18 +12,46 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { prepareK1ProductionFullPackage as prepare, readK1ProductionFullPackage as read } from "./freshness-k1-production-full-package.mjs";
 import { originalFullTestInputOverlay, originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
 import { ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
+import { createExactTuple, verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { observeK1ProductionOriginalFullInput as observe } from "./freshness-k1-production-full-observer.mjs";
 const source = process.env.C214_READONLY_NATIVE_SOURCE;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
 const observer = new URL("./freshness-k1-production-full-observer.mjs", import.meta.url).href;
-let scratch, built, nativeVerifier;
+let scratch, built, nativeVerifier, finalTuple, finalApi, finalBuilt, applicationRoot, implementationRoot;
 before(async () => {
   scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "c214-producer-components-")));
   if (source) {
     built = await prepare({ source, output: path.join(scratch, "new-package") });
     const verifierBytes = fs.readFileSync(path.join(source, "lib/runtime-package-integrity.mjs"));
     nativeVerifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
+    // Minimal committed snapshots exercise the original exact-input machinery; no production adoption.
+    implementationRoot = path.join(scratch, "isolated-implementation"); applicationRoot = path.join(scratch, "isolated-application");
+    fs.mkdirSync(implementationRoot, { mode: 0o700 }); fs.mkdirSync(applicationRoot, { mode: 0o700 });
+    const tupleSource = fs.readFileSync(new URL("./freshness-exact-tuple.mjs", import.meta.url), "utf8");
+    const required = [...tupleSource.match(/const REQUIRED = (\[[\s\S]*?\]);/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+    const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs",
+      "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"];
+    for (const relative of new Set([...required, ...closed])) {
+      const destination = path.join(implementationRoot, relative);
+      fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
+      fs.copyFileSync(path.join(root, relative), destination);
+    }
+    fs.writeFileSync(path.join(applicationRoot, "isolated.txt"), "ISOLATED_APPLICATION\n", { flag: "wx" });
+    const commit = directory => {
+      execFileSync("git", ["-c", "core.hooksPath=/dev/null", "init", "-q", directory]);
+      execFileSync("git", ["add", "--all"], { cwd: directory });
+      execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=C214 component fixture",
+        "-c", "user.email=c214@invalid.example", "commit", "-q", "-m", "Isolated exact tuple fixture [skip ci]"], { cwd: directory });
+      return execFileSync("git", ["rev-parse", "HEAD"], { cwd: directory, encoding: "utf8" }).trim();
+    };
+    const implementationCommit = commit(implementationRoot), applicationCommit = commit(applicationRoot);
+    finalTuple = createExactTuple({ applicationRoot, implementationRoot, applicationCommit, implementationCommit });
+    finalApi = await import(pathToFileURL(path.join(implementationRoot, "scripts/freshness-k1-production-full-package.mjs")).href);
+    finalBuilt = await finalApi.prepareK1ProductionFullPackage({ source, output: path.join(scratch, "final-tuple-package"),
+      exactTuple: finalTuple, applicationRoot });
+
   }
 });
 after(() => { if (scratch) fs.rmSync(scratch, { force: true, recursive: true }); });
@@ -137,6 +165,68 @@ test("fresh packaged installer latches refusal and preserves original release cl
   assert.equal(frames[0].executionAuthority, false); assert.equal(frames[0].counted, false);
   assert.equal(fs.existsSync(path.join(stateRoot, ".run-lock")), false);
   assert.equal(fs.readFileSync(ledgerPath, "utf8"), ""); assert.equal(fs.existsSync(request.proofPath), false);
+});
+test("final verified tuple replaces only the fixed provenance file", { skip: !source }, async () => {
+  const tuplePath = "lib/local-maintenance-inputs.json";
+  const historical = fs.readFileSync(path.join(built.runtimeRoot, tuplePath));
+  const replacement = fs.readFileSync(path.join(finalBuilt.runtimeRoot, tuplePath));
+  assert.notDeepEqual(replacement, historical);
+  assert.deepEqual(replacement, Buffer.from(JSON.stringify(finalTuple, null, 2) + "\n"));
+  assert.equal(finalBuilt.sourceRootHash, built.sourceRootHash);
+  assert.deepEqual(finalBuilt.untrustedLocalMaintenanceTuple, exactTupleReference(finalTuple));
+  assert.equal(finalBuilt.localMaintenanceTupleTrusted, false);
+  assert.deepEqual(await finalApi.readK1ProductionFullPackage(finalBuilt.runtimeRoot, { exactTuple: finalTuple, applicationRoot }), finalBuilt);
+  const check = verifyExactTuple({ tuple: finalBuilt.untrustedLocalMaintenanceTuple, applicationRoot, implementationRoot,
+    runtimeRoot: finalBuilt.runtimeRoot });
+  assert.equal(check.implementationCommit, finalTuple.implementation.commit); assert.equal(check.authority, "NONE");
+  const before = JSON.parse(fs.readFileSync(path.join(built.runtimeRoot, nativeVerifier.RUNTIME_PACKAGE_MANIFEST_NAME))).files;
+  const after = JSON.parse(fs.readFileSync(path.join(finalBuilt.runtimeRoot, nativeVerifier.RUNTIME_PACKAGE_MANIFEST_NAME))).files;
+  const changed = after.filter((entry,index) => entry.sha256 !== before[index].sha256).map(entry=>entry.path);
+  assert.deepEqual(changed, ["k1-production-full-protocol.json", tuplePath]);
+  const protocol = JSON.parse(fs.readFileSync(path.join(finalBuilt.runtimeRoot, "k1-production-full-protocol.json")));
+  assert.equal(protocol.localMaintenanceTuple.originalSha256, sha(historical));
+  assert.equal(protocol.localMaintenanceTuple.replacementSha256, sha(replacement));
+});
+test("tuple binding requires both original roots and rejects a forged digest before output", { skip: !source }, async () => {
+  const output = path.join(scratch, "refused-tuple-output");
+  await assert.rejects(finalApi.prepareK1ProductionFullPackage({ source, output, exactTuple: finalTuple }));
+  await assert.rejects(finalApi.prepareK1ProductionFullPackage({ source, output, applicationRoot }));
+  await assert.rejects(finalApi.prepareK1ProductionFullPackage({ source, output, applicationRoot, exactTuple: {...finalTuple,digest:"0".repeat(64)} }));
+  assert.equal(fs.existsSync(output), false);
+});
+test("tuple-byte tamper refuses even with rebuilt native manifest", { skip: !source }, async () => {
+  const runtime = path.join(scratch, "tuple-byte-tamper"); fs.cpSync(finalBuilt.runtimeRoot, runtime, { recursive: true });
+  fs.appendFileSync(path.join(runtime, "lib/local-maintenance-inputs.json"), " ");
+  reseal(runtime); await assert.rejects(finalApi.readK1ProductionFullPackage(runtime));
+});
+test("self-consistent foreign tuple is untrusted and fails configured current binding", { skip: !source }, async () => {
+  const runtime = path.join(scratch, "foreign-tuple"); fs.cpSync(finalBuilt.runtimeRoot, runtime, { recursive: true });
+  const foreign = structuredClone(finalTuple); foreign.implementation.commit = "0".repeat(40);
+  const {digest: _inputDigest,...inputBody} = foreign.implementation; foreign.implementation.digest = sha256Canonical(inputBody);
+  const {digest: _tupleDigest,...tupleBody} = foreign; foreign.digest = sha256Canonical(tupleBody);
+  const replacement = Buffer.from(JSON.stringify(foreign,null,2)+"\n");
+  fs.writeFileSync(path.join(runtime,"lib/local-maintenance-inputs.json"),replacement);
+  const protocolFile=path.join(runtime,"k1-production-full-protocol.json"), protocol=JSON.parse(fs.readFileSync(protocolFile));
+  protocol.localMaintenanceTuple.replacementSha256=sha(replacement); protocol.localMaintenanceTuple.reference=exactTupleReference(foreign);
+  fs.writeFileSync(protocolFile,JSON.stringify(protocol)+"\n"); reseal(runtime);
+  const untrusted=await finalApi.readK1ProductionFullPackage(runtime);
+  assert.equal(untrusted.localMaintenanceTupleTrusted,false);
+  assert.equal(untrusted.untrustedLocalMaintenanceTuple.implementation.commit,foreign.implementation.commit);
+  await assert.rejects(finalApi.readK1ProductionFullPackage(runtime,{exactTuple:finalTuple,applicationRoot}));
+});
+test("unrelated historical native-file rewrite remains refused after tuple resealing", { skip: !source }, async () => {
+  const runtime=path.join(scratch,"unrelated-rewrite");fs.cpSync(finalBuilt.runtimeRoot,runtime,{recursive:true});
+  fs.appendFileSync(path.join(runtime,"lib/roles.mjs"),"\n");reseal(runtime);
+  await assert.rejects(finalApi.readK1ProductionFullPackage(runtime,{exactTuple:finalTuple,applicationRoot}));
+});
+test("actual application drift blocks configured tuple binding", { skip: !source }, async () => {
+  const file=path.join(applicationRoot,"isolated.txt"), original=fs.readFileSync(file);
+  fs.appendFileSync(file,"DRIFT\n");
+  try {
+    await assert.rejects(finalApi.readK1ProductionFullPackage(finalBuilt.runtimeRoot,{exactTuple:finalTuple,applicationRoot}));
+    await assert.rejects(finalApi.prepareK1ProductionFullPackage({source,output:path.join(scratch,"drift-output"),exactTuple:finalTuple,applicationRoot}));
+    assert.equal(fs.existsSync(path.join(scratch,"drift-output")),false);
+  } finally {fs.writeFileSync(file,original);}
 });
 function copyPackage(label) {
   const destination = path.join(scratch, label);
