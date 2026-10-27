@@ -67,7 +67,7 @@ async function configured(fault){
   try{
     result=spawnSync("/usr/bin/sandbox-exec",["-p","(version 1)(allow default)(deny network*)",process.execPath,
       fileURLToPath(new URL("./test-helpers/c214-production-full-driver.mjs",import.meta.url)),fixtureFile],
-      {cwd:ROOT,env:{PATH:"/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",HOME:root,TMPDIR:root,LANG:"C",LC_ALL:"C"},stdio:["ignore",fd,fd],timeout:120000});
+      {cwd:ROOT,env:{PATH:"/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",HOME:root,TMPDIR:path.dirname(root),LANG:"C",LC_ALL:"C"},stdio:["ignore",fd,fd],timeout:120000});
   }finally{fs.closeSync(fd);setup.cleanupGeneratedSources?.();}
   const text=fs.readFileSync(log,"utf8");
   console.log("C214_DRIVER_LOG "+JSON.stringify({root,log,status:result.status,signal:result.signal}));
