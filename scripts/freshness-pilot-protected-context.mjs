@@ -199,8 +199,8 @@ function protectedInputs() {
     walk(root); return digest(rows);
   };
   return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
-    externalIdentityDigest(managedRoot) {
-      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep);
+    externalIdentityDigest(managedRoot, acquisitionLedger = null) {
+      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && file !== acquisitionLedger;
       return digest({ files: [...files].filter(([file]) => external(file)).map(([file, row]) => [file, row.identity, row.sha256]),
         trees: [...trees].filter(([file]) => external(file)) });
     },
@@ -458,6 +458,9 @@ async function inspect(input, dependencies, test) {
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
   observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
+    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath), applicationIdentity, implementationIdentity,
+      roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
+      absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }),
     externalIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot), applicationIdentity, implementationIdentity,
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }) });
@@ -540,6 +543,11 @@ export async function collectProductionK1DayPreparation(root) {
       sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
       protectedContextDigest: observation.stableBindingDigest } : null,
     externalFactsSha256: digest(externalBindings), externalIdentitySha256: stored.externalIdentitySha256,
+    transitionFactsSha256: digest({ ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+      window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
+        lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } }),
+    transitionIdentitySha256: stored.transitionIdentitySha256,
+    acquisitionLedgerSha256: b.ledger.prefixSha256,
     nativeLogicalStateSha256: b.nativeLogicalStateSha256,
     providerRecordSha256: provider?.providerRecordSha256 ?? null, publicKeySpkiSha256: provider?.publicKeySpkiSha256 ?? null,
     minimumExpiresAt: validExpiry === null ? null : new Date(validExpiry).toISOString(),

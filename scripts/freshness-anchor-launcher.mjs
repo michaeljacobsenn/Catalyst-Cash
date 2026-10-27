@@ -164,8 +164,8 @@ function launchOriginalStartupChild({ request, runtimeRoot, stateRoot, ledgerPat
 
 // Separate fixed FULL TEST exchange; preserves the terminal-only failed-startup protocol above.
 async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledgerPath, proofPath, entry, env, cwd, nodeArgs,
-  execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs }) {
-  if (!request || request.schemaVersion !== 1 || request.domain !== "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY"
+  execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs, production = false }) {
+  if (!request || request.schemaVersion !== 1 || request.domain !== (production ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY")
     || request.runtimeRoot !== runtimeRoot || request.stateRoot !== stateRoot || request.ledgerPath !== ledgerPath
     || request.proofPath !== proofPath || entry !== path.join(runtimeRoot, "run.mjs") || cwd !== runtimeRoot
     || !preloadByArgument || commandPrefix.length || maximumStarts !== 4 || env.NODE_OPTIONS
@@ -173,8 +173,14 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
   const encoded = JSON.stringify(request);
   if (Buffer.byteLength(encoded) > 4096) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
   const owner = await import("./freshness-pilot-day-state.mjs");
-  owner.assertPilotK1OriginalFullLaunch(request);
-  env.CC_K1_ORIGINAL_FULL_TEST = encoded;
+  if (production) {
+    if (execPath !== process.execPath || Object.keys(env).some(key => /(?:CC_CURRENT884|CC_PROSPECTIVE_FULL_TEST|CC_K1_ORIGINAL_.*TEST|CC_ANCHOR_PAGE)/.test(key))) fail("ORIGINAL_PRODUCTION_FULL_LAUNCH_REFUSED");
+    owner.assertPilotK1OriginalFullProductionLaunch(request);
+    env.CC_K1_ORIGINAL_FULL_PRODUCTION = encoded;
+  } else { owner.assertPilotK1OriginalFullLaunch(request); env.CC_K1_ORIGINAL_FULL_TEST = encoded; }
+  const pauseType = production ? "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST";
+  const ackType = production ? "K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_OBSERVED_TEST";
+  const terminalType = production ? "K1_ORIGINAL_FULL_OBSERVATION_PRODUCTION" : "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST";
   return new Promise(resolve => {
     const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     let stdout = "", stderr = "", outputBytes = 0, pauseCount = 0, frameCount = 0, frame = null;
@@ -222,7 +228,7 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
       if (handle || settled || closed || protocolError || bytes > 4 * 1024 * 1024) {
         handle?.destroy?.(); if (!settled) stop("ORIGINAL_FULL_FRAME_REFUSED"); return;
       }
-      if (message?.type === "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST") {
+      if (message?.type === pauseType) {
         pauseCount++;
         if (phase !== "WAITING_PAUSE" || pauseCount !== 1 || bytes > 4096) { stop("ORIGINAL_FULL_PAUSE_REFUSED"); return; }
         phase = "OBSERVING";
@@ -230,10 +236,10 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
           pauseFinished = true;
           if (closed || settled || protocolError) return;
           phase = "OBSERVED";
-          const ack = { schemaVersion: 1, type: "K1_ORIGINAL_FULL_RETENTION_OBSERVED_TEST", nonce: request.nonce, attemptId: message.attemptId };
+          const ack = { schemaVersion: 1, type: ackType, nonce: request.nonce, attemptId: message.attemptId };
           child.send(ack, error => { if (error) stop("ORIGINAL_FULL_ACK_FAILED"); else ackSent = true; });
         }).catch(() => { pauseFinished = true; stop("ORIGINAL_FULL_OBSERVATION_REFUSED"); });
-      } else if (message?.type === "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST") {
+      } else if (message?.type === terminalType) {
         frameCount++;
         if (phase !== "OBSERVED" || !ackSent || !pauseFinished || frameCount !== 1 || message.nonce !== request.nonce
           || message.pid !== child.pid || message.ppid !== process.pid) {
@@ -260,7 +266,7 @@ export function launchAnchorCapture({
   runtimeRoot, stateRoot, ledgerPath, proofPath, entry, args = [],
   campaign = PILOT_ANCHOR_CAMPAIGN, watcherEnvironment = {}, cwd = runtimeRoot,
   timeoutMs = 600_000, execPath = process.execPath, inherited = process.env,
-  maximumStarts, preloadByArgument = false, commandPrefix = [], originalStartupTest = null, originalFullTest = null,
+  maximumStarts, preloadByArgument = false, commandPrefix = [], originalStartupTest = null, originalFullTest = null, originalFullProduction = null,
 }) {
   if (typeof entry !== "string" || !entry) fail("ANCHOR_CHILD_ENTRY_REQUIRED");
   if (fs.existsSync(proofPath) || fs.existsSync(capRefusalPath(proofPath)) || fs.existsSync(capLockPath(proofPath))) {
@@ -274,7 +280,10 @@ export function launchAnchorCapture({
   const nodeArgs = preloadByArgument ? ["--import", ACCOUNTING_PRELOAD, entry, ...args] : [entry, ...args];
   delete env.CC_K1_ORIGINAL_STARTUP_TEST;
   delete env.CC_K1_ORIGINAL_FULL_TEST;
-  if (originalStartupTest !== null && originalFullTest !== null) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
+  delete env.CC_K1_ORIGINAL_FULL_PRODUCTION;
+  if ([originalStartupTest, originalFullTest, originalFullProduction].filter(value => value !== null).length > 1) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
+  if (originalFullProduction !== null) return launchOriginalFullChild({ request: originalFullProduction, production: true, runtimeRoot, stateRoot, ledgerPath,
+    proofPath, entry, env, cwd, nodeArgs, execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs });
   if (originalFullTest !== null) return launchOriginalFullChild({ request: originalFullTest, runtimeRoot, stateRoot, ledgerPath,
     proofPath, entry, env, cwd, nodeArgs, execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs });
   if (originalStartupTest !== null) return launchOriginalStartupChild({ request: originalStartupTest, runtimeRoot, stateRoot, ledgerPath,

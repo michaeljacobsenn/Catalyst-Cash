@@ -320,7 +320,7 @@ export function parseOriginalFullHttpsTransportProfile(input) {
  */
 export function inspectOriginalFullHttpsInputTrace(input) {
   const data = copyOriginalFullInputData(input);
-  if (!fields(data, "inputTrace trace attemptId stateRoot prefix terminal starts bindings") || data.terminal !== true
+  if (!fields(data, "inputTrace trace attemptId stateRoot prefix terminal starts bindings") || typeof data.terminal !== "boolean"
     || !Array.isArray(data.inputTrace) || data.inputTrace.length > 512 || !Array.isArray(data.bindings) || data.bindings.length !== 2
     || !fields(data.prefix, "count sha256") || !integer(data.prefix.count) || data.prefix.count < 1
     || data.prefix.count > data.inputTrace.length || hash(data.inputTrace.slice(0, data.prefix.count)) !== data.prefix.sha256) refuse();
@@ -336,7 +336,7 @@ export function inspectOriginalFullHttpsInputTrace(input) {
   const baseRows = data.inputTrace.filter(row => !httpsKind(row)).map((row, index) => ({ ...row, index }));
   const basePrefixRows = baseRows.filter(row => !row.afterAck);
   const base = inspectOriginalFullInputTrace({ inputTrace: baseRows, trace: data.trace, attemptId: data.attemptId,
-    stateRoot: data.stateRoot, prefix: originalFullInputPrefix(basePrefixRows), terminal: true, starts: data.starts });
+    stateRoot: data.stateRoot, prefix: originalFullInputPrefix(basePrefixRows), terminal: data.terminal, starts: data.starts });
   assertOriginalFullJournalSources(baseRows, data.bindings);
   const journal = data.inputTrace.map((row, index) => ({ row, index })).filter(({ row }) =>
     row.kind === "admission-journal-prewrite" && row.value.eventType !== "LIMITS");
