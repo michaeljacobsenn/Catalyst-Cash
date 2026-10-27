@@ -1582,7 +1582,7 @@ export async function completePilotTestObservedNativeRegistration(operation,resu
   if(inventoryDigest(expected)!==inventoryDigest(current))fail("DAY_K1_REGISTRATION_FILES_REFUSED");
   owner.fullCompared.baseline.files=current;owner.fullCompared.baseline.logicalState=reference.expectedSql;
   owner.fullCompared.baseline.logicalStateSha256=hash(JSON.stringify(reference.expectedSql));
-  state.registered={summary:reference.summary,registration:reference.registration,requestSha256:pending.requestSha256,frameSha256: production ? hash(JSON.stringify(frame)) : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
+  state.registered={reference,summary:reference.summary,registration:reference.registration,requestSha256:pending.requestSha256,frameSha256: production ? hash(JSON.stringify(frame)) : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
   state.pending=null;signingOperations.delete(operation);
 }
 /** First-profile promotion only: no prior current directory or supersession is silently admitted. */

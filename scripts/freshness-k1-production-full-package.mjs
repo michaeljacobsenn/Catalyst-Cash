@@ -16,6 +16,9 @@ const IMPLEMENTATION = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const PACKAGED = path.basename(path.dirname(fileURLToPath(import.meta.url))) === "lib";
 const CLOSURE = Object.freeze({
   "freshness-k1-production-full-observer.mjs": "k1-production-full-observer.mjs",
+  "freshness-k1-production-scoped-observer.mjs": "k1-production-scoped-observer.mjs",
+  "freshness-k1-production-scoped-preload.mjs": "k1-production-scoped-preload.mjs",
+  "freshness-k1-production-observer-route.mjs": "k1-production-observer-route.mjs",
   "freshness-k1-production-registration-observer.mjs": "k1-production-registration-observer.mjs",
   "freshness-k1-production-full-package.mjs": "freshness-k1-production-full-package.mjs",
   "freshness-k1-original-full-mechanics.mjs": "freshness-k1-original-full-mechanics.mjs",
@@ -23,6 +26,9 @@ const CLOSURE = Object.freeze({
   "freshness-exact-tuple.mjs": "freshness-exact-tuple.mjs",
   "catalog-maintenance-adapter-contracts.mjs": "catalog-maintenance-adapter-contracts.mjs",
 });
+const SCOPED_ENTRY = "tools/run-bounded-pilot.mjs";
+const SCOPED_ENTRY_PIN = "e32ecf11fb8bbef8189e9db01443be23195925a1baa928e2934888d35b7e4520";
+const TRANSFORMED_INPUTS = Object.freeze([...Object.keys(ORIGINAL_FULL_MECHANICAL_PINS), SCOPED_ENTRY]);
 const refused = () => { throw new Error("K1_PRODUCTION_FULL_PACKAGE_REFUSED"); };
 function canonical(root) {
   if (typeof root !== "string" || path.resolve(root) !== root || fs.realpathSync(root) !== root
@@ -46,6 +52,23 @@ function closure() {
   });
 }
 function transform(relative, original) {
+  if (relative === SCOPED_ENTRY) {
+    if (HASH(original) !== SCOPED_ENTRY_PIN) refused();
+    // Original manifest validation/argument translation stay ahead of the fixed IPC relay.
+    return Buffer.from(replace(original.toString("utf8"),
+      '  const child = spawn(process.execPath, [path.join(HERE, "..", "run.mjs"), ...forwarded], { stdio: "inherit", env: { ...process.env } });',
+      '  const observed = process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION !== undefined;\n'
+      + '  if (observed && (!process.connected || typeof process.send !== "function")) fail("private SCOPED IPC required");\n'
+      + '  const child = spawn(process.execPath, [...(observed ? ["--import", path.join(HERE, "..", "lib/k1-production-scoped-preload.mjs")] : []), path.join(HERE, "..", "run.mjs"), ...forwarded], { stdio: observed ? ["inherit", "inherit", "inherit", "ipc"] : "inherit", env: { ...process.env } });\n'
+      + '  if (observed) {\n'
+      + '    const request = JSON.parse(process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION);\n'
+      + '    process.send({ schemaVersion: 1, type: "K1_ORIGINAL_SCOPED_NATIVE_CHILD_PRODUCTION", nonce: request.nonce, pid: process.pid, ppid: process.ppid, childPid: child.pid, atRestRuntimeRootHash: request.runtimeRootHash, observationProtocolHash: request.observationProtocolHash });\n'
+      + '    process.on("message", (frame, handle) => { if (handle) { handle.destroy?.(); child.kill("SIGTERM"); process.exitCode = 79; } else if (child.connected) child.send(frame); });\n'
+      + '    child.on("message", (frame, handle) => { if (handle) { handle.destroy?.(); child.kill("SIGTERM"); process.exitCode = 79; } else if (process.connected) process.send(frame); });\n'
+      + '    process.once("disconnect", () => { if (child.exitCode === null) child.kill("SIGTERM"); });\n'
+      + '    child.once("close", () => { if (process.connected) process.disconnect(); });\n'
+      + '  }'));
+  }
   let text = originalFullMechanicalInput(relative, original);
   if (relative === "lib/secure-transport.mjs") {
     // Values are tapped before normalization or slot.finish; association comes from the observed journal.
@@ -54,9 +77,9 @@ function transform(relative, original) {
     text = replace(text, "  return {\n    status: hop.status,\n    finalUrl: parsed.href,",
       '  _k1FullInput("https-final-input", { rawFinalUrl: parsed.href, rawRedirectHosts: [...new Set([...redirectHosts, parsed.hostname])], rawBodyHash: createHash("sha256").update(hop.bytes).digest("hex"), rawBodyByteLength: hop.bytes.length });\n  return {\n    status: hop.status,\n    finalUrl: parsed.href,');
   }
-  const imported = 'import { observeK1ProductionOriginalFullInput as _k1FullInput'
-    + (relative === "run.mjs" ? ', pauseK1ProductionOriginalFullRetention as pauseK1OriginalFullRetention' : '')
-    + ' } from "' + (relative === "run.mjs" ? "./lib/" : "./") + 'k1-production-full-observer.mjs";\n';
+  const imported = 'import { observeK1ProductionOriginalInput as _k1FullInput'
+    + (relative === "run.mjs" ? ', pauseK1ProductionOriginalRetention as pauseK1OriginalFullRetention' : '')
+    + ' } from "' + (relative === "run.mjs" ? "./lib/" : "./") + 'k1-production-observer-route.mjs";\n';
   if (relative === "run.mjs") {
     if (!text.startsWith("#!/usr/bin/env node\n")) refused();
     text = "#!/usr/bin/env node\n" + imported + text.slice("#!/usr/bin/env node\n".length);
@@ -107,7 +130,7 @@ async function integrity(root) {
   return import("data:text/javascript;base64," + verifier.toString("base64"));
 }
 function expectedModules(root) {
-  return [...Object.keys(ORIGINAL_FULL_MECHANICAL_PINS).flatMap(relative => {
+  return [...TRANSFORMED_INPUTS.flatMap(relative => {
     const original = bytes(root, "lib/k1-original-full-basis/" + relative);
     return [{ path: relative, bytes: transform(relative, original) },
       { path: "lib/k1-original-full-basis/" + relative, bytes: original }];
@@ -159,7 +182,7 @@ export async function prepareK1ProductionFullPackage(options) {
   if (verified.rootHash !== SOURCE_ROOT) refused();
   const sourceManifest = JSON.parse(bytes(source, MANIFEST));
   const tuple = tupleInput(binding ? Buffer.from(JSON.stringify(binding.exactTuple, null, 2) + "\n") : bytes(source, TUPLE));
-  const runtimeRoot = path.join(output, "runtime"), modules = Object.keys(ORIGINAL_FULL_MECHANICAL_PINS).flatMap(relative => {
+  const runtimeRoot = path.join(output, "runtime"), modules = TRANSFORMED_INPUTS.flatMap(relative => {
     const original = bytes(source, relative);
     return [{ path: relative, bytes: transform(relative, original) },
       { path: "lib/k1-original-full-basis/" + relative, bytes: original }];

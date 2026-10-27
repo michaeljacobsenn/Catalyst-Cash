@@ -90,7 +90,7 @@ export function originalFullInputPrefix(inputTrace) {
   return Object.freeze({ count: inputTrace.length, sha256: hash(inputTrace) });
 }
 /** Replayed independently by the parent. A successful format check still leaves SQL/files and owner continuation held. */
-export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, stateRoot, prefix = null, terminal = false, starts = null }) {
+function inspectOriginalInputTrace({ inputTrace, trace, attemptId, stateRoot, prefix = null, terminal = false, starts = null }, runKind) {
   inputTrace = copyOriginalFullInputData(inputTrace);
   trace = copyOriginalFullInputData(trace);
   if (prefix !== null) prefix = copyOriginalFullInputData(prefix);
@@ -125,7 +125,7 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
     must(row.attemptId === attemptId && kind !== "run-start-clock");
     if (kind === "admission-journal-prewrite") {
       must(phase === "TRANSPORT" && !cache && row.afterAck === false && row.methodCount > begin
-        && value.namespace === stateRoot + "/artifacts/inflight/" + attemptId && value.kind === "FULL" && value.attemptId === attemptId
+        && value.namespace === stateRoot + "/artifacts/inflight/" + attemptId && value.kind === runKind && value.attemptId === attemptId
         && typeof value.at === "string" && new Date(value.at).toISOString() === value.at);
       const at = Date.parse(value.at); must(at >= start && (journalAt === null || at >= journalAt)); journalAt = at; originalInputProjection.journalTimes.push(value.at);
       if (value.eventType === "LIMITS") {
@@ -223,12 +223,17 @@ export function inspectOriginalFullInputTrace({ inputTrace, trace, attemptId, st
         && typeof value.checkedAt === "string" && new Date(value.checkedAt).toISOString() === value.checkedAt); originalInputProjection.healthCheckedAt = value.checkedAt; phase = "HEALTH";
     } else if (kind === "run-summary-clock") { must(phase === "HEALTH" && value >= start && row.methodCount === trace.findIndex(row => row.method === "previewAttemptCommitState") + 1 && after(row.methodCount, "previewAttemptCommitState")); summary = value; phase = "SUMMARY"; }
     else if (kind === "remote-heartbeat-clock") {
-      must(phase === "SUMMARY" && value >= summary && row.methodCount === trace.length - 1
+      must(runKind === "FULL" && phase === "SUMMARY" && value >= summary && row.methodCount === trace.length - 1
         && trace[row.methodCount]?.method === "upsertRemoteDelivery" && after(row.methodCount, "publish") && after(row.methodCount, "markPublished")
         && trace[row.methodCount].arguments?.[1]?.nextRetryAt === new Date(value + 15 * 60 * 1000).toISOString());
       originalInputProjection.remoteRetryMs = value; phase = "REMOTE_CLOCK";
     }
-    else if (kind === "run-output-clock") { must(phase === "REMOTE_CLOCK" && value >= summary && row.methodCount === trace.length && trace.at(-1)?.method === "upsertRemoteDelivery" && after(row.methodCount, "upsertRemoteDelivery")); phase = "OUTPUT"; }
+    else if (kind === "run-output-clock") {
+      must(value >= summary && row.methodCount === trace.length && (runKind === "FULL"
+        ? phase === "REMOTE_CLOCK" && trace.at(-1)?.method === "upsertRemoteDelivery" && after(row.methodCount, "upsertRemoteDelivery")
+        : phase === "SUMMARY" && trace.at(-1)?.method === "markPublished" && after(row.methodCount, "publish") && after(row.methodCount, "markPublished")));
+      phase = "OUTPUT";
+    }
     else refuse();
   }
   if (prefix !== null) {
@@ -318,7 +323,7 @@ export function parseOriginalFullHttpsTransportProfile(input) {
  * Replay the same original scheduler/journal/retention contract plus two original HTTPS lexical facts.
  * The enclosing prefix still needs private parent/child authentication; this result is data/model evidence only.
  */
-export function inspectOriginalFullHttpsInputTrace(input) {
+function inspectOriginalHttpsInputTrace(input, runKind) {
   const data = copyOriginalFullInputData(input);
   if (!fields(data, "inputTrace trace attemptId stateRoot prefix terminal starts bindings") || typeof data.terminal !== "boolean"
     || !Array.isArray(data.inputTrace) || data.inputTrace.length > 512 || !Array.isArray(data.bindings) || data.bindings.length !== 2
@@ -335,8 +340,8 @@ export function inspectOriginalFullHttpsInputTrace(input) {
   const httpsKind = row => row.kind === "https-hop-input" || row.kind === "https-final-input";
   const baseRows = data.inputTrace.filter(row => !httpsKind(row)).map((row, index) => ({ ...row, index }));
   const basePrefixRows = baseRows.filter(row => !row.afterAck);
-  const base = inspectOriginalFullInputTrace({ inputTrace: baseRows, trace: data.trace, attemptId: data.attemptId,
-    stateRoot: data.stateRoot, prefix: originalFullInputPrefix(basePrefixRows), terminal: data.terminal, starts: data.starts });
+  const base = inspectOriginalInputTrace({ inputTrace: baseRows, trace: data.trace, attemptId: data.attemptId,
+    stateRoot: data.stateRoot, prefix: originalFullInputPrefix(basePrefixRows), terminal: data.terminal, starts: data.starts }, runKind);
   assertOriginalFullJournalSources(baseRows, data.bindings);
   const journal = data.inputTrace.map((row, index) => ({ row, index })).filter(({ row }) =>
     row.kind === "admission-journal-prewrite" && row.value.eventType !== "LIMITS");
@@ -375,3 +380,8 @@ export function inspectOriginalFullHttpsInputTrace(input) {
   return Object.freeze({ ...base, inputCount: data.inputTrace.length, transportProfile,
     inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, executionAuthority: false, counted: false });
 }
+
+/** Original FULL contract remains fixed; SCOPED has its own fixed journal and publication tail. */
+export function inspectOriginalFullInputTrace(input) { return inspectOriginalInputTrace(input, "FULL"); }
+export function inspectOriginalFullHttpsInputTrace(input) { return inspectOriginalHttpsInputTrace(input, "FULL"); }
+export function inspectOriginalScopedHttpsInputTrace(input) { return inspectOriginalHttpsInputTrace(input, "SCOPED"); }

@@ -16,6 +16,8 @@ import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './disposable-gove
 import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
   QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
 
+import { readK1ProductionFullPackage } from './freshness-k1-production-full-package.mjs';
+import { verifyExactTuple } from './freshness-exact-tuple.mjs';
 import { executeVerifiedScopedSelection } from "./bounded-scoped-selector-execution.mjs";
 import { a6PilotScope, a6PilotScopeNameForRecords, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from '../shared/catalogSigningKeys.js';
@@ -143,15 +145,39 @@ function executableInputHash(value) {
   return value.digest;
 }
 
-export async function stageExecutableSelection({ output, candidateRoot, manifestFile, frozenApp, priorRuntime, fullPlist }) {
+async function productionPackageBinding(candidateRoot, applicationRoot) {
+  const tuple = JSON.parse(readRegular(path.join(candidateRoot, 'lib/local-maintenance-inputs.json')));
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: REPOSITORY, runtimeRoot: candidateRoot });
+  const packaged = await readK1ProductionFullPackage(candidateRoot, { exactTuple: tuple, applicationRoot });
+  return Object.freeze({ runtimeRootHash: packaged.runtimeRootHash, observationProtocolHash: packaged.observationProtocolHash,
+    sourceRootHash: packaged.sourceRootHash, tupleDigest: tuple.digest });
+}
+function productionCandidateMetadata(candidateRoot, binding) {
+  return { status: 'INACTIVE', installed: false, scheduled: false, outputRootHash: binding.runtimeRootHash,
+    executablePatchHash: hash(readRegular(path.join(REPOSITORY, 'scripts/runtime-patches/bounded-executable.patch'))),
+    executableInputHashes: Object.fromEntries(Object.keys(EXECUTABLE_INPUTS).map(relative =>
+      [relative, { algorithm: 'sha256', encoding: 'hex', digest: hash(readRegular(path.join(candidateRoot, relative))) }])) };
+}
+/** Inactive data preparation only. Selection/adoption still require the original independent signed authority. */
+export async function stageK1ProductionExecutableSelection(input) {
+  if (arguments.length !== 1 || !input || Object.keys(input).sort().join() !== 'candidateRoot,frozenApp,fullPlist,manifestFile,output,priorRuntime')
+    fail('EXACT_PRODUCTION_STAGE_INPUT_REQUIRED');
+  return stageSelection(input, true);
+}
+export async function stageExecutableSelection(input) { return stageSelection(input, false); }
+async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, priorRuntime, fullPlist }, production) {
   const parent = rootPath(path.dirname(path.resolve(output)));
   if (fs.existsSync(output) || !path.resolve(output).startsWith(parent + path.sep)) fail('NEW_STAGE_REQUIRED');
-  const metadata = JSON.parse(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+  const productionPackage = production ? await productionPackageBinding(candidateRoot, frozenApp) : null;
+  const metadataBytes = production ? Buffer.from(json(productionCandidateMetadata(candidateRoot, productionPackage)))
+    : readRegular(path.join(path.dirname(candidateRoot), 'candidate.json'));
+  const metadata = JSON.parse(metadataBytes);
   if (metadata.status !== 'INACTIVE' || metadata.installed !== false || metadata.scheduled !== false || !metadata.executablePatchHash) fail('INACTIVE_EXECUTABLE_CANDIDATE_REQUIRED');
-  if (metadata.outputRootHash !== QUALIFIED_CANDIDATE_ROOT) fail('UNQUALIFIED_CANDIDATE_ROOT');
-  const verifiedCandidate = await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT);
+  if (metadata.outputRootHash !== (productionPackage?.runtimeRootHash ?? QUALIFIED_CANDIDATE_ROOT)) fail('UNQUALIFIED_CANDIDATE_ROOT');
+  const verifiedCandidate = await verifyRuntime(candidateRoot, productionPackage?.runtimeRootHash ?? QUALIFIED_CANDIDATE_ROOT);
   const manifest = JSON.parse(readRegular(manifestFile));
-  validateBoundedPilotManifest(manifest, QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);
+  validateBoundedPilotManifest(manifest, production ? manifest.manifestDigest : QUALIFIED_MANIFEST_DIGEST, manifest.applicationSnapshotCommit);
+  if (production) requireReconciledOperationalPreparation(manifest);
   // The manifest's scope decides its group and start counts; a historical manifest is the ten-record scope only.
   const scopeName = a6PilotScopeNameForRecords(manifest.selectedRecords?.map((record) => record.recordId));
   const scopeSize = scopeName === null ? null : a6PilotScope(scopeName).recordIds.length;
@@ -178,7 +204,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
   const fullBytes = readRegular(fullPlist), full = parsePlist(fullBytes);
   if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
   validateFullConfiguration(full, prior.root);
-  const dependencies = Object.fromEntries(['scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
+  const dependencies = Object.fromEntries(['scripts/freshness-k1-production-full-package.mjs', 'scripts/freshness-k1-production-full-observer.mjs', 'scripts/freshness-k1-production-scoped-observer.mjs', 'scripts/freshness-k1-production-scoped-preload.mjs', 'scripts/freshness-k1-production-observer-route.mjs', 'scripts/freshness-k1-production-registration-observer.mjs', 'scripts/freshness-k1-original-full-mechanics.mjs', 'scripts/freshness-k1-original-full-input-contract.mjs', 'scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
     'scripts/disposable-governed-tuple.mjs',
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
@@ -209,8 +235,9 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
   const body = { schemaVersion: 1, type: 'inactive-executable-bounded-selection', mode: 'SCOPED',
     candidate: { rootHash: verifiedCandidate.rootHash, fileCount: verifiedCandidate.fileCount },
+    ...(productionPackage ? { productionPackage } : {}),
     manifestFile: path.resolve(manifestFile), manifestDigest: manifest.manifestDigest, app, prior,
-    priorFullHash: hash(fullBytes), config, dependencies, metadataHash: hash(readRegular(path.join(path.dirname(candidateRoot), 'candidate.json'))),
+    priorFullHash: hash(fullBytes), config, dependencies, metadataHash: hash(metadataBytes),
     signerKeyId: ACTIVE_CATALOG_SIGNING_KEY_ID, ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
   const temporary = fs.mkdtempSync(path.join(parent, '.selection-preparing-'));
   try {
@@ -219,7 +246,7 @@ export async function stageExecutableSelection({ output, candidateRoot, manifest
     const nativeVerifier = await prepareRecordProofNativeVerifier({ priorRuntime: prior.root,
       output: path.join(temporary, 'native-verifier') });
     sealRuntime(path.join(temporary, 'native-verifier'));
-    durable(path.join(temporary, 'candidate-metadata.json'), readRegular(path.join(path.dirname(candidateRoot), 'candidate.json')));
+    durable(path.join(temporary, 'candidate-metadata.json'), metadataBytes);
     body.nativeVerifier = { rootHash: nativeVerifier.rootHash, fileCount: nativeVerifier.fileCount };
     durable(path.join(temporary, 'selection.json'), json({ ...body, selectionHash: hash(Buffer.from(json(body))) }));
     durable(path.join(temporary, 'prior-full.plist'), fullBytes);
@@ -244,9 +271,15 @@ export async function verifyExecutableSelection(directory) {
     'shared/rewardsRecordInventoryContracts.js', 'shared/catalogValueHash.js', 'shared/catalogEnvelopeSignature.js']
     .some(name => !Object.hasOwn(body.dependencies ?? {}, name))) fail('IMPLEMENTATION_DEPENDENCY_NOT_PINNED');
   for (const [name, expected] of Object.entries(body.dependencies)) if (hash(readRegular(path.join(REPOSITORY, name))) !== expected) fail('IMPLEMENTATION_DEPENDENCY_CHANGED');
-  if (body.candidate.rootHash !== QUALIFIED_CANDIDATE_ROOT || body.manifestDigest !== QUALIFIED_MANIFEST_DIGEST) fail('UNQUALIFIED_SELECTION');
   const candidateRoot = path.join(directory, 'runtime');
-  await verifyRuntime(candidateRoot, QUALIFIED_CANDIDATE_ROOT); await verifyRuntime(body.prior.root, body.prior.rootHash);
+  const productionPackage = Object.hasOwn(body, 'productionPackage') ? await productionPackageBinding(candidateRoot, body.app.checkout) : null;
+  if (productionPackage) {
+    if (JSON.stringify(body.productionPackage) !== JSON.stringify(productionPackage)
+      || body.candidate.rootHash !== productionPackage.runtimeRootHash
+      || !readRegular(path.join(directory, 'candidate-metadata.json')).equals(Buffer.from(json(productionCandidateMetadata(candidateRoot, productionPackage)))))
+      fail('PRODUCTION_PACKAGE_SELECTION_CHANGED');
+  } else if (body.candidate.rootHash !== QUALIFIED_CANDIDATE_ROOT || body.manifestDigest !== QUALIFIED_MANIFEST_DIGEST) fail('UNQUALIFIED_SELECTION');
+  await verifyRuntime(candidateRoot, productionPackage?.runtimeRootHash ?? QUALIFIED_CANDIDATE_ROOT); await verifyRuntime(body.prior.root, body.prior.rootHash);
   if (body.prior.rootHash !== PRIOR_ROOT || hash(readRegular(path.join(directory, 'prior-full.plist'))) !== body.priorFullHash
     || hash(readRegular(path.join(directory, 'candidate-metadata.json'))) !== body.metadataHash) fail('PRIOR_OR_METADATA_CHANGED');
   if (body.nativeVerifier?.rootHash !== QUALIFIED_RECORD_PROOF_VERIFIER_ROOT) fail('NATIVE_VERIFIER_NOT_QUALIFIED');
@@ -254,6 +287,16 @@ export async function verifyExecutableSelection(directory) {
   if (body.nativeVerifier.fileCount !== nativeVerifier.fileCount) fail('NATIVE_VERIFIER_CHANGED');
   const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
   verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
+  if (productionPackage) {
+    requireReconciledOperationalPreparation(manifest);
+    const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
+    await validateSuccessorPilotManifest(manifest);
+    for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+      const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+      if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected)
+        fail('EXECUTABLE_INPUT_MISMATCH');
+    }
+  }
   return { ...doc, directory };
 }
 // The sha256 of a ledger's first `lines` lines (each with its newline), or null when it has fewer or cannot be read.
@@ -507,7 +550,7 @@ export async function supervisedExecutableSelection(root, { claim = null, author
     ...a.watcherEnvironment, CC_REPO: stage.app.checkout, WATCHER_STATE_DIR: a.stateRoot,
     CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: current.authorityFile };
   if (!a.stateRoot || !a.releaseBundle || !a.releaseBinding || !a.watcherEnvironment) fail('GOVERNED_RELEASE_AND_WATCHER_REFERENCES_REQUIRED');
-  await verifyRuntime(path.join(stage.directory, 'runtime'), QUALIFIED_CANDIDATE_ROOT);
+  await verifyRuntime(path.join(stage.directory, 'runtime'), stage.candidate.rootHash);
   const args = [path.join(stage.directory, 'runtime/tools/run-bounded-pilot.mjs'), '--pilot-manifest', stage.manifestFile,
     '--pilot-manifest-digest', stage.manifestDigest, '--release-bundle', a.releaseBundle,
     '--release-binding', a.releaseBinding, '--expected-app-commit', stage.app.applicationSnapshotCommit,

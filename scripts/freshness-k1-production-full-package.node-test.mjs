@@ -32,6 +32,7 @@ before(async () => {
     const tupleSource = fs.readFileSync(new URL("./freshness-exact-tuple.mjs", import.meta.url), "utf8");
     const required = [...tupleSource.match(/const REQUIRED = (\[[\s\S]*?\]);/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
     const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs", "scripts/freshness-k1-production-registration-observer.mjs",
+      "scripts/freshness-k1-production-scoped-observer.mjs", "scripts/freshness-k1-production-scoped-preload.mjs", "scripts/freshness-k1-production-observer-route.mjs",
       "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"];
     for (const relative of new Set([...required, ...closed])) {
       const destination = path.join(implementationRoot, relative);
@@ -119,7 +120,7 @@ test("new inactive package binds fixed modules, hashes and syntax without native
     const value = fs.readFileSync(path.join(built.runtimeRoot, relative)), text = value.toString();
     const checked = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: value, encoding: "utf8" });
     assert.equal(checked.status, 0, checked.stderr);
-    assert.equal(text.includes('k1-production-full-observer.mjs"'), true);
+    assert.equal(text.includes('k1-production-observer-route.mjs"'), true);
     assert.equal(text.includes("file:///"), false);
     if (relative === "lib/secure-transport.mjs") {
       assert.ok(text.indexOf('_k1FullInput("https-hop-input"') < text.indexOf("finally { clearTimeout(timer); slot?.finish"));
@@ -244,8 +245,10 @@ for (const [name, mutate, seal] of [
   ["foreign observer with rebuilt manifest", runtime => fs.appendFileSync(path.join(runtime, "lib/k1-production-full-observer.mjs"), "\n"), true],
   ["foreign fixed import with rebuilt manifest", runtime => {
     const file = path.join(runtime, "lib/secure-transport.mjs");
-    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("./k1-production-full-observer.mjs", "./foreign-observer.mjs"));
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("./k1-production-observer-route.mjs", "./foreign-observer.mjs"));
   }, true],
+  ["SCOPED observer drift with rebuilt manifest", runtime => fs.appendFileSync(path.join(runtime, "lib/k1-production-scoped-observer.mjs"), "\n"), true],
+  ["SCOPED IPC entry drift with rebuilt manifest", runtime => fs.appendFileSync(path.join(runtime, "tools/run-bounded-pilot.mjs"), "\n"), true],
   ["source basis drift with rebuilt manifest", runtime => fs.appendFileSync(path.join(runtime, "lib/k1-original-full-basis/run.mjs"), "\n"), true],
   ["extra file with rebuilt manifest", runtime => fs.writeFileSync(path.join(runtime, "extra.mjs"), "export {};\n"), true],
   ["missing file with rebuilt manifest", runtime => fs.unlinkSync(path.join(runtime, "run.mjs")), true],
@@ -258,4 +261,19 @@ for (const [name, mutate, seal] of [
   const runtime = copyPackage(name.replaceAll(" ", "-"));
   mutate(runtime); if (seal) reseal(runtime);
   await assert.rejects(read(runtime));
+});
+
+test("new sealed SCOPED wrapper and native entry remain valid JavaScript", { skip: !source }, () => {
+  for (const relative of ["tools/run-bounded-pilot.mjs","run.mjs","lib/k1-production-scoped-observer.mjs","lib/k1-production-observer-route.mjs"]) {
+    const result=spawnSync(process.execPath,["--check",path.join(built.runtimeRoot,relative)],{encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr);
+  }
+});
+test("SCOPED production installation refuses an absent private IPC boundary", () => {
+  const target=new URL("./freshness-k1-production-scoped-observer.mjs",import.meta.url).href;
+  const result=spawnSync(process.execPath,["--input-type=module","-e",
+    'const m=await import('+JSON.stringify(target)+');await m.installK1ProductionOriginalScopedProbe();'],
+    {env:{PATH:process.env.PATH,CC_K1_ORIGINAL_SCOPED_PRODUCTION:"{}"},encoding:"utf8"});
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/K1_PRODUCTION_SCOPED_OBSERVATION_REFUSED/);
 });
