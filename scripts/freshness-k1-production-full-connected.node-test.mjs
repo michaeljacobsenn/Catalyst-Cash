@@ -47,11 +47,20 @@ async function configured(fault){
     });
     if(name==="freshness-pilot-day-state.mjs")copied=copied
       .replaceAll("await collectProductionK1DayPreparation(","await "+prefix+".collect(")
+      .replaceAll("await collectProductionK1ExternalPreparation(","await "+prefix+".collectExternal(")
       .replaceAll("inspectProtectedPreclaimObservationOrigin(",prefix+".origin(")
       .replaceAll("await dispatchProductionK1Presence(","await "+prefix+".dispatch(")
-      .replaceAll("await loadVerifiedEnvironmentModule(","await "+prefix+".load(");
-    if(name==="freshness-anchor-launcher.mjs")copied=copied.replace('["--import", ACCOUNTING_PRELOAD, entry, ...args]',
-      '["--import", '+JSON.stringify(bootstrap)+', "--import", ACCOUNTING_PRELOAD, entry, ...args]');
+      .replaceAll("await loadVerifiedEnvironmentModule(","await "+prefix+".load(")
+      .replaceAll("const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);",
+        "const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot); "+prefix+".afterPreparationSnapshot();")
+      .replace("const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);",
+        "const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot); "+prefix+".afterRetentionSnapshot();");
+    if(name==="freshness-anchor-launcher.mjs")copied=copied
+      .replace('["--import", ACCOUNTING_PRELOAD, entry, ...args]',
+        '["--import", '+JSON.stringify(bootstrap)+', "--import", ACCOUNTING_PRELOAD, entry, ...args]')
+      .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
+        prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
+      .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
     scanGeneratedContent("C214-TEST-"+name,copied);
     fs.writeFileSync(path.join(graph,name),copied,{flag:"wx",mode:0o600});
     substitutions.push({file:name,atRestSourceSha256:hash(original),executingTestSourceSha256:hash(copied),
@@ -82,3 +91,6 @@ test("original first FULL reaches one ACK, exact23 SQL/8artifact comparison, HOL
 test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:180000},async()=>{
   const result=await configured("AFTER_PRESENCE_CONTEXT");assert.equal(result.stoppedAt,"DAY_K1_PRODUCTION_CONTEXT_CHANGED");
 });
+for(const fault of ["AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT"]){
+  test("C214 custody repair "+fault,{skip:!mounted,timeout:180000},async()=>{await configured(fault);});
+}

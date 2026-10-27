@@ -232,7 +232,7 @@ function localWorkerExpected(policy, local) {
       active: { authorityId: local.authority.id, authorityEpoch: local.authority.epoch, unsignedAuthorityHash: local.authorityHash } },
   };
 }
-async function inspect(input, dependencies, test) {
+async function inspect(input, dependencies, test, externalOnly = false) {
   input = snapshot(input);
   if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
   const { root } = input; directory(root);
@@ -279,9 +279,10 @@ async function inspect(input, dependencies, test) {
   const databasePresent = present(database);
   if (databasePresent) guard.watch(database);
   if (present(database + "-wal")) guard.watch(database + "-wal");
+  if (externalOnly && present(database + "-shm")) guard.watch(database + "-shm");
   if (fs.existsSync(database + "-journal")) fail("JOURNAL_REQUIRES_RECONCILIATION");
   let nativeLogicalStateSha256 = null;
-  if (databasePresent) {
+  if (databasePresent && !externalOnly) {
     const logical = await inspectPilotReadonlyLogicalState(config.stateRoot); guard.verify();
     nativeLogicalStateSha256 = logical.logicalStateSha256;
   }
@@ -450,7 +451,8 @@ async function inspect(input, dependencies, test) {
       inputIdentitySha256: provider.inputIdentitySha256,
       deviceBindingSha256: provider.capability.deviceBindingSha256,
       accountBindingSha256: provider.capability.accountBindingSha256, expiresAt: provider.expiresAt } : null };
-  const observation = snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY" : "READ_ONLY_PRODUCTION_INPUTS",
+  const observation = snapshot({ schemaVersion: 1, type: "protected-preclaim-context-observation", mode: test ? "TEST_COMPONENT_COMPOSITION_ONLY"
+    : externalOnly ? "READ_ONLY_PRODUCTION_EXTERNAL_INPUTS" : "READ_ONLY_PRODUCTION_INPUTS",
     observedAt: new Date().toISOString(), status: "HOLD", missing: [...missing].sort(), stableBindings,
     stableBindingDigest: digest(stableBindings), humanContextDigest: null,
     evidence: { localVerifiedAt: local?.verifiedAt ?? null, nativeObservation: selected, workerObservation: worker, providerObservation: provider },
@@ -511,9 +513,18 @@ export function projectProtectedPreclaimChallengeContext(observation) {
 /** Root-only original production facts for the original day writer. Data inspection creates no nonce or permit. */
 export async function collectProductionK1DayPreparation(root) {
   const observation = await inspectProtectedPreclaimContext(root);
+  return productionK1PreparationFacts(observation, false);
+}
+/** Root-only external facts during a private owner's already-observed native transition; no preclaim or execution authority. */
+export async function collectProductionK1ExternalPreparation(root) {
+  const observation = await inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
+    witness: observeWorkerAuthorityWitness }, false, true);
+  return productionK1PreparationFacts(observation, true);
+}
+function productionK1PreparationFacts(observation, externalOnly) {
   inspectProtectedPreclaimObservationOrigin(observation);
   const stored = observations.get(observation), b = observation.stableBindings, config = stored.config;
-  if (stored.mode !== "READ_ONLY_PRODUCTION_INPUTS") fail("PRODUCTION_OBSERVATION_REQUIRED");
+  if (stored.mode !== (externalOnly ? "READ_ONLY_PRODUCTION_EXTERNAL_INPUTS" : "READ_ONLY_PRODUCTION_INPUTS")) fail("PRODUCTION_OBSERVATION_REQUIRED");
   const missing = new Set(observation.missing.filter(code =>
     !["PRODUCTION_TUPLE_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"].includes(code)));
   if (config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED"
@@ -552,5 +563,5 @@ export async function collectProductionK1DayPreparation(root) {
     providerRecordSha256: provider?.providerRecordSha256 ?? null, publicKeySpkiSha256: provider?.publicKeySpkiSha256 ?? null,
     minimumExpiresAt: validExpiry === null ? null : new Date(validExpiry).toISOString(),
     executionAuthority: false, claimAllowed: false, launchAllowed: false, fullK1Qualified: false });
-  return Object.freeze({ ...facts, observation }); // Preserve the original private provenance brand.
+  return Object.freeze({ ...facts, ...(externalOnly ? { type: "PRODUCTION_EXTERNAL_TRANSITION_DATA_ONLY" } : {}), observation });
 }

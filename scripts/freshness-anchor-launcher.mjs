@@ -175,13 +175,14 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
   const owner = await import("./freshness-pilot-day-state.mjs");
   if (production) {
     if (execPath !== process.execPath || Object.keys(env).some(key => /(?:CC_CURRENT884|CC_PROSPECTIVE_FULL_TEST|CC_K1_ORIGINAL_.*TEST|CC_ANCHOR_PAGE)/.test(key))) fail("ORIGINAL_PRODUCTION_FULL_LAUNCH_REFUSED");
-    owner.assertPilotK1OriginalFullProductionLaunch(request);
+    await owner.revalidatePilotK1OriginalFullProductionLaunch(request);
     env.CC_K1_ORIGINAL_FULL_PRODUCTION = encoded;
   } else { owner.assertPilotK1OriginalFullLaunch(request); env.CC_K1_ORIGINAL_FULL_TEST = encoded; }
   const pauseType = production ? "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST";
   const ackType = production ? "K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_OBSERVED_TEST";
   const terminalType = production ? "K1_ORIGINAL_FULL_OBSERVATION_PRODUCTION" : "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST";
   return new Promise(resolve => {
+    if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);
     const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     let stdout = "", stderr = "", outputBytes = 0, pauseCount = 0, frameCount = 0, frame = null;
     let protocolError = null, timedOut = false, settled = false, killed = false, cleanupTimer = null, unqualifiedTerminal = null;
@@ -235,6 +236,7 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
         pauseTask = owner.observePilotK1OriginalFullRetention(request, message, child.pid).then(() => {
           pauseFinished = true;
           if (closed || settled || protocolError) return;
+          if (production) owner.assertPilotK1OriginalFullProductionRetentionAck(request);
           phase = "OBSERVED";
           const ack = { schemaVersion: 1, type: ackType, nonce: request.nonce, attemptId: message.attemptId };
           child.send(ack, error => { if (error) stop("ORIGINAL_FULL_ACK_FAILED"); else ackSent = true; });

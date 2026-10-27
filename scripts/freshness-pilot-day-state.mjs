@@ -6,7 +6,7 @@ import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
-import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, inspectProtectedPreclaimObservationOrigin } from "./freshness-pilot-protected-context.mjs";
+import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, inspectProtectedPreclaimObservationOrigin } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest, dispatchProductionK1Presence } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
@@ -798,12 +798,60 @@ export function assertPilotK1OriginalFullLaunch(request) {
   probe.dispatched = true;
 }
 /** Only the original production owner/request can consume this dispatch. TEST requests cannot cross domains. */
+export async function revalidatePilotK1OriginalFullProductionLaunch(request) {
+  const probe = originalFullDiagnosticProbe(request);
+  if (!probe.production || probe.launchPreparationAttempted || probe.dispatched) fail("DAY_K1_FULL_PRODUCTION_LAUNCH_REFUSED");
+  probe.launchPreparationAttempted = true;
+  try {
+    probe.launchObservation = await refreshProductionK1Prepared(probe.owner.productionPrepared);
+    originalFullDiagnosticProbe(request); probe.checkEvidence(probe.fullEvidence);
+    verifyK1ManagedBaseline(observedOwnerContext(probe.owner));
+  } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
+}
+/** Synchronous final custody check: the launcher performs no await between this and spawn. */
 export function assertPilotK1OriginalFullProductionLaunch(request) {
   const probe = originalFullDiagnosticProbe(request);
   if (!probe.production || probe.owner.domain !== "PRODUCTION" || !probe.owner.fullWorkflow
-    || request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" || probe.dispatched) fail("DAY_K1_FULL_PRODUCTION_LAUNCH_REFUSED");
-  probe.checkEvidence(probe.fullEvidence); verifyK1ManagedBaseline(observedOwnerContext(probe.owner));
-  probe.dispatched = true;
+    || request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" || !probe.launchObservation || probe.dispatched)
+    fail("DAY_K1_FULL_PRODUCTION_LAUNCH_REFUSED");
+  try {
+    probe.checkEvidence(probe.fullEvidence); verifyK1ManagedBaseline(observedOwnerContext(probe.owner));
+    assertK1OwnedConfig(probe.owner.config); assertPresenceAttempt(probe.owner.productionPrepared.presenceAttempt);
+    assertProductionK1ObservationCurrent(probe.owner.productionPrepared, probe.launchObservation);
+    probe.dispatched = true;
+  } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
+}
+async function revalidateProductionFullPause(probe, ledger, files) {
+  const owner = probe.owner, prepared = owner.productionPrepared;
+  const next = await collectProductionK1ExternalPreparation(prepared.root);
+  originalFullDiagnosticProbe(probe.request); probe.checkEvidence(probe.fullEvidence);
+  assertK1OwnedConfig(owner.config); assertPresenceAttempt(prepared.presenceAttempt);
+  const missing = next.missing.filter(code => !["PILOT_DAY_ALREADY_OWNED", "PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
+  if (prepared.ownerHandle !== probe.handle || owner.productionPrepared !== prepared
+    || presenceRead(owner.files.claim).sha256 !== owner.claimSha256 || missing.length
+    || next.type !== "PRODUCTION_EXTERNAL_TRANSITION_DATA_ONLY" || next.nativeLogicalStateSha256 !== null
+    || next.config.configSha256 !== owner.config.configSha256
+    || next.transitionFactsSha256 !== prepared.transitionFactsSha256
+    || next.transitionIdentitySha256 !== prepared.transitionIdentitySha256
+    || next.acquisitionLedgerSha256 !== hash(ledger)
+    || inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
+    || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_PRODUCTION_FULL_CONTEXT_CHANGED");
+  assertProductionK1ObservationCurrent(prepared, next);
+  return next;
+}
+/** One synchronous ACK fence over the exact paused observation; data returned by collectors never grants ACK authority. */
+export function assertPilotK1OriginalFullProductionRetentionAck(request) {
+  const probe = originalFullDiagnosticProbe(request), prepared = probe.owner.productionPrepared;
+  try {
+    if (!probe.production || !probe.pause?.externalObservation || probe.retentionAckAttempted)
+      fail("DAY_K1_FULL_PRODUCTION_ACK_REFUSED");
+    probe.retentionAckAttempted = true;
+    probe.checkEvidence(probe.fullEvidence); assertK1OwnedConfig(probe.owner.config); assertPresenceAttempt(prepared.presenceAttempt);
+    if (presenceRead(probe.owner.files.claim).sha256 !== probe.owner.claimSha256
+      || inventoryDigest(k1ManagedInventory(probe.owner.config.stateRoot)) !== inventoryDigest(probe.pause.files)
+      || hash(k1Ledger(probe.owner.config)) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_PAUSE_STATE_CHANGED");
+    assertProductionK1ObservationCurrent(prepared, probe.pause.externalObservation);
+  } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
 }
 function fullProtocolField(probe) { return probe.production ? "observationProtocolHash" : "runOverlay"; }
 function retainProductionFullInput(probe, name, value) {
@@ -837,18 +885,23 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
     assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attemptId,
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);
+    const externalObservation = probe.production ? await revalidateProductionFullPause(probe, ledger, files) : null;
     // The original reader's TEMP cleanup has finished before these whole-inventory checks.
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_PAUSE_STATE_CHANGED");
     originalFullDiagnosticProbe(request);
-    probe.pause = { frame, logical, files, ledgerSha256: hash(ledger), observedAt: new Date().toISOString() };
+    probe.pause = { frame, logical, files, ledgerSha256: hash(ledger), externalObservation, observedAt: new Date().toISOString() };
   } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
 }
 /** Retains observations only; complete SQL/files modeling remains mandatory before any owner continuation. */
 export async function completePilotK1OriginalFull(handle, binding, request, result) {
+  // A failed pause guard closes its owner before the settled child is returned.
+  // Preserve that original request's rejected result without reopening the owner.
+  const retainedProbe = fullDiagnosticRequests.get(request);
+  if (retainedProbe?.production && retainedProbe.handle === handle && retainedProbe.binding === binding
+    && retainedProbe.owner.fullDiagnostic === retainedProbe) retainProductionFullInput(retainedProbe, "raw-child-observation", result);
   const probe = originalFullDiagnosticProbe(request), owner = liveOwner(handle);
   try {
-    if (probe.production) retainProductionFullInput(probe, "raw-child-observation", result);
     if (probe.handle !== handle || probe.binding !== binding || !probe.pause?.logical) fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
     const frame = k1Data(result?.fullFrame, ["schemaVersion", "type", "nonce", "pid", "ppid", "atRestRuntimeRootHash",
       fullProtocolField(probe), "attempt", "namespace", "trace", "inputTrace", "inputPrefix", "diagnosticError", "accounting", "ledgerClosed", "released",
@@ -1721,9 +1774,15 @@ async function refreshProductionK1Prepared(prepared) {
     || next.nativeLogicalStateSha256 !== prepared.observedBaseline.logicalStateSha256
     || next.config.configSha256 !== prepared.config.configSha256)
     fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+  assertProductionK1ObservationCurrent(prepared, next);
+  return next;
+}
+function assertProductionK1ObservationCurrent(prepared, next) {
+  const expires = typeof next.minimumExpiresAt === "string" ? Date.parse(next.minimumExpiresAt) : NaN;
+  if (!Number.isFinite(expires) || expires <= Date.now()) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+  validateK1PresenceChallenge(prepared.challenge, new Date());
   inspectProtectedPreclaimObservationOrigin(next.observation);
   prepared.currentObservation = next.observation;
-  return next;
 }
 /** Read-only token consumer for the fixed presence module. Tokens exist only after the original durable intent and nonce. */
 export function readProductionK1PresenceDispatch(token) {

@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
 const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 const symbol=Symbol.for("CatalystCash.C214.EXPLICIT_PRODUCTION_AUTH_TEST");
@@ -47,25 +48,33 @@ export async function runC214TestDriver(file){
   const pair=await crypto.webcrypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
   const privateKeyPkcs8=Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8",pair.privateKey)).toString("base64url");
   const publicKeySpki=Buffer.from(await crypto.webcrypto.subtle.exportKey("spki",pair.publicKey)).toString("base64url");
-  const seen=new WeakSet(),flags={collects:0,dispatches:0,missing:[],drift:false,token:null};
+  const seen=new WeakSet(),flags={collects:0,dispatches:0,spawns:0,acks:0,missing:[],drift:false,expired:false,token:null};
   const external=hash(fs.readFileSync(c.anchor.descriptorFile)),config=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile));
-  const collector=async()=>{
+  const collector=async(externalOnly=false)=>{
     flags.collects++;
     const current=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile)),dayState=day.readPilotDayState(current);
-    const logical=await inspectPilotReadonlyLogicalState(current.stateRoot),observation=Object.freeze({testOnly:true});
+    const logical=externalOnly?null:await inspectPilotReadonlyLogicalState(current.stateRoot),observation=Object.freeze({testOnly:true});
     seen.add(observation);
-    return {config:current,dayState,missing:[...flags.missing,...(!dayState.newDayAllowed?["PILOT_DAY_ALREADY_OWNED"]:[])],observation,
+    return {...(externalOnly?{type:"PRODUCTION_EXTERNAL_TRANSITION_DATA_ONLY"}:{}),config:current,dayState,missing:[...flags.missing,...(!dayState.newDayAllowed?["PILOT_DAY_ALREADY_OWNED"]:[])],observation,
       context:{stageDigest:c.anchor.selectionHash,manifestDigest:c.anchor.manifestDigest,tupleDigest:c.tuple.digest,
         authorityDigest:external,floorDigest:external,sourceWindowDigest:c.data.descriptor.descriptorDigest,
         implementationCommit:c.tuple.implementation.commit,protectedContextDigest:c.contextDigest},
       externalFactsSha256:flags.drift?"0".repeat(64):external,externalIdentitySha256:external,
       transitionFactsSha256:flags.drift?"0".repeat(64):external,transitionIdentitySha256:external,
-      acquisitionLedgerSha256:hash(fs.readFileSync(current.ledgerPath)),nativeLogicalStateSha256:logical.logicalStateSha256,
+      acquisitionLedgerSha256:hash(fs.readFileSync(current.ledgerPath)),nativeLogicalStateSha256:logical?.logicalStateSha256??null,
       providerRecordSha256:external,publicKeySpkiSha256:hash(Buffer.from(publicKeySpki,"base64url")),
-      minimumExpiresAt:new Date(Date.now()+120000).toISOString()};
+      minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
-    collect:collector,origin(value){assert.ok(seen.has(value));},
+    collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
+    afterPreparationSnapshot(){if(f.fault==="AFTER_PREPARATION_SNAPSHOT")flags.drift=true;},
+    afterLauncherImport(){if(f.fault==="AFTER_LAUNCH_IMPORT")flags.expired=true;},
+    afterRetentionSnapshot(){if(f.fault==="AFTER_RETENTION_SNAPSHOT")flags.drift=true;},
+    spawn(...args){
+      flags.spawns++;const child=spawn(...args),send=child.send;
+      child.send=function(message,...rest){if(message?.type==="K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION")flags.acks++;return send.call(this,message,...rest);};
+      return child;
+    },
     async load(value){
       assert.equal(value.environmentModule,path.join(ROOT,"scripts/freshness-pilot-environment.mjs"));
       assert.equal(value.environmentModuleSha256,hash(fs.readFileSync(value.environmentModule)));
@@ -81,6 +90,8 @@ export async function runC214TestDriver(file){
   };
   for(const fake of [{},Object.freeze({domain:"ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1"})]){
     assert.throws(()=>day.assertPilotK1OriginalFullProductionLaunch(fake));
+    await assert.rejects(()=>day.revalidatePilotK1OriginalFullProductionLaunch(fake));
+    assert.throws(()=>day.assertPilotK1OriginalFullProductionRetentionAck(fake));
     assert.throws(()=>day.assertPilotK1OriginalFullLaunch(fake));
   }
   const before=fs.readFileSync(config.ledgerPath);
@@ -91,6 +102,7 @@ export async function runC214TestDriver(file){
   const result=await day.runProductionK1ObservedFullBoundary(path.dirname(c.anchor.configFile));
   fs.writeFileSync(path.join(c.root,"c214-private-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
   if(f.fault==="NONE"){
+    assert.equal(flags.spawns,1);assert.equal(flags.acks,1);
     assert.equal(result.stoppedAt,"K1_PRODUCTION_FULL_COMPARED_HOLD",JSON.stringify(result));
     assert.equal(result.dayOutcome.observation.sqlAndFilesExact,true);
     assert.equal(result.dayOutcome.observation.comparison.comparedTables,23);
@@ -108,9 +120,22 @@ export async function runC214TestDriver(file){
     assert.equal(raw.fullFrame.trace.filter(row=>row.method==="recordObservation").length,2);
     assert.equal(raw.fullFrame.inputTrace.filter(row=>row.kind==="https-hop-input").length,2);
     assert.equal(fs.existsSync(path.join(config.stateRoot,".run-lock")),false);
-  }else{
+  }else if(f.fault==="AFTER_PRESENCE_CONTEXT"){
     assert.equal(result.stoppedAt,"DAY_K1_PRODUCTION_CONTEXT_CHANGED",JSON.stringify(result));
     assert.equal(result.canonicalClaimCreated,false);assert.deepEqual(fs.readFileSync(config.ledgerPath),before);
+    assert.equal(flags.spawns,0);assert.equal(flags.acks,0);
+  }else{
+    assert.equal(result.canonicalClaimCreated,true);assert.equal(result.code,78);assert.equal(result.privateOwnerClosed,true);
+    assert.notEqual(result.stoppedAt,"K1_PRODUCTION_FULL_COMPARED_HOLD");assert.equal(flags.acks,0);
+    if(f.fault==="AFTER_RETENTION_SNAPSHOT"){
+      assert.equal(flags.spawns,1);const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
+      assert.equal(after.subarray(before.length).toString().trim().split("\n").length,2);
+      const raw=JSON.parse(fs.readFileSync(path.join(result.evidenceRoot,"raw-child-observation.json"))).value;
+      assert.equal(raw.fullPauseCount,1);assert.equal(raw.fullFrameCount,0);assert.equal(raw.fullProtocolError,"ORIGINAL_FULL_OBSERVATION_REFUSED");
+    }else{
+      assert.equal(flags.spawns,0);assert.deepEqual(fs.readFileSync(config.ledgerPath),before);
+      assert.equal(result.dayOutcome.detail,"DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+    }
   }
   assert.equal(flags.dispatches,1);
   assert.throws(()=>day.readProductionK1PresenceDispatch(flags.token));
@@ -120,7 +145,7 @@ export async function runC214TestDriver(file){
   for(const name of ["record-signing-reservations","record-judge-signing.jsonl"])
     assert.equal(fs.existsSync(path.join(config.stateRoot,"pilot-anchor-renewal",name)),false);
   console.log("C214_CONNECTED_OFFLINE_RESULT "+JSON.stringify({fault:f.fault,stoppedAt:result.stoppedAt,
-    compared:result.dayOutcome?.observation.comparison??null,ownerClosed:true,repeatedDispatches:0,
+    compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,
     originalPackageRootHash:f.packaged.runtimeRootHash,observationProtocolHash:f.packaged.observationProtocolHash,
     sourceSubstitutions:f.substitutions,actualNetworkCalls:0,executionAuthority:false,counted:false}));
 }
