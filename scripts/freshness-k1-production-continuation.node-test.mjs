@@ -47,6 +47,7 @@ async function configured(fault){
       const resolved=new URL(relative,originalURL);return start+JSON.stringify(graphURLs[path.basename(resolved.pathname)]??resolved.href);
     });
     if(name==="freshness-pilot-day-state.mjs")copied=copied
+      .replace("const fail = code => {", 'const fail = code => { console.error("C215_TEST_REFUSAL "+JSON.stringify({code,stack:new Error().stack}));')
       .replaceAll("await collectProductionK1DayPreparation(","await "+prefix+".collect(")
       .replaceAll("await collectProductionK1ExternalPreparation(","await "+prefix+".collectExternal(")
       .replaceAll("inspectProtectedPreclaimObservationOrigin(",prefix+".origin(")
@@ -62,6 +63,7 @@ async function configured(fault){
       .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
         prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
+    if(name==="freshness-pilot-anchor-renewal.mjs")copied=copied.replace("await settleInflight();\n    const original = await import", 'console.error("C215_TEST_RENEWAL_REFUSAL "+JSON.stringify({code:error.code,stack:error.stack})); await settleInflight();\n    const original = await import');
     scanGeneratedContent("C215-TEST-"+name,copied);
     fs.writeFileSync(path.join(graph,name),copied,{flag:"wx",mode:0o600});
     substitutions.push({file:name,atRestSourceSha256:hash(original),executingTestSourceSha256:hash(copied),
