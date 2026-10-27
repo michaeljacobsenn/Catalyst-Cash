@@ -340,20 +340,20 @@ export async function deriveOriginalFullRegistrationReference(options) {
       const paths=ledger.db.prepare("SELECT rowid AS id,packet_path FROM verified_packets ORDER BY rowid").all();
       if(paths.length!==8||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
       for(const row of paths) ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
-      const {registerCatalogRecordRelease,readRegisteredCatalogRecordWatchPlan}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
+      const {registerCatalogRecordRelease}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
       const eventsBefore=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all();
       const summary=registerCatalogRecordRelease({ledger,directory:reference.directory,expectedAppCommit:compared.appSnapshotCommit});
-      // The original native reader supplies every field, including exact immutable manifest bytes.
-      // Passing the already observed instant performs no extra clock acquisition.
-      const registered=readRegisteredCatalogRecordWatchPlan(ledger,{now:new Date(data.clocks.at(-1))});
-      const {manifest,plan}=registered;
+      // The unchanged registrar has independently validated and written these immutable
+      // reference artifacts. Read their exact bytes without acquiring unobserved native clocks.
+      const manifestBytes=fs.readFileSync(path.join(root,summary.manifestArtifactRelativePath));
+      const manifest=JSON.parse(manifestBytes),plan=JSON.parse(fs.readFileSync(path.join(root,summary.planArtifactRelativePath)));
       const registration = {
         releaseId:manifest.releaseId,controlContractHash:manifest.automaticGuidanceControlContractHash,
         enforcementBundleHash:manifest.automaticGuidanceEnforcementBundleHash,
-        summaryCanonicalHash:registered.summary.summaryCanonicalHash,manifestBytesHash:registered.manifestBytesHash,
+        summaryCanonicalHash:summary.summaryCanonicalHash,manifestBytesHash:hash(manifestBytes),
         bundleCanonicalHash:manifest.bundleCanonicalHash,planCanonicalHash:plan.planCanonicalHash,
         watcherRegistryHash:ledger.getMeta("registry_hash"),recordDenominator:plan.recordCount,
-        recordCounts:structuredClone(plan.counts),sourceRegistration:structuredClone(registered.summary.sourceRegistration),
+        recordCounts:structuredClone(plan.counts),sourceRegistration:structuredClone(summary.sourceRegistration),
       };
       const eventsAfter=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all(),changed=[];
       if(eventsBefore.length!==eventsAfter.length)fail();
