@@ -309,17 +309,20 @@ describe.runIf(ENABLED)("genuine signed/native exact-two component families; sel
 
   it("C216 association masks only the adoption entry and detects unrelated root changes", async () => {
     const origin = async () => inspectProtectedPreclaimObservationOrigin(await run());
-    const first = await origin(), adoption = path.join(f.root, "pilot-worker-expected-adoption.json");
+    const adoption = path.join(f.root, "pilot-worker-expected-adoption.json"), unrelated = path.join(f.root, "C216-unrelated-entry");
+    write(adoption, "TEST original unsigned placeholder; no adoption authority\n");
+    write(unrelated, "TEST original unrelated root entry\n");
+    restorations.push(() => fs.unlinkSync(adoption), () => fs.unlinkSync(unrelated));
+    const first = await origin();
     expect(first.associationIdentitySha256).toMatch(/^[a-f0-9]{64}$/);
-    write(adoption, "TEST unsigned packet placeholder; no adoption authority\n");
-    restorations.push(() => fs.unlinkSync(adoption));
+    // Production already requires an adopted packet at preclaim. This checks replacement,
+    // not creation: APFS directory nlink also changes when a regular file is added.
+    write(adoption, "TEST changed unsigned packet placeholder; no adoption authority\n");
     const changedPacket = await origin();
     expect(changedPacket.associationIdentityParts).toEqual(first.associationIdentityParts);
     expect(changedPacket.associationIdentitySha256).toBe(first.associationIdentitySha256);
     expect(changedPacket.externalIdentitySha256).not.toBe(first.externalIdentitySha256);
-    const unrelated = path.join(f.root, "C216-unrelated-entry");
-    write(unrelated, "An unrelated root entry is not an adoption transition.\n");
-    restorations.push(() => fs.unlinkSync(unrelated));
+    write(unrelated, "An unrelated root replacement is not an adoption transition.\n");
     const changedRoot = await origin();
     expect(changedRoot.associationIdentitySha256).not.toBe(changedPacket.associationIdentitySha256);
     expect(changedRoot).toMatchObject({ protectedContextQualified: false, executionAuthority: false, claimAllowed: false });
