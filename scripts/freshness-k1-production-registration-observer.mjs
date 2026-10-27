@@ -1,6 +1,5 @@
 // Fixed packaged production intake clock observation. It supplies neither clocks nor parent authority.
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";

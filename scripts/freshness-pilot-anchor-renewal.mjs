@@ -64,7 +64,7 @@ export async function consumeOriginalFullRenewalTicket({ ticket, comparison, led
   if (!value || value.phase !== "NEW" || value.comparison !== comparison) fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
   value.phase = "RUNNING"; value.ledger = ledger;
   const original = await import("./freshness-pilot-environment.mjs");
-  let thrown, settled, assembled;
+  let thrown, settled, assembled, result, cleanupFailure;
   try {
     await original.bindOriginalPilotTestFullRenewalTicket(ticket);
     try { assembled = await value.assemble(); } catch (error) { thrown = error; }
@@ -93,19 +93,22 @@ export async function consumeOriginalFullRenewalTicket({ ticket, comparison, led
       if (!assembled?.verified || assembled.directory !== complete.releaseDirectory || facts.length !== 2
         || facts.some(fact => fact.evidencePersisted !== true)) fail("ORIGINAL_FULL_RENEWAL_SIGNED_REFUSED");
       if(value.registrationTest || value.production)await original.retainOriginalPilotTestRegistrationAssembly(ticket,assembled);
-      return { type: value.production ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_PRODUCTION" : "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
+      result = { type: value.production ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_PRODUCTION" : "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
         ...complete, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 22,
         nativeReaderAccepted: true, heldBeforeRegistration: value.registrationTest!==true, captureAllowed: false };
-    }
-    return { type: "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
+    } else {
+    result = { type: "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
       unsignedBindings: 2, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 12,
       heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
       executionAuthority: false, captureAllowed: false, counted: false };
+    }
   } finally {
     try { await value.settleInflight(); await original.clearOriginalPilotTestFullRenewalTicket(ticket); }
-    catch (cleanup) { if (!thrown) throw cleanup; }
+    catch (cleanup) { cleanupFailure = cleanup; }
     finally { value.ledger = null; value.phase = "SPENT"; originalFullRenewalTickets.delete(ticket); }
   }
+  if (cleanupFailure) throw cleanupFailure;
+  return result;
 }
 
 export const ANCHOR_RENEWAL_CONFIG = "pilot-anchor-renewal.json";

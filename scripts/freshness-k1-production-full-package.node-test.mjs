@@ -31,7 +31,7 @@ before(async () => {
     fs.mkdirSync(implementationRoot, { mode: 0o700 }); fs.mkdirSync(applicationRoot, { mode: 0o700 });
     const tupleSource = fs.readFileSync(new URL("./freshness-exact-tuple.mjs", import.meta.url), "utf8");
     const required = [...tupleSource.match(/const REQUIRED = (\[[\s\S]*?\]);/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
-    const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs",
+    const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs", "scripts/freshness-k1-production-registration-observer.mjs",
       "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"];
     for (const relative of new Set([...required, ...closed])) {
       const destination = path.join(implementationRoot, relative);
