@@ -38,7 +38,7 @@ async function configured(fault){
   const prepared=await prepareCurrent884RuntimeContext({root,applicationRoot,
     candidateRoot:scoped?packaged.runtimeRoot:path.join(output,"runtime"),implementationCommit});
   const setup=await prepareCurrent884AnchorFixture({prepared,evidenceRoot,priorRuntime,
-    ...(scoped?{profile:"OPAQUE_POSTSTAGE_GATE_ONLY"}:{})});
+    ...(scoped?{profile:"OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"}:{})});
   verifyCurrent884AnchorArtifacts(prepared.context);
   if(!packaged)packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple,applicationRoot});
   verifyExactTuple({tuple:packaged.untrustedLocalMaintenanceTuple,applicationRoot,implementationRoot:ROOT,runtimeRoot:packaged.runtimeRoot});
