@@ -24,8 +24,9 @@ export async function installC215TestData(file){
   const modules=new Map(),runtimeDataPaths={"shared/a6FreshnessCapacity.js":"lib/a6-freshness-capacity.mjs",
     "scripts/acquisition-approved-extension.mjs":"lib/acquisition-approved-extension.mjs","scripts/catalog-refresh-grant-policy.mjs":"lib/catalog-refresh-grant-policy.mjs"};
   for(const [name,text]of Object.entries(data.modules))modules.set(pathToFileURL(path.join(ROOT,name)).href,{original:sources[name],test:Buffer.from(text)});
-  for(const [name,relative]of Object.entries(runtimeDataPaths)){
-    const target=path.join(f.packaged.runtimeRoot,relative);assert.equal(hash(fs.readFileSync(target)),hash(sources[name]));
+  const runtimeRoots=f.fault==="SCOPED_OBSERVATION"?new Set([f.packaged.runtimeRoot,c.anchor.runtimeRoot]):[f.packaged.runtimeRoot];
+  for(const runtimeRoot of runtimeRoots)for(const [name,relative]of Object.entries(runtimeDataPaths)){
+    const target=path.join(runtimeRoot,relative);assert.equal(hash(fs.readFileSync(target)),hash(sources[name]));
     modules.set(pathToFileURL(target).href,{original:sources[name],test:Buffer.from(data.modules[name])});
   }
   if(f.fault==="SCOPED_OBSERVATION"){
@@ -121,6 +122,8 @@ export async function runC215TestDriver(file){
     },
     spawnScoped(exec,args,options){
       flags.spawns++;const child=spawn(exec,["--import",f.bootstrap,...args],options),send=child.send;
+      const diagnostic=path.join(c.root,"c217-scoped-child.stderr.log");fs.writeFileSync(diagnostic,"",{flag:"wx",mode:0o600});
+      child.stderr.on("data",bytes=>fs.appendFileSync(diagnostic,bytes));
       child.send=function(message,...rest){
         if(message?.type==="K1_ORIGINAL_SCOPED_RETENTION_OBSERVED_PRODUCTION")flags.scopedAcks=(flags.scopedAcks??0)+1;
         return send.call(this,message,...rest);
