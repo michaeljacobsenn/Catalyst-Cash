@@ -10,7 +10,8 @@ import { pathToFileURL } from "node:url";
 import { beforeAll, describe, it } from "vitest";
 import { canonicalCatalogJson as canonical } from "../shared/catalogEnvelopeSignature.js";
 import { verifyRetainedC149Witnesses } from "./test-helpers/current884-retained-c149-witnesses.mjs";
-import { predictOriginalFullArtifactBytes as predict, compareOriginalFullArtifactBytes as compare } from "./freshness-k1-full-artifact-bytes.mjs";
+import { predictOriginalFullArtifactBytes as predict, compareOriginalFullArtifactBytes as compare, predictOriginalScopedArtifactBytes as scoped, compareOriginalScopedArtifactBytes as compareScoped } from "./freshness-k1-full-artifact-bytes.mjs";
+import { ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
 const evidenceRoot=process.env.CURRENT884_C149_EVIDENCE_ROOT, runtimeRoot=process.env.CURRENT884_C149_RUNTIME_ROOT;
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
 it("refuses cloned and caller-created artifact models",()=>assert.throws(()=>compare({artifacts:[]},{}),/REFUSED/));
@@ -131,4 +132,73 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("bounded first-FULL condition
     assert.throws(()=>predict(new Proxy(input,{getPrototypeOf(){calls++;return Object.prototype;}})),/REFUSED/);assert.equal(calls,0);
     assert.throws(()=>compare(structuredClone(model),actual),/REFUSED/);
   });
+  // Explicit synthetic renaming of retained receipt shapes, not authentic SCOPED provenance.
+  // Native crypto/parent provenance are deliberately outside this conditional bytes unit.
+  function scopedFixture(){
+    const f=structuredClone(input),previous=f.attempt.attemptId,id=previous.replace(/^full-/,"scoped-");
+    f.attempt={...f.attempt,attemptId:id,runKind:"SCOPED"};
+    f.receipts.forEach(receipt=>{receipt.attemptId=id;});
+    f.observations.forEach((observation,index)=>{
+      observation.metadataRelativePath=observation.metadataRelativePath.replace(previous,id);
+      observation.observation.evidence.redirectHosts=[new URL(f.receipts[index].requestedUrl).hostname];
+    });
+    f.preArtifacts=["bounded-scoped-attempt-binding.json","bounded-dispatch-bindings.json","bounded-scoped-provenance-references.json"]
+      .map(name=>({name,text:canonical({fixture:"SYNTHETIC_UNVERIFIED_SCOPED_PROVENANCE",name})+"\n"}));
+    f.providerProfile={profile:ORIGINAL_FULL_HTTPS_PROFILE,attemptId:id,records:f.receipts.map((receipt,index)=>({
+      attemptId:id,sourceId:receipt.sourceId,phase:"FIRST_PASS",admissionId:index+1,attempt:1,hop:0,
+      requestedUrl:receipt.requestedUrl,hopUrl:receipt.requestedUrl,status:200,
+      headers:{"content-type":receipt.mediaType,"content-length":null,location:null,etag:null,"last-modified":null,"retry-after":null},
+      rawBodyHash:receipt.capture.contentHash,rawBodyByteLength:receipt.capture.byteLength,
+      rawFinalUrl:receipt.finalUrl,rawRedirectHosts:[new URL(receipt.finalUrl).hostname],
+    }))};
+    const prior={schemaVersion:2,runtimeVersion:"19.1.0",cacheFormat:"sha256-url-keyed-body-v2",
+      storedAt:new Date(Date.parse(f.attempt.startedAt)-1000).toISOString(),entries:[]};
+    f.priorCacheText=JSON.stringify({...prior,payloadHash:hash(JSON.stringify(prior))})+"\n";
+    return f;
+  }
+  it("C217 SCOPED synthetic bytes use native loaded-cache metrics,40 journal slots,diagnostics and no FULL pointers",async()=>{
+    const f=scopedFixture(),result=scoped(f),nativeCache=await import(pathToFileURL(path.join(runtimeRoot,"lib/transport-cache.mjs")).href);
+    const nativeRun=await import(pathToFileURL(path.join(runtimeRoot,"run.mjs")).href);
+    const admission=await import(pathToFileURL(path.join(runtimeRoot,"lib/request-admission.mjs")).href);
+    const scratch=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"C217-scoped-native-cache-")));
+    try{
+      fs.mkdirSync(path.join(scratch,"transport"),{mode:0o700});
+      fs.writeFileSync(path.join(scratch,"transport/conditional-cache-v19.1.json"),f.priorCacheText,{mode:0o600,flag:"wx"});
+      const cache=nativeCache.createPersistentConditionalRequestCache({stateRoot:scratch,clock:()=>f.clocks.cachePersistMs});
+      f.receipts.forEach(receipt=>{
+        assert.equal(cache.get(receipt.requestedUrl),null);
+        assert.equal(cache.set(receipt.requestedUrl,{status:200,contentType:"text/html",responseContentType:receipt.mediaType,bytes:Buffer.from("SYNTHETIC_BODY_NO_VALIDATORS")}),false);
+      });
+      cache.persist();
+      assert.equal(result.cacheText,fs.readFileSync(path.join(scratch,"transport/conditional-cache-v19.1.json"),"utf8"));
+      const transport=nativeRun.buildRunTransportMetadata(cache,{stats:()=>f.schedulerStats});
+      assert.deepEqual(JSON.parse(result.artifacts.find(row=>row.name==="source-observations.json").text).transport,JSON.parse(JSON.stringify(transport)));
+      const limits=JSON.parse(result.artifacts.find(row=>row.name==="request-admission.txt").text.split("\n")[0]);
+      assert.deepEqual(limits,{type:"LIMITS",kind:"SCOPED",...admission.ADMISSION_LIMITS,at:f.clocks.journalTimes[0]});
+    }finally{fs.rmSync(scratch,{recursive:true,force:true});}
+    assert.equal(result.artifacts.length,8);assert.equal(result.latestText,null);assert.equal(result.heartbeatText,null);
+    assert.equal(result.artifactPath,path.join(f.stateRoot,"artifacts/diagnostics",f.attempt.attemptId));
+    for(const key of ["currentUpdated","heartbeatUpdated","completeSqlAndFiles","inputProvenanceQualified","zeroPruningQualified","ownerContinuationAllowed","executionAuthority","captureAllowed","counted"])
+      assert.equal(result[key],false);
+    assert.throws(()=>compare(result,actual),/REFUSED/);
+    assert.throws(()=>compareScoped(model,actual),/REFUSED/);
+    assert.throws(()=>predict(f),/REFUSED/);
+  });
+  it.each(["cache-hash","nonempty-cache","expired-cache","future-cache","FULL-identity","FULL-pre-artifacts","fake-pointer"])(
+    "C217 SCOPED %s cannot become a qualified original transition",fault=>{
+      const f=scopedFixture();
+      if(fault==="cache-hash"){const value=JSON.parse(f.priorCacheText);value.payloadHash="0".repeat(64);f.priorCacheText=JSON.stringify(value)+"\n";}
+      if(["nonempty-cache","expired-cache","future-cache"].includes(fault)){
+        const{payloadHash:_hash,...value}=JSON.parse(f.priorCacheText);
+        if(fault==="nonempty-cache")value.entries=[{}];
+        if(fault==="expired-cache")value.storedAt=new Date(f.clocks.cachePersistMs-604800000).toISOString();
+        if(fault==="future-cache")value.storedAt=new Date(Date.parse(f.attempt.startedAt)+1).toISOString();
+        f.priorCacheText=JSON.stringify({...value,payloadHash:hash(JSON.stringify(value))})+"\n";
+      }
+      if(fault==="FULL-identity")f.attempt.runKind="FULL";
+      if(fault==="FULL-pre-artifacts")f.preArtifacts=structuredClone(input.preArtifacts);
+      if(fault==="fake-pointer")f.latestText="forged";
+      assert.throws(()=>scoped(f));
+    });
+
 });

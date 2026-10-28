@@ -7,6 +7,9 @@ import path from "node:path";
 import {types} from "node:util";
 import {pathToFileURL} from "node:url";
 import {canonicalCatalogJson as canonical} from "../shared/catalogEnvelopeSignature.js";
+import {inspectOriginalScopedHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
+import {predictOriginalScopedArtifactBytes} from "./freshness-k1-full-artifact-bytes.mjs";
+import {predictOriginalFullFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {readOriginalScopedVerifiedWitnesses} from "./freshness-k1-scoped-witness-inputs.mjs";
 import {readOriginalFullRegistrationBaseline} from "./freshness-k1-full-native-views.mjs";
 import {copyOriginalFullSqlModelData as copy} from "./freshness-k1-full-sql-tail.mjs";
@@ -60,7 +63,7 @@ function validateCopiedNamespace(baseline,beforeFiles,root){
   for(const[name,entry]of expected){
     if(typeof name!=="string"||name!==original&&!name.startsWith(original+path.sep)
       ||path.resolve(name)!==name||!entry||!Array.isArray(entry.identity))fail();
-    if(!DATABASE_FILES.has(path.basename(name))&&!found.has(name))fail();
+    if(!(path.dirname(name)===original&&DATABASE_FILES.has(path.basename(name)))&&!found.has(name))fail();
   }
 }
 /** One private reference namespace seeded from branded registration, not from target SQLite bytes. */
@@ -74,7 +77,7 @@ export function prepareOriginalScopedNativeReference(input){
   try{
     const expected=new Map(beforeFiles);
     fs.cpSync(original,root,{recursive:true,preserveTimestamps:true,dereference:false,filter:file=>{
-      if(DATABASE_FILES.has(path.basename(file)))return false;
+      if(path.dirname(file)===original&&DATABASE_FILES.has(path.basename(file)))return false;
       const entry=expected.get(file),current=fs.lstatSync(file,{bigint:true});
       const identity=["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(current[key]));
       if(!entry||current.isSymbolicLink()||canonical(entry.identity)!==canonical(identity))fail();
@@ -95,7 +98,8 @@ export function inspectOriginalScopedNativeReference(ticket){
 /** Cleanup burns the private reference; no caller-supplied path is accepted. */
 export function discardOriginalScopedNativeReference(ticket){
   const reference=references.get(ticket);if(arguments.length!==1||!reference||reference.phase==="DISCARDED")fail();
-  reference.phase="DISCARDED";removeOwnedReference(reference.root);
+  reference.phase="DISCARDED";
+  try{reference.model?.ledger?.close();}finally{if(reference.model)reference.model.ledger=null;removeOwnedReference(reference.root);}
 }
 
 const prefixResults=new WeakMap();
@@ -168,6 +172,7 @@ export async function deriveOriginalScopedPreRetentionReference(options){
   if(Reflect.ownKeys(d).sort().join()!=="frame,ticket,witnesses"||Object.values(d).some(x=>!x.enumerable||!Object.hasOwn(x,"value")))fail();
   const reference=references.get(d.ticket.value);if(!reference||reference.phase!=="PREPARED")fail();
   const witness=readOriginalScopedVerifiedWitnesses(d.witnesses.value,reference.registration),frame=copy(d.frame.value),trace=frame.trace;
+  if(frame.type!=="K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION"||frame.schemaVersion!==1||frame.executionAuthority!==false)fail();
   const {root,original,baseline}=reference,context=baseline.nativeContext,runtime=context.runtimeRoot;
   const names=["acquire","beginAttempt","begin","recordObservation","recordObservation",...Array(3).fill(["writeArtifact","recordArtifact"]).flat(),"retentionPins"];
   const end=trace.findIndex(row=>row.method==="retentionPins");
@@ -182,16 +187,39 @@ export async function deriveOriginalScopedPreRetentionReference(options){
   const capture=await import(pathToFileURL(path.join(runtime,"lib/capture-integrity.mjs")).href);
   const transport=await import(pathToFileURL(path.join(runtime,"lib/watcher-transport-provenance.mjs")).href);
   const trust=transport.loadWatcherTransportTrustStore({stateRoot:root,trustPolicy:{...context.policies.watcherTransportTrustPolicy}});
-  let active=null,clockAt=0,uuidAt=0,ledger;
-  const clock=()=>{if(!active||clockAt>=active.clocks.length)fail();return new Date(active.clocks[clockAt++]);};
+  let active=null,ledger;
+  const current=()=>{const value=active?.stack.at(-1);if(!value)fail();return value;};
+  const clock=()=>{const value=current();if(value.clockAt>=value.row.clocks.length)fail();return new Date(value.row.clocks[value.clockAt++]);};
   const invoke=(rows,action)=>{
-    if(active)fail();active={clocks:rows.flatMap(r=>r.clocks),uuids:rows.flatMap(r=>r.uuids)};clockAt=uuidAt=0;
-    if(active.clocks.some(at=>!iso(at)))fail();
-    const originalUuid=crypto.randomUUID;
-    crypto.randomUUID=(...args)=>{if(args.length||uuidAt>=active.uuids.length)fail();const id=active.uuids[uuidAt++];
+    if(active||!Array.isArray(rows)||!rows.length||rows.some(row=>!Array.isArray(row.clocks)||!Array.isArray(row.uuids)
+      ||row.clocks.some(at=>!iso(at))))fail();
+    const entries=rows.map(row=>({row,clockAt:0,uuidAt:0})),saved=[],originalUuid=crypto.randomUUID;
+    const done=value=>{if(value.clockAt!==value.row.clocks.length||value.uuidAt!==value.row.uuids.length)fail();};
+    active={entries,stack:[entries[0]],next:1};
+    crypto.randomUUID=(...args)=>{const value=current();if(args.length||value.uuidAt>=value.row.uuids.length)fail();const id=value.row.uuids[value.uuidAt++];
       if(typeof id!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id))fail();return id;};
-    try{const value=action();if(value?.then||clockAt!==active.clocks.length||uuidAt!==active.uuids.length)fail();return value;}
-    finally{crypto.randomUUID=originalUuid;active=null;}
+    try{
+      // These three fixed nested native calls have their own original clocks/UUIDs.
+      // Flattening parent and child clock vectors gives commitAttempt the wrong order.
+      for(const name of ["recordArtifact","previewAttemptCommitState","markPublished"]){
+        const descriptor=Object.getOwnPropertyDescriptor(ledger,name),originalMethod=ledger[name];
+        saved.push([name,descriptor]);
+        Object.defineProperty(ledger,name,{configurable:true,writable:true,value:function(...args){
+          const entry=active.entries[active.next++];
+          if(!entry||entry.row.method!==name||canonical(remap(args,root,reference.original))!==canonical(entry.row.arguments))fail();
+          active.stack.push(entry);
+          try{
+            const value=Reflect.apply(originalMethod,this,args);if(value?.then)fail();done(entry);
+            if(canonical(remap(value??null,root,reference.original))!==canonical(entry.row.returned))fail();
+            return value;
+          }finally{active.stack.pop();}
+        }});
+      }
+      const value=action();if(value?.then||active.next!==entries.length)fail();done(entries[0]);return value;
+    }finally{
+      for(const[name,descriptor]of saved){if(descriptor)Object.defineProperty(ledger,name,descriptor);else delete ledger[name];}
+      crypto.randomUUID=originalUuid;active=null;
+    }
   };
   try{
     for(const object of witness.objects){const bytes=Buffer.from(object.bytesBase64,"base64");if(hash(bytes)!==object.contentHash)fail();capture.persistCaptureObject(root,bytes);}
@@ -213,6 +241,15 @@ export async function deriveOriginalScopedPreRetentionReference(options){
       if(canonical(remap(invoke([row],()=>ledger.recordObservation(attempt.attemptId,JSON.parse(JSON.stringify(input.observation)))),root,original))!==canonical(row.returned))fail();
     }
     const artifacts=scopedProvenanceArtifacts(trace.slice(0,end+1),witness,trust,frame.scopedOccurrence);
+    // Original SCOPED also persists each signed dispatch binding in CAS before publication.
+    // These are additional verified objects, distinct from raw/extract/transport-receipt objects.
+    for(const entry of artifacts[1].value){
+      if(canonical(Object.keys(entry).sort())!==canonical(["binding","reference"]))fail();
+      const bytes=Buffer.from(canonical(entry.binding)+"\n"),digest=hash(bytes);
+      const expected={contentHash:digest,objectHash:digest,byteLength:bytes.length};
+      if(canonical(entry.reference)!==canonical(expected)
+        ||canonical(capture.persistCaptureObject(root,bytes))!==canonical(expected))fail();
+    }
     for(let index=0;index<3;index++){
       const row=trace[5+index*2],child=trace[6+index*2],artifact=artifacts[index];
       const expectedWrite=[attempt.attemptId,artifact.name,artifact.value],stagedPath=path.join(original,"artifacts/inflight",attempt.attemptId,artifact.name);
@@ -225,21 +262,196 @@ export async function deriveOriginalScopedPreRetentionReference(options){
     const pins=invoke([trace[end]],()=>ledger.retentionPins());
     if(canonical(remap(pins,root,original))!==canonical(trace[end].returned))fail();
     for(const row of packets)ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(row.packet_path,row.id);
-    const expected=copy(baseline.expectedSql);
-    for(const table of expected.tables){const query=ledger.db.prepare("SELECT rowid AS __modelRowid,* FROM "+quote(table.name));query.setReadBigInts(true);
-      table.rows=query.all().map(row=>[String(row.__modelRowid),table.columns.map(column=>{const value=row[column.name];
-        if(value===null)return["null"];if(typeof value==="bigint")return["integer",String(value)];
-        if(typeof value==="string")return["text",Buffer.from(remap(value,root,original)).toString("hex").toUpperCase()];fail();})])
-        .sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);}
+    const expected=referenceSql(ledger,baseline.expectedSql,root,original);
     const result=freeze({type:"ORIGINAL_SCOPED_PRE_RETENTION_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql:expected,
       artifacts:artifacts.map(({name,text})=>({name,text})),pins:remap(pins,root,original),originalNativePrefix:true,
       completeSqlAndFiles:false,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
+    reference.model={ledger,publisher,invoke,packets,witness,frame:copy(frame)};
     prefixResults.set(result,{reference,expected});reference.phase="PREFIX_DERIVED";return result;
-  }finally{ledger?.close();}
+  }finally{if(reference.phase!=="PREFIX_DERIVED"){ledger?.close();reference.phase="FAILED";}}
 }
 /** Exact comparison still creates no owner capability or permission to continue. */
 export function compareOriginalScopedPreRetentionReference(result,logical){
   const stored=prefixResults.get(result);
   if(arguments.length!==2||!stored||stored.reference.phase!=="PREFIX_DERIVED"||canonical(stored.expected)!==canonical(copy(logical)))fail();
   return Object.freeze({comparedTables:23,scope:"SCOPED_PREFIX_ONLY",completeSqlAndFiles:false,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
+}
+
+function referenceSql(ledger,template,root,original){
+  const expected=copy(template);
+  for(const table of expected.tables){
+    const query=ledger.db.prepare("SELECT rowid AS __modelRowid,* FROM "+quote(table.name));query.setReadBigInts(true);
+    table.rows=query.all().map(row=>[String(row.__modelRowid),table.columns.map(column=>{
+      const value=row[column.name];if(value===null)return["null"];if(typeof value==="bigint")return["integer",String(value)];
+      if(typeof value==="string")return["text",Buffer.from(remap(value,root,original)).toString("hex").toUpperCase()];fail();
+    })]).sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:JSON.stringify(a)>JSON.stringify(b)?1:0);
+  }
+  return expected;
+}
+function referenceFiles(reference){
+  const entries=[];
+  const walk=file=>{
+    const stat=fs.lstatSync(file),name=reference.original+file.slice(reference.root.length);
+    if(stat.isSymbolicLink()||stat.uid!==process.getuid()||fs.realpathSync(file)!==file)fail();
+    if(stat.isDirectory()){
+      entries.push([name,{kind:"directory",mode:stat.mode&0o777}]);
+      for(const child of fs.readdirSync(file).sort())walk(path.join(file,child));
+    }else{
+      if(!stat.isFile()||stat.nlink!==1)fail();
+      if(path.dirname(file)===reference.root&&DATABASE_FILES.has(path.basename(file)))return;
+      entries.push([name,{kind:"file",mode:stat.mode&0o777,bytes:stat.size,sha256:hash(fs.readFileSync(file))}]);
+    }
+  };walk(reference.root);return entries.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+}
+function referenceMetadata(reference){
+  const root=path.join(reference.root,"untrusted/attempts"),values=[];
+  for(const attempt of fs.readdirSync(root).sort()){
+    const directory=path.join(root,attempt);
+    if(!fs.lstatSync(directory).isDirectory()||fs.realpathSync(directory)!==directory)fail();
+    for(const name of fs.readdirSync(directory).sort()){
+      const file=path.join(directory,name),stat=fs.lstatSync(file);
+      if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>256*1024||!name.endsWith(".json"))fail();
+      values.push({path:reference.original+file.slice(reference.root.length),text:fs.readFileSync(file,"utf8")});
+    }
+  }
+  return values;
+}
+const publishedResults=new WeakMap();
+function tailParameters(options){
+  if(!options||typeof options!=="object"||types.isProxy(options)||![Object.prototype,null].includes(Object.getPrototypeOf(options)))fail();
+  const d=Object.getOwnPropertyDescriptors(options),keys=Reflect.ownKeys(d);
+  if(keys.some(k=>typeof k!=="string")||keys.sort().join()!=="frame,prefix,retentionInventory"
+    ||keys.some(k=>!d[k].enumerable||!Object.hasOwn(d[k],"value")))fail();
+  return {prefix:d.prefix.value,frame:copy(d.frame.value),retentionInventory:copy(d.retentionInventory.value)};
+}
+/** Complete native SCOPED SQL/artifact prediction in its already-private before namespace.
+ * This is conditional model data. Only a future fixed parent can authenticate all frames,
+ * accounting and target observations; no result here grants permission or revives an owner.
+ */
+export function deriveOriginalScopedPublishedReference(options){
+  if(arguments.length!==1)fail();
+  const {prefix,frame,retentionInventory}=tailParameters(options),stored=prefixResults.get(prefix),reference=stored?.reference;
+  if(!reference||reference.phase!=="PREFIX_DERIVED"||!reference.model?.ledger)fail();
+  const model=reference.model,{ledger,publisher,invoke,packets,witness}=model,{root,original,baseline}=reference;
+  const first=model.frame,trace=frame.trace,id=witness.verified.attempt.attemptId,offset=first.trace.length;
+  const names=["buildWorkPlan","previewAttemptCommitState",...Array(5).fill(["writeArtifact","recordArtifact"]).flat(),
+    "commitAttempt","previewAttemptCommitState","publish","markPublished","close","release"];
+  if(!Array.isArray(trace)||trace.length!==offset+names.length||canonical(trace.slice(0,offset))!==canonical(first.trace)
+    ||canonical(trace.slice(offset).map(row=>row.method))!==canonical(names)
+    ||trace.some((row,index)=>row.index!==index||row.completed!==true)
+    ||frame.type!=="K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION"||frame.schemaVersion!==1
+    ||frame.diagnosticError!==null||frame.ledgerClosed!==true||frame.released!==true||frame.retentionAcknowledgments!==1
+    ||frame.executionAuthority!==false||frame.captureAllowed!==false||frame.counted!==false
+    ||!iso(frame.completedAt)||frame.completedAt<first.pausedAt)fail();
+  for(const key of ["nonce","pid","ppid","atRestRuntimeRootHash","observationProtocolHash","canonicalClaimSha256","scopedOccurrence","inputPrefix","attempt","namespace"])
+    if(canonical(frame[key])!==canonical(first[key]))fail();
+  if(canonical(frame.inputTrace.slice(0,first.inputTrace.length))!==canonical(first.inputTrace))fail();
+  const replay=inspectOriginalScopedHttpsInputTrace({inputTrace:frame.inputTrace,trace,attemptId:id,stateRoot:original,
+    prefix:frame.inputPrefix,terminal:true,starts:2,bindings:witness.providerProfile.records.map(row=>({sourceId:row.sourceId,url:row.requestedUrl}))});
+  if(canonical(replay.transportProfile)!==canonical(witness.providerProfile))fail();
+  const o=replay.originalInputs,tail=trace.slice(offset),surfaces=baseline.discoveredSurfaceIds;
+  const surfaceTable=stored.expected.tables.find(table=>table.name==="surfaces");
+  const activeSurfaces=surfaceTable.rows.map(([,cells])=>Object.fromEntries(surfaceTable.columns.map((column,index)=>[column.name,decode(cells[index])])))
+    .filter(row=>row.active===1).map(row=>row.surface_id).sort();
+  if(!Array.isArray(surfaces)||canonical([...surfaces].sort())!==canonical(activeSurfaces)
+    ||canonical(tail[0].arguments)!==canonical([{discoveredSurfaceIds:surfaces,ignoreAttemptId:id}])
+    ||canonical(tail[1].arguments)!==canonical([id,{discoveredSurfaceIds:surfaces}]))fail();
+  reference.phase="TAIL_ATTEMPTED";
+  try{
+    const retention=predictOriginalFullFreshRetention({stateRoot:original,inventory:retentionInventory,
+      metadata:referenceMetadata(reference),expectedPins:prefix.pins,captureInput:o.captureInput,operationalInput:o.operationalInput});
+    compareOriginalFullFreshRetention(retention,{capture:o.captureResult,operational:o.operationalResult});
+    for(const row of packets)ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
+    const scheduled=remap(invoke([tail[0]],()=>ledger.buildWorkPlan({discoveredSurfaceIds:[...surfaces],ignoreAttemptId:id})),root,original);
+    if(canonical(scheduled)!==canonical(tail[0].returned))fail();
+    const preview=remap(invoke([tail[1]],()=>ledger.previewAttemptCommitState(id,{discoveredSurfaceIds:[...surfaces]})),root,original);
+    if(canonical(preview)!==canonical(tail[1].returned))fail();
+    const workPlan={...scheduled,aiTightFallback:preview.aiTightFallback,currentness:preview.currentness};
+    const cacheFile=path.join(root,"transport/conditional-cache-v19.1.json");
+    const artifacts=predictOriginalScopedArtifactBytes({attempt:witness.verified.attempt,observations:witness.verified.observations,
+      receipts:witness.receipts,preArtifacts:prefix.artifacts,workPlan,retention:retention.expected,
+      clocks:{runStartedMs:o.runStartedMs,summaryMs:o.summaryMs,cachePersistMs:o.cachePersistMs,healthCheckedAt:o.healthCheckedAt,journalTimes:o.journalTimes},
+      schedulerStats:o.schedulerStats,stateRoot:original,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],
+      providerProfile:witness.providerProfile,priorCacheText:fs.existsSync(cacheFile)?fs.readFileSync(cacheFile,"utf8"):null});
+    // The native run's empty no-validator cache persist is an exact, independently derived overwrite.
+    fs.mkdirSync(path.dirname(cacheFile),{recursive:true,mode:0o700});
+    const temporary=path.join(path.dirname(cacheFile),".scoped-reference-cache");
+    fs.writeFileSync(temporary,artifacts.cacheText,{flag:"wx",mode:0o600});fs.renameSync(temporary,cacheFile);
+    for(let index=0;index<5;index++){
+      const artifact=artifacts.artifacts[index+3],write=tail[2+index*2],record=tail[3+index*2];
+      const value=index===4?artifact.text:JSON.parse(artifact.text),args=[id,artifact.name,value,...(index===4?["text/plain"]:[])];
+      if(canonical(write.arguments)!==canonical(args))fail();
+      const returned=invoke([write,record],()=>publisher.writeArtifact(...args));
+      if(canonical(remap(returned,root,original))!==canonical(write.returned))fail();
+    }
+    const summaryBody=JSON.parse(artifacts.artifacts.find(row=>row.name==="run-summary.json").text);
+    const summary=Object.fromEntries(["durationMs","totals","fullCurrent","backlogCount"].map(key=>[key,summaryBody[key]]));
+    if(canonical(tail[12].arguments)!==canonical([id,summary])
+      ||canonical(tail[13].arguments)!==canonical([id,{discoveredSurfaceIds:activeSurfaces}]))fail();
+    const committed=invoke([tail[12],tail[13]],()=>ledger.commitAttempt(id,summary));
+    if(canonical(remap(committed,root,original))!==canonical(tail[12].returned))fail();
+    if(canonical(tail[14].arguments)!==canonical([id]))fail();
+    const published=invoke([tail[14],tail[15]],()=>publisher.publish(id));
+    if(canonical(remap(published,root,original))!==canonical(tail[14].returned)
+      ||published.artifactPath!==path.join(root,"artifacts/diagnostics",id)||published.currentUpdated!==false
+      ||published.heartbeatUpdated!==false||Object.hasOwn(published,"heartbeat"))fail();
+    for(const row of packets)ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(row.packet_path,row.id);
+    const expectedSql=referenceSql(ledger,baseline.expectedSql,root,original);
+    for(const row of tail.slice(16)){
+      if(canonical(row.arguments)!=="[]"||canonical(row.clocks)!=="[]"||canonical(row.uuids)!=="[]"||row.returned!==null)fail();
+    }
+    ledger.close();model.ledger=null;
+    const expectedFiles=referenceFiles(reference);
+    const result=freeze({type:"ORIGINAL_SCOPED_PUBLISHED_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql,expectedFiles,
+      artifacts:artifacts.artifacts,cacheText:artifacts.cacheText,artifactPath:artifacts.artifactPath,
+      originalNativeSqlReplay:true,zeroDeletionPredicted:true,completeSqlAndFiles:false,inputOwnerProvenanceQualified:false,
+      ownerContinuationAllowed:false,executionAuthority:false,counted:false});
+    publishedResults.set(result,{reference,expectedSql,expectedFiles,id});reference.phase="PUBLISHED_DERIVED";return result;
+  }finally{
+    if(reference.phase!=="PUBLISHED_DERIVED")reference.phase="FAILED";
+    if(model.ledger){try{model.ledger.close();}finally{model.ledger=null;}}
+  }
+}
+/** Target data is compared to the private prediction, never copied into expected rows or files. */
+export function compareOriginalScopedPublishedReference(options){
+  if(arguments.length!==1||!options||typeof options!=="object"||types.isProxy(options)
+    ||![Object.prototype,null].includes(Object.getPrototypeOf(options)))fail();
+  const d=Object.getOwnPropertyDescriptors(options),keys=Reflect.ownKeys(d);
+  if(keys.some(k=>typeof k!=="string")||keys.sort().join()!=="files,reference,sql"
+    ||keys.some(k=>!d[k].enumerable||!Object.hasOwn(d[k],"value")))fail();
+  const stored=publishedResults.get(d.reference.value),sql=copy(d.sql.value),files=copy(d.files.value);
+  if(!stored||stored.reference.phase!=="PUBLISHED_DERIVED"||canonical(stored.expectedSql)!==canonical(sql)||!Array.isArray(files))fail();
+  const {reference,id}=stored,before=new Map(reference.beforeFiles),after=new Map(files),expected=new Map(stored.expectedFiles);
+  if(after.size!==files.length)fail();
+  const cache=path.join(reference.original,"transport/conditional-cache-v19.1.json");
+  const touched=new Set([reference.original,path.join(reference.original,"artifacts/inflight"),path.dirname(cache),
+    path.join(reference.original,"a6-authority-revocations")]);
+  for(const[name,wanted]of expected){
+    const prior=before.get(name),actual=after.get(name);
+    if(!actual||actual.kind!==wanted.kind||!Array.isArray(actual.identity)||actual.identity.length!==8
+      ||actual.identity.some(value=>typeof value!=="string"||!/^(?:0|[1-9][0-9]*)$/.test(value))
+      ||actual.identity[2]!==String(process.getuid())||(Number(actual.identity[3])&0o777)!==wanted.mode
+      ||actual.kind==="file"&&(actual.identity[4]!=="1"||actual.identity[5]!==String(wanted.bytes)||actual.sha256!==wanted.sha256))fail();
+    if(!prior){touched.add(path.dirname(name));continue;}
+    if(prior.kind!==actual.kind)fail();
+    if(wanted.kind==="file"&&name!==cache&&prior.sha256===wanted.sha256&&canonical(prior.identity)!==canonical(actual.identity))fail();
+    if(wanted.kind==="file"&&prior.sha256!==wanted.sha256&&name!==cache)fail();
+    if(wanted.kind==="directory"&&canonical(prior.identity.slice(0,4))!==canonical(actual.identity.slice(0,4)))fail();
+  }
+  for(const[name,actual]of after){
+    if(expected.has(name))continue;
+    if(path.dirname(name)!==reference.original||!DATABASE_FILES.has(path.basename(name))||actual.kind!=="file"
+      ||actual.identity?.[2]!==String(process.getuid())||actual.identity?.[4]!=="1"
+      ||(Number(actual.identity?.[3])&0o777)!==0o600)fail();
+  }
+  for(const[name,prior]of before){
+    if(path.dirname(name)===reference.original&&DATABASE_FILES.has(path.basename(name)))continue;
+    if(!expected.has(name))fail();
+    if(prior.kind==="directory"&&!touched.has(name)&&canonical(prior.identity)!==canonical(after.get(name).identity))fail();
+  }
+  if(after.has(path.join(reference.original,".run-lock"))
+    ||after.has(path.join(reference.original,"artifacts/inflight",id)))fail();
+  return Object.freeze({type:"ORIGINAL_SCOPED_SQL_AND_FILES_MATCH_CONDITIONAL_ONLY",comparedTables:23,
+    artifactPath:path.join(reference.original,"artifacts/diagnostics",id),zeroDeletionPredicted:true,
+    inputOwnerProvenanceQualified:false,ownerContinuationAllowed:false,executionAuthority:false,counted:false});
 }

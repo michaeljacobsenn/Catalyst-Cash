@@ -3,14 +3,14 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { canonicalCatalogJson as canonical } from "../shared/catalogEnvelopeSignature.js";
 import { copyOriginalFullSqlModelData as copy } from "./freshness-k1-full-sql-tail.mjs";
-import { parseOriginalFullInput, parseOriginalFullHttpsTransportProfile, ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
+import { parseOriginalFullInput, parseOriginalFullHttpsTransportProfile, parseOriginalScopedHttpsTransportProfile, ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
 const fail = () => { throw new Error("K1_FULL_ARTIFACT_BYTES_REFUSED"); };
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const equal = (a, b) => canonical(a) === canonical(b);
 const exact = (v, keys) => v && typeof v === "object" && !Array.isArray(v) && equal(Object.keys(v).sort(), [...keys].sort());
 const iso = v => typeof v === "string" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v;
 const freeze = v => { if (v && typeof v === "object") { Object.values(v).forEach(freeze); Object.freeze(v); } return v; };
-const models = new WeakSet();
+const models = new WeakSet(), scopedModels = new WeakSet();
 const TOTALS = "UNCHANGED CHANGED FLAKY BINDING_MISS BROKEN_SOURCE REQUIRES_AGENT_FETCH FETCH_ERROR RECIPE_THIN NEW_BASELINE".split(" ");
 const journalLimits = { requests: 4, concurrency: 2, hostStartIntervalMs: 2000, requestTimeoutMs: 15000, sourceTimeoutMs: 45000, maximumRetries: 3, paidExecution: false };
 function retentionBody(attemptId, checkedAt, value) {
@@ -27,17 +27,31 @@ function retentionBody(attemptId, checkedAt, value) {
 }
 /** Inputs must be independently verified by the private caller. This source only predicts exact bytes for one closed profile. */
 export function predictOriginalFullArtifactBytes(options) {
+  if (arguments.length !== 1) fail();
+  return predictArtifactBytes(options, "FULL", null);
+}
+/** Closed SCOPED prediction only. Its input provenance and private owner remain separate requirements. */
+export function predictOriginalScopedArtifactBytes(options) {
+  if (arguments.length !== 1) fail();
   const input = copy(options);
-  if (arguments.length !== 1 || !exact(input, ["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"])) fail();
+  if (!exact(input, [...["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"], "priorCacheText"])) fail();
+  const { priorCacheText, ...body } = input;
+  return predictArtifactBytes(body, "SCOPED", priorCacheText);
+}
+function predictArtifactBytes(options, kind, priorCacheText) {
+  const input = copy(options), full = kind === "FULL";
+  if (!exact(input, ["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"])) fail();
   const { attempt: a, observations, receipts, preArtifacts, workPlan, retention, clocks, schedulerStats, stateRoot, completedAt, publishedAt, providerProfile } = input;
   if (typeof stateRoot !== "string" || !path.isAbsolute(stateRoot) || path.resolve(stateRoot) !== stateRoot || stateRoot === path.parse(stateRoot).root
-    || !iso(completedAt) || !a || a.runKind !== "FULL" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(a.attemptId)
+    || !iso(completedAt) || !a || a.runKind !== kind || !new RegExp("^" + (full ? "full" : "scoped") + "-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$").test(a.attemptId)
     || !iso(a.startedAt) || a.epoch !== a.startedAt.slice(0, 10) || a.registrySourceCount !== 2 || a.scopedSourceCount !== 2
     || ![a.registryHash, a.surfaceHash].every(v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v))
     || !Array.isArray(observations) || observations.length !== 2 || !Array.isArray(receipts) || receipts.length !== 2
     || !Array.isArray(preArtifacts) || preArtifacts.length !== 3 || new Set(preArtifacts.map(a => a.name)).size !== 3
-    || preArtifacts.filter(a => a.name === "governed-census-receipt.json").length !== 1
-    || preArtifacts.filter(a => /^governed-surface-[a-f0-9]{24}\.json$/.test(a.name)).length !== 2) fail();
+    || (full ? preArtifacts.filter(a => a.name === "governed-census-receipt.json").length !== 1
+      || preArtifacts.filter(a => /^governed-surface-[a-f0-9]{24}\.json$/.test(a.name)).length !== 2
+      : !equal(preArtifacts.map(a => a.name).sort(), ["bounded-scoped-attempt-binding.json",
+        "bounded-dispatch-bindings.json", "bounded-scoped-provenance-references.json"].sort()))) fail();
   if (!exact(clocks, ["runStartedMs", "summaryMs", "cachePersistMs", "healthCheckedAt", "journalTimes"])
     || [clocks.runStartedMs, clocks.summaryMs, clocks.cachePersistMs].some(v => !Number.isSafeInteger(v) || v <= 0)
     || !Array.isArray(clocks.journalTimes) || clocks.journalTimes.length !== 5 || clocks.journalTimes.some(v => !iso(v)) || !iso(publishedAt)
@@ -54,7 +68,8 @@ export function predictOriginalFullArtifactBytes(options) {
   // This names an additional original configured-provider fact: receipt cache metadata alone cannot prove absent raw headers.
   // The private caller must authenticate this code pin, exact file-only URL entries and sole response header before using the model.
   const httpsProfile = providerProfile?.profile === ORIGINAL_FULL_HTTPS_PROFILE
-    ? parseOriginalFullHttpsTransportProfile(providerProfile) : null;
+    ? (full ? parseOriginalFullHttpsTransportProfile(providerProfile) : parseOriginalScopedHttpsTransportProfile(providerProfile)) : null;
+  if (!full && !httpsProfile) fail();
   if (httpsProfile) {
     if (httpsProfile.attemptId !== a.attemptId || !equal(httpsProfile.records.map(record => record.requestedUrl).sort(), receipts.map(receipt => receipt.requestedUrl).sort())) fail();
   } else if (!exact(providerProfile, ["sourceSha256", "headers", "fileOnlyUrls"])
@@ -62,14 +77,27 @@ export function predictOriginalFullArtifactBytes(options) {
     || !equal(providerProfile.headers, { "content-type": "text/html; charset=utf-8" })
     || !Array.isArray(providerProfile.fileOnlyUrls) || providerProfile.fileOnlyUrls.length !== 2 || new Set(providerProfile.fileOnlyUrls).size !== 2
     || !equal([...providerProfile.fileOnlyUrls].sort(), receipts.map(r => r.requestedUrl).sort())) fail();
+  let loaded = { loadStatus: "ABSENT", loadedPayloadHash: null, loadedStoredAt: null };
+  if (!full && priorCacheText !== null) {
+    if (typeof priorCacheText !== "string" || Buffer.byteLength(priorCacheText) > 4096) fail();
+    const prior = JSON.parse(priorCacheText), { payloadHash: priorHash, ...priorBody } = prior;
+    if (!exact(prior, ["schemaVersion", "runtimeVersion", "cacheFormat", "storedAt", "entries", "payloadHash"])
+      || prior.schemaVersion !== 2 || prior.runtimeVersion !== "19.1.0" || prior.cacheFormat !== "sha256-url-keyed-body-v2"
+      || !Array.isArray(prior.entries) || prior.entries.length !== 0 || !iso(prior.storedAt)
+      || priorCacheText !== JSON.stringify(prior) + "\n" || typeof priorHash !== "string"
+      || priorHash !== hash(JSON.stringify(priorBody)) || Date.parse(prior.storedAt) > Date.parse(a.startedAt)
+      || clocks.cachePersistMs - Date.parse(prior.storedAt) >= 604800000) fail();
+    // All possible original cache-load clocks are between attempt start and persist.
+    // The empty snapshot is valid throughout that interval; no missing lexical clock is invented.
+    loaded = { loadStatus: "LOADED", loadedPayloadHash: priorHash, loadedStoredAt: prior.storedAt };
+  }
   const payload = { schemaVersion: 2, runtimeVersion: "19.1.0", cacheFormat: "sha256-url-keyed-body-v2", storedAt: new Date(clocks.cachePersistMs).toISOString(), entries: [] };
   const payloadHash = hash(JSON.stringify(payload)), cacheText = JSON.stringify({ ...payload, payloadHash }) + "\n";
   const activity = { lookups: 2, hits: 0, misses: 2, writes: 0, rejections: 2, evictions: 0, deletes: 0, restoredEntries: 0, revalidationNotModified: 0, revalidationModified: 0 };
-  const conditionalCache = { schemaVersion: 1, storage: { loadStatus: "ABSENT", loadErrorCode: null, loadedEntries: 0, loadedPayloadHash: null,
-    loadedStoredAt: null, maximumAgeMs: 604800000, persisted: true, persistedEntries: 0, persistedPayloadHash: payloadHash,
+  const conditionalCache = { schemaVersion: 1, storage: { ...loaded, loadErrorCode: null, loadedEntries: 0, maximumAgeMs: 604800000, persisted: true, persistedEntries: 0, persistedPayloadHash: payloadHash,
     persistedAt: payload.storedAt, persistedBytes: Buffer.byteLength(cacheText) }, state: { entries: 0, totalBytes: 0 }, activity };
   const transport = { schemaVersion: 1, runtimeVersion: "19.1.0", conditionalCache, hostScheduler: schedulerStats };
-  const journal = [{ type: "LIMITS", kind: "FULL", ...journalLimits, at: clocks.journalTimes[0] }], results = [];
+  const journal = [{ type: "LIMITS", kind, ...journalLimits, ...(full ? {} : { requests: 40 }), at: clocks.journalTimes[0] }], results = [];
   const sourceIds = new Set(), urls = new Set();
   for (const [i, v] of observations.entries()) {
     const o = v.observation, r = receipts[i], document = o?.evidence?.documents?.[0];
@@ -112,12 +140,23 @@ export function predictOriginalFullArtifactBytes(options) {
     artifactPath: path.join(stateRoot, "artifacts/attempts", a.attemptId), artifactManifestHash, registryHash: a.registryHash, surfaceHash: a.surfaceHash };
   const heartbeat = { schemaVersion: 1, attemptId: a.attemptId, epoch: a.epoch, completedAt, publishedAt, registryHash: a.registryHash, surfaceHash: a.surfaceHash,
     fullCurrent: summary.fullCurrent, backlogCount: summary.backlogCount, totals, artifactManifestHash };
-  const model = freeze({ type: "ORIGINAL_FULL_ARTIFACT_BYTES_TEST_ONLY", artifacts, cacheText, latestText: canonical(current) + "\n", heartbeatText: canonical(heartbeat) + "\n",
+  const model = freeze({ type: full ? "ORIGINAL_FULL_ARTIFACT_BYTES_TEST_ONLY" : "ORIGINAL_SCOPED_ARTIFACT_BYTES_CONDITIONAL_ONLY", artifacts, cacheText,
+    latestText: full ? canonical(current) + "\n" : null, heartbeatText: full ? canonical(heartbeat) + "\n" : null,
+    ...(full ? {} : { artifactPath: path.join(stateRoot, "artifacts/diagnostics", a.attemptId), currentUpdated: false, heartbeatUpdated: false }),
     completeSqlAndFiles: false, inputProvenanceQualified: false, zeroPruningQualified: false, ownerContinuationAllowed: false, executionAuthority: false, captureAllowed: false, counted: false });
-  models.add(model); return model;
+  (full ? models : scopedModels).add(model); return model;
 }
 export function compareOriginalFullArtifactBytes(model, actual) {
   if (!models.has(model) || !equal(copy(actual), { artifacts: model.artifacts, cacheText: model.cacheText, latestText: model.latestText, heartbeatText: model.heartbeatText })) fail();
   return Object.freeze({ type: "ORIGINAL_FULL_ARTIFACT_BYTES_MATCH_TEST_ONLY", artifactCount: 8, completeSqlAndFiles: false, inputProvenanceQualified: false,
     zeroPruningQualified: false, ownerContinuationAllowed: false, executionAuthority: false, captureAllowed: false, counted: false });
+}
+
+/** Exact conditional bytes only; this cannot provide an original owner or execution allowance. */
+export function compareOriginalScopedArtifactBytes(model, actual) {
+  if (arguments.length !== 2 || !scopedModels.has(model) || !equal(copy(actual), {
+    artifacts: model.artifacts, cacheText: model.cacheText, latestText: null, heartbeatText: null })) fail();
+  return Object.freeze({ type: "ORIGINAL_SCOPED_ARTIFACT_BYTES_MATCH_CONDITIONAL_ONLY", artifactCount: 8,
+    completeSqlAndFiles: false, inputProvenanceQualified: false, zeroPruningQualified: false,
+    ownerContinuationAllowed: false, executionAuthority: false, captureAllowed: false, counted: false });
 }

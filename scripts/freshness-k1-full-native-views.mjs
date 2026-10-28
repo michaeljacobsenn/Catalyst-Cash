@@ -421,5 +421,6 @@ export function readOriginalFullRegistrationBaseline(registration) {
   return freeze({type:"ORIGINAL_REGISTERED_SQL_BASELINE_CONDITIONAL_ONLY",stateRoot:stored.original,
     expectedSql:registration.expectedSql,nativeContext:stored.compared.nativeContext,
     appSnapshotCommit:stored.compared.appSnapshotCommit,registration:registration.registration,
+    discoveredSurfaceIds:stored.compared.sqlModel.recordedCommitPreview.arguments[1].discoveredSurfaceIds,
     executionAuthority:false,counted:false});
 }
