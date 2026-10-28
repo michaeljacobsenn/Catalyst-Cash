@@ -168,7 +168,7 @@ export async function runC215TestDriver(file){
   assert.equal(flags.dispatches,0);assert.deepEqual(fs.readFileSync(config.ledgerPath),before);
   flags.missing=[];
   if(f.entry){
-    const root=path.dirname(c.anchor.configFile),wake=f.entry==="WAKE";
+    const root=path.dirname(c.anchor.configFile),wake=f.entry!=="DAILY",lost=f.entry==="WAKE_LOST_ACK";
     const command=await import(pathToFileURL(path.join(f.graph,wake?"freshness-pilot-wake.mjs":"freshness-pilot-daily-cycle.mjs")).href);
     const invoke=()=>wake?command.runPilotWakeCommand(root):command.runPilotDailyCycleCommand({root});
     const result=await invoke(),receipt=wake?result.cycleReceipt:result;
@@ -176,16 +176,48 @@ export async function runC215TestDriver(file){
     assert.ok(receipt,JSON.stringify({stoppedAt:result.stoppedAt}));
     assert.equal(receipt.type,"scoped-pilot-daily-cycle-receipt");assert.equal(receipt.code,78);assert.equal(receipt.counted,false);
     assert.deepEqual(receipt.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR","SCOPED_RUN","ACCEPTANCE"]);
-    assert.deepEqual(receipt.verdict.failures,["e7"]);assert.equal(receipt.runReceipt.reportAssociation.status,"MATCHED");
-    assert.equal(receipt.runReceipt.compilation.accounting.recordDenominator,341);assert.equal(receipt.runReceipt.occurrence.status,"COMPLETED");
+    assert.deepEqual(receipt.verdict.failures,lost?["e1","e4","e7"]:["e7"]);
+    assert.equal(receipt.runReceipt.reportAssociation.status,lost?"HOLD":"MATCHED");
+    assert.equal(receipt.runReceipt.compilation.accounting.recordDenominator,341);assert.equal(receipt.runReceipt.occurrence.status,lost?"REPORT_PENDING":"COMPLETED");
     assert.equal(flags.dispatches,1);assert.equal(flags.spawns,2);assert.equal(flags.acks,1);assert.equal(flags.scopedAcks,1);assert.equal(flags.cryptoCalls,2);
     assert.equal(day.readPilotDayState(config).state,"REVIEW_REQUIRED");assert.throws(()=>day.readProductionK1PresenceDispatch(flags.token));
     const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
     assert.equal(after.subarray(before.length).toString().trim().split("\n").length,4);
     const again=await invoke();assert.equal(again.stoppedAt,"PILOT_DAY_REVIEW_REQUIRED");assert.equal(again.counted,false);
     assert.equal(flags.dispatches,1);assert.equal(flags.spawns,2);assert.equal(flags.cryptoCalls,2);assert.deepEqual(fs.readFileSync(config.ledgerPath),after);
+    let operations=null;
+    if(lost){
+      assert.equal(f.c219TransportCounts.reports,1);assert.equal(f.c219TransportCounts.lostAcknowledgments,1);
+      const recovered=await f.c219Reconcile();assert.equal(recovered.code,0);assert.equal(recovered.occurrence,null);
+      assert.equal(recovered.reconciliation.length,1);assert.equal(recovered.reconciliation[0].status,"COMPLETED");
+      assert.equal(f.c219TransportCounts.reports,1);assert.ok(f.c219TransportCounts.statusReads>=1);
+      const {outboxStatus,copyTask,wakeOutbox,manualResend}=await import("../freshness-notification-outbox.mjs");
+      const outbox=f.c217.maintenanceRoot,first=outboxStatus(outbox);assert.equal(first.messages.length,1);
+      const task=first.messages[0];assert.ok(copyTask(outbox,task.id).includes(receipt.runReceipt.occurrence.occurrence));
+      const sends=[],reconciliations=[],transport={mode:"SYNTHETIC",async send(input){sends.push(structuredClone(input));return {kind:sends.length===1?"TRANSIENT":"UNKNOWN"};},
+        async reconcile(input){reconciliations.push(structuredClone(input));return {kind:"DELIVERED",providerId:"TEST-C219-ops-provider"};}};
+      const own={owner:config.ownerPrincipalId,epoch:config.ownerEpoch,now:new Date().toISOString(),online:true,transport};
+      assert.equal((await wakeOutbox(outbox,own)).status,"RETRY");
+      const action={owner:own.owner,epoch:own.epoch,now:own.now,id:task.id,actionKey:"TEST-C219-manual-retry"};
+      assert.equal(manualResend(outbox,action).deduplicated,false);assert.equal(manualResend(outbox,action).deduplicated,true);
+      // Explicit synthetic queue clock input exercises retries; it is not an observation of future time.
+      const retryAt=outboxStatus(outbox).messages[0].nextAt;
+      assert.equal((await wakeOutbox(outbox,{...own,now:retryAt})).status,"UNKNOWN");
+      assert.throws(()=>manualResend(outbox,{...action,actionKey:"TEST-C219-must-reconcile-unknown"}),/RETRY_FAILED_ONLY_RECONCILE_UNKNOWN/);
+      assert.equal((await wakeOutbox(outbox,{...own,now:retryAt,reconcileId:task.id})).status,"DELIVERED");
+      assert.deepEqual(sends[0],sends[1]);assert.equal(sends[0].idempotencyKey,task.id);assert.equal(reconciliations.length,1);
+      const settled=outboxStatus(outbox);assert.equal(settled.messages.length,1);assert.equal(settled.messages[0].attempts,2);assert.equal(settled.messages[0].provider.synthetic,true);
+      const {monitorScopedOccurrences}=await import("../../worker/src/routes/catalogControlScopedOccurrence.js");
+      const monitored=await monitorScopedOccurrences(f.c217Pipeline.env,{now:new Date()});assert.equal(monitored.ok,true);assert.equal(monitored.checked,true);
+      assert.equal(monitored.observations.length,1);assert.equal(monitored.observations[0].missing,false);
+      assert.equal(day.readPilotDayState(config).state,"REVIEW_REQUIRED");assert.deepEqual(fs.readFileSync(config.ledgerPath),after);
+      assert.equal(flags.spawns,2);assert.equal(flags.cryptoCalls,2);
+      operations={reportPosts:1,lostAcknowledgments:1,statusOnlyReconciled:true,nativeReplay:0,manualRetryDeduplicated:true,
+        sameSendIdentity:true,syntheticSends:sends.length,syntheticStatusReconciliations:reconciliations.length,outboxMessages:1,outboxStatus:"DELIVERED",
+        monitorActualClock:true,monitorCompletedReportNotMissing:true,canonicalDayNotRewritten:true,syntheticRetryClock:"QUEUE_INPUT_NOT_OBSERVED_FUTURE",realEmailCalls:0};
+    }
     console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({package:"C219",fault:f.fault,entry:f.entry,stoppedAt:receipt.stoppedAt,
-      completedSteps:receipt.completedSteps,provisionalFailures:receipt.verdict.failures,workerReport:receipt.runReceipt.reportAssociation.status,
+      completedSteps:receipt.completedSteps,provisionalFailures:receipt.verdict.failures,workerReport:receipt.runReceipt.reportAssociation.status,operations,
       ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,scopedAcks:flags.scopedAcks,actualTestCryptoCalls:flags.cryptoCalls,
       originalPackageRootHash:f.packaged.runtimeRootHash,observationProtocolHash:f.packaged.observationProtocolHash,
       sourceSubstitutions:f.substitutions,actualNetworkCalls:0,executionAuthority:false,counted:false}));return;

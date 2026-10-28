@@ -26,7 +26,7 @@ async function configured(fault){
   const output=path.join(root,"candidate");
   await prepareFreshnessRuntime({source:priorRuntime,output,exactTuple,applicationRoot,nodeModules:path.join(ROOT,"node_modules")});
   const scoped=fault==="SCOPED_OBSERVATION",entry=process.env.C219_TEST_ENTRY??null;
-  assert.ok(entry===null||scoped&&["DAILY","WAKE"].includes(entry));
+  assert.ok(entry===null||scoped&&["DAILY","WAKE","WAKE_LOST_ACK"].includes(entry));
   let packaged=null;
   if(scoped){
     packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple,applicationRoot});

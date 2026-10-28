@@ -188,13 +188,26 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   const args=[path.join(a.runtimeRoot,"tools/run-bounded-pilot.mjs"),"--pilot-manifest",a.manifestFile,
     "--pilot-manifest-digest",a.manifestDigest,"--release-bundle",authority.releaseBundle,"--release-binding",authority.releaseBinding,
     "--expected-app-commit",c.tuple.application.commit,"--max-bundle-age-seconds","604800"];
-  return productionScopedRunBridge({root,stage:a.stageDirectory,authority,authorityBytes,
+  const counts={reports:0,statusReads:0,lostAcknowledgments:0};f.c219TransportCounts=counts;
+  const runInput={root,stage:a.stageDirectory,authority,authorityBytes,
     pinnedKeys:{[authority.signature.keyId]:data.publicPin},verifySelection:async()=>selected,
     executeSelection:async(_root,{claim,authorityHash})=>{
       try{return await execute.executeVerifiedScopedSelection({
         stage:selected,authority,authorityBytes,args,environment:env,claim,authorityHash,observedOwner:options.observedOwner});}
       catch(error){console.error("C217_TEST_SCOPED_EXECUTION_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));throw error;}
     },
-    fetch:async(url,init)=>{const request=new Request(url,init);return handleCatalogControlRoute({request,url:new URL(url),env:pipeline.env,workerLog(){}});}
-  });
+    fetch:async(url,init)=>{
+      const request=new Request(url,init),response=await handleCatalogControlRoute({request,url:new URL(url),env:pipeline.env,workerLog(){}});
+      if(request.method==="POST"&&new URL(url).pathname.endsWith("/scoped-occurrence-report")){
+        counts.reports++;
+        if(f.entry==="WAKE_LOST_ACK"&&response.status===201&&counts.lostAcknowledgments===0){counts.lostAcknowledgments++;throw Error("C219_TEST_ACK_LOST_AFTER_DURABLE_WORKER_COMMIT");}
+      }
+      if(new URL(url).pathname.endsWith("/scoped-occurrence-status"))counts.statusReads++;
+      return response;
+    }
+  };
+  // TEST recovery uses the same already-verified inputs after the original owner closes.
+  // The original bridge's reconcile-only route must never call this execution refusal.
+  f.c219Reconcile=()=>productionScopedRunBridge({...runInput,claimNew:false,executeSelection:()=>{throw Error("C219_RECONCILIATION_MUST_NOT_EXECUTE");}});
+  return productionScopedRunBridge(runInput);
 }
