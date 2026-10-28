@@ -4,12 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {sha256Canonical} from "../catalog-maintenance-adapter-contracts.mjs";
-import {buildA6AuthorityCore,createA6RolePacket,assembleA6AuthorityRequest} from "../a6-authority-issuance.mjs";
-import {initializeA6AuthorityRevocationFloor} from "../a6-authority-revocation-floor.mjs";
-import {signTestStandingPolicy} from "./a6-standing-test-signer.mjs";
-import {signCatalogEnvelope} from "../../shared/catalogEnvelopeSignature.js";
 const sha=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 export async function prepareC217SingleAuthorityTestData(c){
+  // The existing TEST data hook must precede policy/capacity imports; never cache live expired capacity as fixture data.
+  const {buildA6AuthorityCore,createA6RolePacket,assembleA6AuthorityRequest}=await import("../a6-authority-issuance.mjs");
+  const {initializeA6AuthorityRevocationFloor}=await import("../a6-authority-revocation-floor.mjs");
+  const {signTestStandingPolicy}=await import("./a6-standing-test-signer.mjs");
+  const {signCatalogEnvelope}=await import("../../shared/catalogEnvelopeSignature.js");
   const root=c.root,a=c.anchor,pilot=JSON.parse(fs.readFileSync(a.manifestFile));
   if(!path.basename(root).startsWith("bounded-offline-current884-")||c.operationalAuthorization!==false
     ||c.authorizedStarts!==0||c.counted!==false||!a.scopedOwner)throw Error("C217_TEST_SCOPE_REQUIRED");
