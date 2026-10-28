@@ -124,6 +124,10 @@ export async function runC215TestDriver(file){
       flags.spawns++;const child=spawn(exec,["--import",f.bootstrap,...args],options),send=child.send;
       const diagnostic=path.join(c.root,"c217-scoped-child.stderr.log");fs.writeFileSync(diagnostic,"",{flag:"wx",mode:0o600});
       child.stderr.on("data",bytes=>fs.appendFileSync(diagnostic,bytes));
+      let frameIndex=0;child.on("message",message=>{
+        if(["K1_ORIGINAL_SCOPED_NATIVE_CHILD_PRODUCTION","K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION","K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION"].includes(message?.type)&&frameIndex<4)
+          fs.writeFileSync(path.join(c.root,"c217-scoped-private-frame-"+(frameIndex++)+".json"),JSON.stringify(message),{flag:"wx",mode:0o600});
+      });
       child.send=function(message,...rest){
         if(message?.type==="K1_ORIGINAL_SCOPED_RETENTION_OBSERVED_PRODUCTION")flags.scopedAcks=(flags.scopedAcks??0)+1;
         return send.call(this,message,...rest);

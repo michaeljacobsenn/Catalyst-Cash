@@ -79,6 +79,9 @@ async function configured(fault){
       .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
         prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
+    if(scoped&&name==="freshness-k1-scoped-native-reference.mjs")copied=copied.replace(
+      'const fail=()=>{throw new Error("K1_SCOPED_NATIVE_REFERENCE_REFUSED");};',
+      'const fail=()=>{console.error("C217_TEST_REFERENCE_REFUSAL "+JSON.stringify({stack:new Error().stack}));throw new Error("K1_SCOPED_NATIVE_REFERENCE_REFUSED");};');
     if(scoped&&name==="bounded-scoped-selector-execution.mjs")copied=copied.replace(
       "const child=spawn(process.execPath,args,", "const child="+prefix+".spawnScoped(process.execPath,args,");
     if(scoped&&name==="freshness-pilot-environment.mjs")copied=copied.replace(
