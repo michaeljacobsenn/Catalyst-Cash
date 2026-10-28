@@ -180,7 +180,7 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   const {handleCatalogControlRoute}=await import("../../worker/src/routes/catalogControlRoutes.js");
   const execute=await import(pathToFileURL(path.join(f.graph,"bounded-scoped-selector-execution.mjs")).href);
   const authorityBytes=fs.readFileSync(data.authorityFile),root=JSON.parse(fs.readFileSync(a.descriptorFile)).scopedRun.selectionRoot;
-  const env={PATH:"/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",HOME:process.env.HOME,
+  const env={PATH:"/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",HOME:process.env.HOME,TMPDIR:path.dirname(c.root),
     ...authority.watcherEnvironment,CC_REPO:c.applicationRoot,WATCHER_STATE_DIR:a.stateRoot,
     CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH:data.authorityFile};
   const args=[path.join(a.runtimeRoot,"tools/run-bounded-pilot.mjs"),"--pilot-manifest",a.manifestFile,
