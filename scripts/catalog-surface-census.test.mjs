@@ -195,7 +195,7 @@ describe("catalog surface census", () => {
     expect(summary.componentCount).toBe(summary.components.length);
     expect(summary.importEdgeCount).toBe(summary.imports.length);
     expect(summary.coverageUnitCount).toBeGreaterThan(0);
-    expect(summary.exemptionDebtCount).toBe(63);
+    expect(summary.exemptionDebtCount).toBe(61);
     expect(
       Object.values(summary.roleCounts)
         .reduce((total, count) => total + count, 0),
