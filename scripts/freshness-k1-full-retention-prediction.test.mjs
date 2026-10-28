@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { it } from "vitest";
-import { predictOriginalFullFreshRetention as predict, compareOriginalFullFreshRetention as compare } from "./freshness-k1-full-retention-prediction.mjs";
+import { predictOriginalScopedFreshRetention as predictScoped, predictOriginalFullFreshRetention as predict, compareOriginalFullFreshRetention as compare } from "./freshness-k1-full-retention-prediction.mjs";
 const DAY = 86400000, root = "/TEST/private/state", now = 500 * DAY + 10000, id = "full-TEST";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 function fixture() {
@@ -85,4 +85,28 @@ it.each(["objectHash", "rawObjectHash", "receiptObjectHash"])("refuses a coerced
   const text = JSON.stringify(value) + "\n"; f.options.metadata[0].text = text;
   const entry = f.entry(f.paths.metadata); entry.identity[5] = String(Buffer.byteLength(text)); entry.sha256 = hash(text);
   assert.throws(() => predict(f.options));
+});
+
+function scopedFixture() {
+  const f=fixture(),priorId="full-00000000-0000-4000-8000-000000000000";
+  f.dir("artifacts/attempts/"+priorId);f.options.expectedPins.attemptIds.push(priorId);
+  const pointer={schemaVersion:1,attemptId:priorId,epoch:new Date(now-1000).toISOString().slice(0,10),completedAt:new Date(now-1000).toISOString(),
+    artifactPath:root+"/artifacts/attempts/"+priorId,artifactManifestHash:"a".repeat(64),registryHash:"b".repeat(64),surfaceHash:"c".repeat(64)};
+  f.options.priorLatestText=JSON.stringify(pointer)+"\n";f.paths.latest=f.file("artifacts/latest-complete.json",f.options.priorLatestText);return f;
+}
+it("SCOPED zero-deletion prediction retains the immutable qualified FULL pointer and both attempts",()=>{
+  const f=scopedFixture(),model=predictScoped(f.options);
+  assert.equal(model.expected.operational.retainedPins.attemptIds,2);assert.equal(model.zeroDeletionPredicted,true);assert.equal(model.executionAuthority,false);
+  const {priorLatestText:_prior,...full}=f.options;assert.throws(()=>predict(full));
+});
+it.each(["hash","missing-pin","wrong-path","invalid-id","missing-text"])("SCOPED immutable pointer refuses %s",fault=>{
+  const f=scopedFixture();
+  if(fault==="hash")f.entry(f.paths.latest).sha256="0".repeat(64);
+  if(fault==="missing-pin")f.options.expectedPins.attemptIds.pop();
+  if(fault==="missing-text")delete f.options.priorLatestText;
+  if(fault==="wrong-path"||fault==="invalid-id"){
+    const v=JSON.parse(f.options.priorLatestText);if(fault==="wrong-path")v.artifactPath+="-other";else v.attemptId="scoped-other";
+    f.options.priorLatestText=JSON.stringify(v)+"\n";const e=f.entry(f.paths.latest);e.sha256=hash(f.options.priorLatestText);e.identity[5]=String(Buffer.byteLength(f.options.priorLatestText));
+  }
+  assert.throws(()=>predictScoped(f.options));
 });

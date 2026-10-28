@@ -18,6 +18,18 @@ function quota(total, input) {
 /** Inputs come from the future private owned before/retention boundary; expected pins must be derived from predicted SQL. */
 export function predictOriginalFullFreshRetention(options) {
   if (arguments.length !== 1 || !options || Object.keys(options).sort().join() !== "captureInput,expectedPins,inventory,metadata,operationalInput,stateRoot") fail();
+  return predictFreshRetention(options, null);
+}
+/** Closed zero-deletion SCOPED variant; the private caller supplies its already-qualified immutable FULL pointer. */
+export function predictOriginalScopedFreshRetention(options) {
+  if (arguments.length !== 1) fail();
+  const input = copyOriginalFullInputData(options);
+  if (!input || Object.keys(input).sort().join() !== "captureInput,expectedPins,inventory,metadata,operationalInput,priorLatestText,stateRoot") fail();
+  const { priorLatestText, ...body } = input;
+  if (typeof priorLatestText !== "string") fail();
+  return predictFreshRetention(body, priorLatestText);
+}
+function predictFreshRetention(options, priorLatestText) {
   const input = copyOriginalFullInputData(options), root = input.stateRoot;
   const capture = parseOriginalFullInput("retention-capture-input", input.captureInput);
   const operational = parseOriginalFullInput("retention-operational-input", input.operationalInput);
@@ -52,7 +64,20 @@ export function predictOriginalFullFreshRetention(options) {
     || entries.has(path.join(root, "catalog-control.sqlite-wal")) !== entries.has(path.join(root, "catalog-control.sqlite-shm"))) fail();
   for (const suffix of ["-wal", "-shm"]) if (entries.has(path.join(root, "catalog-control.sqlite" + suffix)) && entries.get(path.join(root, "catalog-control.sqlite" + suffix)).kind !== "file") fail();
   if (entries.get(path.join(root, "artifacts/inflight", operational.activeAttemptIds[0]))?.kind !== "directory") fail();
-  if (entries.has(path.join(root, "artifacts/latest-complete.json"))) fail(); // First FULL only; no guessed latest-attempt protection.
+  const latestPath = path.join(root, "artifacts/latest-complete.json");
+  let latestAttempt = null;
+  if (priorLatestText === null) { if (entries.has(latestPath)) fail(); } // First FULL remains unchanged.
+  else {
+    const entry = entries.get(latestPath), value = JSON.parse(priorLatestText);
+    if (!entry || entry.kind !== "file" || entry.sha256 !== sha(priorLatestText) || entry.identity[5] !== String(Buffer.byteLength(priorLatestText))
+      || Object.keys(value).sort().join() !== "artifactManifestHash,artifactPath,attemptId,completedAt,epoch,registryHash,schemaVersion,surfaceHash"
+      || value.schemaVersion !== 1 || typeof value.attemptId !== "string" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.attemptId)
+      || typeof value.completedAt !== "string" || !Number.isFinite(Date.parse(value.completedAt)) || new Date(value.completedAt).toISOString() !== value.completedAt
+      || value.completedAt.slice(0, 10) !== value.epoch || Date.parse(value.completedAt) > capture.nowMs
+      || value.artifactPath !== path.join(root, "artifacts/attempts", value.attemptId) || entries.get(value.artifactPath)?.kind !== "directory"
+      || [value.artifactManifestHash,value.registryHash,value.surfaceHash].some(v => typeof v !== "string" || !/^[a-f0-9]{64}$/.test(v))) fail();
+    latestAttempt = value.attemptId;
+  }
   const children = directory => [...entries].filter(([file]) => path.dirname(file) === directory);
   const below = (file, directory) => file.startsWith(directory + path.sep);
   const usage = directory => [...entries].filter(([file, entry]) => entry.kind === "file" && below(file, directory)).reduce((sum, [, entry]) => sum + Number(entry.identity[5]), 0);
@@ -61,6 +86,7 @@ export function predictOriginalFullFreshRetention(options) {
   if (!pins || Object.keys(pins).sort().join() !== "artifactPaths,attemptIds,captureMetadataPaths,captureObjectHashes,packetPaths"
     || Object.values(pins).some(value => !Array.isArray(value) || value.some(item => typeof item !== "string"))
     || pins.artifactPaths.length !== 0) fail();
+  if (latestAttempt !== null && !pins.attemptIds.includes(latestAttempt)) fail();
   const attempts = new Set(pins.attemptIds), objectPins = new Set(pins.captureObjectHashes), metadataPins = new Set(pins.captureMetadataPaths), packets = new Set(pins.packetPaths);
   if ([...attempts].some(id => !SAFE.test(id)) || [...objectPins].some(hash => !/^[a-f0-9]{64}$/.test(hash))) fail();
   const metadataFiles = new Map();
@@ -118,7 +144,7 @@ export function predictOriginalFullFreshRetention(options) {
       retainedPins: { attemptIds: attempts.size, gatewayPackets: packets.size, rollbackBundles: rollback.length ? 1 : 0 }, missingPins: 0,
       unresolvedInflight: { namespaces: 0, associationInvalid: 0, journalUnreadable: 0, lifecycleInvalid: 0, openRequests: 0, schemaUnsupported: 0 },
       unsafeEntries: 0, pruneDeferred: false, retainedBytes: operationalBytes, quota: quota(operationalBytes.total, operational) } };
-  const model = freeze({ type: "FIRST_FULL_FRESH_RETENTION_PREDICTION_TEST_ONLY", expected,
+  const model = freeze({ type: priorLatestText === null ? "FIRST_FULL_FRESH_RETENTION_PREDICTION_TEST_ONLY" : "SCOPED_FRESH_RETENTION_PREDICTION_CONDITIONAL_ONLY", expected,
     inventorySha256: sha(JSON.stringify(input.inventory)), zeroDeletionPredicted: true, completeSqlAndFiles: false,
     executionAuthority: false, captureAllowed: false, counted: false });
   models.add(model); return model;

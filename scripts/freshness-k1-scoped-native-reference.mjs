@@ -10,7 +10,7 @@ import {selectVerifiedScopedProvenance} from "./bounded-scoped-provenance.mjs";
 import {canonicalCatalogJson as canonical} from "../shared/catalogEnvelopeSignature.js";
 import {inspectOriginalScopedHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
 import {predictOriginalScopedArtifactBytes,copyOriginalScopedCumulativeReceipt} from "./freshness-k1-full-artifact-bytes.mjs";
-import {predictOriginalFullFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
+import {predictOriginalScopedFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {readOriginalScopedVerifiedWitnesses} from "./freshness-k1-scoped-witness-inputs.mjs";
 import {readOriginalFullRegistrationBaseline} from "./freshness-k1-full-native-views.mjs";
 import {copyOriginalFullSqlModelData as copy} from "./freshness-k1-full-sql-tail.mjs";
@@ -408,7 +408,8 @@ export function deriveOriginalScopedPublishedReference(options){
     ||canonical(tail[1].arguments)!==canonical([id,{discoveredSurfaceIds:surfaces}]))fail();
   reference.phase="TAIL_ATTEMPTED";
   try{
-    const retention=predictOriginalFullFreshRetention({stateRoot:original,inventory:retentionInventory,
+    const retention=predictOriginalScopedFreshRetention({stateRoot:original,inventory:retentionInventory,
+      priorLatestText:fs.readFileSync(path.join(root,"artifacts/latest-complete.json"),"utf8"),
       metadata:referenceMetadata(reference),expectedPins:prefix.pins,captureInput:o.captureInput,operationalInput:o.operationalInput});
     compareOriginalFullFreshRetention(retention,{capture:o.captureResult,operational:o.operationalResult});
     for(const row of packets)ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
