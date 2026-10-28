@@ -506,7 +506,8 @@ export function compareOriginalScopedPreRetentionFiles(options){
   const {frame,prefixFiles}=reference.model,expected=new Map(prefixFiles),actual=new Map(files);
   if(actual.size!==files.length)fail();
   const acquire=frame.trace[0],owner=acquire.returned;
-  if(acquire.method!=="acquire"||acquire.clocks?.length!==2||acquire.uuids?.length!==1
+  if(acquire.method!=="acquire"||acquire.clocks?.length!==2||acquire.uuids?.length!==2
+    ||acquire.uuids.some(value=>typeof value!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value))
     ||owner.token!==acquire.uuids[0]||owner.acquiredAt!==acquire.clocks[1])fail();
   const lockRoot=path.join(reference.original,".run-lock"),lockFile=path.join(lockRoot,"owner.json");
   const lockText=JSON.stringify({pid:frame.pid,token:owner.token,acquiredAt:acquire.clocks[0]})+"\n";
