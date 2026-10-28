@@ -46,7 +46,7 @@ function subclaim(handle) {
   const dayOwnership = consumePilotTestAnchorOwnership({ handle, config, qualification: {} });
   const dir = path.join(journal, "anchor-days"); fs.mkdirSync(dir, { mode: 0o700 });
   fs.writeFileSync(path.join(dir, civilDateOf(new Date()) + ".claim.json"), JSON.stringify({
-    schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate: civilDateOf(new Date()), pid: process.pid,
+    schemaVersion: 2, type: "pilot-anchor-day-claim", mode: "QUALIFICATION", civilDate: civilDateOf(new Date()), pid: process.pid,
     configSha256: config.configSha256, signingPath: config.signingPath, dayOwnership }), { flag: "wx", mode: 0o600 });
   return bindPilotTestAnchorSubclaim(handle);
 }

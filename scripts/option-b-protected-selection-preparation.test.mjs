@@ -102,7 +102,7 @@ it.each([
   ["--verify", "scripts/freshness-current341-preparation-consumption.mjs"],
   ["--supervised", "scripts/freshness-current341-preparation-consumption.mjs"],
   ["--verify-current341-preparation", "scripts/freshness-current341-preparation-consumption.mjs"],
-  ...["scripts/freshness-exact-tuple.mjs", "scripts/catalog-maintenance-adapter-contracts.mjs",
+  ...["scripts/executable-runtime-inputs.mjs", "scripts/freshness-exact-tuple.mjs", "scripts/catalog-maintenance-adapter-contracts.mjs",
     "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js", "shared/a6PilotScopes.js"]
     .map(name => ["--verify-current341-preparation", name]),
 ])(
@@ -110,11 +110,11 @@ it.each([
     const root = temp(), source = path.join(root, "source"), stage = path.join(root, "stage"), marker = path.join(root, "consumer-evaluated");
     execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", repository, source]);
     execFileSync("git", ["checkout", "--quiet", "--detach", "HEAD"], { cwd: source });
-    for (const name of ["option-b-protected-selection.mjs", "freshness-exact-tuple.mjs"])
+    for (const name of ["option-b-protected-selection.mjs", "freshness-exact-tuple.mjs", "executable-runtime-inputs.mjs"])
       fs.copyFileSync(path.join(repository, "scripts", name), path.join(source, "scripts", name));
     fs.symlinkSync(path.join(repository, "node_modules"), path.join(source, "node_modules"), "dir");
     fs.mkdirSync(stage, { mode: 0o700 });
-    const names = ["scripts/option-b-protected-selection.mjs", "scripts/freshness-counted-inventory.mjs",
+    const names = ["scripts/executable-runtime-inputs.mjs", "scripts/option-b-protected-selection.mjs", "scripts/freshness-counted-inventory.mjs",
       "scripts/freshness-current341-preparation-consumption.mjs", "scripts/freshness-exact-tuple.mjs",
       "scripts/catalog-maintenance-adapter-contracts.mjs", "shared/a6ScopedInventoryBinding.js",
       "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js", "shared/catalogValueHash.js",

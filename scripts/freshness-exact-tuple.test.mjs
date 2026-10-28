@@ -12,7 +12,7 @@ import { captureExactInputs, createExactTuple, verifyExactTuple, linkExistingTes
 import { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest } from "./disposable-governed-tuple.mjs";
 
 const roots = [];
-const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "freshness-counted-inventory.mjs", "freshness-current341-preparation-consumption.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
+const names = ["run-bounded-governed-tests.mjs", "disposable-governed-tuple.mjs", "executable-runtime-inputs.mjs", "option-b-protected-selection.mjs", "option-b-installation-contract.mjs", "native-reviewed-candidate-custody.mjs", "catalog-maintenance-adapter-contracts.mjs", "freshness-local-maintenance.mjs", "freshness-calendar-owner.mjs", "freshness-maintenance-transfer.mjs", "freshness-notification-outbox.mjs", "freshness-state-locks.mjs", "freshness-budget-ledger.mjs", "freshness-incident-completion.mjs", "freshness-repair-packet.mjs", "freshness-exact-tuple.mjs", "freshness-maintenance-bridge.mjs", "freshness-counted-inventory.mjs", "freshness-current341-preparation-consumption.mjs", "prepare-freshness-runtime.mjs", "runtime-patches/diagnostic-bounds.patch", "runtime-patches/diagnostic-bounds.pins.json", "runtime-patches/bounded-pilot.patch", "runtime-patches/bounded-executable.patch", "test-helpers/historical-pilot-admission.mjs", "acquisition-approved-extension.mjs"];
 function fixture({ launcher = false, omitted = null } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-exact-input-")));
   roots.push(root);
@@ -234,7 +234,7 @@ it.each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-
   const selectorName = "scripts/option-b-protected-selection.mjs";
   const helperName = "scripts/freshness-counted-inventory.mjs";
   const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-  const dependencies = Object.fromEntries([selectorName, "scripts/freshness-current341-preparation-consumption.mjs",
+  const dependencies = Object.fromEntries([selectorName, "scripts/executable-runtime-inputs.mjs", "scripts/freshness-current341-preparation-consumption.mjs",
     "scripts/freshness-exact-tuple.mjs", "scripts/catalog-maintenance-adapter-contracts.mjs", "shared/a6ScopedInventoryBinding.js",
     "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js"]
     .map(name => [name, digest(fs.readFileSync(path.join(repository, name)))]));

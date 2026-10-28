@@ -25,7 +25,7 @@ afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force
 function subclaim(handle) {
   const association = consumePilotTestAnchorOwnership({ handle, config, qualification: {} });
   fs.mkdirSync(path.dirname(anchor), { mode: 0o700 });
-  write(anchor, { schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate: day, pid: process.pid,
+  write(anchor, { schemaVersion: 2, type: "pilot-anchor-day-claim", mode: "QUALIFICATION", civilDate: day, pid: process.pid,
     configSha256: config.configSha256, signingPath: config.signingPath, dayOwnership: association });
   return bindPilotTestAnchorSubclaim(handle);
 }

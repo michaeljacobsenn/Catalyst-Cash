@@ -630,11 +630,18 @@ describe("the loader proves the checkout is the configured snapshot before impor
         { encoding: "utf8", timeout: 60_000 });
       expect(run.status, run.stdout).toBe(78);
       const receipt = JSON.parse(run.stdout);
-      expect(receipt).toMatchObject({ code: 78,
-        preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false,
-          qualification: "NOT_OPERATIONAL_QUALIFICATION", scopedAuthorityAndFloor: "NOT_QUALIFIED" } });
-      expect(receipt).toMatchObject(entry === "freshness-pilot-anchor-renewal.mjs" ? { status: "REFUSED" } : { counted: false });
-      expect(run.stderr).toBe("");
+      if (entry === "freshness-pilot-anchor-renewal.mjs") {
+        expect(receipt).toMatchObject({ code: 78, status: "REFUSED",
+          preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false,
+            qualification: "NOT_OPERATIONAL_QUALIFICATION", scopedAuthorityAndFloor: "NOT_QUALIFIED" } });
+      } else {
+        // C219's stricter root-only entry refuses a caller-supplied supervisor before preclaim.
+        expect(receipt).toMatchObject({ code: 78, counted: false,
+          stoppedAt: "PILOT_PRODUCTION_ROOT_ONLY", completedSteps: [] });
+      }
+      // Keep unexpected stderr fatal; admit only Node's exact known SQLite warning.
+      const stderr = run.stderr.replace(/\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n\(Use `node --trace-warnings \.\.\.` to show where the warning was created\)\n/g, "");
+      expect(stderr).toBe("");
     }
     expect(spent(space)).toEqual(NOTHING_SPENT);
   });
