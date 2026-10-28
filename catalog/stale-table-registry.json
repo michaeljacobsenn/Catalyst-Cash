@@ -240,6 +240,28 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/a6FreshnessCapacity.js",
+      "binding": "A6_PROSPECTIVE_WINDOW_DESIGN",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "Inactive bounded acquisition-window design. Metadata validation never authenticates a grant, raises a live ceiling or activates execution; deterministic runtime policy remains owned.",
+      "reviewedAt": "2026-10-28"
+    },
+    {
+      "path": "shared/a6FreshnessCapacity.js",
+      "binding": "KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "Exact prospective-window record field inventory; deterministic fail-closed schema policy with no source or signing authority.",
+      "reviewedAt": "2026-10-28"
+    },
+    {
       "path": "shared/a6PilotScopes.js",
       "binding": "A6_PILOT_SCOPES",
       "kind": "table",
@@ -3730,30 +3752,22 @@
       "binding": "DEMO_GUARDED_DB_KEYS",
       "kind": "table",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "test-demo-fixture",
-      "reason": "DEMO_GUARDED_DB_KEYS is explicit synthetic QA or demo data and is not consumed as production catalog truth.",
-      "reviewedAt": "2026-07-25",
-      "owner": "product-operations",
-      "reviewedBy": "product-operations-reviewer",
-      "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "disposition": "owned",
+      "reason": "Production demo-persistence guard key inventory; deterministic runtime policy, not synthetic catalog data or an external financial fact. Remains owned and subject to census/integrity gates.",
+      "reviewedAt": "2026-10-28",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/demoReset.ts",
       "binding": "DEMO_ONLY_FINANCIAL_CONFIG_KEYS",
       "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "test-demo-fixture",
-      "reason": "Demo reset key inventory is synthetic test plumbing and never canonical user or catalog data.",
-      "reviewedAt": "2026-07-25",
+      "disposition": "owned",
+      "reason": "Production demo-state cleanup field inventory for restoring pre-demo configuration; deterministic runtime policy, not synthetic catalog data or an external financial fact. Remains owned and subject to census/integrity gates.",
+      "reviewedAt": "2026-10-28",
       "kind": "table",
-      "owner": "product-operations",
-      "reviewedBy": "product-operations-reviewer",
-      "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "src/modules/demoScenario.js",
@@ -3762,13 +3776,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "DEMO_EXTRA_RENEWALS is explicit synthetic QA or demo data and is not consumed as production catalog truth.",
-      "reviewedAt": "2026-07-25",
+      "reason": "Synthetic renewal examples consumed only by explicit demo scenario construction; illustrative amounts are not production subscription pricing or catalog truth.",
+      "reviewedAt": "2026-10-28",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "approvedAt": "2026-10-28",
+      "expiresAt": "2026-11-27"
     },
     {
       "path": "src/modules/demoScenario.js",
@@ -4895,13 +4909,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "chatAuditPolicyGoldenFixtures is explicit synthetic QA or demo data and is not consumed as production catalog truth.",
-      "reviewedAt": "2026-07-25",
+      "reason": "Synthetic policy golden cases imported only by the parity test; example scores and money values are expected test inputs, not user or catalog facts.",
+      "reviewedAt": "2026-10-28",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "approvedAt": "2026-10-28",
+      "expiresAt": "2026-11-27"
     },
     {
       "path": "src/modules/forecast/spendingForecast.ts",
@@ -7874,13 +7888,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "FULL_PROFILE_QA_BANK_IDS is explicit synthetic QA or demo data and is not consumed as production catalog truth.",
-      "reviewedAt": "2026-07-25",
+      "reason": "Identifier set derived solely from explicit synthetic QA seed bank records; used to recognize and remove QA records, never production institution or catalog truth.",
+      "reviewedAt": "2026-10-28",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "approvedAt": "2026-10-28",
+      "expiresAt": "2026-11-27"
     },
     {
       "path": "src/modules/qaSeed.ts",
@@ -7922,13 +7936,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "FULL_PROFILE_QA_RENEWAL_IDS is explicit synthetic QA or demo data and is not consumed as production catalog truth.",
-      "reviewedAt": "2026-07-25",
+      "reason": "Identifier set derived solely from explicit synthetic QA seed renewal records; used to recognize and remove QA records, never production renewal pricing or catalog truth.",
+      "reviewedAt": "2026-10-28",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "approvedAt": "2026-10-28",
+      "expiresAt": "2026-11-27"
     },
     {
       "path": "src/modules/qaSeed.ts",
@@ -7948,13 +7962,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "FULL_PROFILE_QA_STORAGE is explicit synthetic QA or demo data and is not consumed as production catalog truth.",
-      "reviewedAt": "2026-07-25",
+      "reason": "Explicit QA seed payload applied only by the QA seed action, with QA active marker and removal/recovery handling; sample financial values are synthetic fixtures, never catalog truth.",
+      "reviewedAt": "2026-10-28",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "approvedAt": "2026-10-28",
+      "expiresAt": "2026-11-27"
     },
     {
       "path": "src/modules/ratePrompt.js",
@@ -20606,6 +20620,50 @@
       "coverageRole": "DERIVED"
     },
     {
+      "path": "worker/src/routes/catalogControlA6AuthorityWitness.js",
+      "binding": "LIMIT",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "Bound of 128 stored authority-chain rows accepted by the read-only witness snapshot; deterministic safety limit, not a product capability or financial/catalog claim.",
+      "reviewedAt": "2026-10-28"
+    },
+    {
+      "path": "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js",
+      "binding": "EXPECTED_KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "Exact expected bindings for read-only signed authority witness verification; deterministic protocol schema, not an external catalog fact.",
+      "reviewedAt": "2026-10-28"
+    },
+    {
+      "path": "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js",
+      "binding": "KEYS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "Exact read-only authority-witness schema keys; deterministic protocol policy. Witness verification never supplies execution authority.",
+      "reviewedAt": "2026-10-28"
+    },
+    {
+      "path": "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js",
+      "binding": "REASONS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "Closed authority-state-to-HOLD reason mapping for the read-only witness; deterministic protocol policy, not an external catalog fact.",
+      "reviewedAt": "2026-10-28"
+    },
+    {
       "path": "worker/src/routes/catalogControlContract.js",
       "binding": "CURRENTNESS_REASON_VALUES",
       "kind": "table",
@@ -20722,13 +20780,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "BINDING_ENV is isolated test-support fixture data with zero production imports and is never consumed as catalog-control runtime or catalog truth.",
-      "reviewedAt": "2026-07-25",
+      "reason": "Isolated test-support environment fixture imported only by tests; no production import. Fixture hashes and signing material do not authorize production catalog-control operations.",
+      "reviewedAt": "2026-10-28",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
+      "approvedAt": "2026-10-28",
+      "expiresAt": "2026-11-27"
     },
     {
       "path": "worker/src/routes/catalogRoutes.js",
