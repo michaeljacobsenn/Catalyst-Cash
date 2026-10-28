@@ -17,6 +17,8 @@ import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs"
 import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, inspectOriginalScopedHttpsInputTrace, copyOriginalFullInputData, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { copyOriginalScopedCumulativeReceipt } from "./freshness-k1-full-artifact-bytes.mjs";
+import { countedInventoryMatches } from "./freshness-counted-inventory.mjs";
+import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
 import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
@@ -1277,7 +1279,7 @@ function scopedOperation(token,phases){
 async function refreshOriginalScopedExternal(operation){
   const owner=liveOwner(operation.handle),prepared=owner.productionPrepared;
   const ledger=k1Ledger(owner.config),next=await collectProductionK1RegisteredAssociation(prepared.root);
-  scopedOperation(operation.token,["PREPARING","DISPATCHING","PAUSED","ACKNOWLEDGED","SETTLED","COMPARED"]);
+  scopedOperation(operation.token,["PREPARING","DISPATCHING","PAUSED","ACKNOWLEDGED","SETTLED","COMPARED","CLEANED","REPORTED"]);
   const missing=next.missing.filter(code=>!["PILOT_DAY_ALREADY_OWNED","PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
   if(missing.length||next.config.configSha256!==owner.config.configSha256
     ||next.associationContinuitySha256!==prepared.associationContinuitySha256
@@ -1492,14 +1494,54 @@ export function abortPilotK1OriginalScopedProductionDispatch(token){
   if(operation.reference){const reference=operation.reference;operation.reference=null;
     return import("./freshness-k1-scoped-native-reference.mjs").then(module=>module.discardOriginalScopedNativeReference(reference));}
 }
+// The compiler may open/checkpoint SQLite; it may change no logical row or other managed file.
+// Compare against the independently derived native result retained by this same private owner.
+async function compareOriginalScopedPostCompiler(operation,result){
+  const owner=operation.owner;
+  scopedOperation(operation.token,["CLEANED"]);
+  if(result?.mode!=="PRODUCTION_SCOPED_RUN"||!owner.scopedCompared||result.execution?.ok!==true
+    ||result.execution.code!==0||result.execution.attemptId!==operation.nativeFrame.attempt.attemptId
+    ||canonicalCatalogJson(result.execution.scopedOccurrence)!==canonicalCatalogJson(operation.expected)
+    ||result.selectionHash!==operation.expected.selectionHash||result.admission?.authorityHash!==operation.expected.authorityHash
+    ||result.ledger?.before?.sha256!==hash(operation.beforeLedger)||result.ledger?.after?.sha256!==owner.scopedCompared.ledgerSha256
+    ||result.ledger.appended!==2)fail("DAY_K1_SCOPED_ORIGINAL_RESULT_REQUIRED");
+  if(result.compilation?.ok===true&&(!countedInventoryMatches(result.compilation,result,"EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY")
+    ||result.compilation.accounting.recordDenominator!==341
+    ||result.compilation.nativeReleaseId!==owner.testSigning.registered.registration.releaseId
+    ||canonicalCatalogJson(result.compilation.provenance)!==canonicalCatalogJson(operation.predicted.provenance)))
+    fail("DAY_K1_SCOPED_COMPILER_ASSOCIATION_REFUSED");
+  const logical=await inspectPilotReadonlyLogicalState(owner.config.stateRoot),files=k1ManagedInventory(owner.config.stateRoot);
+  if(canonicalCatalogJson(logical.logicalState)!==canonicalCatalogJson(operation.predicted.expectedSql)
+    ||hash(k1Ledger(owner.config))!==owner.scopedCompared.ledgerSha256)fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");
+  const before=owner.fullCompared.baseline.files,root=owner.config.stateRoot,db=new Set(["catalog-control.sqlite","catalog-control.sqlite-wal","catalog-control.sqlite-shm"]);
+  for(const[name,entry]of files){
+    const prior=before.get(name);
+    if(name===root){if(!prior||canonicalCatalogJson(entry.identity.slice(0,4))!==canonicalCatalogJson(prior.identity.slice(0,4)))fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");}
+    else if(path.dirname(name)===root&&db.has(path.basename(name))){
+      if(entry.kind!=="file"||entry.identity[2]!==String(process.getuid())||entry.identity[4]!=="1"||(Number(entry.identity[3])&0o777)!==0o600
+        ||prior&&canonicalCatalogJson(entry.identity.slice(0,5))!==canonicalCatalogJson(prior.identity.slice(0,5)))fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");
+    }else if(!prior||canonicalCatalogJson(entry)!==canonicalCatalogJson(prior))fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");
+  }
+  for(const[name]of before)if(!files.has(name)&&!(path.dirname(name)===root&&db.has(path.basename(name))&&path.basename(name)!=="catalog-control.sqlite"))
+    fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");
+  if(!files.has(path.join(root,"catalog-control.sqlite"))
+    ||files.has(path.join(root,"catalog-control.sqlite-wal"))!==files.has(path.join(root,"catalog-control.sqlite-shm")))fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");
+  owner.fullCompared.baseline={...owner.fullCompared.baseline,files};
+  await refreshOriginalScopedExternal(operation);
+  if(inventoryDigest(k1ManagedInventory(root))!==inventoryDigest(files)||hash(k1Ledger(owner.config))!==owner.scopedCompared.ledgerSha256)
+    fail("DAY_K1_SCOPED_POSTCOMPILER_CHANGED");
+}
 async function runOriginalProductionScopedConnection(handle,daily){
   const operation=await armOriginalProductionScopedConnection(handle);
   try{
     const result=await daily.runScoped();
     if(operation.phase!=="CLEANED"||!operation.owner.scopedCompared||result?.mode!=="PRODUCTION_SCOPED_RUN")
       fail("DAY_K1_SCOPED_ORIGINAL_RESULT_REQUIRED");
-    operation.result=result;operation.phase="REPORTED";
-    return result;
+    await compareOriginalScopedPostCompiler(operation,result);
+    const retained=Object.freeze(copyOriginalFullInputData(result));
+    operation.result=retained;operation.phase="REPORTED";
+    operation.owner.scopedDay={operation,runReceipt:retained,allocation:daily.allocation,runProgress:false,verdict:null,verdictProgress:false};
+    return retained;
   }finally{
     originalScopedOwners.delete(operation.owner.config.stateRoot);
     if(operation.reference){const model=await import("./freshness-k1-scoped-native-reference.mjs");model.discardOriginalScopedNativeReference(operation.reference);operation.reference=null;}
@@ -2075,6 +2117,16 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
       } else if(next===2&&owner.testSigning?.promoted&&!owner.testSigning.registrationProgress){
         signingContext(dayOwnership);stableEvidence=k1Data(evidence,["status","anchorReceipt"]);
         if(stableEvidence.status!==0||stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
+      } else if(next===3&&owner.scopedDay&&!owner.scopedDay.runProgress){
+        scopedOperation(owner.scopedDay.operation.token,["REPORTED"]);verifyK1ManagedBaseline(observedOwnerContext(owner));
+        stableEvidence=k1Data(evidence,["runReceipt"]);
+        if(stableEvidence.runReceipt!==owner.scopedDay.runReceipt||hash(k1Ledger(owner.config))!==owner.scopedCompared.ledgerSha256)
+          fail("DAY_K1_PROGRESS_RESULT_REFUSED");
+      } else if(next===4&&owner.scopedDay?.runProgress&&!owner.scopedDay.verdictProgress){
+        scopedOperation(owner.scopedDay.operation.token,["REPORTED"]);verifyK1ManagedBaseline(observedOwnerContext(owner));
+        stableEvidence=k1Data(evidence,["verdict"]);
+        if(!owner.scopedDay.verdict||stableEvidence.verdict!==owner.scopedDay.verdict||hash(k1Ledger(owner.config))!==owner.scopedCompared.ledgerSha256)
+          fail("DAY_K1_PROGRESS_RESULT_REFUSED");
       } else fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
     }
     directory(files.cycles);
@@ -2088,6 +2140,8 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
       if(next===0)owner.observedPhase = "LEDGER_PREFIX_RECORDED";
       else if(next===1)owner.testSigning.renewalProgress=true;
       else if(next===2)owner.testSigning.registrationProgress=true;
+      else if(next===3)owner.scopedDay.runProgress=true;
+      else if(next===4)owner.scopedDay.verdictProgress=true;
     }
     next += 1;
   };
@@ -2324,10 +2378,19 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
             const association=await completeOriginalProductionWorkerAssociation(ownerHandle);
             if(observedScoped&&association.status==="MATCHED"){
               const scopedResult=await runOriginalProductionScopedConnection(ownerHandle,daily);
-              return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",
-                completedSteps:CYCLE_STEPS.slice(0,3),stoppedAt:"CANONICAL_SCOPED_RESULT_PROGRESS_REQUIRED",
-                code:78,counted:false,verdict:null,anchorReceipt:renewed.receipt,localRegistration:registered,
-                workerAssociation:association,scopedResult,privateOwnerClosed:true};
+              await recordProgress({step:CYCLE_STEPS[3],evidence:{runReceipt:scopedResult}});
+              const report=scopedResult.reportAssociation;
+              // This is the fixed bridge's independently read-back Worker result, never a caller label.
+              // A monitoring tick is not invented by the day runner. Its absence remains criterion e7.
+              const workerStatus=report?.status==="MATCHED"?{reportStatus:report.workerReportStatus,acceptedReports:report.acceptedReports,incident:report.incident}:null;
+              const verdict=evaluateCountedCycle({receipt:scopedResult,allocation:daily.allocation,ledgerPath:stable.ledgerPath,
+                ledgerPrefixSha256:prepared.ownedContext.ledgerPrefixSha256,anchorReceipt:renewed.receipt,asOf:new Date(),workerStatus,tick:null});
+              owner.scopedDay.verdict=verdict;
+              await recordProgress({step:CYCLE_STEPS[4],evidence:{verdict}});
+              return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",completedSteps:[...CYCLE_STEPS],stoppedAt:null,
+                code:verdict.counted?0:78,counted:verdict.counted,verdict,ledgerPrefixSha256:prepared.ownedContext.ledgerPrefixSha256,
+                anchorReceipt:renewed.receipt,localRegistration:registered,workerAssociation:association,
+                runReceipt:scopedResult,privateOwnerClosed:true};
             }
             return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",
               completedSteps:CYCLE_STEPS.slice(0,3),stoppedAt:association.status==="MATCHED"

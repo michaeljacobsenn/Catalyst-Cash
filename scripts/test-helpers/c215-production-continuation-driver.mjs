@@ -171,9 +171,12 @@ export async function runC215TestDriver(file){
   fs.writeFileSync(path.join(c.root,"c215-private-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
   if(f.fault==="SCOPED_OBSERVATION"){
     assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
-    assert.equal(result.stoppedAt,"CANONICAL_SCOPED_RESULT_PROGRESS_REQUIRED",JSON.stringify(result));
-    assert.equal(result.dayOutcome.scopedResult.code,0,JSON.stringify(result.dayOutcome.scopedResult));
-    assert.equal(result.dayOutcome.scopedResult.occurrence.status,"COMPLETED");
+    assert.equal(result.stoppedAt,null,JSON.stringify({stoppedAt:result.stoppedAt,detail:result.dayOutcome?.detail}));
+    assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR","SCOPED_RUN","ACCEPTANCE"]);
+    assert.deepEqual(result.dayOutcome.verdict.failures,["e7"]);
+    assert.equal(result.dayOutcome.runReceipt.reportAssociation.status,"MATCHED");
+    assert.equal(result.dayOutcome.runReceipt.code,0,JSON.stringify({code:result.dayOutcome.runReceipt.code,association:result.dayOutcome.runReceipt.reportAssociation}));
+    assert.equal(result.dayOutcome.runReceipt.occurrence.status,"COMPLETED");
     assert.equal(flags.spawns,2);assert.equal(flags.acks,1);assert.equal(flags.scopedAcks,1);assert.equal(flags.cryptoCalls,2);
     assert.equal(fs.readFileSync(config.ledgerPath).subarray(before.length).toString().trim().split("\n").length,4);
     assert.equal(f.c217.executionEqualsAdmission,true);assert.equal(result.counted,false);

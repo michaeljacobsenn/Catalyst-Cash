@@ -155,7 +155,7 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   const date=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const {createScopedWorkerPipeline}=await import("./scoped-worker-pipeline.mjs");
   const inventoryBinding={recordInventory:pilot.recordInventory,manifestDigest:pilot.manifestDigest,
-    appSnapshotCommit:pilot.applicationSnapshotCommit,selectionHash:stage.selectionHash,cohort,
+    appSnapshotCommit:pilot.applicationSnapshotCommit,selectionHash:stage.selectionHash,cohortHash:authority.cohortHash,
     authorityId:authority.authorityId,authorityEpoch:authority.authorityEpoch,authorityHash:await(await import("../../shared/a6AuthorityRevocation.js")).a6UnsignedAuthorityHash(authority)};
   const pipeline=createScopedWorkerPipeline({context:{occurrence:"daily:"+date,selectionHash:stage.selectionHash,
     cohortHash:sha(JSON.stringify(cohort)),owner:data.owner},authority,pilot,inventoryBinding,databaseRoot:c.root});
