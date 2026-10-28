@@ -203,6 +203,7 @@ export async function deriveOriginalScopedPreRetentionReference(options){
       // These three fixed nested native calls have their own original clocks/UUIDs.
       // Flattening parent and child clock vectors gives commitAttempt the wrong order.
       for(const name of ["recordArtifact","previewAttemptCommitState","markPublished"]){
+        if(name===rows[0].method)continue; // The root invocation uses its own row; only nested calls consume child rows.
         const descriptor=Object.getOwnPropertyDescriptor(ledger,name),originalMethod=ledger[name];
         saved.push([name,descriptor]);
         Object.defineProperty(ledger,name,{configurable:true,writable:true,value:function(...args){
