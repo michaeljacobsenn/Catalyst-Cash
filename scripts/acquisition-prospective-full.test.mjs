@@ -161,12 +161,14 @@ describe("C103 original FULL anchor under held prospective window", () => {
     const intake = await intakeAuthenticatedNativeRewardsRelease({ nativeRuntimeRoot: f.runtimeRoot, releaseDirectory: anchor.directory,
       ledger: f.ledger, appSnapshotCommit: snapshot, asOf: generatedAt });
     expect(intake).toBeTruthy();
-    fs.writeFileSync("tmp/C103-full-native/original-full-native-proof.json", JSON.stringify({
+    fs.mkdirSync("tmp/C103-full-native", { recursive: true });
+    const proofDirectory = fs.mkdtempSync("tmp/C103-full-native/run-");
+    fs.writeFileSync(path.join(proofDirectory, "original-full-native-proof.json"), JSON.stringify({
       qualification: "LOCAL_FIXED_TEST_ORIGINAL_FULL_NATIVE_INTAKE_ONLY", starts: starts.length,
       producerRoot: pins.outputRootHash, nativeRoot: f.runtimeRoot, receiptRoots: anchor.receipts.map(receipt => receipt.extraction.runtimePackageRootHash),
       windowOutcomes: events().filter(row => row.type === "ANCHOR_OUTCOME"), actualSourceAuthority: false, actualNetworkCalls: 0,
       bindings: anchor.bindings.length, nativeIntake: true, scopedQualified: false,
-    }, null, 2) + "\n");
+    }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
   }, 60_000);
   it("original CHANGED source uses same-attempt ordinal two as explicit CONFIRMATION_PASS", async () => {
     await setup();
