@@ -12,7 +12,7 @@ export async function prepareC217SingleAuthorityTestData(c){
   const {signTestStandingPolicy}=await import("./a6-standing-test-signer.mjs");
   const {signCatalogEnvelope}=await import("../../shared/catalogEnvelopeSignature.js");
   const root=c.root,a=c.anchor,pilot=JSON.parse(fs.readFileSync(a.manifestFile));
-  if(!path.basename(root).startsWith("bounded-offline-current884-")||c.operationalAuthorization!==false
+  if(!path.basename(root).startsWith("bounded-offline-current884-")||fs.realpathSync(process.env.HOME)!==root||c.operationalAuthorization!==false
     ||c.authorizedStarts!==0||c.counted!==false||!a.scopedOwner)throw Error("C217_TEST_SCOPE_REQUIRED");
   const native=await import(pathToFileURL(path.join(a.runtimeRoot,"lib/authenticated-role-tooling.mjs")).href);
   const trustPolicy={trustStorePath:a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
@@ -59,7 +59,9 @@ export async function prepareC217SingleAuthorityTestData(c){
   const authority=await signCatalogEnvelope(unsigned,{keyId:roles.appSignerKeyId,privateKeyPkcs8:secret.toString("base64url")});
   if(authority.mode!=="SUPERVISED"||authority.stateRoot!==a.stateRoot)throw Error("C217_A_EQUALS_E_REQUIRED");
   await initializeA6AuthorityRevocationFloor({root:path.join(a.stateRoot,"a6-authority-revocations"),authority});
-  const files={authorityFile:path.join(root,"c217-single-authority.json"),policyFile:path.join(root,"c217-single-policy.json")};
+  const authorityDirectory=path.join(root,".config/catalystcash/catalog-control-v19-identities");
+  fs.mkdirSync(authorityDirectory,{recursive:true,mode:0o700});
+  const files={authorityFile:path.join(authorityDirectory,"bounded-pilot-authorization.json"),policyFile:path.join(root,"c217-single-policy.json")};
   for(const[file,value]of[[files.authorityFile,authority],[files.policyFile,policy]])fs.writeFileSync(file,JSON.stringify(value),{flag:"wx",mode:0o600});
   // Admit the generated TEST stage before FULL appends its separately authenticated ledger suffix.
   // The default TEST reconstructor remains strict; dispatch rechecks these sealed inputs and both runtimes.
