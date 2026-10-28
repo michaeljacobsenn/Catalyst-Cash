@@ -236,6 +236,13 @@ export async function deriveOriginalScopedPreRetentionReference(options){
     const publisher=new control.AttemptPublisher(path.join(root,"artifacts"),ledger,{clock});
     if(canonical(trace[2].arguments)!==canonical([attempt.attemptId])
       ||remap(invoke([trace[2]],()=>publisher.begin(attempt.attemptId)),root,original)!==trace[2].returned)fail();
+    // The original provider has already persisted metadata before recordObservation.
+    // Recompute those bytes from authenticated witness documents; never copy target metadata.
+    for(const input of witness.verified.observations){
+      const metadata=capture.persistCaptureMetadata(root,{attemptId:attempt.attemptId,
+        sourceId:input.observation.sourceId,captures:input.observation.evidence.documents});
+      if(metadata.metadataHash!==input.metadataHash||metadata.relativePath!==input.metadataRelativePath)fail();
+    }
     for(let index=0;index<2;index++){
       const input=witness.verified.observations[index],row=trace[3+index];
       if(canonical(row.arguments)!==canonical([attempt.attemptId,input.observation]))fail();
