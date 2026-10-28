@@ -298,11 +298,15 @@ export async function productionScopedRunBridge({ root, stage, authority, author
       reconciliation.push({ occurrence: row.id, before: row.status, ...result });
     } catch (error) { reconciliation.push({ occurrence: row.id, before: row.status, status: row.status, refused: reasonOf(error) }); }
   }
-  let occurrence = null, execution = null, compilation = null;
+  let occurrence = null, execution = null, compilation = null, submittedReportBytes = null;
   if (claimNew) {
     const compile = (selected) => compileProductionScopedOccurrence({ selection, authority, config, execution: selected, manifest, now, ledgerPath });
     occurrence = await runScopedOccurrence({ ...common, assignment: { selectionHash: selection.selectionHash, stageRoot: root, cohort, ...(inventoryBinding ? { inventoryBinding } : {}) },
-      authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence, report: transport.report,
+      authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence,
+      report: selection.productionPackage ? async payload => {
+        if(submittedReportBytes!==null)throw new Error("SCOPED_DUPLICATE_ORIGINAL_REPORT");
+        submittedReportBytes=JSON.stringify(payload);return transport.report(payload);
+      } : transport.report,
       execute: async (protectedRoot, claim, retainExecution) => {
         let selected;
         try { selected = await executeSelection(protectedRoot, { claim, authorityHash: admitted.authorityHash }); }
@@ -329,6 +333,36 @@ export async function productionScopedRunBridge({ root, stage, authority, author
       } });
   }
   const ledgerAfter = ledgerObservation(ledgerPath);
+  // A packaged original run keeps the submitted projection as its expected value.
+  // Neither a carried COMPLETED label nor the post-target local row is an expected report.
+  let reportAssociation = null;
+  if(selection.productionPackage && occurrence){
+    const held=reason=>({type:"SCOPED_DURABLE_REPORT_READBACK",status:"HOLD",reason,
+      occurrence:occurrence.occurrence,executionAuthority:false,publicationAuthorization:false,counted:false,
+      action:"Read the retained report and Worker status for this occurrence; do not repeat capture, signing or execution."});
+    reportAssociation=held("ORIGINAL_REPORT_NOT_COMPLETED");
+    if(submittedReportBytes!==null&&occurrence.status==="COMPLETED"&&occurrence.result?.reported===true){
+      try{
+        const reportSha256=createHash("sha256").update(submittedReportBytes).digest("hex");
+        const before=scopedOccurrenceStatus(config.maintenanceRoot).rows.find(row=>row.id===occurrence.occurrence);
+        if(!before||before.owner!==config.owner||before.epoch!==config.epoch||before.status!=="COMPLETED"
+          ||before.selectionHash!==selection.selectionHash||before.report?.accepted!==true
+          ||before.report.digest!==reportSha256||JSON.stringify(before.report.payload)!==submittedReportBytes)
+          throw new Error("LOCAL_REPORT_ASSOCIATION_CHANGED");
+        const retained=JSON.stringify(before),remote=await transport.status({occurrence:occurrence.occurrence});
+        const after=scopedOccurrenceStatus(config.maintenanceRoot).rows.find(row=>row.id===occurrence.occurrence);
+        if(JSON.stringify(after)!==retained)throw new Error("LOCAL_REPORT_ASSOCIATION_CHANGED");
+        if(remote.report?.status!=="COMPLETED"||remote.report.occurrence!==occurrence.occurrence
+          ||typeof remote.report.payload_json!=="string")throw new Error("WORKER_REPORT_NOT_COMPLETED");
+        let payload;try{payload=JSON.parse(remote.report.payload_json);}catch{throw new Error("WORKER_REPORT_PAYLOAD_INVALID");}
+        if(JSON.stringify(payload)!==submittedReportBytes)throw new Error("WORKER_REPORT_DIGEST_MISMATCH");
+        reportAssociation={type:"SCOPED_DURABLE_REPORT_READBACK",status:"MATCHED",occurrence:occurrence.occurrence,
+          reportSha256,selectionHash:selection.selectionHash,denominator:payload.denominator,
+          acceptedReports:1,workerReportStatus:"COMPLETED",incident:remote.incident!==null,
+          receivedAt:remote.report.received_at??null,executionAuthority:false,publicationAuthorization:false,counted:false};
+      }catch(error){reportAssociation=held(reasonOf(error));}
+    }
+  }
   // One urgent task per day that did not complete cleanly, keyed by the occurrence so a
   // repeated invocation republishes the same revision rather than a second notice. A
   // COMPLETED day publishes nothing: quiet is the normal outcome.
@@ -345,13 +379,13 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   // Exit status for the scheduler's log: zero only when nothing is unsettled and today's
   // occurrence (if one was in scope) is COMPLETED.
   const unsettled = reconciliation.some((item) => item.status !== "COMPLETED" || item.refused);
-  const code = (occurrence && occurrence.status !== "COMPLETED") || unsettled ? 78 : 0;
+  const code = (occurrence && occurrence.status !== "COMPLETED") || unsettled || reportAssociation?.status==="HOLD" ? 78 : 0;
   return { mode: "PRODUCTION_SCOPED_RUN", code, binding, selectionHash: selection.selectionHash,
     admission: { authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch, authorityHash: admitted.authorityHash, manifestDigest: admitted.authority.manifestDigest,
       appSnapshotCommit: admitted.authority.appSnapshotCommit, floorSequence: admitted.floorSequence ?? null },
     credential: describeCredentialReference(config.reportCredentialRef), endpoint: config.endpoint,
     reconciliation, occurrence, execution, compilation, ledger: { before: ledgerBefore, after: ledgerAfter, appended: ledgerAfter.lines - ledgerBefore.lines },
-    transport: transport.trace(), notification, operationalCredit: "NONE" };
+    transport: transport.trace(), notification, ...(selection.productionPackage?{reportAssociation}:{}), operationalCredit: "NONE" };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {

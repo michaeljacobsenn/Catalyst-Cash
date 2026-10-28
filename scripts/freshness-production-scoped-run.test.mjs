@@ -891,3 +891,38 @@ it("C214 rollback and crashed pointer recovery preserve pending341 report, notif
     priorPointerRestored: true, ledgerAndFloorUnchanged: true, pending341Reconciled: true, noticeIdentityPreserved: true,
     realEmailCalls: 0, actualSourceStarts: 0, counted: false, limitation: "TEST selection mechanics only; no production stage, authority or activation credit" }));
 }, 30000);
+
+describe("C218 packaged report readback (component TEST; no native owner or activation credit)",()=>{
+  async function packaged(){
+    const f=await fixture({current:true,fileBacked:true}),verify=f.verifySelection.getMockImplementation();
+    f.verifySelection.mockImplementation(async()=>({...await verify(),productionPackage:{testMarker:true}}));return f;
+  }
+  it("C218 binds exact current341 POST projection to Worker SQL status readback",async()=>{
+    const f=await packaged(),result=await f.run();
+    expect(result.code).toBe(0);expect(result.reportAssociation).toMatchObject({
+      type:"SCOPED_DURABLE_REPORT_READBACK",status:"MATCHED",denominator:341,acceptedReports:1,
+      workerReportStatus:"COMPLETED",executionAuthority:false,publicationAuthorization:false,counted:false});
+    expect(f.worker.calls.map(row=>row.method)).toEqual(["POST","GET"]);
+    const remote=await f.remote();
+    expect(result.reportAssociation.reportSha256).toBe(sha(remote.report.payload_json));
+    expect(f.executeSelection).toHaveBeenCalledOnce();
+  });
+  it("C218 unavailable status holds without undoing accepted report or re-executing",async()=>{
+    const f=await packaged();f.worker.fail={method:"GET",status:503};const result=await f.run();
+    expect(result.code).toBe(78);expect(result.occurrence).toMatchObject({status:"COMPLETED",result:{reported:true}});
+    expect(result.reportAssociation).toMatchObject({status:"HOLD",reason:"SCOPED_REPORT_UNAVAILABLE",counted:false});
+    expect(result.reportAssociation.action).toContain("do not repeat");
+    expect(f.executeSelection).toHaveBeenCalledOnce();expect(f.worker.calls.map(row=>row.method)).toEqual(["POST","GET"]);
+  });
+  it("C218 rejects a different remotely returned payload despite its COMPLETED label",async()=>{
+    const f=await packaged(),fetch=f.fetch.getMockImplementation();
+    f.fetch.mockImplementation(async(url,init)=>{
+      const response=await fetch(url,init);if(init.method!=="GET")return response;
+      const body=await response.json(),payload=JSON.parse(body.report.payload_json);payload.owner="different-owner";
+      body.report.payload_json=JSON.stringify(payload);return new Response(JSON.stringify(body),{status:200});
+    });
+    const result=await f.run();expect(result.code).toBe(78);
+    expect(result.reportAssociation).toMatchObject({status:"HOLD",reason:"WORKER_REPORT_DIGEST_MISMATCH",counted:false});
+    expect(f.executeSelection).toHaveBeenCalledOnce();
+  });
+});
