@@ -380,7 +380,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   // occurrence (if one was in scope) is COMPLETED.
   const unsettled = reconciliation.some((item) => item.status !== "COMPLETED" || item.refused);
   const code = (occurrence && occurrence.status !== "COMPLETED") || unsettled || reportAssociation?.status==="HOLD" ? 78 : 0;
-  return { mode: "PRODUCTION_SCOPED_RUN", code, binding, selectionHash: selection.selectionHash,
+  return { mode: "PRODUCTION_SCOPED_RUN", code, binding, selectionHash: selection.selectionHash, authorityEvidence: { ...authorityEvidence },
     admission: { authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch, authorityHash: admitted.authorityHash, manifestDigest: admitted.authority.manifestDigest,
       appSnapshotCommit: admitted.authority.appSnapshotCommit, floorSequence: admitted.floorSequence ?? null },
     credential: describeCredentialReference(config.reportCredentialRef), endpoint: config.endpoint,

@@ -17,6 +17,7 @@ import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs"
 import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, inspectOriginalScopedHttpsInputTrace, copyOriginalFullInputData, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { copyOriginalScopedCumulativeReceipt } from "./freshness-k1-full-artifact-bytes.mjs";
+import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
 import { countedInventoryMatches } from "./freshness-counted-inventory.mjs";
 import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
@@ -592,7 +593,7 @@ export function inspectPilotTestDayOwnership({ handle, config, qualification, ro
 
 function observedOwnerContext(owner) {
   const compared = owner.fullCompared;
-  const postFull = compared && ["FULL_RENEWAL_HANDOFF", "FULL_RENEWAL_METER_BOUND"].includes(owner.observedPhase);
+  const postFull = compared && ["FULL_RENEWAL_HANDOFF", "FULL_RENEWAL_METER_BOUND", "SCOPED_ATTEMPTED"].includes(owner.observedPhase);
   return { config: owner.config, observedBaseline: postFull ? compared.baseline : owner.observedPreclaim };
 }
 function verifyObservedOwnerPhase(owner, phase) {
@@ -1502,7 +1503,10 @@ async function compareOriginalScopedPostCompiler(operation,result){
   if(result?.mode!=="PRODUCTION_SCOPED_RUN"||!owner.scopedCompared||result.execution?.ok!==true
     ||result.execution.code!==0||result.execution.attemptId!==operation.nativeFrame.attempt.attemptId
     ||canonicalCatalogJson(result.execution.scopedOccurrence)!==canonicalCatalogJson(operation.expected)
-    ||result.selectionHash!==operation.expected.selectionHash||result.admission?.authorityHash!==operation.expected.authorityHash
+    ||result.selectionHash!==operation.expected.selectionHash||result.admission?.authorityHash!==await a6UnsignedAuthorityHash(operation.authority)
+    ||result.authorityEvidence?.admissionCanonicalHash!==result.admission.authorityHash
+    ||result.authorityEvidence?.executionCanonicalHash!==result.admission.authorityHash
+    ||result.authorityEvidence?.executionBytesHash!==operation.expected.authorityHash
     ||result.ledger?.before?.sha256!==hash(operation.beforeLedger)||result.ledger?.after?.sha256!==owner.scopedCompared.ledgerSha256
     ||result.ledger.appended!==2)fail("DAY_K1_SCOPED_ORIGINAL_RESULT_REQUIRED");
   if(result.compilation?.ok===true&&(!countedInventoryMatches(result.compilation,result,"EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY")

@@ -1,5 +1,6 @@
 // Inventory agreement is constructed only after the existing FULL and SCOPED verifiers.
 // Its canonical hash detects edits; it is not an independent signature or authority grant.
+import { verifyScopedAuthorityPairEvidence } from "./freshness-scoped-authority-evidence.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
 import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
@@ -56,6 +57,12 @@ export function countedInventoryMatches(compilation, receipt, scopeName) {
     const provenance = compilation.provenance;
     const observation = compilation.scopedObservation;
     const occurrence = witness.scopedOccurrence;
+    // Native occurrence context pins signed execution bytes; admission pins the unsigned canonical authority.
+    // Both exact associations are required when the original bridge retains its verified authority pair.
+    const pair = receipt.authorityEvidence === undefined ? null
+      : verifyScopedAuthorityPairEvidence(receipt.authorityEvidence, receipt.admission?.authorityHash);
+    const authorityBinding = pair === null ? occurrence?.authorityHash === receipt.admission?.authorityHash
+      : pair.executionCanonicalHash === receipt.admission?.authorityHash && occurrence?.authorityHash === pair.executionBytesHash;
     return HASH.test(witnessHash || "") && witnessHash === sha256Canonical(core)
       && witness.schemaVersion === 1 && witness.type === "verified-counted-inventory-agreement"
       && same(witness.recordInventory, compilation.recordInventory)
@@ -70,7 +77,7 @@ export function countedInventoryMatches(compilation, receipt, scopeName) {
       && witness.attemptId === receipt.execution?.attemptId
       && occurrence?.occurrence === receipt.occurrence?.occurrence
       && occurrence.selectionHash === receipt.selectionHash
-      && occurrence.authorityHash === receipt.admission?.authorityHash
+      && authorityBinding
       && occurrence.authorityEpoch === receipt.admission?.authorityEpoch
       && same(occurrence, receipt.execution.scopedOccurrence)
       && witness.manifestDigest === provenance?.manifestDigest

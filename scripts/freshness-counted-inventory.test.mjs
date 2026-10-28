@@ -157,3 +157,19 @@ test("legacy projection remains descriptor absent with the original compilation 
     nativeReleaseId: "legacy-full", nativeBridgeHash: h("2"), accounting: compiled.accounting, outcomes: compiled.nativeOutcomes,
   });
 });
+
+test("native signed execution bytes stay distinct from the canonical admission hash in counted inventory",()=>{
+  const r=make(),bytesHash=h("4");
+  r.authorityEvidence={admissionCanonicalHash:r.admission.authorityHash,executionCanonicalHash:r.admission.authorityHash,executionBytesHash:bytesHash};
+  r.execution.scopedOccurrence.authorityHash=bytesHash;r.compilation.provenance.scopedOccurrence.authorityHash=bytesHash;
+  r.compilation.inventoryWitness.scopedOccurrence.authorityHash=bytesHash;
+  const {witnessHash:_old,...body}=r.compilation.inventoryWitness;r.compilation.inventoryWitness.witnessHash=sha256Canonical(body);
+  assert.equal(countedInventoryMatches(r.compilation,r,scope),true);
+  for(const mutate of [
+    v=>{v.authorityEvidence.executionBytesHash=h("5");},
+    v=>{v.authorityEvidence.executionCanonicalHash=h("5");},
+    v=>{v.authorityEvidence.admissionCanonicalHash=h("5");},
+    v=>{v.authorityEvidence.executionBytesHash=[bytesHash];},
+    v=>{delete v.authorityEvidence;},
+  ]){const v=copy(r);mutate(v);assert.equal(countedInventoryMatches(v.compilation,v,scope),false);}
+});
