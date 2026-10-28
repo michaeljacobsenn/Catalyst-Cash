@@ -1319,12 +1319,14 @@ export function assertPilotK1OriginalScopedPreparedTicket(token){
 }
 /** Called only with the opaque original owner ticket, after independent admission and context write. */
 export async function takePilotK1OriginalScopedProductionDispatch(token,input){
-  assertPilotK1OriginalScopedPreparedTicket(token);
+  const operation=originalScopedOperations.get(token);
+  if(arguments.length!==2||!operation||operation.phase!=="ARMED"
+    ||liveOwner(operation.handle)!==operation.owner||operation.owner.domain!=="PRODUCTION")
+    fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
   const data=k1Data(input,["stage","authority","expected","contextFile"]);
   const {stage,authority,expected,contextFile}=JSON.parse(JSON.stringify(copyOriginalFullInputData(data)));
-  const operation=originalScopedOperations.get(token);
   if(authority.stateRoot!==operation.owner.config.stateRoot)fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
-  const owner=signingContext(operation.handle),state=owner.testSigning,projection=owner.value.k1.ownedContext.projection;
+  const owner=operation.owner,state=owner.testSigning,projection=owner.value.k1.ownedContext.projection;
   const runtimeRoot=path.join(stage.directory,"runtime");
   if(authority.mode!=="SUPERVISED"||stage.selectionHash!==projection.stageDigest||stage.manifestDigest!==projection.manifestDigest
     ||expected.selectionHash!==stage.selectionHash||expected.occurrence!=="daily:"+owner.files.civilDate
@@ -1341,6 +1343,8 @@ export async function takePilotK1OriginalScopedProductionDispatch(token,input){
   if(context.sha256!==hash(JSON.stringify(expected)))fail("DAY_K1_SCOPED_CONTEXT_FILE_REFUSED");
   // Exact fixed executor-owned additions only, before the original native process exists.
   advanceK1ManagedBaseline(observedOwnerContext(owner),[[contextFile,context]],[owner.config.stateRoot,contextDirectory]);
+  // The fixed context write is now independently accounted for; reapply every original signing/claim fence.
+  assertPilotK1OriginalScopedPreparedTicket(token);
   const before=await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
   signingContext(operation.handle);verifyK1ManagedBaseline(observedOwnerContext(owner));
   if(before.logicalStateSha256!==owner.fullCompared.baseline.logicalStateSha256||!k1Ledger(owner.config).equals(operation.beforeLedger))
