@@ -26,7 +26,7 @@ import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
 import { configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 
-import { assertPilotTestDayConfinement, inspectPilotTestDayOwnership, readPilotDayState, runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
+import { assertPilotTestDayConfinement, inspectPilotTestDayOwnership, readPilotDayState, runRecordedPilotDay, runProductionK1ObservedScopedDayWorkflow } from "./freshness-pilot-day-state.mjs";
 import { inspectPilotPreclaimReadiness } from "./freshness-pilot-preclaim-readiness.mjs";
 
 const fail = (code, detail) => {
@@ -50,8 +50,19 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
     return refused("RENEWAL_CONFIGURATION_INACTIVE", "the configuration is staged, not activated; activation is Michael's decision");
   }
   if (!qualification) {
+    if (supervisor !== null || workerStatus !== null || tick !== null || dayOwnership !== null)
+      return refused("PILOT_PRODUCTION_ROOT_ONLY", "Use the protected root only; original presence, ownership and observations cannot be supplied by the caller.");
     const preclaim = inspectPilotPreclaimReadiness(config);
-    return Object.freeze({ ...refused(preclaim.stoppedAt, preclaim.action), preclaim });
+    if (config.signingPath !== "K1_SUPERVISED")
+      return Object.freeze({ ...refused("PILOT_K2_PRODUCTION_CONNECTION_UNQUALIFIED", "Keep delegated operation held until its production owner, role keys, custody and recurring authority are qualified."), preclaim });
+    if (preclaim.stoppedAt !== "PILOT_K1_PRESENCE_UNAVAILABLE")
+      return Object.freeze({ ...refused(preclaim.stoppedAt, preclaim.action), preclaim });
+    // Read-only diagnostics never grant presence. The fixed original workflow must independently
+    // recollect every actual grant/availability/identity/selected-authority fact before it can claim.
+    const boundary = await runProductionK1ObservedScopedDayWorkflow(root);
+    return boundary.dayOutcome
+      ? Object.freeze({ ...boundary.dayOutcome, preclaim })
+      : Object.freeze({ ...refused(boundary.stoppedAt, "Resolve the original protected production boundary; no caller presence or retry can replace it."), preclaim, boundary });
   }
   assertPilotTestDayConfinement(config, qualification);
   if (config.environmentModule === null) return refused("RENEWAL_ENVIRONMENT_MODULE_UNPINNED", "no environment module is configured");

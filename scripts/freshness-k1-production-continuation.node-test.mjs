@@ -25,7 +25,8 @@ async function configured(fault){
   const exactTuple=createExactTuple({applicationRoot,implementationRoot:ROOT,applicationCommit:RUNTIME_TEST_APPLICATION,implementationCommit});
   const output=path.join(root,"candidate");
   await prepareFreshnessRuntime({source:priorRuntime,output,exactTuple,applicationRoot,nodeModules:path.join(ROOT,"node_modules")});
-  const scoped=fault==="SCOPED_OBSERVATION";
+  const scoped=fault==="SCOPED_OBSERVATION",entry=process.env.C219_TEST_ENTRY??null;
+  assert.ok(entry===null||scoped&&["DAILY","WAKE"].includes(entry));
   let packaged=null;
   if(scoped){
     packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple,applicationRoot});
@@ -52,6 +53,7 @@ async function configured(fault){
   const names=["freshness-pilot-day-state.mjs","freshness-pilot-environment.mjs","freshness-anchor-launcher.mjs","freshness-anchor-accounting-preload.mjs",
     "freshness-pilot-anchor-renewal.mjs","freshness-k1-full-native-views.mjs","freshness-pilot-anchor-build.mjs","freshness-record-signing-reservation.mjs"];
   if(scoped)names.push("freshness-k1-scoped-native-reference.mjs","freshness-k1-scoped-witness-inputs.mjs","bounded-scoped-selector-execution.mjs");
+  if(entry)names.push("freshness-pilot-daily-cycle.mjs","freshness-pilot-wake.mjs","freshness-pilot-preclaim-readiness.mjs");
   const graphURLs=Object.fromEntries(names.map(name=>[name,pathToFileURL(path.join(graph,name)).href]));
   const substitutions=[];
   for(const name of names){
@@ -103,7 +105,7 @@ async function configured(fault){
   // Production native registrar stays the packaged original; its fixed IPC observer receives only the parent's private request.
   const bootstrapText='import {installC215TestData,installC215RegistrationTestFault} from '+JSON.stringify(new URL("./test-helpers/c215-production-continuation-driver.mjs",import.meta.url).href)+';if(process.env.CC_K1_ORIGINAL_REGISTRATION_PRODUCTION)await installC215RegistrationTestFault('+JSON.stringify(fixtureFile)+');else await installC215TestData('+JSON.stringify(fixtureFile)+');\n';
   scanGeneratedContent("C215-bootstrap.mjs",bootstrapText);fs.writeFileSync(bootstrap,bootstrapText,{flag:"wx",mode:0o600});
-  const data={context:c,packaged,graph,fault,substitutions,bootstrap};
+  const data={context:c,packaged,graph,fault,entry,substitutions,bootstrap};
   scanGeneratedContent("c215-test-fixture.json",JSON.stringify(data));fs.writeFileSync(fixtureFile,JSON.stringify(data)+"\n",{flag:"wx",mode:0o600});
   const log=path.join(root,"connected-driver.log");
   const fd=fs.openSync(log,"wx",0o600);

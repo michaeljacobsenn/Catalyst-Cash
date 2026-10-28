@@ -167,6 +167,29 @@ export async function runC215TestDriver(file){
   assert.equal((await workflow(path.dirname(c.anchor.configFile))).canonicalClaimCreated,false);
   assert.equal(flags.dispatches,0);assert.deepEqual(fs.readFileSync(config.ledgerPath),before);
   flags.missing=[];
+  if(f.entry){
+    const root=path.dirname(c.anchor.configFile),wake=f.entry==="WAKE";
+    const command=await import(pathToFileURL(path.join(f.graph,wake?"freshness-pilot-wake.mjs":"freshness-pilot-daily-cycle.mjs")).href);
+    const invoke=()=>wake?command.runPilotWakeCommand(root):command.runPilotDailyCycleCommand({root});
+    const result=await invoke(),receipt=wake?result.cycleReceipt:result;
+    fs.writeFileSync(path.join(c.root,"c219-private-entry-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
+    assert.ok(receipt,JSON.stringify({stoppedAt:result.stoppedAt}));
+    assert.equal(receipt.type,"scoped-pilot-daily-cycle-receipt");assert.equal(receipt.code,78);assert.equal(receipt.counted,false);
+    assert.deepEqual(receipt.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR","SCOPED_RUN","ACCEPTANCE"]);
+    assert.deepEqual(receipt.verdict.failures,["e7"]);assert.equal(receipt.runReceipt.reportAssociation.status,"MATCHED");
+    assert.equal(receipt.runReceipt.compilation.accounting.recordDenominator,341);assert.equal(receipt.runReceipt.occurrence.status,"COMPLETED");
+    assert.equal(flags.dispatches,1);assert.equal(flags.spawns,2);assert.equal(flags.acks,1);assert.equal(flags.scopedAcks,1);assert.equal(flags.cryptoCalls,2);
+    assert.equal(day.readPilotDayState(config).state,"REVIEW_REQUIRED");assert.throws(()=>day.readProductionK1PresenceDispatch(flags.token));
+    const after=fs.readFileSync(config.ledgerPath);assert.deepEqual(after.subarray(0,before.length),before);
+    assert.equal(after.subarray(before.length).toString().trim().split("\n").length,4);
+    const again=await invoke();assert.equal(again.stoppedAt,"PILOT_DAY_REVIEW_REQUIRED");assert.equal(again.counted,false);
+    assert.equal(flags.dispatches,1);assert.equal(flags.spawns,2);assert.equal(flags.cryptoCalls,2);assert.deepEqual(fs.readFileSync(config.ledgerPath),after);
+    console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({package:"C219",fault:f.fault,entry:f.entry,stoppedAt:receipt.stoppedAt,
+      completedSteps:receipt.completedSteps,provisionalFailures:receipt.verdict.failures,workerReport:receipt.runReceipt.reportAssociation.status,
+      ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,scopedAcks:flags.scopedAcks,actualTestCryptoCalls:flags.cryptoCalls,
+      originalPackageRootHash:f.packaged.runtimeRootHash,observationProtocolHash:f.packaged.observationProtocolHash,
+      sourceSubstitutions:f.substitutions,actualNetworkCalls:0,executionAuthority:false,counted:false}));return;
+  }
   const result=await workflow(path.dirname(c.anchor.configFile));
   fs.writeFileSync(path.join(c.root,"c215-private-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
   if(f.fault==="SCOPED_OBSERVATION"){
