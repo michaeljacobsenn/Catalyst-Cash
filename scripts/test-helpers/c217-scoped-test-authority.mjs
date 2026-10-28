@@ -61,6 +61,17 @@ export async function prepareC217SingleAuthorityTestData(c){
   await initializeA6AuthorityRevocationFloor({root:path.join(a.stateRoot,"a6-authority-revocations"),authority});
   const files={authorityFile:path.join(root,"c217-single-authority.json"),policyFile:path.join(root,"c217-single-policy.json")};
   for(const[file,value]of[[files.authorityFile,authority],[files.policyFile,policy]])fs.writeFileSync(file,JSON.stringify(value),{flag:"wx",mode:0o600});
+  // Admit the generated TEST stage before FULL appends its separately authenticated ledger suffix.
+  // The default TEST reconstructor remains strict; dispatch rechecks these sealed inputs and both runtimes.
+  const selector=await import(pathToFileURL(path.join(c.implementationRoot,"scripts/disposable-option-b-protected-selection.mjs")).href);
+  const selectedStage=await selector.verifyExecutableSelection(a.stageDirectory);
+  const stagePins=Object.fromEntries([selectedStage.manifestFile,...["selection.json","candidate-metadata.json","prior-full.plist","bounded-disabled.plist"]
+    .map(name=>path.join(a.stageDirectory,name))].map(file=>{
+      const stat=fs.lstatSync(file);
+      if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.uid!==process.getuid()||fs.realpathSync(file)!==file)
+        throw Error("C217_TEST_STAGE_FILE_REQUIRED");
+      return [file,{sha256:sha(fs.readFileSync(file)),mode:stat.mode,dev:stat.dev,ino:stat.ino}];
+    }));
   const controlRoot=descriptor.scopedRun.selectionRoot;
   fs.mkdirSync(controlRoot,{mode:0o700});
   const workspace=fs.realpathSync(path.join(c.implementationRoot));
@@ -73,7 +84,7 @@ export async function prepareC217SingleAuthorityTestData(c){
     policyFile:files.policyFile,nativeReleaseDirectory:descriptor.anchors.currentDirectory,endpoint:"https://api.catalystcash.test",
     reportCredentialRef:"file:"+reportFile,statusCredentialRef:"file:"+statusFile,timeoutMs:5000};
   fs.writeFileSync(path.join(controlRoot,"scoped-run.json"),JSON.stringify(scopedConfig),{flag:"wx",mode:0o600});
-  return {...files,publicPin,owner:config.ownerPrincipalId,ownerEpoch:config.ownerEpoch,maintenanceRoot,
+  return {...files,publicPin,selectedStage,stagePins,owner:config.ownerPrincipalId,ownerEpoch:config.ownerEpoch,maintenanceRoot,
     authoritySha256:sha(Buffer.from(JSON.stringify(authority))),executionEqualsAdmission:true,
     qualification:"EXPLICIT_TEST_PROVISION_AND_KEYS_ONLY_NO_PRODUCTION_ADOPTION"};
 }
@@ -99,8 +110,18 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   const {verifyExactTuple}=await import("../freshness-exact-tuple.mjs");
   verifyExactTuple({tuple:c.tuple,applicationRoot:c.applicationRoot,implementationRoot:c.implementationRoot,runtimeRoot:a.runtimeRoot});
   const packageProof=await readK1ProductionFullPackage(a.runtimeRoot,{exactTuple:c.tuple,applicationRoot:c.applicationRoot});
-  const selector=await import(pathToFileURL(path.join(c.implementationRoot,"scripts/disposable-option-b-protected-selection.mjs")).href);
-  const stage=await selector.verifyExecutableSelection(a.stageDirectory);
+  const stage=data.selectedStage;
+  for(const[file,pin]of Object.entries(data.stagePins)){
+    const stat=fs.lstatSync(file);
+    if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.uid!==process.getuid()
+      ||fs.realpathSync(file)!==file||stat.mode!==pin.mode||stat.dev!==pin.dev||stat.ino!==pin.ino
+      ||sha(fs.readFileSync(file))!==pin.sha256)throw Error("C217_TEST_STAGE_CHANGED");
+  }
+  for(const[name,digest]of Object.entries(stage.dependencies))if(sha(fs.readFileSync(path.join(c.implementationRoot,name)))!==digest)throw Error("C217_TEST_STAGE_DEPENDENCY_CHANGED");
+  const {verifyRecordProofNativeVerifier}=await import("../record-proof-native-verifier.mjs");
+  const nativeProof=await verifyRecordProofNativeVerifier(path.join(stage.directory,"native-verifier"));
+  if(nativeProof.rootHash!==stage.nativeVerifier.rootHash||nativeProof.fileCount!==stage.nativeVerifier.fileCount
+    ||packageProof.runtimeRootHash!==stage.candidate.rootHash)throw Error("C217_TEST_STAGE_RUNTIME_CHANGED");
   const selected={...stage,productionPackage:{runtimeRootHash:packageProof.runtimeRootHash,
     observationProtocolHash:packageProof.observationProtocolHash,sourceRootHash:packageProof.sourceRootHash,tupleDigest:c.tuple.digest}};
   const pilot=JSON.parse(fs.readFileSync(a.manifestFile)),cohort=pilot.selectedRecords.map(row=>row.recordId).sort();
