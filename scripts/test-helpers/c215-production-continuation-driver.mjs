@@ -16,7 +16,10 @@ export async function installC215TestData(file){
   const {contextDigest,...body}=c;assert.equal(sha256Canonical(body),contextDigest);
   const {reconstructCurrent884TestDataAfterStarts,CURRENT884_TEST_DATA_PINS}=await import("./current884-test-data.mjs");
   const sources=Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(name=>[name,fs.readFileSync(path.join(ROOT,name))]));
-  const data=reconstructCurrent884TestDataAfterStarts({sources,ledgerBytes:fs.readFileSync(path.join(c.root,"full884-seed.jsonl")),root:c.root,at:c.data.descriptor.fixtureAt});
+  const scopedChild=f.fault==="SCOPED_OBSERVATION"&&!!process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION;
+  const data=scopedChild
+    ? await (await import("./c217-scoped-test-authority.mjs")).readC217RetainedScopedTestData(f)
+    : reconstructCurrent884TestDataAfterStarts({sources,ledgerBytes:fs.readFileSync(path.join(c.root,"full884-seed.jsonl")),root:c.root,at:c.data.descriptor.fixtureAt});
   assert.equal(sha256Canonical(data),sha256Canonical(c.data));
   const modules=new Map(),runtimeDataPaths={"shared/a6FreshnessCapacity.js":"lib/a6-freshness-capacity.mjs",
     "scripts/acquisition-approved-extension.mjs":"lib/acquisition-approved-extension.mjs","scripts/catalog-refresh-grant-policy.mjs":"lib/catalog-refresh-grant-policy.mjs"};

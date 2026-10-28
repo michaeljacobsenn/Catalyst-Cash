@@ -91,9 +91,27 @@ export async function prepareC217SingleAuthorityTestData(c){
     policyFile:files.policyFile,nativeReleaseDirectory:descriptor.anchors.currentDirectory,endpoint:"https://api.catalystcash.test",
     reportCredentialRef:"file:"+reportFile,statusCredentialRef:"file:"+statusFile,timeoutMs:5000};
   fs.writeFileSync(path.join(controlRoot,"scoped-run.json"),JSON.stringify(scopedConfig),{flag:"wx",mode:0o600});
-  return {...files,publicPin,selectedStage,stagePins,owner:config.ownerPrincipalId,ownerEpoch:config.ownerEpoch,maintenanceRoot,
+  return {...files,publicPin,selectedStage,stagePins,openingStarts:starts,dataSha256:sha256Canonical(c.data),owner:config.ownerPrincipalId,ownerEpoch:config.ownerEpoch,maintenanceRoot,
     authoritySha256:sha(Buffer.from(JSON.stringify(authority))),executionEqualsAdmission:true,
     qualification:"EXPLICIT_TEST_PROVISION_AND_KEYS_ONLY_NO_PRODUCTION_ADOPTION"};
+}
+
+// Only the explicit copied TEST bootstrap uses this retained overlay. The original owner
+// separately verifies the FULL ledger and native/SQL association before it can dispatch.
+export async function readC217RetainedScopedTestData(f){
+  const c=f.context,file=path.join(c.root,"c217-test-full-ledger-boundary.json"),stat=fs.lstatSync(file);
+  if(f.fault!=="SCOPED_OBSERVATION"||c.operationalAuthorization!==false||c.counted!==false
+    ||!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.uid!==process.getuid()
+    ||(stat.mode&0o777)!==0o600||fs.realpathSync(file)!==file)throw Error("C217_TEST_FULL_BOUNDARY_REQUIRED");
+  const b=JSON.parse(fs.readFileSync(file));
+  if(Object.keys(b).sort().join()!=="contextDigest,dataSha256,fixtureAt,fullAttemptMarker,fullClosingStarts,fullPrefixSha256,openingStarts,root,sourceCommit"
+    ||b.root!==c.root||b.contextDigest!==c.contextDigest||b.sourceCommit!==c.tuple.implementation.commit
+    ||b.fixtureAt!==c.data.descriptor.fixtureAt||b.dataSha256!==sha256Canonical(c.data)
+    ||b.fullClosingStarts!==b.openingStarts+2)throw Error("C217_TEST_FULL_BOUNDARY_REQUIRED");
+  const {verifyCurrent884OriginalFullScopedTestLedgerContinuity}=await import("./current884-test-ledger-continuity.mjs");
+  verifyCurrent884OriginalFullScopedTestLedgerContinuity({root:b.root,fixtureAt:b.fixtureAt,openingStarts:b.openingStarts,
+    fullClosingStarts:b.fullClosingStarts,fullPrefixSha256:b.fullPrefixSha256,fullAttemptMarker:b.fullAttemptMarker});
+  return c.data;
 }
 
 /** TEST-only fixed transport/key additions, registered before any packaged SCOPED module is imported. */
@@ -150,6 +168,14 @@ export async function runC217SingleAuthorityScopedTest(f,options){
     manifestBytesHash:"CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH",planCanonicalHash:"CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH",
     controlContractHash:"CATALOG_RECORD_CONTROL_CONTRACT_HASH",enforcementBundleHash:"CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH"};
   for(const[key,environment]of Object.entries(fields))pipeline.env[environment]=native.registration[key];
+  const ledgerBytes=fs.readFileSync(a.ledgerPath),ledgerRows=ledgerBytes.toString("utf8").trim().split("\n").map(JSON.parse);
+  const marker=/^accounted:([a-f0-9]{32}):1$/.exec(ledgerRows[data.openingStarts]?.transport??"");
+  if(!marker||ledgerRows.length!==data.openingStarts+2)throw Error("C217_TEST_FULL_PREFIX_REQUIRED");
+  const boundary={root:c.root,fixtureAt:c.data.descriptor.fixtureAt,contextDigest:c.contextDigest,
+    sourceCommit:c.tuple.implementation.commit,dataSha256:data.dataSha256,openingStarts:data.openingStarts,
+    fullClosingStarts:ledgerRows.length,fullPrefixSha256:sha(ledgerBytes),fullAttemptMarker:marker[1]};
+  fs.writeFileSync(path.join(c.root,"c217-test-full-ledger-boundary.json"),JSON.stringify(boundary),{flag:"wx",mode:0o600});
+  await readC217RetainedScopedTestData(f);
   const {productionScopedRunBridge}=await import("../freshness-maintenance-bridge.mjs");
   const {handleCatalogControlRoute}=await import("../../worker/src/routes/catalogControlRoutes.js");
   const execute=await import(pathToFileURL(path.join(f.graph,"bounded-scoped-selector-execution.mjs")).href);

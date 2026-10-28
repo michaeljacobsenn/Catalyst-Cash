@@ -113,7 +113,7 @@ export async function executeVerifiedScopedSelection({ stage, authority, authori
   const runtimeRoot = path.join(stage.directory, "runtime");
   const directory = fs.mkdtempSync(path.join(authority.stateRoot, ".scoped-context-"));
   const contextFile = path.join(directory, "context.json");
-  let dispatch=null,owner=null,cleaned=false;
+  let dispatch=null,owner=null,cleaned=false,comparisonCompleted=false;
   try {
     fs.writeFileSync(contextFile, JSON.stringify(expected), { mode: 0o600, flag: "wx" });
     if(stage.productionPackage){
@@ -122,6 +122,7 @@ export async function executeVerifiedScopedSelection({ stage, authority, authori
     }
     const env={...environment,CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH:contextFile};
     const result=dispatch?await captureOriginalObserved(args,runtimeRoot,env,dispatch,owner):await capture(args,runtimeRoot,env);
+    if(dispatch&&result.originalCompared)comparisonCompleted=true;
     if (result.code !== 0) throw new Error("SCOPED_SELECTOR_EXECUTION_FAILED");
     const provenance=dispatch?result.originalCompared.provenance:await verifyScopedSelectorResult({stdout:result.stdout,runtimeRoot,stateRoot:authority.stateRoot,
       runtimeRootHash:stage.candidate.rootHash,watcherEnvironment:authority.watcherEnvironment,expected});
@@ -134,7 +135,8 @@ export async function executeVerifiedScopedSelection({ stage, authority, authori
       watcherEnvironment: structuredClone(authority.watcherEnvironment), provenance };
   } finally {
     fs.rmSync(directory,{recursive:true,force:true});
-    if(dispatch){
+    if(dispatch&&!comparisonCompleted)await owner.abortPilotK1OriginalScopedProductionDispatch(dispatch.token);
+    else if(dispatch){
       try{owner.finishPilotK1OriginalScopedContextCleanup(dispatch.token);cleaned=true;}
       finally{if(!cleaned)await owner.abortPilotK1OriginalScopedProductionDispatch(dispatch.token);}
     }
