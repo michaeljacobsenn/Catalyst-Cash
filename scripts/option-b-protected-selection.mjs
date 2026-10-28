@@ -12,7 +12,7 @@ import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullC
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
-import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './disposable-governed-tuple.mjs';
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './executable-runtime-inputs.mjs';
 import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
   QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
 
@@ -82,8 +82,9 @@ export function requireReconciledOperationalPreparation(manifest) {
 }
 // Fixed reviewed bytes, never a caller-supplied or self-derived dependency map.
 const PREPARATION_CONSUMER_INPUTS = Object.freeze({
+  'scripts/executable-runtime-inputs.mjs': '34ff6445ab80f21a948a37888a7ca7f336d567d7a7df5df7102c228bf0c5d7d8',
   'scripts/freshness-current341-preparation-consumption.mjs': 'bb421fd20830ad57025d5c01d04d32a7a9c6da13422bdf5a0d58e08b4a87cded',
-  'scripts/freshness-exact-tuple.mjs': 'fcdb1f30c62d51154bbd6fe2527a984c5ff58112d6ec557d8c5937eafea0a42e',
+  'scripts/freshness-exact-tuple.mjs': 'f69ce59819b22c8854b5d37e388102d7674ebdb169a23d4c9a48d7f15ff35d76',
   'scripts/catalog-maintenance-adapter-contracts.mjs': '6a91d3a2b2876ecf471cbd34912167f9f51a46d9a5325d9a5ec4c0336d467e73',
   'shared/a6PilotInventory.js': 'fb5c20e4b5fe8d76540efeb629cdf3c4deccaaee79114c58e2916612222fb6be',
   'shared/rewardsRecordInventoryContracts.js': '4819b2d725259f0c0ee8905beb405fc7c07922c1df3fb6e4a20d055ceb7db834',
@@ -223,7 +224,7 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
   if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
   validateFullConfiguration(full, prior.root);
   const dependencies = Object.fromEntries(['scripts/option-b-current-inventory-operational.mjs', 'scripts/freshness-k1-production-full-package.mjs', 'scripts/freshness-k1-production-full-observer.mjs', 'scripts/freshness-k1-production-scoped-observer.mjs', 'scripts/freshness-k1-production-scoped-preload.mjs', 'scripts/freshness-k1-production-observer-route.mjs', 'scripts/freshness-k1-production-registration-observer.mjs', 'scripts/freshness-k1-original-full-mechanics.mjs', 'scripts/freshness-k1-original-full-input-contract.mjs', 'scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
-    'scripts/disposable-governed-tuple.mjs',
+    'scripts/disposable-governed-tuple.mjs', 'scripts/executable-runtime-inputs.mjs',
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
     'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
@@ -283,7 +284,7 @@ export async function verifyExecutableSelection(directory) {
     selectorProgram(body.dependencies), '--supervised', '<protected-selection-root>'],
     WorkingDirectory: REPOSITORY, EnvironmentVariables: {}, ProcessType: 'Background', Umask: 63 };
   if (sha256Canonical(expectedConfig) !== sha256Canonical(body.config) || sha256Canonical(parsePlist(readRegular(path.join(directory, 'bounded-disabled.plist')))) !== sha256Canonical(expectedConfig)) fail('CONFIG_CHANGED');
-  if (['scripts/freshness-counted-inventory.mjs', 'scripts/freshness-current341-preparation-consumption.mjs',
+  if (['scripts/executable-runtime-inputs.mjs', 'scripts/freshness-counted-inventory.mjs', 'scripts/freshness-current341-preparation-consumption.mjs',
     'scripts/freshness-exact-tuple.mjs', 'scripts/catalog-maintenance-adapter-contracts.mjs',
     'shared/a6ScopedInventoryBinding.js', 'shared/a6PilotInventory.js',
     'shared/rewardsRecordInventoryContracts.js', 'shared/catalogValueHash.js', 'shared/catalogEnvelopeSignature.js']
