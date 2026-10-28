@@ -376,10 +376,12 @@ describe("C109 original allocation4 SCOPED under one fixed TEST window", () => {
       releaseDirectory: anchor.directory, appSnapshotCommit: snapshot, asOf, pilot: scoped.pilot, ledgerPath });
     expect(compiled.code).toBe(0); expect(compiled.reportCapability.publicationAuthorization).toBe(false);
     expect(compiled.reportCapability.fullAnchor.nativeReleaseId).toBe(anchor.release.manifest.releaseId);
-    fs.writeFileSync("tmp/C109-original-scoped/original-signed-scoped-proof.json", JSON.stringify({
+    fs.mkdirSync("tmp/C109-original-scoped", { recursive: true });
+    const proofDirectory = fs.mkdtempSync("tmp/C109-original-scoped/run-");
+    fs.writeFileSync(path.join(proofDirectory, "original-signed-scoped-proof.json"), JSON.stringify({
       qualification: "LOCAL_FIXED_TEST_ORIGINAL_CHILD_SCOPED_NATIVE_PRIVATE_PROJECTION_ONLY",
       producerRoot: pins.outputRootHash, child: output, compiled, windowJournal: events(),
-      actualSourceAuthority: false, actualNetworkCalls: 0, actualStarts: 0, operationalCycles: 0 }, null,2) + "\n");
+      actualSourceAuthority: false, actualNetworkCalls: 0, actualStarts: 0, operationalCycles: 0 }, null,2) + "\n", { flag: "wx", mode: 0o600 });
   }, 60_000);
 });
 

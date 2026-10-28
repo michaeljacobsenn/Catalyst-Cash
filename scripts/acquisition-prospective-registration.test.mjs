@@ -92,12 +92,15 @@ describe("C100 original registration body under one held GENERAL window", () => 
       receiptSha256: result.citation.receiptHash, policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, schemaVersion: 1 });
     expect(outcome.windowId).toBe(record().windowId);
     expect(outcome.recordSha256).toMatch(/^[a-f0-9]{64}$/);
-    fs.writeFileSync(path.join(process.cwd(), "tmp/C100-registration/original-success-proof.json"), JSON.stringify({
+    const proofParent = path.join(process.cwd(), "tmp/C100-registration");
+    fs.mkdirSync(proofParent, { recursive: true });
+    const proofDirectory = fs.mkdtempSync(path.join(proofParent, "run-"));
+    fs.writeFileSync(path.join(proofDirectory, "original-success-proof.json"), JSON.stringify({
       qualification: "TEST_ONLY_ORIGINAL_MOCK_NO_ACTUAL_CYCLE_CREDIT", originalBodySha256: hash(body),
       originalBodyByteLength: body.length, ledgerPrefixSha256: hash(fs.readFileSync(ledger).subarray(0, baseline.length)),
       windowOutcome: outcome, originalCitation: result.citation,
       stagedManifestRootHash: JSON.parse(fs.readFileSync(path.join(root, "registration-window-package/runtime-package-manifest-v19.1.json"))).rootHash,
-    }, null, 2) + "\n");
+    }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
     const options = seen.find(row => row.kind === "HTTPS").options;
     expect(options).toMatchObject({ agent: false, rejectUnauthorized: true, method: "GET", port: 443,
       hostname: "www.paypal.com", path: new URL(initialUrl).pathname });
