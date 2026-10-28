@@ -1542,7 +1542,10 @@ async function runOriginalProductionScopedConnection(handle,daily){
     if(operation.phase!=="CLEANED"||!operation.owner.scopedCompared||result?.mode!=="PRODUCTION_SCOPED_RUN")
       fail("DAY_K1_SCOPED_ORIGINAL_RESULT_REQUIRED");
     await compareOriginalScopedPostCompiler(operation,result);
-    const retained=Object.freeze(copyOriginalFullInputData(result));
+    // Preserve ordinary JSON descriptor objects for the existing closed inventory contract.
+    // Descriptor-only copying rejects behavior before serialization; recursively freeze the private result.
+    const freeze=value=>{if(value&&typeof value==="object"){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
+    const retained=freeze(JSON.parse(JSON.stringify(copyOriginalFullInputData(result))));
     operation.result=retained;operation.phase="REPORTED";
     operation.owner.scopedDay={operation,runReceipt:retained,allocation:daily.allocation,runProgress:false,verdict:null,verdictProgress:false};
     return retained;
