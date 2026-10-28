@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {readOriginalFullRegistrationBaseline} from "./freshness-k1-full-native-views.mjs";
-import {prepareOriginalScopedNativeReference,inspectOriginalScopedNativeReference,discardOriginalScopedNativeReference,deriveOriginalScopedPreRetentionReference,compareOriginalScopedPreRetentionReference,deriveOriginalScopedPublishedReference,compareOriginalScopedPublishedReference} from "./freshness-k1-scoped-native-reference.mjs";
+import {prepareOriginalScopedNativeReference,inspectOriginalScopedNativeReference,discardOriginalScopedNativeReference,deriveOriginalScopedPreRetentionReference,compareOriginalScopedPreRetentionReference,deriveOriginalScopedPublishedReference,compareOriginalScopedPublishedReference,compareOriginalScopedPreRetentionFiles} from "./freshness-k1-scoped-native-reference.mjs";
 it.each([null,{},Object.freeze({}),{expectedSql:{tables:[]}}])("refuses forged registration/reference capabilities before namespace access",registration=>{
   expect(()=>readOriginalFullRegistrationBaseline(registration)).toThrow();
   expect(()=>prepareOriginalScopedNativeReference({registration,beforeFiles:[]})).toThrow();
@@ -44,4 +44,32 @@ it("published SCOPED inputs refuse proxies and accessors without invoking hooks"
   Object.defineProperty(comparison,"sql",{enumerable:true,get(){hooks++;throw Error("forbidden");}});
   expect(()=>compareOriginalScopedPublishedReference(comparison)).toThrow();
   expect(hooks).toBe(0);
+});
+
+it("C217 original production SCOPED dispatch cannot adopt fabricated owner,frame,reference or cleanup data",async()=>{
+  const day=await import("./freshness-pilot-day-state.mjs");
+  for(const token of [{},Object.freeze({}),null]){
+    expect(day.isPilotK1OriginalScopedConnectionArmed(token)).toBe(false);
+    await expect(day.observePilotK1OriginalScopedProductionPause(token,{},1,2)).rejects.toThrow();
+    await expect(day.completePilotK1OriginalScopedProductionDispatch(token,{})).rejects.toThrow();
+    expect(()=>day.finishPilotK1OriginalScopedContextCleanup(token)).toThrow();
+    expect(()=>day.abortPilotK1OriginalScopedProductionDispatch(token)).toThrow();
+    expect(()=>compareOriginalScopedPreRetentionFiles({prefix:token,files:[]})).toThrow();
+  }
+  await expect(day.takePilotK1OriginalScopedProductionDispatch({stage:{},authority:{stateRoot:"/never-open"},
+    expected:{},contextFile:"/never-open/context.json"})).rejects.toThrow("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
+});
+it("C217 dispatch rejects nested behavioral inputs without invoking hooks",async()=>{
+  const day=await import("./freshness-pilot-day-state.mjs");let hooks=0;
+  const authority={};Object.defineProperty(authority,"stateRoot",{enumerable:true,get(){hooks++;throw Error("forbidden");}});
+  const proxy=new Proxy({},{ownKeys(){hooks++;return[];},getPrototypeOf(){hooks++;return Object.prototype;}});
+  for(const value of [authority,proxy])await expect(day.takePilotK1OriginalScopedProductionDispatch({
+    stage:{},authority:value,expected:{},contextFile:"/never-open/context.json"})).rejects.toThrow();
+  expect(hooks).toBe(0);
+});
+it("C217 root-only SCOPED workflow retains HOLD when original production preparation is unavailable",async()=>{
+  const day=await import("./freshness-pilot-day-state.mjs");
+  const result=await day.runProductionK1ObservedScopedDayWorkflow("/never-open-c217-production");
+  expect(result.status).toBe("HOLD");expect(result.code).toBe(78);expect(result.counted).toBe(false);
+  expect(result.canonicalClaimCreated).toBe(false);
 });

@@ -1195,12 +1195,19 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
  * configuration must name the directory this environment promotes anchors into, so the run can
  * only compile against the anchor this day renewed.
  */
-async function supervisedScopedRun({ descriptor, environmentVariables }) {
+async function supervisedScopedRun({ descriptor, environmentVariables, dayOwnership=null }) {
   const { value: scoped } = readProtectedJson(path.join(descriptor.scopedRun.selectionRoot, "scoped-run.json"), "scoped-run configuration");
   if (scoped?.nativeReleaseDirectory !== descriptor.anchors.currentDirectory) {
     fail("SCOPED_RUN_ANCHOR_MISMATCH", "the scoped run's nativeReleaseDirectory is not this environment's current anchor");
   }
   existingFile(descriptor.scopedRun.selectorModule, "scopedRun.selectorModule");
+  if(dayOwnership!==null){
+    const owner=await import("./freshness-pilot-day-state.mjs");
+    if(owner.isPilotK1OriginalScopedConnectionArmed(dayOwnership)){
+      const selector=await import(pathToFileURL(descriptor.scopedRun.selectorModule).href);
+      return selector.supervisedExecutableSelection(descriptor.scopedRun.selectionRoot);
+    }
+  }
   const result = await spawnCollect(process.execPath, [descriptor.scopedRun.selectorModule, "--supervised", descriptor.scopedRun.selectionRoot],
     { cwd: path.dirname(descriptor.scopedRun.selectorModule), env: environmentVariables, timeoutMs: descriptor.scopedRun.timeoutMs });
   const receipt = lastJsonDocument(result.stdout);
@@ -1238,7 +1245,7 @@ export function bindDailyCycleEnvironment({ config, root, qualification = null,d
   return Object.freeze({
     registerAnchor: ({ anchor }) => registerAndPromote({ anchor, descriptor, environmentVariables,dayOwnership }),
     runScoped: typeof qualification?.runScoped === "function" ? qualification.runScoped
-      : () => supervisedScopedRun({ descriptor, environmentVariables }),
+      : () => supervisedScopedRun({ descriptor, environmentVariables,dayOwnership }),
     allocation: Object.freeze({ ...descriptor.acceptance }),
     descriptorSha256: descriptor.descriptorSha256,
   });

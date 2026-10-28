@@ -184,15 +184,16 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("bounded first-FULL condition
     assert.throws(()=>compareScoped(model,actual),/REFUSED/);
     assert.throws(()=>predict(f),/REFUSED/);
   });
-  it.each(["cache-hash","nonempty-cache","expired-cache","future-cache","FULL-identity","FULL-pre-artifacts","fake-pointer"])(
+  it.each(["cache-hash","nonempty-cache","expired-cache","future-cache","cache-created-after-run-start","FULL-identity","FULL-pre-artifacts","fake-pointer"])(
     "C217 SCOPED %s cannot become a qualified original transition",fault=>{
       const f=scopedFixture();
       if(fault==="cache-hash"){const value=JSON.parse(f.priorCacheText);value.payloadHash="0".repeat(64);f.priorCacheText=JSON.stringify(value)+"\n";}
-      if(["nonempty-cache","expired-cache","future-cache"].includes(fault)){
+      if(["nonempty-cache","expired-cache","future-cache","cache-created-after-run-start"].includes(fault)){
         const{payloadHash:_hash,...value}=JSON.parse(f.priorCacheText);
         if(fault==="nonempty-cache")value.entries=[{}];
         if(fault==="expired-cache")value.storedAt=new Date(f.clocks.cachePersistMs-604800000).toISOString();
         if(fault==="future-cache")value.storedAt=new Date(Date.parse(f.attempt.startedAt)+1).toISOString();
+        if(fault==="cache-created-after-run-start")value.storedAt=new Date(f.clocks.runStartedMs+1).toISOString();
         f.priorCacheText=JSON.stringify({...value,payloadHash:hash(JSON.stringify(value))})+"\n";
       }
       if(fault==="FULL-identity")f.attempt.runKind="FULL";

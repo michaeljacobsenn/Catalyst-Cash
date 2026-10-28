@@ -9,12 +9,12 @@ import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest, dispatchProductionK1Presence } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
-import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
+import { A6_PILOT_SCOPES, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
-import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
+import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, inspectOriginalScopedHttpsInputTrace, copyOriginalFullInputData, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
@@ -1261,6 +1261,212 @@ async function completeOriginalProductionWorkerAssociation(handle) {
     return failHeld(typeof error?.code==="string"?error.code:"WORKER_ASSOCIATION_UNAVAILABLE");
   }
 }
+
+// Original fixed selector consumes this once. No public JSON diagnostic, caller
+// callback or TEST owner can enter this production-domain connection.
+const originalScopedOwners=new Map(),originalScopedOperations=new WeakMap();
+function scopedOperation(token,phases){
+  const operation=originalScopedOperations.get(token);
+  if(!operation||!phases.includes(operation.phase)||liveOwner(operation.handle)!==operation.owner
+    ||operation.owner.observedPhase!=="SCOPED_ATTEMPTED")fail("DAY_K1_SCOPED_PHASE_REFUSED");
+  assertPresenceAttempt(operation.owner.productionPrepared.presenceAttempt);
+  validateK1PresenceChallenge(operation.owner.value.k1.challenge,new Date());
+  return operation;
+}
+async function refreshOriginalScopedExternal(operation){
+  const owner=liveOwner(operation.handle),prepared=owner.productionPrepared;
+  const ledger=k1Ledger(owner.config),next=await collectProductionK1RegisteredAssociation(prepared.root);
+  scopedOperation(operation.token,["PREPARING","DISPATCHING","PAUSED","ACKNOWLEDGED","SETTLED","COMPARED"]);
+  const missing=next.missing.filter(code=>!["PILOT_DAY_ALREADY_OWNED","PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
+  if(missing.length||next.config.configSha256!==owner.config.configSha256
+    ||next.associationContinuitySha256!==prepared.associationContinuitySha256
+    ||next.associationIdentitySha256!==prepared.associationIdentitySha256
+    ||next.acquisitionLedgerSha256!==hash(ledger)||!k1Ledger(owner.config).equals(ledger)
+    ||canonicalCatalogJson(next.adoptedWorkerRecordControl)!==canonicalCatalogJson(owner.workerAssociation.tuple)
+    ||next.adoptionPacketSha256!==owner.workerAssociation.adoptionPacketSha256
+    ||canonicalCatalogJson(next.registeredNativeContext)!==canonicalCatalogJson(owner.testSigning.registered.registration))
+    fail("DAY_K1_SCOPED_EXTERNAL_CONTEXT_CHANGED");
+  assertProductionK1ObservationCurrent(prepared,next);operation.externalObservation=next;
+}
+async function armOriginalProductionScopedConnection(handle){
+  const owner=signingContext(handle),state=owner.testSigning;
+  if(owner.domain!=="PRODUCTION"||!owner.workerAssociation||!state.registrationProgress||!state.promoted
+    ||!state.registered?.reference||owner.scopedAttempted||originalScopedOwners.has(owner.config.stateRoot))
+    fail("DAY_K1_SCOPED_ARM_REFUSED");
+  const operation={handle,owner,token:Object.freeze({}),phase:"ARMED",beforeLedger:k1Ledger(owner.config),
+    reference:null,prefix:null,pause:null,comparison:null,result:null};
+  originalScopedOperations.set(operation.token,operation);originalScopedOwners.set(owner.config.stateRoot,operation);
+  return operation;
+}
+/** Capability query only; data cannot arm an original owner or open the production path. */
+export function isPilotK1OriginalScopedConnectionArmed(handle){
+  const owner=owners.get(handle);
+  return arguments.length===1&&owner?.active===true&&owner.domain==="PRODUCTION"
+    &&originalScopedOwners.get(owner.config.stateRoot)?.handle===handle
+    &&originalScopedOwners.get(owner.config.stateRoot)?.phase==="ARMED";
+}
+/** Called only by the fixed original selector, after its independent admission and context write. */
+export async function takePilotK1OriginalScopedProductionDispatch(input){
+  const data=k1Data(input,["stage","authority","expected","contextFile"]);
+  const {stage,authority,expected,contextFile}=JSON.parse(JSON.stringify(copyOriginalFullInputData(data)));
+  const operation=originalScopedOwners.get(authority?.stateRoot);
+  if(!operation||operation.phase!=="ARMED")fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
+  const owner=signingContext(operation.handle),state=owner.testSigning,projection=owner.value.k1.ownedContext.projection;
+  const runtimeRoot=path.join(stage.directory,"runtime");
+  if(authority.mode!=="SUPERVISED"||stage.selectionHash!==projection.stageDigest||stage.manifestDigest!==projection.manifestDigest
+    ||expected.selectionHash!==stage.selectionHash||expected.occurrence!=="daily:"+owner.files.civilDate
+    ||stage.candidate.rootHash!==state.runtimeRootHash||!stage.productionPackage
+    ||authority.runtimeRootHash!==state.runtimeRootHash||authority.manifestDigest!==stage.manifestDigest
+    ||authority.ledgerPath!==owner.config.ledgerPath||authority.appSnapshotCommit!==owner.config.appSnapshotCommit
+    ||authority.scope!=="EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY")fail("DAY_K1_SCOPED_BINDING_REFUSED");
+  const contextDirectory=path.dirname(contextFile);
+  if(path.dirname(contextDirectory)!==owner.config.stateRoot||!path.basename(contextDirectory).startsWith(".scoped-context-")
+    ||path.basename(contextFile)!=="context.json"||fs.readdirSync(contextDirectory).join()!=="context.json")
+    fail("DAY_K1_SCOPED_CONTEXT_FILE_REFUSED");
+  const context=presenceRead(contextFile);
+  if(context.sha256!==hash(JSON.stringify(expected)))fail("DAY_K1_SCOPED_CONTEXT_FILE_REFUSED");
+  // Exact fixed executor-owned additions only, before the original native process exists.
+  advanceK1ManagedBaseline(observedOwnerContext(owner),[[contextFile,context]],[owner.config.stateRoot,contextDirectory]);
+  const before=await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+  signingContext(operation.handle);verifyK1ManagedBaseline(observedOwnerContext(owner));
+  if(before.logicalStateSha256!==owner.fullCompared.baseline.logicalStateSha256||!k1Ledger(owner.config).equals(operation.beforeLedger))
+    fail("DAY_K1_SCOPED_BASELINE_CHANGED");
+  const {prepareOriginalScopedNativeReference}=await import("./freshness-k1-scoped-native-reference.mjs");
+  operation.reference=prepareOriginalScopedNativeReference({registration:state.registered.reference,beforeFiles:[...owner.fullCompared.baseline.files]});
+  const table=state.registered.reference.expectedSql.tables.find(value=>value.name==="sources");
+  const records=table.rows.map(([,cells])=>Object.fromEntries(table.columns.map((column,index)=>
+    [column.name,cells[index][0]==="text"?Buffer.from(cells[index][1],"hex").toString("utf8"):null])));
+  const pilot=JSON.parse(fs.readFileSync(stage.manifestFile));
+  const sourceUrls=pilot.sourceGroups.map(group=>{
+    const found=records.map(row=>({sourceId:row.source_id,definition:JSON.parse(row.registry_json)}))
+      .filter(row=>row.definition.urls.length===1&&row.definition.urls[0].url===group.sourceUrl);
+    if(found.length!==1)fail("DAY_K1_SCOPED_SOURCE_SCOPE_REFUSED");
+    return {sourceId:found[0].sourceId,url:group.sourceUrl};
+  });
+  operation.contextFile=contextFile;operation.contextDirectory=contextDirectory;operation.runtimeRoot=runtimeRoot;
+  operation.stage=stage;operation.authority=authority;operation.expected=Object.freeze({...expected});
+  operation.request=Object.freeze({schemaVersion:1,domain:"ORIGINAL_SCOPED_PRODUCTION_OBSERVATION_V1",
+    runtimeRoot,runtimeRootHash:stage.candidate.rootHash,stateRoot:owner.config.stateRoot,ledgerPath:owner.config.ledgerPath,
+    sourceIds:sourceUrls.map(row=>row.sourceId),sourceUrls,nonce:crypto.randomBytes(32).toString("hex"),
+    openingStarts:operation.beforeLedger.toString("utf8").trim().split("\n").length,
+    observationProtocolHash:stage.productionPackage.observationProtocolHash,scopedOccurrence:operation.expected,
+    canonicalClaimSha256:owner.claimSha256});
+  // All FULL capture/signing/registrar entrypoints now fail their existing phase guard permanently.
+  owner.scopedAttempted=true;owner.observedPhase="SCOPED_ATTEMPTED";operation.phase="PREPARING";
+  await refreshOriginalScopedExternal(operation);
+  operation.phase="DISPATCHING";
+  return Object.freeze({token:operation.token,request:operation.request});
+}
+function scopedFrame(operation,frame,wrapperPid,nativePid){
+  const value=k1Data(frame,Object.keys(frame));
+  if(value.schemaVersion!==1||value.nonce!==operation.request.nonce||value.pid!==nativePid||value.ppid!==wrapperPid
+    ||value.atRestRuntimeRootHash!==operation.request.runtimeRootHash
+    ||value.observationProtocolHash!==operation.request.observationProtocolHash
+    ||value.canonicalClaimSha256!==operation.owner.claimSha256
+    ||canonicalCatalogJson(value.scopedOccurrence)!==canonicalCatalogJson(operation.expected)
+    ||value.executionAuthority!==false)fail("DAY_K1_SCOPED_CHILD_FRAME_REFUSED");
+  return value;
+}
+/** Parent authenticates direct child lineage; an ACK records a compared pause, never permission. */
+export async function observePilotK1OriginalScopedProductionPause(token,frame,wrapperPid,nativePid){
+  const operation=scopedOperation(token,["DISPATCHING"]),value=scopedFrame(operation,frame,wrapperPid,nativePid);
+  if(value.type!=="K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION"||operation.pause)fail("DAY_K1_SCOPED_PAUSE_REFUSED");
+  operation.phase="PAUSED";
+  const {verifyOriginalScopedObservedWitnesses}=await import("./freshness-k1-scoped-witness-inputs.mjs");
+  const model=await import("./freshness-k1-scoped-native-reference.mjs");
+  const witnesses=await verifyOriginalScopedObservedWitnesses({registration:operation.owner.testSigning.registered.reference,frame:value});
+  const prefix=await model.deriveOriginalScopedPreRetentionReference({ticket:operation.reference,frame:value,witnesses});
+  const ledger=k1Ledger(operation.owner.config),files=k1ManagedInventory(operation.owner.config.stateRoot);
+  const logical=await inspectPilotReadonlyRetentionBoundary(operation.owner.config.stateRoot);
+  model.compareOriginalScopedPreRetentionReference(prefix,logical.logicalState);
+  model.compareOriginalScopedPreRetentionFiles({prefix,files:[...files]});
+  if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
+    fail("DAY_K1_SCOPED_PAUSE_CHANGED");
+  operation.pause={frame:value,files,logical,ledger};operation.prefix=prefix;operation.witnesses=witnesses;
+  await refreshOriginalScopedExternal(operation);
+  if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
+    fail("DAY_K1_SCOPED_PAUSE_CHANGED");
+  operation.phase="ACKNOWLEDGED";
+  return Object.freeze({schemaVersion:1,type:"K1_ORIGINAL_SCOPED_RETENTION_OBSERVED_PRODUCTION",nonce:operation.request.nonce,attemptId:value.attemptId});
+}
+/** A settled, uniquely observed child must match every predicted table/file and exact ledger suffix. */
+export async function completePilotK1OriginalScopedProductionDispatch(token,input){
+  const operation=scopedOperation(token,["ACKNOWLEDGED"]);
+  const {frame,status,signal,wrapperPid,nativePid}=k1Data(input,["frame","status","signal","wrapperPid","nativePid"]);
+  const value=scopedFrame(operation,frame,wrapperPid,nativePid);
+  if(status!==0||signal!==null||value.type!=="K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION")
+    fail("DAY_K1_SCOPED_CHILD_UNSETTLED");
+  operation.phase="SETTLED";
+  const owner=operation.owner,after=k1Ledger(owner.config),before=operation.beforeLedger;
+  if(!after.subarray(0,before.length).equals(before)||after.at(-1)!==10)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+  const suffix=after.subarray(before.length).toString("utf8").trim().split("\n").map(JSON.parse);
+  const artifacts=value.trace.filter(row=>row.method==="writeArtifact"),bindings=artifacts.find(row=>row.arguments?.[1]==="bounded-dispatch-bindings.json")?.arguments[2];
+  if(suffix.length!==2||!Array.isArray(bindings)||bindings.length!==2)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+  const used=new Set();
+  for(const row of suffix){
+    const entry=bindings.find(entry=>{
+      const binding=entry.binding??entry,group=operation.request.sourceUrls.findIndex(source=>source.sourceId===binding.sourceId);
+      return group>=0&&row.campaign===a6PilotScopeCampaign("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",group);
+    });
+    const binding=entry?.binding??entry,dispatch=binding?.dispatches?.[0];
+    if(!binding||!dispatch||used.has(binding.sourceId)||Object.keys(row).sort().join()!=="at,campaign,host,transport,type"
+      ||row.type!=="START"||row.host!==new URL(dispatch.request.url).hostname
+      ||row.transport!=="watcher-pinned-https:"+hash(JSON.stringify(dispatch.request))
+      ||typeof row.at!=="string"||new Date(row.at).toISOString()!==row.at
+      ||row.at<value.attempt.startedAt||row.at>value.completedAt)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+    used.add(binding.sourceId);
+  }
+  inspectOriginalScopedHttpsInputTrace({inputTrace:value.inputTrace,trace:value.trace,attemptId:value.attempt.attemptId,
+    stateRoot:owner.config.stateRoot,prefix:value.inputPrefix,terminal:true,starts:suffix,bindings:operation.request.sourceUrls});
+  const model=await import("./freshness-k1-scoped-native-reference.mjs");
+  const predicted=model.deriveOriginalScopedPublishedReference({prefix:operation.prefix,frame:value,retentionInventory:[...operation.pause.files]});
+  const files=k1ManagedInventory(owner.config.stateRoot),logical=await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
+  operation.comparison=model.compareOriginalScopedPublishedReference({reference:predicted,sql:logical.logicalState,files:[...files]});
+  if(!k1Ledger(owner.config).equals(after)||inventoryDigest(k1ManagedInventory(owner.config.stateRoot))!==inventoryDigest(files))
+    fail("DAY_K1_SCOPED_RESULT_CHANGED");
+  await refreshOriginalScopedExternal(operation);
+  if(!k1Ledger(owner.config).equals(after)||inventoryDigest(k1ManagedInventory(owner.config.stateRoot))!==inventoryDigest(files))
+    fail("DAY_K1_SCOPED_RESULT_CHANGED");
+  operation.phase="COMPARED";operation.nativeFrame=value;operation.predicted=predicted;
+  owner.fullCompared.baseline={...owner.fullCompared.baseline,files,logicalState:logical.logicalState,logicalStateSha256:logical.logicalStateSha256};
+  owner.scopedCompared={operation,ledgerSha256:hash(after),logicalStateSha256:logical.logicalStateSha256};
+  return Object.freeze({type:"ORIGINAL_SCOPED_CHILD_SQL_FILES_COMPARED",attemptId:value.attempt.attemptId,
+    canonicalClaimSha256:owner.claimSha256,appendedStarts:2,provenance:predicted.provenance,executionAuthority:false,counted:false});
+}
+/** The fixed executor removes exactly its context directory after comparison. Failure never revives earlier phases. */
+export function finishPilotK1OriginalScopedContextCleanup(token){
+  const operation=scopedOperation(token,["COMPARED"]),owner=operation.owner,before=new Map(owner.fullCompared.baseline.files);
+  if(fs.existsSync(operation.contextDirectory))fail("DAY_K1_SCOPED_CONTEXT_RETAINED");
+  before.delete(operation.contextFile);before.delete(operation.contextDirectory);
+  const after=k1ManagedInventory(owner.config.stateRoot),root=owner.config.stateRoot;
+  const prior=before.get(root),current=after.get(root);
+  if(!prior||!current||json(prior.identity.slice(0,4))!==json(current.identity.slice(0,4)))fail("DAY_K1_SCOPED_CONTEXT_CLEANUP_CHANGED");
+  before.set(root,current);
+  if(inventoryDigest(before)!==inventoryDigest(after)||hash(k1Ledger(owner.config))!==owner.scopedCompared.ledgerSha256)
+    fail("DAY_K1_SCOPED_CONTEXT_CLEANUP_CHANGED");
+  owner.fullCompared.baseline.files=after;operation.phase="CLEANED";
+}
+export function abortPilotK1OriginalScopedProductionDispatch(token){
+  const operation=originalScopedOperations.get(token);if(!operation)fail("DAY_K1_SCOPED_PHASE_REFUSED");
+  operation.phase="FAILED";operation.owner.active=false;
+  originalScopedOwners.delete(operation.owner.config.stateRoot);
+  if(operation.reference){const reference=operation.reference;operation.reference=null;
+    return import("./freshness-k1-scoped-native-reference.mjs").then(module=>module.discardOriginalScopedNativeReference(reference));}
+}
+async function runOriginalProductionScopedConnection(handle,daily){
+  const operation=await armOriginalProductionScopedConnection(handle);
+  try{
+    const result=await daily.runScoped();
+    if(operation.phase!=="CLEANED"||!operation.owner.scopedCompared||result?.mode!=="PRODUCTION_SCOPED_RUN")
+      fail("DAY_K1_SCOPED_ORIGINAL_RESULT_REQUIRED");
+    operation.result=result;operation.phase="REPORTED";
+    return result;
+  }finally{
+    originalScopedOwners.delete(operation.owner.config.stateRoot);
+    if(operation.reference){const model=await import("./freshness-k1-scoped-native-reference.mjs");model.discardOriginalScopedNativeReference(operation.reference);operation.reference=null;}
+  }
+}
+
 // Fixed original-writer operations. Only a running authenticated confined TEST signing ticket
 // can arm these private owner fields; caller data never registers a baseline or writer identity.
 const signingOperations = new WeakMap();
@@ -1936,7 +2142,12 @@ export async function runProductionK1AssociatedDayWorkflow(root) {
   if(arguments.length!==1)fail("DAY_K1_ROOT_ONLY_REQUIRED");
   return runProductionK1Boundary(root,true,true,true);
 }
-async function runProductionK1Boundary(root, fullWorkflow, continuation = false, associateWorker = false) {
+/** Original connected SCOPED path; older accepted boundary entrypoints retain their stops. */
+export async function runProductionK1ObservedScopedDayWorkflow(root) {
+  if(arguments.length!==1)fail("DAY_K1_ROOT_ONLY_REQUIRED");
+  return runProductionK1Boundary(root,true,true,true,true);
+}
+async function runProductionK1Boundary(root, fullWorkflow, continuation = false, associateWorker = false, observedScoped = false) {
   let prepared = null, stable = null, ownerHandle = null, dispatchToken = null, environment = null;
   const diagnostic = extra => Object.freeze({ type: "pilot-k1-production-claim-boundary", status: "HOLD", code: 78,
     counted: false, executionAuthority: false, launchAllowed: false, anchorContinuationAllowed: false,
@@ -2072,6 +2283,13 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
           await recordProgress({ step: CYCLE_STEPS[2], evidence: { status: 0, anchorReceipt: renewed.receipt } });
           if(associateWorker){
             const association=await completeOriginalProductionWorkerAssociation(ownerHandle);
+            if(observedScoped&&association.status==="MATCHED"){
+              const scopedResult=await runOriginalProductionScopedConnection(ownerHandle,daily);
+              return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",
+                completedSteps:CYCLE_STEPS.slice(0,3),stoppedAt:"CANONICAL_SCOPED_RESULT_PROGRESS_REQUIRED",
+                code:78,counted:false,verdict:null,anchorReceipt:renewed.receipt,localRegistration:registered,
+                workerAssociation:association,scopedResult,privateOwnerClosed:true};
+            }
             return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",
               completedSteps:CYCLE_STEPS.slice(0,3),stoppedAt:association.status==="MATCHED"
                 ? "SCOPED_OBSERVED_TRANSITION_MODEL_REQUIRED" : "LOCAL_REGISTERED_WORKER_ASSOCIATION_REQUIRED",

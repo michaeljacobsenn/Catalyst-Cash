@@ -85,7 +85,7 @@ function predictArtifactBytes(options, kind, priorCacheText) {
       || prior.schemaVersion !== 2 || prior.runtimeVersion !== "19.1.0" || prior.cacheFormat !== "sha256-url-keyed-body-v2"
       || !Array.isArray(prior.entries) || prior.entries.length !== 0 || !iso(prior.storedAt)
       || priorCacheText !== JSON.stringify(prior) + "\n" || typeof priorHash !== "string"
-      || priorHash !== hash(JSON.stringify(priorBody)) || Date.parse(prior.storedAt) > Date.parse(a.startedAt)
+      || priorHash !== hash(JSON.stringify(priorBody)) || Date.parse(prior.storedAt) > clocks.runStartedMs
       || clocks.cachePersistMs - Date.parse(prior.storedAt) >= 604800000) fail();
     // All possible original cache-load clocks are between attempt start and persist.
     // The empty snapshot is valid throughout that interval; no missing lexical clock is invented.
