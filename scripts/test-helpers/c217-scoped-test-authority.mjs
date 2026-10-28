@@ -76,6 +76,13 @@ export async function prepareC217SingleAuthorityTestData(c){
   fs.mkdirSync(controlRoot,{mode:0o700});
   const workspace=fs.realpathSync(path.join(c.implementationRoot));
   const maintenanceRoot=fs.mkdtempSync(path.join(workspace,".tmp-c217-scoped-"));fs.chmodSync(maintenanceRoot,0o700);
+  const {initializeCalendar}=await import("../freshness-calendar-owner.mjs");
+  const {initializeScopedOccurrenceState}=await import("../freshness-scoped-occurrence.mjs");
+  const {initializeOutbox}=await import("../freshness-notification-outbox.mjs");
+  if(config.ownerEpoch!==1)throw Error("C217_TEST_INITIAL_OWNER_REQUIRED");
+  initializeCalendar(maintenanceRoot,{owner:config.ownerPrincipalId,now:now.toISOString()});
+  initializeScopedOccurrenceState(maintenanceRoot,{owner:config.ownerPrincipalId,now:now.toISOString()});
+  initializeOutbox(maintenanceRoot,config.ownerPrincipalId);
   const credentials=path.join(process.env.HOME,".config/catalystcash/freshness");fs.mkdirSync(credentials,{recursive:true,mode:0o700});
   const reportFile=path.join(credentials,"c217-report"),statusFile=path.join(credentials,"c217-status");
   fs.writeFileSync(reportFile,"fixture-".repeat(8)+"\n",{flag:"wx",mode:0o400});
@@ -155,8 +162,11 @@ export async function runC217SingleAuthorityScopedTest(f,options){
     "--expected-app-commit",c.tuple.application.commit,"--max-bundle-age-seconds","604800"];
   return productionScopedRunBridge({root,stage:a.stageDirectory,authority,authorityBytes,
     pinnedKeys:{[authority.signature.keyId]:data.publicPin},verifySelection:async()=>selected,
-    executeSelection:async(_root,{claim,authorityHash})=>execute.executeVerifiedScopedSelection({
-      stage:selected,authority,authorityBytes,args,environment:env,claim,authorityHash,observedOwner:options.observedOwner}),
+    executeSelection:async(_root,{claim,authorityHash})=>{
+      try{return await execute.executeVerifiedScopedSelection({
+        stage:selected,authority,authorityBytes,args,environment:env,claim,authorityHash,observedOwner:options.observedOwner});}
+      catch(error){console.error("C217_TEST_SCOPED_EXECUTION_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));throw error;}
+    },
     fetch:async(url,init)=>{const request=new Request(url,init);return handleCatalogControlRoute({request,url:new URL(url),env:pipeline.env,workerLog(){}});}
   });
 }
