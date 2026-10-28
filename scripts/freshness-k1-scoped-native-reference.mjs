@@ -9,7 +9,7 @@ import {pathToFileURL} from "node:url";
 import {selectVerifiedScopedProvenance} from "./bounded-scoped-provenance.mjs";
 import {canonicalCatalogJson as canonical} from "../shared/catalogEnvelopeSignature.js";
 import {inspectOriginalScopedHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
-import {predictOriginalScopedArtifactBytes} from "./freshness-k1-full-artifact-bytes.mjs";
+import {predictOriginalScopedArtifactBytes,copyOriginalScopedCumulativeReceipt} from "./freshness-k1-full-artifact-bytes.mjs";
 import {predictOriginalFullFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {readOriginalScopedVerifiedWitnesses} from "./freshness-k1-scoped-witness-inputs.mjs";
 import {readOriginalFullRegistrationBaseline} from "./freshness-k1-full-native-views.mjs";
@@ -249,6 +249,15 @@ export async function deriveOriginalScopedPreRetentionReference(options){
       if(canonical(remap(invoke([row],()=>ledger.recordObservation(attempt.attemptId,JSON.parse(JSON.stringify(input.observation)))),root,original))!==canonical(row.returned))fail();
     }
     const artifacts=scopedProvenanceArtifacts(trace.slice(0,end+1),witness,trust,frame.scopedOccurrence);
+    // These receipts have already passed the original binding signature and source/attempt checks.
+    // Neither the target journal nor target ledger supplies predicted journal bytes.
+    const cumulativeReceipts=witness.verified.observations.map(({observation})=>{
+      const binding=artifacts[1].value.find(entry=>entry.binding.sourceId===observation.sourceId)?.binding;
+      const d=binding?.dispatches[0];
+      if(!d)fail();
+      return copyOriginalScopedCumulativeReceipt({ledgerPath:d.ledgerPath,offset:d.offset,recordHash:d.recordHash,request:d.request},
+        {attemptId:attempt.attemptId,sourceId:observation.sourceId,url:witness.receipts.find(r=>r.sourceId===observation.sourceId).requestedUrl});
+    });
     // Original SCOPED also persists each signed dispatch binding in CAS before publication.
     // These are additional verified objects, distinct from raw/extract/transport-receipt objects.
     for(const entry of artifacts[1].value){
@@ -290,9 +299,11 @@ export async function deriveOriginalScopedPreRetentionReference(options){
       if(value.eventType==="LIMITS")return {type:"LIMITS",kind:"SCOPED",...limits,at:value.at};
       const record=witness.providerProfile.records.find(row=>row.sourceId===value.sourceId);
       if(!record||value.url!==record.requestedUrl||value.id!==record.admissionId)fail();
-      if(value.eventType==="STARTED")return {type:"STARTED",id:value.id,sourceId:value.sourceId,url:value.url,active:1,at:value.at};
+      const cumulative=cumulativeReceipts.find(row=>row.request.sourceId===value.sourceId);
+      if(!cumulative)fail();
+      if(value.eventType==="STARTED")return {type:"STARTED",id:value.id,sourceId:value.sourceId,url:value.url,active:1,cumulative,at:value.at};
       if(value.eventType!=="SETTLED")fail();
-      return {type:"SETTLED",id:value.id,sourceId:value.sourceId,url:value.url,outcome:"FINISHED",status:200,
+      return {type:"SETTLED",id:value.id,sourceId:value.sourceId,url:value.url,cumulative,outcome:"FINISHED",status:200,
         response:{status:200,redirect:null,contentType:"text/html",responseContentType:record.headers["content-type"],etag:null,lastModified:null,retryAfter:null},
         bodyHash:record.rawBodyHash,capturedByteLength:record.rawBodyByteLength,error:null,at:value.at};
     });
@@ -303,9 +314,9 @@ export async function deriveOriginalScopedPreRetentionReference(options){
     for(const row of packets)ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(row.packet_path,row.id);
     const expected=referenceSql(ledger,baseline.expectedSql,root,original);
     const result=freeze({type:"ORIGINAL_SCOPED_PRE_RETENTION_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql:expected,
-      artifacts:artifacts.map(({name,text})=>({name,text})),pins:remap(pins,root,original),originalNativePrefix:true,
+      dispatchBindings:artifacts[1].value,artifacts:artifacts.map(({name,text})=>({name,text})),pins:remap(pins,root,original),originalNativePrefix:true,
       completeSqlAndFiles:false,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
-    reference.model={ledger,publisher,invoke,packets,witness,priorCacheText,frame:copy(frame),prefixFiles:referenceFiles(reference)};
+    reference.model={ledger,publisher,invoke,packets,witness,priorCacheText,cumulativeReceipts,frame:copy(frame),prefixFiles:referenceFiles(reference)};
     prefixResults.set(result,{reference,expected});reference.phase="PREFIX_DERIVED";return result;
   }finally{if(reference.phase!=="PREFIX_DERIVED"){ledger?.close();reference.phase="FAILED";}}
 }
@@ -411,7 +422,7 @@ export function deriveOriginalScopedPublishedReference(options){
       receipts:witness.receipts,preArtifacts:prefix.artifacts,workPlan,retention:retention.expected,
       clocks:{runStartedMs:o.runStartedMs,summaryMs:o.summaryMs,cachePersistMs:o.cachePersistMs,healthCheckedAt:o.healthCheckedAt,journalTimes:o.journalTimes},
       schedulerStats:o.schedulerStats,stateRoot:original,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],
-      providerProfile:witness.providerProfile,priorCacheText:model.priorCacheText});
+      providerProfile:witness.providerProfile,priorCacheText:model.priorCacheText,cumulativeReceipts:model.cumulativeReceipts});
     // The native run's empty no-validator cache persist is an exact, independently derived overwrite.
     fs.mkdirSync(path.dirname(cacheFile),{recursive:true,mode:0o700});
     const temporary=path.join(path.dirname(cacheFile),".scoped-reference-cache");

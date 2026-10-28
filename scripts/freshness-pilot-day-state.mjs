@@ -16,6 +16,7 @@ import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonl
 import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, inspectOriginalScopedHttpsInputTrace, copyOriginalFullInputData, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
+import { copyOriginalScopedCumulativeReceipt } from "./freshness-k1-full-artifact-bytes.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
 import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
@@ -1385,6 +1386,39 @@ function scopedFrame(operation,frame,wrapperPid,nativePid){
     ||value.executionAuthority!==false)fail("DAY_K1_SCOPED_CHILD_FRAME_REFUSED");
   return value;
 }
+// A read-only accounting fence, used before ACK and settlement. Signature authentication belongs
+// to the branded reference; this proves its exact native receipts against the original ledger prefix.
+function originalScopedLedgerSuffix(operation,after,frame,bindings){
+  const before=operation.beforeLedger,end=frame.pausedAt??frame.completedAt;
+  if(!Buffer.isBuffer(after)||!after.subarray(0,before.length).equals(before)||after.at(-1)!==10
+    ||!Array.isArray(bindings)||bindings.length!==2||typeof end!=="string"
+    ||!Number.isFinite(Date.parse(end))||new Date(end).toISOString()!==end)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+  const text=after.subarray(before.length).toString("utf8"),lines=text.split("\n");
+  if(lines.pop()!==""||lines.length!==2)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+  const used=new Set(),suffix=[];let offset=before.length;
+  for(const line of lines){
+    const row=JSON.parse(line),bytes=Buffer.from(line+"\n");
+    const entry=bindings.find(entry=>{
+      const binding=entry.binding,group=operation.request.sourceUrls.findIndex(source=>source.sourceId===binding?.sourceId);
+      return group>=0&&row.campaign===a6PilotScopeCampaign("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",group);
+    });
+    const binding=entry?.binding,d=binding?.dispatches?.[0],source=operation.request.sourceUrls.find(source=>source.sourceId===binding?.sourceId);
+    if(!binding||!d||!source||used.has(source.sourceId)||binding.dispatches.length!==1)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+    const receipt=copyOriginalScopedCumulativeReceipt({ledgerPath:d.ledgerPath,offset:d.offset,recordHash:d.recordHash,request:d.request},
+      {attemptId:frame.attempt.attemptId,sourceId:source.sourceId,url:source.url});
+    if(Object.keys(row).sort().join()!=="at,campaign,host,transport,type"||row.type!=="START"
+      ||row.host!==new URL(source.url).hostname||row.transport!=="watcher-pinned-https:"+hash(JSON.stringify(receipt.request))
+      ||receipt.ledgerPath!==operation.owner.config.ledgerPath||receipt.offset!==offset||receipt.recordHash!==hash(bytes)
+      ||receipt.request.manifestDigest!==operation.authority.manifestDigest||receipt.request.appSnapshotCommit!==operation.owner.config.appSnapshotCommit
+      ||typeof row.at!=="string"||!Number.isFinite(Date.parse(row.at))||new Date(row.at).toISOString()!==row.at
+      ||row.at<frame.attempt.startedAt||row.at>end
+      ||line!==JSON.stringify({type:"START",at:row.at,campaign:row.campaign,host:row.host,transport:row.transport}))
+      fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+    used.add(source.sourceId);suffix.push(row);offset+=bytes.length;
+  }
+  if(offset!==after.length)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+  return suffix;
+}
 /** Parent authenticates direct child lineage; an ACK records a compared pause, never permission. */
 export async function observePilotK1OriginalScopedProductionPause(token,frame,wrapperPid,nativePid){
   const operation=scopedOperation(token,["DISPATCHING"]),value=scopedFrame(operation,frame,wrapperPid,nativePid);
@@ -1395,6 +1429,7 @@ export async function observePilotK1OriginalScopedProductionPause(token,frame,wr
   const witnesses=await verifyOriginalScopedObservedWitnesses({registration:operation.owner.testSigning.registered.reference,frame:value});
   const prefix=await model.deriveOriginalScopedPreRetentionReference({ticket:operation.reference,frame:value,witnesses});
   const ledger=k1Ledger(operation.owner.config),files=k1ManagedInventory(operation.owner.config.stateRoot);
+  originalScopedLedgerSuffix(operation,ledger,value,prefix.dispatchBindings);
   const logical=await inspectPilotReadonlyRetentionBoundary(operation.owner.config.stateRoot);
   model.compareOriginalScopedPreRetentionReference(prefix,logical.logicalState);
   model.compareOriginalScopedPreRetentionFiles({prefix,files:[...files]});
@@ -1415,25 +1450,11 @@ export async function completePilotK1OriginalScopedProductionDispatch(token,inpu
   if(status!==0||signal!==null||value.type!=="K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION")
     fail("DAY_K1_SCOPED_CHILD_UNSETTLED");
   operation.phase="SETTLED";
-  const owner=operation.owner,after=k1Ledger(owner.config),before=operation.beforeLedger;
-  if(!after.subarray(0,before.length).equals(before)||after.at(-1)!==10)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
-  const suffix=after.subarray(before.length).toString("utf8").trim().split("\n").map(JSON.parse);
-  const artifacts=value.trace.filter(row=>row.method==="writeArtifact"),bindings=artifacts.find(row=>row.arguments?.[1]==="bounded-dispatch-bindings.json")?.arguments[2];
-  if(suffix.length!==2||!Array.isArray(bindings)||bindings.length!==2)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
-  const used=new Set();
-  for(const row of suffix){
-    const entry=bindings.find(entry=>{
-      const binding=entry.binding??entry,group=operation.request.sourceUrls.findIndex(source=>source.sourceId===binding.sourceId);
-      return group>=0&&row.campaign===a6PilotScopeCampaign("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",group);
-    });
-    const binding=entry?.binding??entry,dispatch=binding?.dispatches?.[0];
-    if(!binding||!dispatch||used.has(binding.sourceId)||Object.keys(row).sort().join()!=="at,campaign,host,transport,type"
-      ||row.type!=="START"||row.host!==new URL(dispatch.request.url).hostname
-      ||row.transport!=="watcher-pinned-https:"+hash(JSON.stringify(dispatch.request))
-      ||typeof row.at!=="string"||new Date(row.at).toISOString()!==row.at
-      ||row.at<value.attempt.startedAt||row.at>value.completedAt)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
-    used.add(binding.sourceId);
-  }
+  const owner=operation.owner,after=k1Ledger(owner.config);
+  if(!after.equals(operation.pause.ledger))fail("DAY_K1_SCOPED_AFTER_PAUSE_START_REFUSED");
+  const bindings=value.trace.find(row=>row.method==="writeArtifact"&&row.arguments?.[1]==="bounded-dispatch-bindings.json")?.arguments[2];
+  if(canonicalCatalogJson(bindings)!==canonicalCatalogJson(operation.prefix.dispatchBindings))fail("DAY_K1_SCOPED_LEDGER_REFUSED");
+  const suffix=originalScopedLedgerSuffix(operation,after,value,operation.prefix.dispatchBindings);
   inspectOriginalScopedHttpsInputTrace({inputTrace:value.inputTrace,trace:value.trace,attemptId:value.attempt.attemptId,
     stateRoot:owner.config.stateRoot,prefix:value.inputPrefix,terminal:true,starts:suffix,bindings:operation.request.sourceUrls});
   const model=await import("./freshness-k1-scoped-native-reference.mjs");

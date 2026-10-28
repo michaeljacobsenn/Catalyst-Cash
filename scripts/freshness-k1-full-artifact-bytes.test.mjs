@@ -10,11 +10,41 @@ import { pathToFileURL } from "node:url";
 import { beforeAll, describe, it } from "vitest";
 import { canonicalCatalogJson as canonical } from "../shared/catalogEnvelopeSignature.js";
 import { verifyRetainedC149Witnesses } from "./test-helpers/current884-retained-c149-witnesses.mjs";
-import { predictOriginalFullArtifactBytes as predict, compareOriginalFullArtifactBytes as compare, predictOriginalScopedArtifactBytes as scoped, compareOriginalScopedArtifactBytes as compareScoped } from "./freshness-k1-full-artifact-bytes.mjs";
+import { copyOriginalScopedCumulativeReceipt as cumulativeCopy, predictOriginalFullArtifactBytes as predict, compareOriginalFullArtifactBytes as compare, predictOriginalScopedArtifactBytes as scoped, compareOriginalScopedArtifactBytes as compareScoped } from "./freshness-k1-full-artifact-bytes.mjs";
 import { ORIGINAL_FULL_HTTPS_PROFILE } from "./freshness-k1-original-full-input-contract.mjs";
 const evidenceRoot=process.env.CURRENT884_C149_EVIDENCE_ROOT, runtimeRoot=process.env.CURRENT884_C149_RUNTIME_ROOT;
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
 it("refuses cloned and caller-created artifact models",()=>assert.throws(()=>compare({artifacts:[]},{}),/REFUSED/));
+// Pure synthetic accounting data. No retained runtime, signed witness or ledger provenance is asserted.
+const cumulativeFixture=()=>({attempt:{attemptId:"scoped-00000000-0000-4000-8000-000000000000"},receipts:[
+  {sourceId:"synthetic-source-a",requestedUrl:"https://example.com/a"},{sourceId:"synthetic-source-b",requestedUrl:"https://example.com/b"}]});
+  it("C217 cumulative data preserves the native wire order independently of receipt property order",()=>{
+    const f=cumulativeFixture();
+    f.cumulativeReceipts=f.receipts.map((r,i)=>({request:{appSnapshotCommit:"1".repeat(40),manifestDigest:"2".repeat(64),
+      attemptId:f.attempt.attemptId,url:r.requestedUrl,sourceId:r.sourceId,requestId:`00000000-0000-4000-8000-00000000000${i}`},
+      recordHash:"3".repeat(64),offset:141259+i*200,ledgerPath:"/private/test-ledger.jsonl"}));
+    for(let i=0;i<2;i++){
+      const c=cumulativeCopy(f.cumulativeReceipts[i],{attemptId:f.attempt.attemptId,sourceId:f.receipts[i].sourceId,url:f.receipts[i].requestedUrl});
+      assert.equal(c.request.sourceId,f.receipts[i].sourceId);assert.equal(c.offset,141259+i*200);
+      assert.deepEqual(Object.keys(c),["ledgerPath","offset","recordHash","request"]);
+      assert.deepEqual(Object.keys(c.request),["requestId","sourceId","url","attemptId","manifestDigest","appSnapshotCommit"]);
+    }
+  });
+  it.each(["extra","offset","hash-array","request-extra","request-id","attempt","source","url","manifest","snapshot","path"])(
+    "C217 cumulative receipt refuses %s without implying accounting provenance",fault=>{
+      const f=cumulativeFixture(),r=f.receipts[0],c={ledgerPath:"/private/test-ledger.jsonl",offset:141259,recordHash:"3".repeat(64),
+        request:{requestId:"00000000-0000-4000-8000-000000000000",sourceId:r.sourceId,url:r.requestedUrl,attemptId:f.attempt.attemptId,
+          manifestDigest:"2".repeat(64),appSnapshotCommit:"1".repeat(40)}};
+      if(fault==="extra")c.extra=true;if(fault==="offset")c.offset=-1;if(fault==="hash-array")c.recordHash=[c.recordHash];
+      if(fault==="request-extra")c.request.extra=true;if(fault==="request-id")c.request.requestId="bad";if(fault==="attempt")c.request.attemptId=c.request.attemptId.replace("scoped-","full-");
+      if(fault==="source")c.request.sourceId+="x";if(fault==="url")c.request.url+="?changed";if(fault==="manifest")c.request.manifestDigest=[c.request.manifestDigest];
+      if(fault==="snapshot")c.request.appSnapshotCommit="bad";if(fault==="path")c.ledgerPath="/private/../ledger.jsonl";
+      assert.throws(()=>cumulativeCopy(c,{attemptId:f.attempt.attemptId,sourceId:r.sourceId,url:r.requestedUrl}),/REFUSED/);
+    });
+  it("C217 cumulative receipt rejects behavioral inputs without invoking them",()=>{
+    let hooks=0;const value={get ledgerPath(){hooks++;return "/private/ledger";}};
+    assert.throws(()=>cumulativeCopy(value,{}));assert.throws(()=>cumulativeCopy(new Proxy({},{ownKeys(){hooks++;return[];}}),{}));assert.equal(hooks,0);
+  });
 describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("bounded first-FULL conditional artifacts",()=>{
   let input,model,actual;
   beforeAll(async()=>{

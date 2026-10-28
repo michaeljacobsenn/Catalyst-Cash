@@ -25,6 +25,28 @@ function retentionBody(attemptId, checkedAt, value) {
   const body = { schemaVersion: 1, type: "catalog-retention-health", attemptId, checkedAt, issueCodes: [], clean: true, capture, operational };
   return { ...body, reportCanonicalHash: hash(canonical(body)) };
 }
+/** Data formatting only. The caller must authenticate the signed dispatch and verify the immutable ledger prefix.
+ * Rebuild native insertion order: the request's JSON bytes are themselves hashed by native accounting. */
+export function copyOriginalScopedCumulativeReceipt(value, expected) {
+  if (arguments.length !== 2) fail();
+  const c = copy(value), e = copy(expected), r = c?.request;
+  if (!exact(e, ["attemptId", "sourceId", "url"]) || !exact(c, ["ledgerPath", "offset", "recordHash", "request"])
+    || typeof c.ledgerPath !== "string" || !path.isAbsolute(c.ledgerPath) || path.resolve(c.ledgerPath) !== c.ledgerPath
+    || c.ledgerPath === path.parse(c.ledgerPath).root || !Number.isSafeInteger(c.offset) || c.offset < 0
+    || typeof c.recordHash !== "string" || !/^[a-f0-9]{64}$/.test(c.recordHash)
+    || !exact(r, ["requestId", "sourceId", "url", "attemptId", "manifestDigest", "appSnapshotCommit"])
+    || typeof r.requestId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.requestId)
+    || typeof r.sourceId !== "string" || r.sourceId.length < 1 || r.sourceId.length > 256 || r.sourceId !== e.sourceId
+    || typeof r.attemptId !== "string" || !/^scoped-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(r.attemptId)
+    || r.attemptId !== e.attemptId || typeof r.url !== "string" || r.url !== e.url
+    || typeof r.manifestDigest !== "string" || !/^[a-f0-9]{64}$/.test(r.manifestDigest)
+    || typeof r.appSnapshotCommit !== "string" || !/^[a-f0-9]{40}$/.test(r.appSnapshotCommit)) fail();
+  const url = new URL(r.url);
+  if (url.protocol !== "https:" || url.username || url.password || url.hash || url.href !== r.url) fail();
+  return freeze({ ledgerPath: c.ledgerPath, offset: c.offset, recordHash: c.recordHash,
+    request: { requestId: r.requestId, sourceId: r.sourceId, url: r.url, attemptId: r.attemptId,
+      manifestDigest: r.manifestDigest, appSnapshotCommit: r.appSnapshotCommit } });
+}
 /** Inputs must be independently verified by the private caller. This source only predicts exact bytes for one closed profile. */
 export function predictOriginalFullArtifactBytes(options) {
   if (arguments.length !== 1) fail();
@@ -34,11 +56,12 @@ export function predictOriginalFullArtifactBytes(options) {
 export function predictOriginalScopedArtifactBytes(options) {
   if (arguments.length !== 1) fail();
   const input = copy(options);
-  if (!exact(input, [...["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"], "priorCacheText"])) fail();
-  const { priorCacheText, ...body } = input;
-  return predictArtifactBytes(body, "SCOPED", priorCacheText);
+  if (!exact(input, [...["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"], "priorCacheText", ...(Object.hasOwn(input, "cumulativeReceipts") ? ["cumulativeReceipts"] : [])])) fail();
+  const { priorCacheText, cumulativeReceipts = null, ...body } = input;
+  if (cumulativeReceipts !== null && (!Array.isArray(cumulativeReceipts) || cumulativeReceipts.length !== 2)) fail();
+  return predictArtifactBytes(body, "SCOPED", priorCacheText, cumulativeReceipts);
 }
-function predictArtifactBytes(options, kind, priorCacheText) {
+function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts = null) {
   const input = copy(options), full = kind === "FULL";
   if (!exact(input, ["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"])) fail();
   const { attempt: a, observations, receipts, preArtifacts, workPlan, retention, clocks, schedulerStats, stateRoot, completedAt, publishedAt, providerProfile } = input;
@@ -120,8 +143,10 @@ function predictArtifactBytes(options, kind, priorCacheText) {
     sourceIds.add(o.sourceId); urls.add(r.requestedUrl);
     const id = i + 1, atStart = clocks.journalTimes[1 + i * 2], atEnd = clocks.journalTimes[2 + i * 2];
     if (!iso(r.retrievedAt) || !iso(o.observedAt) || Date.parse(r.retrievedAt) < Date.parse(atEnd) || o.observedAt < r.retrievedAt) fail();
-    journal.push({ type: "STARTED", id, sourceId: o.sourceId, url: r.requestedUrl, active: 1, at: atStart });
-    journal.push({ type: "SETTLED", id, sourceId: o.sourceId, url: r.requestedUrl, outcome: "FINISHED", status: 200,
+    const cumulative = cumulativeReceipts === null ? {} : { cumulative: copyOriginalScopedCumulativeReceipt(cumulativeReceipts[i],
+      { attemptId: a.attemptId, sourceId: o.sourceId, url: r.requestedUrl }) };
+    journal.push({ type: "STARTED", id, sourceId: o.sourceId, url: r.requestedUrl, active: 1, ...cumulative, at: atStart });
+    journal.push({ type: "SETTLED", id, sourceId: o.sourceId, url: r.requestedUrl, ...cumulative, outcome: "FINISHED", status: 200,
       response: { status: 200, redirect: null, contentType: "text/html", responseContentType: r.mediaType, etag: null, lastModified: null, retryAfter: null },
       bodyHash: r.capture.contentHash, capturedByteLength: r.capture.byteLength, error: null, at: atEnd });
     results.push({ sourceId: o.sourceId, status: o.status, observedHash: o.observedHash, bindingMisses: 1, evidenceHash: hash(canonical(o.evidence)),
