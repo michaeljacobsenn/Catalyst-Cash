@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { V48_ID, V48_CHAIN_POLICY } from "./catalog-census-freshness-policy-authorization.mjs";
 import { V47_ID, V47_CHAIN_POLICY } from "./catalog-census-github-closeout-authorization.mjs";
 import {V46_ID,V46_CHAIN_POLICY} from "./catalog-full-owned-bonus-authorization.mjs";
 import { V45_ID, V45_CHAIN_POLICY } from "./catalog-reservation-points-authorization.mjs";
@@ -15,7 +16,7 @@ import { EVIDENCED_FACT_ADMISSION_REASON, evidencedFactAdmissionsFor, validateEv
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   buildCatalogSurfaceCensus,
   summarizeCatalogSurfaceCensus,
@@ -25,7 +26,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v47.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v48.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -213,6 +214,7 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  [V48_ID]: V48_CHAIN_POLICY,
   [V47_ID]: V47_CHAIN_POLICY,
   [V46_ID]: V46_CHAIN_POLICY,
   [V45_ID]: V45_CHAIN_POLICY,
@@ -1863,10 +1865,36 @@ export function reproduceExactCatalogCensusSource({ artifact, root = DEFAULT_ROO
     }
     fs.symlinkSync(nodeModules, path.join(checkout, "node_modules"), "dir");
     onSubprocess?.("source census");
-    const sourceSummaryRawBytes = execFileSync(process.execPath, ["scripts/catalog-surface-census.mjs", "--json"], {
+    // A historical snapshot is reproduced at its SHA-pinned commit time, only
+    // inside this read-only child. The current target census keeps the actual
+    // clock; no current exemption, evidence date or live grant is renewed here.
+    const committedSeconds = execFileSync("git", ["show", "-s", "--format=%ct", policy.sourceCommit], {
+      cwd: root, encoding: "utf8",
+    }).trim();
+    const committedMs = Number(committedSeconds) * 1000;
+    if (!/^[1-9]\d{0,11}$/.test(committedSeconds) || !Number.isSafeInteger(committedMs)
+      || !Number.isFinite(new Date(committedMs).getTime())) {
+      return { error: "sourceAttestation:COMMITTED_REFERENCE_TIME_INVALID" };
+    }
+    const censusFile = fs.realpathSync(path.join(checkout, "scripts/catalog-surface-census.mjs"));
+    const historicalReplay = `
+      const NativeDate = globalThis.Date;
+      const reference = ${committedMs};
+      globalThis.Date = class extends NativeDate {
+        constructor(...args) { super(...(args.length ? args : [reference])); }
+        static now() { return reference; }
+      };
+      process.argv = [process.execPath, ${JSON.stringify(censusFile)}, "--json"];
+      await import(${JSON.stringify(pathToFileURL(censusFile).href)});
+    `;
+    const sourceSummaryRawBytes = execFileSync(process.execPath, ["--input-type=module", "--eval", historicalReplay], {
       cwd: checkout,
       maxBuffer: 128 * 1024 * 1024,
     });
+    if (crypto.createHash("sha256").update(sourceSummaryRawBytes).digest("hex")
+      !== artifact.sourceAttestation.sourceSummarySha256) {
+      return { error: "sourceAttestation:EXACT_SOURCE_REPLAY_BYTES_MISMATCH" };
+    }
     const exactSource = { sourceSummary: JSON.parse(sourceSummaryRawBytes.toString("utf8")), sourceSummaryRawBytes, sourceInputs };
     EXACT_SOURCE_CACHE.set(cacheKey, exactSource);
     return {
