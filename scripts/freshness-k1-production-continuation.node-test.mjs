@@ -60,6 +60,8 @@ async function configured(fault){
       const resolved=new URL(relative,originalURL);return start+JSON.stringify(graphURLs[path.basename(resolved.pathname)]??resolved.href);
     });
     if(name==="freshness-pilot-day-state.mjs")copied=copied
+      .replace('try { receipt = await execute({ recordProgress, civilDate: files.civilDate, dayOwnership }); }\n  catch (error) {',
+        'try { receipt = await execute({ recordProgress, civilDate: files.civilDate, dayOwnership }); }\n  catch (error) { console.error("C217_TEST_EXECUTOR_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
       .replace("const fail = code => {", 'const fail = code => { console.error("C215_TEST_REFUSAL "+JSON.stringify({code,stack:new Error().stack}));')
       .replaceAll("await collectProductionK1DayPreparation(","await "+prefix+".collect(")
       .replaceAll("await collectProductionK1ExternalPreparation(","await "+prefix+".collectExternal(")
