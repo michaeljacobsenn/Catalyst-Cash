@@ -302,8 +302,8 @@ function specializeCurrent341TestStage(source, binding, scopedProfile) {
     source = source.slice(0, firstLine) + importLine + source.slice(firstLine);
     const cutover = "export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {";
     replaceOne(cutover, "async function current341TestCutoverBody({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {");
-    const supervised = "export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null } = {}) {";
-    replaceOne(supervised, "async function current341TestSupervisedBody(root, { claim = null, authorityHash = null } = {}) {");
+    const supervised = "export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null, observedOwner = null } = {}) {";
+    replaceOne(supervised, "async function current341TestSupervisedBody(root, { claim = null, authorityHash = null, observedOwner = null } = {}) {");
     // Preserve the production body. Its manifest prerequisite becomes complete TEST reconstruction
     // only in this generated profile; the wrapper remains closed before any runtime child.
     const gate = "  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);\n"

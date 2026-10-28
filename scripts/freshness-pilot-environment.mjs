@@ -1205,7 +1205,8 @@ async function supervisedScopedRun({ descriptor, environmentVariables, dayOwners
     const owner=await import("./freshness-pilot-day-state.mjs");
     if(owner.isPilotK1OriginalScopedConnectionArmed(dayOwnership)){
       const selector=await import(pathToFileURL(descriptor.scopedRun.selectorModule).href);
-      return selector.supervisedExecutableSelection(descriptor.scopedRun.selectionRoot);
+      return selector.supervisedExecutableSelection(descriptor.scopedRun.selectionRoot,
+        {observedOwner:owner.readPilotK1OriginalScopedPreparedTicket(dayOwnership)});
     }
   }
   const result = await spawnCollect(process.execPath, [descriptor.scopedRun.selectorModule, "--supervised", descriptor.scopedRun.selectionRoot],

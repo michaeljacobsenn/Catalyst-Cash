@@ -1305,16 +1305,30 @@ export function isPilotK1OriginalScopedConnectionArmed(handle){
     &&originalScopedOwners.get(owner.config.stateRoot)?.handle===handle
     &&originalScopedOwners.get(owner.config.stateRoot)?.phase==="ARMED";
 }
-/** Called only by the fixed original selector, after its independent admission and context write. */
-export async function takePilotK1OriginalScopedProductionDispatch(input){
+/** Only the live original owner can hand its armed token to the fixed selector. */
+export function readPilotK1OriginalScopedPreparedTicket(handle){
+  const owner=signingContext(handle),operation=originalScopedOwners.get(owner.config.stateRoot);
+  if(arguments.length!==1||owner.domain!=="PRODUCTION"||operation?.handle!==handle||operation.phase!=="ARMED")
+    fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
+  return operation.token;
+}
+export function assertPilotK1OriginalScopedPreparedTicket(token){
+  const operation=originalScopedOperations.get(token);
+  if(arguments.length!==1||!operation||operation.phase!=="ARMED"||signingContext(operation.handle)!==operation.owner)
+    fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
+}
+/** Called only with the opaque original owner ticket, after independent admission and context write. */
+export async function takePilotK1OriginalScopedProductionDispatch(token,input){
+  assertPilotK1OriginalScopedPreparedTicket(token);
   const data=k1Data(input,["stage","authority","expected","contextFile"]);
   const {stage,authority,expected,contextFile}=JSON.parse(JSON.stringify(copyOriginalFullInputData(data)));
-  const operation=originalScopedOwners.get(authority?.stateRoot);
-  if(!operation||operation.phase!=="ARMED")fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
+  const operation=originalScopedOperations.get(token);
+  if(authority.stateRoot!==operation.owner.config.stateRoot)fail("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
   const owner=signingContext(operation.handle),state=owner.testSigning,projection=owner.value.k1.ownedContext.projection;
   const runtimeRoot=path.join(stage.directory,"runtime");
   if(authority.mode!=="SUPERVISED"||stage.selectionHash!==projection.stageDigest||stage.manifestDigest!==projection.manifestDigest
     ||expected.selectionHash!==stage.selectionHash||expected.occurrence!=="daily:"+owner.files.civilDate
+    ||expected.owner!==owner.config.ownerPrincipalId||expected.ownerEpoch!==owner.config.ownerEpoch
     ||stage.candidate.rootHash!==state.runtimeRootHash||!stage.productionPackage
     ||authority.runtimeRootHash!==state.runtimeRootHash||authority.manifestDigest!==stage.manifestDigest
     ||authority.ledgerPath!==owner.config.ledgerPath||authority.appSnapshotCommit!==owner.config.appSnapshotCommit

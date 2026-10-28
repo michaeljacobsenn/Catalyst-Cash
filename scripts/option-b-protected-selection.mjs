@@ -546,10 +546,10 @@ export async function recoverExecutableSelection({ root, authorityFile, ownerTok
 // claim — and `--reconcile <root>` settles what an earlier process left behind without
 // claiming or executing anything. Without the configuration the bare spawn is kept for the
 // offline harness, where the child's own refusal is part of the evidence.
-async function productionScopedRun(root, stage, a, bytes, { claimNew }) {
+async function productionScopedRun(root, stage, a, bytes, { claimNew, observedOwner=null }) {
   const bridge = await import(pathToFileURL(path.join(REPOSITORY, 'scripts/freshness-maintenance-bridge.mjs')).href);
   return bridge.productionScopedRunBridge({ root, stage: stage.directory, authority: a, authorityBytes: bytes, claimNew,
-    executeSelection: supervisedExecutableSelection, verifySelection: verifyExecutableSelection });
+    executeSelection: (selectedRoot,options)=>supervisedExecutableSelection(selectedRoot,{...options,observedOwner}), verifySelection: verifyExecutableSelection });
 }
 export async function reconcileExecutableSelection(root) {
   root = rootPath(root);
@@ -561,14 +561,14 @@ export async function reconcileExecutableSelection(root) {
   if (!fs.existsSync(path.join(root, 'scoped-run.json'))) fail('SCOPED_RUN_CONFIGURATION_REQUIRED');
   return productionScopedRun(root, stage, a, bytes, { claimNew: false });
 }
-export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null } = {}) {
+export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null, observedOwner = null } = {}) {
   root = rootPath(root);
   if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
   const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
   requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
   const { bytes, a } = await authorization(root, stage, current.authorityFile);
   if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
-  if (claim === null && authorityHash === null && fs.existsSync(path.join(root, 'scoped-run.json'))) return productionScopedRun(root, stage, a, bytes, { claimNew: true });
+  if (claim === null && authorityHash === null && fs.existsSync(path.join(root, 'scoped-run.json'))) return productionScopedRun(root, stage, a, bytes, { claimNew: true, observedOwner });
   const environment = { PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', HOME: os.homedir(),
     ...a.watcherEnvironment, CC_REPO: stage.app.checkout, WATCHER_STATE_DIR: a.stateRoot,
     CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: current.authorityFile };
@@ -578,7 +578,7 @@ export async function supervisedExecutableSelection(root, { claim = null, author
     '--pilot-manifest-digest', stage.manifestDigest, '--release-bundle', a.releaseBundle,
     '--release-binding', a.releaseBinding, '--expected-app-commit', stage.app.applicationSnapshotCommit,
     '--max-bundle-age-seconds', '604800'];
-  if (claim !== null || authorityHash !== null) return executeVerifiedScopedSelection({ stage, authority: a, authorityBytes: bytes, args, environment, claim, authorityHash });
+  if (claim !== null || authorityHash !== null) return executeVerifiedScopedSelection({ stage, authority: a, authorityBytes: bytes, args, environment, claim, authorityHash, observedOwner });
   const child = spawn(process.execPath, args, { cwd: path.join(stage.directory, 'runtime'), env: environment, stdio: 'inherit' });
   return new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', (code, signal) => resolve({ code: code ?? 78, signal, scheduled: false })); });
 }

@@ -103,7 +103,12 @@ async function captureOriginalObserved(args,cwd,env,dispatch,owner){
   });
 }
 
-export async function executeVerifiedScopedSelection({ stage, authority, authorityBytes, args, environment, claim, authorityHash }) {
+export async function executeVerifiedScopedSelection({ stage, authority, authorityBytes, args, environment, claim, authorityHash, observedOwner=null }) {
+  let preparedOwner=null;
+  if(stage.productionPackage){
+    preparedOwner=await import("./freshness-pilot-day-state.mjs");
+    preparedOwner.assertPilotK1OriginalScopedPreparedTicket(observedOwner);
+  }
   const expected = await scopedSelectionContext({ stage, authority, authorityBytes, claim, authorityHash });
   const runtimeRoot = path.join(stage.directory, "runtime");
   const directory = fs.mkdtempSync(path.join(authority.stateRoot, ".scoped-context-"));
@@ -112,8 +117,8 @@ export async function executeVerifiedScopedSelection({ stage, authority, authori
   try {
     fs.writeFileSync(contextFile, JSON.stringify(expected), { mode: 0o600, flag: "wx" });
     if(stage.productionPackage){
-      owner=await import("./freshness-pilot-day-state.mjs");
-      dispatch=await owner.takePilotK1OriginalScopedProductionDispatch({stage,authority,expected,contextFile});
+      owner=preparedOwner;
+      dispatch=await owner.takePilotK1OriginalScopedProductionDispatch(observedOwner,{stage,authority,expected,contextFile});
     }
     const env={...environment,CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH:contextFile};
     const result=dispatch?await captureOriginalObserved(args,runtimeRoot,env,dispatch,owner):await capture(args,runtimeRoot,env);

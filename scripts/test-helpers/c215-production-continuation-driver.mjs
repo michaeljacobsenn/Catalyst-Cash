@@ -25,6 +25,9 @@ export async function installC215TestData(file){
     const target=path.join(f.packaged.runtimeRoot,relative);assert.equal(hash(fs.readFileSync(target)),hash(sources[name]));
     modules.set(pathToFileURL(target).href,{original:sources[name],test:Buffer.from(data.modules[name])});
   }
+  if(f.fault==="SCOPED_OBSERVATION"){
+    const helper=await import("./c217-scoped-test-authority.mjs");helper.addC217ScopedRuntimeTestOverlays(f,modules);
+  }
   const {registerHooks}=await import("node:module");
   registerHooks({load(url,context,next){
     const loaded=next(url,context),item=modules.get(url);
@@ -32,7 +35,7 @@ export async function installC215TestData(file){
     assert.equal(hash(Buffer.from(loaded.source)),hash(item.original));
     return {...loaded,source:item.test,shortCircuit:true};
   }});
-  if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION){
+  if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION||process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION){
     process.env.ANCHOR_PAGE_NETWORK=c.anchor.pageTable;process.env.ANCHOR_PAGE_NETWORK_LOG=c.anchor.pageLog;
     await import("./anchor-page-network.mjs");delete process.env.ANCHOR_PAGE_NETWORK;delete process.env.ANCHOR_PAGE_NETWORK_LOG;
   }
@@ -113,6 +116,17 @@ export async function runC215TestDriver(file){
       child.send=function(message,...rest){if(message?.type==="K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION")flags.acks++;return send.call(this,message,...rest);};
       return child;
     },
+    spawnScoped(exec,args,options){
+      flags.spawns++;const child=spawn(exec,["--import",f.bootstrap,...args],options),send=child.send;
+      child.send=function(message,...rest){
+        if(message?.type==="K1_ORIGINAL_SCOPED_RETENTION_OBSERVED_PRODUCTION")flags.scopedAcks=(flags.scopedAcks??0)+1;
+        return send.call(this,message,...rest);
+      };return child;
+    },
+    async runScoped(_root,options){
+      const helper=await import("./c217-scoped-test-authority.mjs");
+      return helper.runC217SingleAuthorityScopedTest(f,options);
+    },
     async load(value){
       assert.equal(value.environmentModule,path.join(ROOT,"scripts/freshness-pilot-environment.mjs"));
       assert.equal(value.environmentModuleSha256,hash(fs.readFileSync(value.environmentModule)));
@@ -132,7 +146,11 @@ export async function runC215TestDriver(file){
     assert.throws(()=>day.assertPilotK1OriginalFullProductionRetentionAck(fake));
     assert.throws(()=>day.assertPilotK1OriginalFullLaunch(fake));
   }
-  const workflow=f.fault.startsWith("ASSOCIATION_")?day.runProductionK1AssociatedDayWorkflow:day.runProductionK1DayWorkflow;
+  if(f.fault==="SCOPED_OBSERVATION"){
+    const helper=await import("./c217-scoped-test-authority.mjs");f.c217=await helper.prepareC217SingleAuthorityTestData(c);
+  }
+  const workflow=f.fault==="SCOPED_OBSERVATION"?day.runProductionK1ObservedScopedDayWorkflow:
+    f.fault.startsWith("ASSOCIATION_")?day.runProductionK1AssociatedDayWorkflow:day.runProductionK1DayWorkflow;
   const before=fs.readFileSync(config.ledgerPath);
   const referenceRootsBefore=fs.readdirSync(path.dirname(c.root)).filter(name=>name.startsWith("original-registration-reference-")).sort();
   flags.missing=["PRODUCTION_PROVIDER_INCOMPLETE"];
@@ -141,7 +159,15 @@ export async function runC215TestDriver(file){
   flags.missing=[];
   const result=await workflow(path.dirname(c.anchor.configFile));
   fs.writeFileSync(path.join(c.root,"c215-private-result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx",mode:0o600});
-  if(f.fault.startsWith("ASSOCIATION_")){
+  if(f.fault==="SCOPED_OBSERVATION"){
+    assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
+    assert.equal(result.stoppedAt,"CANONICAL_SCOPED_RESULT_PROGRESS_REQUIRED",JSON.stringify(result));
+    assert.equal(result.dayOutcome.scopedResult.code,0,JSON.stringify(result.dayOutcome.scopedResult));
+    assert.equal(result.dayOutcome.scopedResult.occurrence.status,"COMPLETED");
+    assert.equal(flags.spawns,2);assert.equal(flags.acks,1);assert.equal(flags.scopedAcks,1);assert.equal(flags.cryptoCalls,2);
+    assert.equal(fs.readFileSync(config.ledgerPath).subarray(before.length).toString().trim().split("\n").length,4);
+    assert.equal(f.c217.executionEqualsAdmission,true);assert.equal(result.counted,false);
+  }else if(f.fault.startsWith("ASSOCIATION_")){
     const matched=f.fault==="ASSOCIATION_MATCH",association=result.dayOutcome.workerAssociation;
     assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);
     assert.deepEqual(result.dayOutcome.completedSteps,["LEDGER_PREFIX","RENEW_ANCHOR","REGISTER_ANCHOR"]);

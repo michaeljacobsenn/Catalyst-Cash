@@ -73,3 +73,13 @@ it("C217 root-only SCOPED workflow retains HOLD when original production prepara
   expect(result.status).toBe("HOLD");expect(result.code).toBe(78);expect(result.counted).toBe(false);
   expect(result.canonicalClaimCreated).toBe(false);
 });
+
+it("C217 prepared ownership is opaque and production package dispatch refuses before any context or child",async()=>{
+  const day=await import("./freshness-pilot-day-state.mjs");
+  const {executeVerifiedScopedSelection}=await import("./bounded-scoped-selector-execution.mjs");
+  for(const fake of [null,{},Object.freeze({stateRoot:"/known-but-not-authority"})]){
+    expect(()=>day.readPilotK1OriginalScopedPreparedTicket(fake)).toThrow();
+    expect(()=>day.assertPilotK1OriginalScopedPreparedTicket(fake)).toThrow();
+    await expect(executeVerifiedScopedSelection({stage:{productionPackage:{}},observedOwner:fake})).rejects.toThrow("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
+  }
+});

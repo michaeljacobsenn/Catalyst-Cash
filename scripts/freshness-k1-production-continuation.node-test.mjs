@@ -25,10 +25,22 @@ async function configured(fault){
   const exactTuple=createExactTuple({applicationRoot,implementationRoot:ROOT,applicationCommit:RUNTIME_TEST_APPLICATION,implementationCommit});
   const output=path.join(root,"candidate");
   await prepareFreshnessRuntime({source:priorRuntime,output,exactTuple,applicationRoot,nodeModules:path.join(ROOT,"node_modules")});
-  const prepared=await prepareCurrent884RuntimeContext({root,applicationRoot,candidateRoot:path.join(output,"runtime"),implementationCommit});
-  const setup=await prepareCurrent884AnchorFixture({prepared,evidenceRoot,priorRuntime});
+  const scoped=fault==="SCOPED_OBSERVATION";
+  let packaged=null;
+  if(scoped){
+    packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple,applicationRoot});
+    // TEST metadata carries the original reviewed17 inputs/patches plus the mechanically verified new package root.
+    const metadata=JSON.parse(fs.readFileSync(path.join(output,"candidate.json")));
+    metadata.outputRootHash=packaged.runtimeRootHash;
+    const value=JSON.stringify(metadata,null,2)+"\n";scanGeneratedContent("candidate.json",value);
+    fs.writeFileSync(path.join(root,"production-package/candidate.json"),value,{flag:"wx",mode:0o600});
+  }
+  const prepared=await prepareCurrent884RuntimeContext({root,applicationRoot,
+    candidateRoot:scoped?packaged.runtimeRoot:path.join(output,"runtime"),implementationCommit});
+  const setup=await prepareCurrent884AnchorFixture({prepared,evidenceRoot,priorRuntime,
+    ...(scoped?{profile:"OPAQUE_POSTSTAGE_GATE_ONLY"}:{})});
   verifyCurrent884AnchorArtifacts(prepared.context);
-  const packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple,applicationRoot});
+  if(!packaged)packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple,applicationRoot});
   verifyExactTuple({tuple:packaged.untrustedLocalMaintenanceTuple,applicationRoot,implementationRoot:ROOT,runtimeRoot:packaged.runtimeRoot});
   const c=prepared.context,a=c.anchor;
   const descriptor=JSON.parse(fs.readFileSync(a.descriptorFile));descriptor.runtime.root=packaged.runtimeRoot;descriptor.runtime.rootHash=packaged.runtimeRootHash;
@@ -39,6 +51,7 @@ async function configured(fault){
   const fixtureFile=path.join(root,"c215-test-fixture.json"),bootstrap=path.join(graph,"bootstrap.mjs");
   const names=["freshness-pilot-day-state.mjs","freshness-pilot-environment.mjs","freshness-anchor-launcher.mjs","freshness-anchor-accounting-preload.mjs",
     "freshness-pilot-anchor-renewal.mjs","freshness-k1-full-native-views.mjs","freshness-pilot-anchor-build.mjs","freshness-record-signing-reservation.mjs"];
+  if(scoped)names.push("freshness-k1-scoped-native-reference.mjs","freshness-k1-scoped-witness-inputs.mjs","bounded-scoped-selector-execution.mjs");
   const graphURLs=Object.fromEntries(names.map(name=>[name,pathToFileURL(path.join(graph,name)).href]));
   const substitutions=[];
   for(const name of names){
@@ -64,6 +77,11 @@ async function configured(fault){
       .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
         prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
+    if(scoped&&name==="bounded-scoped-selector-execution.mjs")copied=copied.replace(
+      "const child=spawn(process.execPath,args,", "const child="+prefix+".spawnScoped(process.execPath,args,");
+    if(scoped&&name==="freshness-pilot-environment.mjs")copied=copied.replace(
+      "return selector.supervisedExecutableSelection(descriptor.scopedRun.selectionRoot,",
+      "return "+prefix+".runScoped(descriptor.scopedRun.selectionRoot,");
     if(name==="freshness-pilot-environment.mjs")copied=copied
       .replace("const signedAtMs = Date.now();", "const signedAtMs = "+prefix+".custodyNow(index, context.trustedKey.validUntilMs, expiresAtMs);")
       .replace("const signature = crypto.sign(null, signingBytes, context.privateKey);", "const signature = "+prefix+".sign(null, signingBytes, context.privateKey);")
@@ -78,7 +96,7 @@ async function configured(fault){
   // Production native registrar stays the packaged original; its fixed IPC observer receives only the parent's private request.
   const bootstrapText='import {installC215TestData,installC215RegistrationTestFault} from '+JSON.stringify(new URL("./test-helpers/c215-production-continuation-driver.mjs",import.meta.url).href)+';if(process.env.CC_K1_ORIGINAL_REGISTRATION_PRODUCTION)await installC215RegistrationTestFault('+JSON.stringify(fixtureFile)+');else await installC215TestData('+JSON.stringify(fixtureFile)+');\n';
   scanGeneratedContent("C215-bootstrap.mjs",bootstrapText);fs.writeFileSync(bootstrap,bootstrapText,{flag:"wx",mode:0o600});
-  const data={context:c,packaged,graph,fault,substitutions};
+  const data={context:c,packaged,graph,fault,substitutions,bootstrap};
   scanGeneratedContent("c215-test-fixture.json",JSON.stringify(data));fs.writeFileSync(fixtureFile,JSON.stringify(data)+"\n",{flag:"wx",mode:0o600});
   const log=path.join(root,"connected-driver.log");
   const fd=fs.openSync(log,"wx",0o600);
@@ -105,9 +123,10 @@ async function isolated(fault){
   assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0);
 }
 if(process.argv[2]==="--c215-single-fixture"){
-  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE","FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","REGISTRATION_IPC_MISSING","RECEIPT_WINDOW_EXPIRY","ASSOCIATION_MATCH","ASSOCIATION_WRONG_WORKER","ASSOCIATION_CONTEXT_DRIFT","ASSOCIATION_EXPIRED"].includes(process.argv[3]));
+  assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE","FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","REGISTRATION_IPC_MISSING","RECEIPT_WINDOW_EXPIRY","ASSOCIATION_MATCH","ASSOCIATION_WRONG_WORKER","ASSOCIATION_CONTEXT_DRIFT","ASSOCIATION_EXPIRED","SCOPED_OBSERVATION"].includes(process.argv[3]));
   await configured(process.argv[3]);
 }else{
+  test("C217 same original owner observes nativeSCOPED and complete model through durable341TESTreport HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("SCOPED_OBSERVATION");});
   test("same production-domain private owner reaches original two signatures and native intake then Worker-association HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("NONE");});
   test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:190000},async()=>{await isolated("AFTER_PRESENCE_CONTEXT");});
   for(const fault of ["FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","RECEIPT_WINDOW_EXPIRY","REGISTRATION_IPC_MISSING"]){
