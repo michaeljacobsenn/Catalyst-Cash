@@ -193,7 +193,7 @@ try {
   const reviewedImplementation = exactSnapshot ? implementation : ROOT;
   const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple });
   for (const runtimeFile of ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"]) {
-    await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple, runtimeFile, temporary });
+    await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple, runtimeFile, temporary, verifyReviewedCandidate });
   }
   const disposableManifest = deriveDisposableManifest(manifest, tuple, exactSnapshot ? { ledgerPath: fs.realpathSync(disposableLedger) } : {});
   const disposableManifestPath = path.join(temporary, "disposable-option-b-pilot-manifest.json");
