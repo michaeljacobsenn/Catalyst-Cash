@@ -6,6 +6,7 @@ import { readAnchorRenewalConfiguration, civilDateOf } from "./freshness-pilot-a
 import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { resolveApprovedLedgerGrant } from "./acquisition-approved-extension.mjs";
+import { inspectRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
 import { FRESHNESS_SUCCESSOR_GRANT, freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
 import { A6_FRESHNESS_CAPACITY } from "../shared/a6FreshnessCapacity.js";
 
@@ -39,6 +40,31 @@ function grantDiagnostic(config, now) {
     const ledger = readAcquisitionLedger(config.ledgerPath);
     if (ledger.malformed !== 0 || !protectedLedger(config.ledgerPath).equals(bytes))
       throw new Error("PRECLAIM_LEDGER_CHANGED_OR_MALFORMED");
+    // Read only the fixed recorded registry and its original prefix/history/lapse checks.
+    // A caller cannot supply a record, clock, witness destination or resolver to this path.
+    const prospective = inspectRecordedProspectiveWindow(bytes, { ledgerPath: config.ledgerPath });
+    if (!protectedLedger(config.ledgerPath).equals(bytes)) throw new Error("PRECLAIM_LEDGER_CHANGED");
+    if (prospective.status !== "HELD_NOT_RECORDED") {
+      if (config.ledgerPath !== A6_FRESHNESS_CAPACITY.ledgerPath)
+        return { status: "UNQUALIFIED_LEDGER", starts: ledger.starts, executionAuthority: false, lapseWitnessWritten: false };
+      const window = prospective.window, reservation = prospective.reservation, history = prospective.history;
+      const current = prospective.status === "RECORDED_WINDOW_BOUND_METADATA"
+        && !prospective.lapseWitnessed && !prospective.lapseRecordingRequired;
+      // Match the original private production collector's conservative FULL allowance.
+      // This diagnostic never creates a claim or replaces its later fresh authority checks.
+      const allowance = current && window && reservation && history
+        && Number.isSafeInteger(config.maximumStarts) && config.maximumStarts > 0
+        && reservation.totalStarts + config.maximumStarts <= Math.min(window.operatingCeiling, window.globalCeiling)
+        && reservation.nonProgrammeStarts + config.maximumStarts <= reservation.generalCeiling
+        && history.phaseStarts.anchor + config.maximumStarts <= window.phaseMaxima.anchor;
+      const status = allowance ? "CURRENT_DIAGNOSTIC_ONLY" : current ? "EXHAUSTED"
+        : ["EXPIRED", "FUTURE"].includes(prospective.status) ? prospective.status : "UNREADABLE_OR_UNQUALIFIED";
+      return { status,
+        family: "RECORDED_PROSPECTIVE_METADATA_ONLY", grantId: window?.windowId ?? null,
+        recordSha256: prospective.recordSha256 ?? null, starts: ledger.starts, reservation,
+        approvalAuthenticated: false, executionAuthority: false, lapseWitnessWritten: false };
+    }
+    // No prospective record exists: retain the historical legacy diagnostic exactly.
     // The admission resolver normally records lapse witnesses. Diagnostics explicitly omit that
     // mutable sink; this result cannot grant allowance or substitute for authoritative admission.
     const grant = resolveApprovedLedgerGrant(bytes, { now, successors: [FRESHNESS_SUCCESSOR_GRANT],

@@ -60,7 +60,8 @@ test("direct production command refuses before import and claim even with superv
   const { root } = fixture(t), before = tree(root);
   const receipt = await runPilotDailyCycleCommand({ root, supervisor: "test-preclaim-owner" });
   assert.equal(receipt.code, 78); assert.equal(receipt.counted, false);
-  assert.equal(receipt.preclaim.claimCreated, false);
+  assert.equal(receipt.stoppedAt, "PILOT_PRODUCTION_ROOT_ONLY");
+  assert.deepEqual(receipt.completedSteps, []);
   assert.deepEqual(tree(root), before);
 });
 test("diagnostic retains live/completed-or-ambiguous recovery decisions without changing claim", t => {
@@ -132,7 +133,7 @@ test("standalone renewal falsy qualification retains production HOLD before bind
 });
 
 
-test("daily falsy qualification uses production preclaim HOLD before module binding or day claim", async t => {
+test("daily falsy qualification retains root-only HOLD before module binding or day claim", async t => {
   const { root, config } = fixture(t);
   const file = path.join(root, "pilot-anchor-renewal.json");
   for (const activation of ["ACTIVE", "INACTIVE"]) {
@@ -143,9 +144,8 @@ test("daily falsy qualification uses production preclaim HOLD before module bind
       const receipt = await runPilotDailyCycleCommand({ root, qualification, supervisor: "test-preclaim-owner" });
       assert.equal(receipt.code, 78); assert.equal(receipt.counted, false);
       if (activation === "ACTIVE") {
-        assert.equal(receipt.preclaim.status, "HOLD");
-        assert.equal(receipt.preclaim.launchAllowed, false);
-        assert.equal(receipt.preclaim.claimCreated, false);
+        assert.equal(receipt.stoppedAt, "PILOT_PRODUCTION_ROOT_ONLY");
+        assert.deepEqual(receipt.completedSteps, []);
       } else assert.equal(receipt.stoppedAt, "RENEWAL_CONFIGURATION_INACTIVE");
       assert.deepEqual(tree(root), before);
     }
