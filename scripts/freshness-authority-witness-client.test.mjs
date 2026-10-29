@@ -23,6 +23,7 @@ afterEach(() => {
   for (const root of CLEANUP.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 const temporary = parent => {
+  fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
   const root = fs.realpathSync(fs.mkdtempSync(path.join(parent, "witness-client-")));
   fs.chmodSync(root, 0o700); CLEANUP.push(root); return root;
 };
