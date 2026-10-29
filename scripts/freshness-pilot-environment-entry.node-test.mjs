@@ -418,14 +418,21 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   if (scope === "EXACT_TEN_RECORD_CAPTURE") {
     await refuse((d) => ({ ...d, proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } }), "PILOT_PROOF_SPEC_INCOMPLETE");
   } else {
-    // The limited pilot's position: the committed reviewed spec covers both of its records, so the real bind passes the
-    // spec check and reaches the day's claim (this day is already renewed, so it stops there, spending nothing).
+    // The committed reviewed spec must independently bind both pilot records. The
+    // daily command separately preserves the already-owned day's earlier HOLD.
     const originalDescriptor = fs.readFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
     writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), { ...structuredClone(descriptor),
       proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } });
     try {
+      const committedEnvironment = await bindAnchorRenewalEnvironment({ config: readAnchorRenewalConfiguration(renewalRoot),
+        root: renewalRoot, qualification: { captureAttempt: seams.captureAttempt } });
+      try {
+        assert.equal(typeof committedEnvironment.assemblyInputs, "function");
+        assert.equal(typeof committedEnvironment.captureAttempt, "function");
+      } finally { committedEnvironment.close(); }
       const committedDay = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
       assert.equal(committedDay.stoppedAt, "PILOT_DAY_REVIEW_REQUIRED", JSON.stringify(committedDay));
+      assert.deepEqual(committedDay.completedSteps, []);
     } finally {
       fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), originalDescriptor);
     }

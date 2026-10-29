@@ -117,7 +117,11 @@ describe("distinct prospective window ledger resolver without active records or 
     if (kind === "malformed") fs.writeFileSync(witness, "{}\n", { mode: 0o600 });
     if (kind === "symlink") fs.symlinkSync(path.join(directory, "missing"), witness);
     if (kind === "hardlink") { const source = path.join(directory, "source"); fs.writeFileSync(source, "", { mode: 0o600 }); fs.linkSync(source, witness); }
-    if (kind === "public") fs.writeFileSync(witness, "", { mode: 0o644 });
+    if (kind === "public") {
+      fs.writeFileSync(witness, "", { mode: 0o600 });
+      fs.chmodSync(witness, 0o644); // Creation mode is filtered by the host umask.
+      expect(fs.statSync(witness).mode & 0o777).toBe(0o644);
+    }
     if (kind === "conflicting") {
       read(resolver(), expired);
       const row = JSON.parse(fs.readFileSync(witness, "utf8")); row.recordSha256 = "c".repeat(64);
