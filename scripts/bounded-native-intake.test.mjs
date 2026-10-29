@@ -871,9 +871,9 @@ test("native-valid adapter mismatch propagates through joined evidence into a lo
     privateKeyPkcs8Base64Url: Buffer.from(await webcrypto.subtle.exportKey("pkcs8", compilerPair.privateKey)).toString("base64url"), subtle: webcrypto.subtle,
   };
   await provisionReviewedCandidateForTest(t, { manifestDigest: "0".repeat(64) });
-  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, authority: manifestMismatchedAuthority.authority }), /reviewed custody authenticated release binding mismatch/);
+  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, authority: manifestMismatchedAuthority.authority }), /native reviewed candidate custody: review record binding mismatch/);
   await provisionReviewedCandidateForTest(t, { appSnapshotCommit: "f".repeat(40) });
-  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, authority: snapshotMismatchedAuthority.authority }), /reviewed custody authenticated release binding mismatch/);
+  await assert.rejects(createNativeCompilerDelivery({ ...compilerDeliveryInput, authority: snapshotMismatchedAuthority.authority }), /native reviewed candidate custody: review record binding mismatch/);
   reviewedCandidate = await provisionReviewedCandidateForTest(t);
   reviewedCandidateRoot = reviewedCandidate.candidateRoot;
   assert.ok(reviewedCandidateRoot, "an internally selected reviewed candidate is required for compiler delivery");

@@ -335,18 +335,34 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   assert.ok(scoped.compiled.accounting.eligibleRecordCount >= 1, JSON.stringify(scoped.compiled.accounting));
 
   // Missing or mismatched inputs refuse through the command before anything is acquired or
-  // signed. The day is already claimed, so reaching the renewal would refuse on the claim; each
-  // of these refuses earlier, with the binding's own code, and spends nothing.
+  // signed. The direct binder still checks each semantic error. The daily command
+  // independently retains the existing canonical day and cannot replay it.
   const anchorLedgerAfterDay = fs.readFileSync(anchorLedger);
   const signedAfterDay = journal.rows.length;
-  const refuse = async (mutate, code, { mutateConfig = (c) => c, around = async (run) => run() } = {}) => {
+  const refuse = async (mutate, code, { mutateConfig = null, around = async (run) => run() } = {}) => {
     const originalDescriptor = fs.readFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
     const originalConfig = fs.readFileSync(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG));
     writeProtected(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), mutate(structuredClone(descriptor)));
-    writeProtected(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), mutateConfig(structuredClone(config)));
+    writeProtected(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), mutateConfig ? mutateConfig(structuredClone(config)) : structuredClone(config));
     try {
-      await around(() => assert.rejects(runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams }),
-        (error) => error.code === code || assert.fail(`${error.code}: ${error.message}`)));
+      await around(async () => {
+        // Keep the semantic guard independently exercised after the stronger
+        // canonical-day boundary moved ahead of environment binding in C219.
+        await assert.rejects(async () => {
+          let bound;
+          try { bound = await bindAnchorRenewalEnvironment({ config: readAnchorRenewalConfiguration(renewalRoot),
+            root: renewalRoot, qualification: { captureAttempt: seams.captureAttempt } }); }
+          finally { bound?.close(); }
+        }, error => error.code === code || assert.fail(`${error.code}: ${error.message}`));
+        if (mutateConfig) {
+          await assert.rejects(runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams }),
+            error => error.code === "DAY_CLAIM_BINDING_CHANGED" || assert.fail(`${error.code}: ${error.message}`));
+        } else {
+          const held = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
+          assert.equal(held.stoppedAt, "PILOT_DAY_REVIEW_REQUIRED", JSON.stringify(held));
+          assert.deepEqual(held.completedSteps, []);
+        }
+      });
     } finally {
       fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), originalDescriptor);
       fs.writeFileSync(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG), originalConfig);
@@ -409,7 +425,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
       proofSpec: { file: committedSpec, sha256: sha256(fs.readFileSync(committedSpec)) } });
     try {
       const committedDay = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
-      assert.equal(committedDay.stoppedAt, "ANCHOR_DAY_ALREADY_RENEWED", JSON.stringify(committedDay));
+      assert.equal(committedDay.stoppedAt, "PILOT_DAY_REVIEW_REQUIRED", JSON.stringify(committedDay));
     } finally {
       fs.writeFileSync(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE), originalDescriptor);
     }
@@ -422,8 +438,8 @@ test("the production environment, loaded from the verified snapshot checkout, dr
 
   // The same day again, with everything correct, stops at the renewal's claim and spends nothing.
   const again = await runPilotDailyCycleCommand({ root: renewalRoot, supervisor: "qualification-supervisor", qualification: seams });
-  assert.equal(again.stoppedAt, "ANCHOR_DAY_ALREADY_RENEWED", JSON.stringify(again));
-  assert.deepEqual(again.completedSteps, ["LEDGER_PREFIX", "RENEW_ANCHOR"]);
+  assert.equal(again.stoppedAt, "PILOT_DAY_REVIEW_REQUIRED", JSON.stringify(again));
+  assert.deepEqual(again.completedSteps, []);
   assert.deepEqual(fs.readFileSync(anchorLedger), anchorLedgerAfterDay);
   assert.equal(captures, 1);
 
