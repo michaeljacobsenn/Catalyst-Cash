@@ -143,7 +143,7 @@ describe("exact GitHub census successor", () => {
   );
 
   it("refuses an unknown head and caller-substituted source policy before replay", () => {
-    const unknown = rehash({ ...candidate, migrationId: "catalog-census-role-migration-v49.1" });
+    const unknown = rehash({ ...candidate, migrationId: "catalog-census-role-migration-unregistered-TEST" });
     expect(preflightExactCatalogCensusSourcePolicy({ artifact: unknown }).ok).toBe(false);
     expect(chainPolicyFor(unknown.migrationId)).toBeNull();
     expect(preflightExactCatalogCensusSourcePolicy({

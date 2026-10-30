@@ -71,7 +71,7 @@ it("prepares through the real CLI without personal paths and exports identical i
     // the existing run-argument fixture correction and their package-manifest entries.
     // Current runtime layers match full-window-run.pins.json inputRootHash;
     // retain the exact exported inventory comparisons below.
-    outputRootHash: "814834df1ed25f240a43f1fd948b81f5cfe90ed73ddaf54e25118d04d5516415",
+    outputRootHash: "b5b25a323f03063f3205049a585c3f7c7bd91e4f0377ee3aac1feac9278034a0",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
