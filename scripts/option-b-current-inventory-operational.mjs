@@ -150,9 +150,9 @@ export async function validateCurrent341OperationalBasis(bytes, { frozenRoot, ma
 // it issues no grant, source proof, signature, selection, claim or activation.
 export const CURRENT341_ADMISSION_PREPARATION_BUILDER = "option-b-current-inventory-admission-preparation/v2";
 const ACCEPTED_CURRENT341_BASIS = Object.freeze({
-  commit: "8dfe771bcfe8b668d4d7711d643a47dc6bd56a1c",
-  manifestSha256: "451cfe0ba89d30194938511f979769525f2e36691a52dfbf3c3e0be350d9271d",
-  manifestDigest: "ffad65af95b8637121d266ae03588ece044260f7899e216e957eaf336f36a10d",
+  commit: "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
+  manifestSha256: "bdd8e43dc98a114d6bbb0e7ebbef02ce17430a47c430c9158e5d314ba13c00fd",
+  manifestDigest: "e85dc61c705f9611f443b6a9fd571062488254c8004f7db7503e7c632113be39",
 });
 function admissionParameters(input, fields) {
   if (!input || typeof input !== "object" || types.isProxy(input)

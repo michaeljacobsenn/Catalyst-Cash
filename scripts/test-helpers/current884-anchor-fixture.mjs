@@ -156,8 +156,8 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
   verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot: c.candidateRoot });
   const { buildCurrent341TestDerivative, authenticateCurrent341TestDerivative } = await import("./current341-test-derivative.mjs");
   const options = { applicationRoot, implementationRoot: ROOT, candidateRoot: c.candidateRoot, exactTuple: tuple,
-    basisManifestFile: path.join(evidenceRoot, "current341-reconciled-8dfe771b-C230/manifest.json"),
-    basisTupleFile: path.join(evidenceRoot, "current341-reconciled-8dfe771b-C230/local-maintenance-inputs.json"),
+    basisManifestFile: path.join(evidenceRoot, "current341-reconciled-0b15faef-C231/manifest.json"),
+    basisTupleFile: path.join(evidenceRoot, "current341-reconciled-0b15faef-C231/exact-local-tuple.json"),
     root, at: c.data.descriptor.fixtureAt };
   const result = await buildCurrent341TestDerivative(options), pilot = result.manifest;
   const derivative = await authenticateCurrent341TestDerivative(result.bytes, options);
