@@ -207,7 +207,7 @@ test("the production environment, loaded from the verified snapshot checkout, dr
   // other than the literal approved ledger to the original 300 ceiling, and the fixture's copy of
   // the approved history is already past it. The scoped half keeps the paired harness's ledger.
   const anchorLedger = path.join(renewalRoot, "anchor-acquisition-ledger.jsonl");
-  fs.writeFileSync(anchorLedger, "");
+  fs.writeFileSync(anchorLedger, "", { mode: 0o600 });
   // One host per source: four cohort cards are served from one citi.com host, and metering needs
   // a counted start for every source, not for every distinct host.
   const sourceHosts = f.sources.map((source) => bareHost(source.urls[0].url));
