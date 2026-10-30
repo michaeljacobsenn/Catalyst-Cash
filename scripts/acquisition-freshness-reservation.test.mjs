@@ -38,7 +38,8 @@ function disposable(extraRows = [], mode = "partition") {
   for (const file of ["scripts/acquisition-grant-ledger.mjs", "scripts/a6-bounded-watcher-admission.mjs",
     "scripts/acquisition-freshness-reservation.mjs", "scripts/acquisition-approved-extension.mjs",
     "scripts/catalog-refresh-grant-policy.mjs",
-    "shared/a6FreshnessCapacity.js", "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js"]) {
+    "shared/a6FreshnessCapacity.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js",
+    "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js"]) {
     let text = fs.readFileSync(new URL("../" + file, import.meta.url), "utf8");
     if (file === "shared/a6FreshnessCapacity.js") text = text.replace(JSON.stringify(capacity, null, 2), JSON.stringify(binding, null, 2));
     if (file === "scripts/acquisition-approved-extension.mjs") {

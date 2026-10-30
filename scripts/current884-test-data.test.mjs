@@ -28,7 +28,8 @@ function fixture() {
 function construct() { const f = fixture(); return { ...f, value: buildCurrent884TestData(f.options) }; }
 async function accounting(f, useOverlay = true) {
   const codeRoot = path.join(f.root, "code"); fs.mkdirSync(codeRoot, { mode: 0o700 });
-  for (const file of ["shared/a6FreshnessCapacity.js", "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js",
+  for (const file of ["shared/a6FreshnessCapacity.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js",
+    "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js",
     "scripts/acquisition-approved-extension.mjs", "scripts/catalog-refresh-grant-policy.mjs",
     "scripts/acquisition-freshness-reservation.mjs", "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs"]) {
     const text = useOverlay && f.value.modules[file] || fs.readFileSync(path.join(ROOT, file), "utf8");
