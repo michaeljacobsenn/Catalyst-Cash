@@ -310,11 +310,14 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       if (finite) {
         const allocation = scopedInput.allocation, prefix = bytes.subarray(0, end);
         const observed = inspectProspectiveWindowStartHistory(binding.window, prefix, APPROVED_ACQUISITION_LEDGER, binding.windows);
-        if (allocation.schemaVersion !== 5 || allocation.globalConsumedStarts !== prefix.toString("utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.type === "START").length
+        if (![5, 6].includes(allocation.schemaVersion) || allocation.globalConsumedStarts !== prefix.toString("utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.type === "START").length
           || allocation.pilotConsumedStarts !== observed.cumulativeScopedStarts
           || canonical(allocation.groupConsumedStarts) !== canonical(observed.cumulativeScopedGroups)
-          || allocation.windowConsumedStarts !== observed.phaseStarts.scoped
-          || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups))
+          || (allocation.schemaVersion === 5 && (allocation.windowConsumedStarts !== observed.phaseStarts.scoped
+            || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups)))
+          || (allocation.schemaVersion === 6 && observed.windows.some(window =>
+            binding.windows.some(record => record.schemaVersion === 2 && record.windowId === window.windowId)
+              && window.phaseStarts.scoped !== 0)))
           refuse("signed allocation consumed counters differ from observed history");
       }
       admitA6PilotStart(scopedInput.allocation, { globalStarts: committed.starts,

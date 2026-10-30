@@ -37,7 +37,7 @@ const page = name => Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixt
 const registrationPages = Object.fromEntries(selected.map((id, index) => [id, page(index ? "onepay-cashrewards-diagnostic-v2-round-1-3.json" : "paypal-cashback-diagnostic-v2-round-1-5.json")]));
 const realPages = Object.fromEntries(selected.map((id, index) => [id, page(index ? "onepay-cashrewards-diagnostic-v2-round-2-3.json" : "paypal-cashback-diagnostic-v2-round-2-5.json")]));
 const pins = JSON.parse(fs.readFileSync(new URL("./runtime-patches/full-window-run.pins.json", import.meta.url)));
-let windowStart, windowEnd, parentRoot, finiteWindows = null;
+let windowStart, windowEnd, parentRoot, finiteWindows = null, programmeAllocation = false;
 const record = () => ({ schemaVersion: 1, type: A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
   windowId: "approved-prospective-freshness-window-C109-TEST", approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
   approvalReference: "TEST ONLY hypothetical metadata, never an approval", approvalReceiptSha256: "a".repeat(64),
@@ -96,7 +96,7 @@ async function publish() {
   f.ledger.commitAttempt(attempt.attemptId, summary); publisher.publish(attempt.attemptId);
 }
 beforeEach(() => {
-  finiteWindows = null;
+  finiteWindows = null; programmeAllocation = false;
   parentRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-C109-")));
   root = path.join(parentRoot, "prospective-integration-TEST-C109"); fs.mkdirSync(root, { mode: 0o700 });
   windowStart = new Date(Date.now() - 60000).toISOString(); windowEnd = new Date(Date.now() + 3600000).toISOString();
@@ -218,7 +218,16 @@ async function signedScopedFixture(runtimeRoot, snapshot, mutation = null) {
       pilotConsumedStarts: history.cumulativeScopedStarts, groupConsumedStarts: [...history.cumulativeScopedGroups],
       choiceARemainingStarts: 1250 - consumed.starts - 31 - 72,
       windowConsumedStarts: history.phaseStarts.scoped, windowGroupConsumedStarts: [...history.scopedGroups] });
+    if (programmeAllocation) {
+      Object.assign(allocation, { schemaVersion: 6, acquisitionWindow: finiteWindows[0], futurePilotStarts: 20, futureGroupStarts: [10, 10] });
+      delete allocation.windowConsumedStarts; delete allocation.windowGroupConsumedStarts;
+    }
   }
+  if (mutation === "programme-prefix-counters") Object.assign(allocation,
+    { pilotConsumedStarts: 2, groupConsumedStarts: [1, 1], futurePilotStarts: 18, futureGroupStarts: [9, 9] });
+  if (mutation === "programme-chain") allocation.acquisitionWindow = { ...allocation.acquisitionWindow,
+    programme: { ...allocation.acquisitionWindow.programme, windows: allocation.acquisitionWindow.programme.windows.map((window, index) =>
+      index === 2 ? { ...window, expiresAt: new Date(Date.parse(window.expiresAt) + 1000).toISOString() } : window) } };
   let unsigned = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", mode: "OFFLINE_QUALIFICATION",
     ...binding, supersedes: null, closedAggregates: true, revoked: false, selectionAllowed: true,
     ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath, stateRoot: f.stateRoot, allocation,
@@ -253,8 +262,18 @@ async function signedScopedFixture(runtimeRoot, snapshot, mutation = null) {
     scopedContext, environment };
 }
 
-async function negativeChild({ mutation = null, control = null, changed = false, windowMutation = false } = {}) {
+async function currentFiniteWindows() {
+  const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const noon = Date.parse(today + "T18:00:00.000Z"), starts = Array.from({ length: 8 }, (_, i) =>
+    new Date(i === 1 ? Date.now() - 60000 : noon + (i - 1) * 86400000).toISOString());
+  finiteWindows = finitePilotWindowsForTest({ starts });
+  time = Date.parse(finiteWindows[0].effectiveFrom) + 60000;
+}
+async function negativeChild({ mutation = null, control = null, changed = false, windowMutation = false, programme = false } = {}) {
+  if (programme) { programmeAllocation = true; await currentFiniteWindows(); }
   await setup();
+  if (programme) time = Date.parse(finiteWindows[1].effectiveFrom) + 30000;
   const runtimeRoot = prepared.runtimeRoot; prepared.close(); prepared = null;
   const scoped = await signedScopedFixture(runtimeRoot, "a".repeat(40), mutation);
   if (changed) f.ledger.db.prepare("UPDATE sources SET accepted_hash=? WHERE source_id=?")
@@ -274,6 +293,7 @@ async function negativeChild({ mutation = null, control = null, changed = false,
     producerRoot: pins.outputRootHash, stateRoot: f.stateRoot, ledgerPath, attempt: selectedAttempt,
     windowAt: control === "expired-window" ? windowEnd : new Date(time).toISOString(),
     windowRecord: selectedWindow, scoped, testControl: control,
+    ...(programme ? { windowRecords: finiteWindows } : {}),
     environment: scoped.environment,
     ledgerOptions: { officialHostTrustPolicy: f.trust.trustPolicy, ...f.transport.ledgerOptions },
     surfaceIds: f.manifest.surfaces.map(surface => surface.surfaceId) }), { mode: 0o600 });
@@ -350,15 +370,9 @@ describe("C109 original allocation4 SCOPED under one fixed TEST window", () => {
     expect(requests.every(event => event.record.acquisition.phase === "scoped")).toBe(true);
     expect(events().filter(event => event.type === "SCOPED_CONFIRMATION")).toEqual([]);
   }, 60_000);
-  it.each([false, true])("actual original child signed SCOPED reaches unchanged native compiler against common-root FULL anchor, finite=%s", async finite => {
-    if (finite) {
-      const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const noon = Date.parse(today + "T18:00:00.000Z"), starts = Array.from({ length: 8 }, (_, i) =>
-        new Date(i === 1 ? Date.now() - 60000 : noon + (i - 1) * 86400000).toISOString());
-      finiteWindows = finitePilotWindowsForTest({ starts });
-      time = Date.parse(finiteWindows[0].effectiveFrom) + 60000;
-    }
+  it.each([false, true, "programme"])("actual original child signed SCOPED reaches unchanged native compiler against common-root FULL anchor, finite=%s", async finite => {
+    programmeAllocation = finite === "programme";
+    if (finite) await currentFiniteWindows();
     await setup();
     for (const source of f.sources) results.push(await observe(source));
     await publish();
@@ -404,6 +418,12 @@ describe("C109 original allocation4 SCOPED under one fixed TEST window", () => {
       qualification: "LOCAL_FIXED_TEST_ORIGINAL_CHILD_SCOPED_NATIVE_PRIVATE_PROJECTION_ONLY",
       producerRoot: pins.outputRootHash, child: output, compiled, windowJournal: events(),
       actualSourceAuthority: false, actualNetworkCalls: 0, actualStarts: 0, operationalCycles: 0 }, null,2) + "\n", { flag: "wx", mode: 0o600 });
+  }, 60_000);
+  it.each(["programme-prefix-counters", "programme-chain"])("programme6 refuses signed %s drift before START/DNS", async mutation => {
+    const { child } = await negativeChild({ mutation, programme: true });
+    expect(child.status).not.toBe(0);
+    expect(child.stderr).toContain("ACQUISITION_WINDOW_REFUSED");
+    expect(events()).toEqual([]); expect(readAcquisitionLedger(ledgerPath).starts).toBe(884);
   }, 60_000);
 });
 
