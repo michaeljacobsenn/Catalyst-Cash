@@ -10,7 +10,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const directoryIdentity = root => { const s = fs.lstatSync(root); return [s.dev, s.ino, s.uid, s.mode].join("|"); };
 const fail = code => { throw new TypeError("preclaim TEST window: " + code); };
-const MODULES = ["shared/a6FreshnessCapacity.js", "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js",
+const MODULES = ["shared/a6FreshnessCapacity.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js",
+    "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js",
   "scripts/acquisition-approved-extension.mjs", "scripts/catalog-refresh-grant-policy.mjs", "scripts/acquisition-freshness-reservation.mjs",
   "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs", "scripts/acquisition-prospective-window.mjs",
   "scripts/acquisition-prospective-transport-policy.mjs"];

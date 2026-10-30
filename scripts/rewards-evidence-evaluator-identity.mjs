@@ -71,6 +71,12 @@ export const V6_CLOSURE_ADDITIONS = Object.freeze({
   "shared/a6FreshnessCapacity.js":
     "Freshness accounting (d262ca9d): pure campaign-count and reserved-capacity arithmetic used by admission; "
     + "it changes neither claim extraction nor capture evaluation",
+  "shared/catalogValueHash.js":
+    "C231 fixed finite-window policy: pure synchronous canonical value hashing, reached only through reserved-capacity "
+    + "admission to reconstruct exact programme predecessor hashes; it changes neither claim extraction nor capture evaluation",
+  "shared/catalogEnvelopeSignature.js":
+    "C231 fixed finite-window policy: supplies canonicalCatalogJson to the value hash used by capacity admission; "
+    + "no envelope signing or verification is invoked by that import path, and retained-capture evaluation is unchanged",
   "scripts/catalog-refresh-grant-policy.mjs":
     "Recorded grant policy (0bc10806): reviewed expiry, durable lapse, ceiling and request-scope admission; "
     + "it refuses expired acquisition and never changes how a retained capture is read",
