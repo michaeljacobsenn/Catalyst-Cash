@@ -15,7 +15,7 @@ const rehash = artifact => { const { artifactCanonicalHash: _ignored, ...base } 
 
 describe("exact freshness deterministic-policy census successor", () => {
   it("retains every historical transition and admits only the exact additive policy delta", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v48.1.json");
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v49.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V48_AUTHORIZED_HASH);
     expect(validate(candidate)).toEqual([]);
     expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining(["catalog/census-role-migration-v47.1.json"]) });

@@ -4,15 +4,15 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "bbc5f4527575337b953c69a1367d87ed95051125f6c6e6e189d21ef2d320e7be",
-  "acceptedCoverageUnitCount": 15887,
-  "acceptedCoverageUnitHash": "b7365aef965f795dac570d7e7c818dd7da82f4d0b25aeedb9972c7df02851a8a",
+  "acceptedInventoryHash": "89a31c03b0038327e7413e2882e5f81aba7acf55186eac4cf1e0b92126259f1a",
+  "acceptedCoverageUnitCount": 15902,
+  "acceptedCoverageUnitHash": "97e4e56bc39724070fb80aa832a0cd32d16b7c3d2bbf421a33eec1b5bf55074f",
   "acceptedFactUnitCount": 2554,
   "acceptedFactUnitHash": "155efe9197bfaf666def29d01988b75c424209ff8a964b8197fea649f4e62810",
-  "acceptedRoleBindingHash": "ba1ba3bdf331cfcbc3a127adbb660e3043b4076aea57377f5ee8d1001b90a4d4",
+  "acceptedRoleBindingHash": "ae8fd8230d371b11497970cc23afe0d0af400bc4747d5d28212a1ec65ff34fdd",
   "acceptedRoleCounts": {
     "ASSET": 790,
-    "CANONICAL_DETERMINISTIC": 3863,
+    "CANONICAL_DETERMINISTIC": 3878,
     "CANONICAL_FACT": 2554,
     "DERIVED": 6588,
     "REPLICA": 2092
@@ -2188,9 +2188,9 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1682,
-      "minimumSignalCount": 160,
-      "minimumCoverageUnitCount": 771,
+      "minimumEntityCount": 1699,
+      "minimumSignalCount": 162,
+      "minimumCoverageUnitCount": 786,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
         "_aTWJ2Qsl9b0Zd0A",
@@ -2218,6 +2218,7 @@
         "02rz6IKluAr8j1tX",
         "031h7_Dlc1xAmtj6",
         "05tu57HOzPWK2_Cf",
+        "06NNqF5pjcNqsFDr",
         "0I2PMhplPMxqT7VL",
         "0JfUUhiHBHmcxeA9",
         "0JSPLI8F2-4JDG1f",
@@ -2242,6 +2243,7 @@
         "1sEPF1_nA50BAF_y",
         "1zV5WkWn3Ojya3iY",
         "20wHmvOz3ceZ5hpP",
+        "21iR8xrf-mGl54jj",
         "24jKLh1EUGYboqP7",
         "26tApyXsZzXY2Fq_",
         "29jHEEdTH_YidbqG",
@@ -2272,6 +2274,7 @@
         "4KI3U4Nk-ut9mJHw",
         "4kMzDuHnQYkNB5oP",
         "4qMm51Nhhur7mFLd",
+        "4r7UzFeVEhylr1Q2",
         "4TA9lohmQpDN1nks",
         "4tFa950_r6FtS_-9",
         "4UHiGfQ3EC2I_Z-4",
@@ -2294,6 +2297,7 @@
         "6hIij7KRAxXxkO30",
         "6igo18bEqYz4--W4",
         "6KFZnMz3WL3wMtCU",
+        "6lmJqbyRiB5389Xj",
         "6qvF0CgJGT-wGSdb",
         "6sCqx8HxXlChBCj2",
         "6vIiQyrujb7N63Oi",
@@ -2317,6 +2321,7 @@
         "8bcELDXj0D0Yg0GT",
         "8cd0PMPuNPHsTbDZ",
         "8G2WCzSYZ9zp8L8y",
+        "8GT_G6R-k9ukqs82",
         "8HGERJjQZkBVaIvO",
         "8rkEC_1oMEkNaknu",
         "8u3P6MWgVzZpyyan",
@@ -2327,6 +2332,7 @@
         "9cPYx9h7EYMiI-w3",
         "9F2v49MQvunnjaP7",
         "9Fi4UZ09lH0l_wKB",
+        "9gpnT7GO2X3uPju_",
         "9mL00aSNJjq9cpbU",
         "9QGKPZ31T44c5ZZV",
         "9qU1ELMOQ-XbUCNs",
@@ -2365,6 +2371,7 @@
         "BBv1jRrIhI_GFLVf",
         "bDOskMMVYbMzuXs2",
         "bIcfr97pDqx4GcDV",
+        "bLESH0Xux7JJ5lMZ",
         "BlflFbAtV_b57IqT",
         "BNkIlBQONIbiUAou",
         "bOCDnx2xOa-rIort",
@@ -2508,6 +2515,7 @@
         "hfY-DhWDhskNL7DW",
         "HGohwWDLUDkc0--g",
         "hhLagwpHc1oK0raV",
+        "HJ6ElMdy5F5zHwpB",
         "HJPVrjXj143v1vde",
         "HOhtWBt9iEOp81a8",
         "HqPDkAFX926QrygN",
@@ -2534,6 +2542,7 @@
         "iIuwvnggzymsH9tm",
         "IJTJ5cqz376DMrRU",
         "IkQyJ0mMZ2ehY1Zm",
+        "IL0sA6FZ0kX-oAMG",
         "IlAQ7_L2JcFFJ2d4",
         "ImJ_6i0cQ7HhqUIb",
         "INa0P9THOsePVkyV",
@@ -2548,6 +2557,7 @@
         "Izhw_aMJJGe_n22S",
         "J2m4mq5nmy_Wo-lh",
         "j5vdn3uqWXFXMQKu",
+        "j6Lt0oBU19bGfKci",
         "J9Bd1oIz5gZB0tm8",
         "JECmRFECCH44nwm7",
         "jgiwjI9p3KzHxG4_",
@@ -2564,6 +2574,7 @@
         "JTNJ9pHMZosN476-",
         "Jtpybh-ypvoPJuQK",
         "JUGPAB7gbmx7P5Hn",
+        "jxGOwN14x9MEhCwn",
         "K0GzMUnvXbz_wRaD",
         "K0pn6gQPGDA60ZR4",
         "K1xldHQtB8rsYo64",
@@ -2572,6 +2583,7 @@
         "k8fTtA4W8Vq2hrlG",
         "kb_1JKn9G5enic2X",
         "kB6FGjs72YESQWw4",
+        "kCkoAcBacoX_Ujwq",
         "KDuFqryp9Tq80MRn",
         "KFHGAJnrR8CyF4fH",
         "kfpK0ZYglN0tsULN",
@@ -2598,6 +2610,7 @@
         "l0I3ZP4SnnDlKF3V",
         "l1R_qWPu8-CHhLqq",
         "l5FFAHAS93mnScRc",
+        "L7LaGs2I6kpMhDpl",
         "L9h5YO03PBg7x0P5",
         "LAS1FctI8h9_c-t7",
         "LbtDaCwhj-V-SW3y",
@@ -2693,11 +2706,13 @@
         "oUroFKRykCTzP7WU",
         "OVo9yPkC5FyP6AH7",
         "OvVK5z2djmDzeJ0K",
+        "oy0UGkhmVTCeM5on",
         "OyGh7qdcHlVyBPzx",
         "oywDJiHkeou7WIUt",
         "OZ9HXM-Hwn04Ya9C",
         "OzeSink3Inf5KEDz",
         "p_B7v9HjkDIHllBu",
+        "P2ILqiTiZqXy3XDR",
         "P2s3-5dVY70zIl1a",
         "P59vuBGPjIVMPf9W",
         "p6wIM5UCALZe5D4Y",
@@ -2966,10 +2981,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "196ab93e56153a5af952603d6a46a9c777a16015f49c116c6fbd5dfbc2c497aa",
+      "acceptedRoleBindingHash": "c1d2c726986b192dc45c185d8d45a216e2459214ead18fd57f0c5777d26621ba",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 750,
+        "CANONICAL_DETERMINISTIC": 765,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -4447,7 +4462,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "4a6932602ee0e4736e81a373ae633c725787828568a0f61cb8e4627e912a0328"
+              "acceptedValueHash": "34d9bfedffb7e1aeddfa624e0aaaad8400b42dfd29f418c92138aebc5b4628b5"
             }
           ]
         },
@@ -4860,6 +4875,31 @@
           ]
         },
         {
+          "signal": "table:shared/a6FreshnessCapacity.js#A6_FINITE_PILOT_DESIGN",
+          "minimumEntityCount": 11,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 11,
+              "requiredEntityIds": [
+                "39UsMLFzm6Gg-ESH",
+                "3U7KZItv1rFok2PA",
+                "8g1bcbztPUcX9g1u",
+                "CfyWCC00wt_BKV2S",
+                "cHAQ0KIrjPkajgm0",
+                "CU-5rSZnk_1pcOUm",
+                "i2Tux2abOrxaRED2",
+                "Qowktc4ObHTg3HIq",
+                "sZKF1TXRg591yG-Z",
+                "UIP0dTs0HhzXg-NS",
+                "ZUU91M5e49wpFX9z"
+              ],
+              "acceptedValueHash": "5b317f84059d8a52ba0b3826e5f00106cf36be278e63e78cfd0dcd49ff0c21f1"
+            }
+          ]
+        },
+        {
           "signal": "table:shared/a6FreshnessCapacity.js#A6_FRESHNESS_CAPACITY",
           "minimumEntityCount": 22,
           "origins": [
@@ -4972,6 +5012,26 @@
                 "Zyl3tTNLvfl_MFwL"
               ],
               "acceptedValueHash": "5b7be495ef86f6eb10dc0ccc65180df8a4370e900eb4ef464c1288b1ae043056"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6FreshnessCapacity.js#PROGRAMME_KEYS",
+          "minimumEntityCount": 6,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 6,
+              "requiredEntityIds": [
+                "-3hqBs2cfVblGEy2",
+                "CfyWCC00wt_BKV2S",
+                "FKHSoVvRwGbZ0IjK",
+                "jC7Unt-J1UbUO4SL",
+                "ku5iXW14SQ2m_pyb",
+                "Z3tZuGAKLInr3u7A"
+              ],
+              "acceptedValueHash": "c64ec69feb22db171a0bdeb68a150bfe0175dff34387f61a5a202848c98cfcd0"
             }
           ]
         },
@@ -23616,7 +23676,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "87914e41b9f437097b0f5c775f378d2fe3b230d539f89f76a8a95072f76338cb"
+              "acceptedValueHash": "e4474ad9505e5a14bd6ebea0bd934224ffca43df4c818a6d1618da6bb10bd656"
             }
           ]
         },

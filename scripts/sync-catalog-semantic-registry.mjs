@@ -28,6 +28,8 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/demoReset.ts", binding: "DEMO_GUARDED_DB_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/demoReset.ts", binding: "DEMO_ONLY_FINANCIAL_CONFIG_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_PROSPECTIVE_WINDOW_DESIGN", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_FINITE_PILOT_DESIGN", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "PROGRAMME_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js", binding: "EXPECTED_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js", binding: "KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },

@@ -7,7 +7,7 @@ import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullScopedRuntimeContinuity } from "./current884-test-ledger-continuity.mjs";
 
 export const CURRENT884_TEST_DATA_PINS = Object.freeze({
-  "shared/a6FreshnessCapacity.js": "a7429bd418595ca98afba7dfa8019865504cd42aab912f074786d52ea506c126",
+  "shared/a6FreshnessCapacity.js": "80f1931a61c808f4f3339f697f1ebb1065bf85ec9a06b6ad02f0ff91a2edd89a",
   "scripts/acquisition-approved-extension.mjs": "cc02e9c12d4b2a688408ecd930d3c2e6e545d1b81c17db7e41277d499696829f",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
 });
