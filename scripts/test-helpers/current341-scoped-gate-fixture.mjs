@@ -93,8 +93,8 @@ export async function prepareCurrent341ScopedGateFixture(input) {
   const at = new Date(Date.now() - 60000).toISOString(), sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS)
     .map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
   const data = buildCurrent884TestData({ sources, ledgerBytes: fs.readFileSync(path.join(root, "full884-seed.jsonl")), root, at });
-  for (const [name, source] of [["gate-basis-manifest.json", "manifest.json"], ["gate-basis-tuple.json", "local-maintenance-inputs.json"]]) {
-    fs.writeFileSync(path.join(root, name), fs.readFileSync(path.join(evidenceRoot, "current341-reconciled-8dfe771b-C230", source)), { flag: "wx", mode: 0o600 });
+  for (const [name, source] of [["gate-basis-manifest.json", "manifest.json"], ["gate-basis-tuple.json", "exact-local-tuple.json"]]) {
+    fs.writeFileSync(path.join(root, name), fs.readFileSync(path.join(evidenceRoot, "current341-reconciled-0b15faef-C231", source)), { flag: "wx", mode: 0o600 });
   }
   const derivative = await import("./current341-test-derivative.mjs");
   const derivativeOptions = { applicationRoot, implementationRoot: ROOT, candidateRoot: prepared.context.candidateRoot,

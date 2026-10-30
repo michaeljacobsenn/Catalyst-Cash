@@ -1,3 +1,5 @@
+import { hashCatalogValueSync } from "./catalogValueHash.js";
+
 // Direct approval is dated October 5; its original receipt instant was not exposed.
 // recordedAt/effectiveFrom are the actual prospective record time, never a backdated receipt.
 // Capacity ends at the existing October 7 expiry; this creates no capture or execution authority.
@@ -197,4 +199,22 @@ export function validateA6AcquisitionWindow(value) {
 export function a6FinitePilotWindowContainsInterval(input, validFrom, validUntil) {
   const value = validateA6FinitePilotWindow(input), from = instant(validFrom), until = instant(validUntil);
   return until > from && from >= instant(value.effectiveFrom) && until <= instant(value.expiresAt);
+}
+
+/** Reconstruct the exact finite record chain from its immutable approval root.
+ * This is metadata only: live transport must also match the recorded resolver chain.
+ */
+export function a6FinitePilotProgrammeWindows(input) {
+  const root = validateA6FinitePilotWindow(input);
+  if (root.windowIndex !== 0 || root.predecessorRecordSha256 !== null) fail("programme_root_required");
+  const records = [];
+  for (const [windowIndex, child] of root.programme.windows.entries()) {
+    records.push(validateA6FinitePilotWindow({ ...root, windowIndex, windowId: child.windowId,
+      effectiveFrom: child.effectiveFrom, expiresAt: child.expiresAt,
+      predecessorRecordSha256: windowIndex ? hashCatalogValueSync(records.at(-1)) : null,
+      phaseMaxima: { integration: 0, registrationOnePay: windowIndex ? 0 : 2,
+        registrationPayPal: windowIndex ? 0 : 2, anchor: 4, scoped: windowIndex ? 4 : 0,
+        scopedGroups: windowIndex ? [2, 2] : [0, 0] } }));
+  }
+  return Object.freeze(records);
 }

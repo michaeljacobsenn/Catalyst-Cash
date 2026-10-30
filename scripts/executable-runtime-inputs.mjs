@@ -10,6 +10,7 @@ export const EXECUTABLE_INPUTS = Object.freeze({
   "lib/catalog-refresh-grant-policy.mjs": "scripts/catalog-refresh-grant-policy.mjs",
   "lib/a6-pilot-allocation.mjs": "shared/a6PilotAllocation.js",
   "lib/a6-freshness-capacity.mjs": "shared/a6FreshnessCapacity.js",
+  "lib/catalog-value-hash.mjs": "shared/catalogValueHash.js",
   "lib/acquisition-freshness-reservation.mjs": "scripts/acquisition-freshness-reservation.mjs",
   "lib/a6-pilot-scopes.mjs": "shared/a6PilotScopes.js",
   "lib/a6-pilot-inventory.mjs": "shared/a6PilotInventory.js",
@@ -32,6 +33,12 @@ export function executableInputSourceBytes(runtimeFile, sourceBytes) {
   if (runtimeFile === "lib/a6-pilot-allocation.mjs") {
     return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs")
       .replace("./a6FreshnessCapacity.js", "./a6-freshness-capacity.mjs"));
+  }
+  if (runtimeFile === "lib/a6-freshness-capacity.mjs") {
+    return Buffer.from(sourceBytes.toString("utf8").replace("./catalogValueHash.js", "./catalog-value-hash.mjs"));
+  }
+  if (runtimeFile === "lib/catalog-value-hash.mjs") {
+    return Buffer.from(sourceBytes.toString("utf8").replace("./catalogEnvelopeSignature.js", "./catalog-envelope-signature.mjs"));
   }
   if (runtimeFile === "lib/a6-pilot-inventory.mjs") {
     return Buffer.from(sourceBytes.toString("utf8").replace("./a6PilotScopes.js", "./a6-pilot-scopes.mjs")

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { createTestFullCapture } from "./acquisition-prospective-full.mjs";
 import { bindProspectiveCapture } from "./acquisition-prospective-integration.mjs";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 export const RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS = Object.freeze([]);
 const refuse = detail => { throw Object.assign(new Error("prospective SCOPED: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
@@ -79,7 +80,10 @@ export async function createTestScopedCapture(services, input) {
             || !actualLedger.isFile() || actualLedger.isSymbolicLink() || actualLedger.nlink !== 1
             || input.groupIndex !== group.index || groupIndex !== group.index || input.qualification !== true
             || hashJson(input.allocation) !== hashJson(authenticated.allocation)
-            || hashJson(binding.window) !== hashJson(authenticated.allocation.acquisitionWindow)
+            || (authenticated.allocation.schemaVersion === 6
+              ? hashJson(binding.windows.filter(window => window.schemaVersion === 2))
+                !== hashJson(a6FinitePilotProgrammeWindows(authenticated.allocation.acquisitionWindow))
+              : hashJson(binding.window) !== hashJson(authenticated.allocation.acquisitionWindow))
             || !request || Object.keys(request).join() !== "requestId,sourceId,url,attemptId,manifestDigest,appSnapshotCommit"
             || request.url !== url || request.sourceId !== sourceId || request.attemptId !== attemptId
             || request.manifestDigest !== authenticated.manifestDigest || request.appSnapshotCommit !== authenticated.appSnapshotCommit)

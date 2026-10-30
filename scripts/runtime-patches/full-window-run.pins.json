@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "type": "inactive-original-full-scoped-window-run",
-  "inputRootHash": "b5b25a323f03063f3205049a585c3f7c7bd91e4f0377ee3aac1feac9278034a0",
-  "outputRootHash": "5ca65443f1a399a66b5f236f896e746a00cbbccab6a3aa1da59daa9aee829ec6",
+  "inputRootHash": "622432c6416ab2605b1e5504535dbb5fbd92053563c9065caf6b9c3c75d647cd",
+  "outputRootHash": "6e291367253ea308f808a3f58eb28e5107c6b608a8479f9cc4bbcf0a654a2177",
   "nativeTransportLineage": {
     "before": "17f6117cbddcdfacaa3a6da918aca40fde2a01d2c0c153c968fc69d606b1f0fc",
     "after": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059"
@@ -17,8 +17,8 @@
       "after": "4df6b64795a5e233cd5fecee34ec658a7f0ae3ea06a1d3ca14715e0f536f178e"
     },
     "lib/bounded-campaign.mjs": {
-      "before": "62d1137ec9263bf2bbd3374b9a33b35d67dc4d8c262c91f69d8775e884eea04c",
-      "after": "96304951d8d2508973c1278e0055d7c0c4e60e289e17aeb2aabe92e346f9e0b2"
+      "before": "7b3389697d7cc46e0b2eda30f3c81dea04f0745c1db84b0035d99c7bad3a2201",
+      "after": "a3a89e022d07bc0e0379112311957a587efcfed6f92e86a6d298efcf844cc1e2"
     },
     "lib/request-admission.mjs": {
       "before": "add540fde1ea6c40de77749f7f392fa1cbdea3dec42c5f59c239d87295880128",

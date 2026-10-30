@@ -139,7 +139,7 @@ function sourceClosure(directory, binding) {
 const { digest, ...tuple } = c.tuple ?? {};
 if (digest !== sha256Canonical(tuple) || tuple.mode !== "LOCAL_SYNTHETIC_PREP" || tuple.enabled !== false
   || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION
-  || tuple.application?.digest !== "c9fed7b6289ba44397e8d202df51f78eb88f4b8268eb2c9706b008d43c582419") fail("RUNTIME_TEST_TUPLE_REFUSED");
+  || tuple.application?.digest !== "b277fa520674bb73b9af8e479b7abfa45bf2c314dec95a620dfceb91b2a14199") fail("RUNTIME_TEST_TUPLE_REFUSED");
 sourceClosure(c.applicationRoot, tuple.application); sourceClosure(ROOT, tuple.implementation);
 if (gateRole) for (const name of [CURRENT341_SCOPED_GATE_ENTRY, "scripts/current341-scoped-gate.test.mjs",
   "scripts/test-helpers/current341-scoped-gate-fixture.mjs", "scripts/test-helpers/scoped-qualification-bootstrap.mjs"]) {
@@ -184,14 +184,16 @@ const modules = new Map();
 for (const [name, source] of Object.entries(data.modules)) {
   modules.set(pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], test: Buffer.from(source) });
 }
-// These three data modules have no import transformation; verify through the shared helper after admission wrappers exist.
+// The pure byte transform has no ledger imports. Match transformed runtime bytes before installing TEST data overlays.
+const { executableInputSourceBytes: runtimeDataSourceBytes } = await import("../executable-runtime-inputs.mjs");
 const runtimeDataPaths = { "shared/a6FreshnessCapacity.js": "lib/a6-freshness-capacity.mjs",
   "scripts/acquisition-approved-extension.mjs": "lib/acquisition-approved-extension.mjs",
   "scripts/catalog-refresh-grant-policy.mjs": "lib/catalog-refresh-grant-policy.mjs" };
 for (const runtimeRoot of runtimeRoots) for (const [source, runtime] of Object.entries(runtimeDataPaths)) {
-  if (hash(fs.readFileSync(path.join(runtimeRoot, runtime))) !== hash(sources[source])) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
-  modules.set(pathToFileURL(path.join(runtimeRoot, runtime)).href,
-    { original: sources[source], test: Buffer.from(data.modules[source]) });
+  const original = runtimeDataSourceBytes(runtime, sources[source]);
+  const test = runtimeDataSourceBytes(runtime, Buffer.from(data.modules[source]));
+  if (hash(fs.readFileSync(path.join(runtimeRoot, runtime))) !== hash(original)) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
+  modules.set(pathToFileURL(path.join(runtimeRoot, runtime)).href, { original, test });
 }
 // Explicit local TEST predicate adaptation; original at-rest production guards unchanged.
 const scopedReportPredicateOverlay = {};

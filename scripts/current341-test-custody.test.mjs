@@ -30,8 +30,8 @@ beforeAll(async () => {
   const candidate = path.join(root, "candidate");
   await prepareFreshnessRuntime({ source: priorRuntime, output: candidate, exactTuple, applicationRoot, nodeModules: path.join(ROOT, "node_modules") });
   options = { applicationRoot, implementationRoot: ROOT, candidateRoot: path.join(candidate, "runtime"), exactTuple,
-    basisManifestFile: path.join(Q, "current341-reconciled-8dfe771b-C230", "manifest.json"),
-    basisTupleFile: path.join(Q, "current341-reconciled-8dfe771b-C230", "local-maintenance-inputs.json"), root,
+    basisManifestFile: path.join(Q, "current341-reconciled-0b15faef-C231", "manifest.json"),
+    basisTupleFile: path.join(Q, "current341-reconciled-0b15faef-C231", "exact-local-tuple.json"), root,
     at: new Date(Date.now() - 1000).toISOString() };
   const built = await buildCurrent341TestDerivative(options);
   capability = await authenticateCurrent341TestDerivative(built.bytes, options);
