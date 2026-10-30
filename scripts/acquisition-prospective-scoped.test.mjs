@@ -37,7 +37,7 @@ const page = name => Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixt
 const registrationPages = Object.fromEntries(selected.map((id, index) => [id, page(index ? "onepay-cashrewards-diagnostic-v2-round-1-3.json" : "paypal-cashback-diagnostic-v2-round-1-5.json")]));
 const realPages = Object.fromEntries(selected.map((id, index) => [id, page(index ? "onepay-cashrewards-diagnostic-v2-round-2-3.json" : "paypal-cashback-diagnostic-v2-round-2-5.json")]));
 const pins = JSON.parse(fs.readFileSync(new URL("./runtime-patches/full-window-run.pins.json", import.meta.url)));
-let windowStart, windowEnd, parentRoot;
+let windowStart, windowEnd, parentRoot, finiteWindows = null;
 const record = () => ({ schemaVersion: 1, type: A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
   windowId: "approved-prospective-freshness-window-C109-TEST", approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
   approvalReference: "TEST ONLY hypothetical metadata, never an approval", approvalReceiptSha256: "a".repeat(64),
@@ -52,7 +52,7 @@ const record = () => ({ schemaVersion: 1, type: A6_PROSPECTIVE_WINDOW_RECORD_TYP
   phaseMaxima: { ...A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima, scopedGroups: [2, 2] } });
 let root, ledgerPath, journal, time, f, prepared, authority, replies, seen, attempt, publisher, admission, results, now, registering;
 const events = () => fs.existsSync(journal) ? fs.readFileSync(journal, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
-const windowInput = () => ({ root, record: record(), initialUrl: paypal, clock: () => time, wait: async ms => { time += ms; } });
+const windowInput = () => ({ root, ...(finiteWindows ? { records: finiteWindows } : { record: record() }), initialUrl: paypal, clock: () => time, wait: async ms => { time += ms; } });
 const load = name => import(pathToFileURL(path.join(prepared.runtimeRoot, name)).href);
 async function setup({ child = false } = {}) {
   now = new Date(Date.now() - 15000).toISOString();
@@ -96,6 +96,7 @@ async function publish() {
   f.ledger.commitAttempt(attempt.attemptId, summary); publisher.publish(attempt.attemptId);
 }
 beforeEach(() => {
+  finiteWindows = null;
   parentRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-C109-")));
   root = path.join(parentRoot, "prospective-integration-TEST-C109"); fs.mkdirSync(root, { mode: 0o700 });
   windowStart = new Date(Date.now() - 60000).toISOString(); windowEnd = new Date(Date.now() + 3600000).toISOString();
@@ -206,6 +207,18 @@ async function signedScopedFixture(runtimeRoot, snapshot, mutation = null) {
     ledgerPrefixRecords: 884, ledgerPrefixStarts: 884, globalConsumedStarts: 884, pilotConsumedStarts: 0,
     groupConsumedStarts: [0, 0], futurePilotStarts: 4, futureGroupStarts: [2, 2], choiceARemainingStarts: 263,
     reserveStarts: 31, globalCeiling: 1250, capacity: { ...A6_FRESHNESS_CAPACITY }, acquisitionWindow: record() };
+  if (finiteWindows) {
+    const { inspectProspectiveWindowStartHistory } = await import("./acquisition-prospective-window.mjs");
+    const ledgerBytes = fs.readFileSync(ledgerPath), history = inspectProspectiveWindowStartHistory(
+      finiteWindows[1], ledgerBytes, A6_FRESHNESS_CAPACITY.ledgerPath, finiteWindows);
+    const consumed = readAcquisitionLedger(ledgerPath);
+    Object.assign(allocation, { schemaVersion: 5, acquisitionWindow: finiteWindows[1],
+      ledgerPrefixSha256: crypto.createHash("sha256").update(ledgerBytes).digest("hex"),
+      ledgerPrefixRecords: consumed.records.length, ledgerPrefixStarts: consumed.starts, globalConsumedStarts: consumed.starts,
+      pilotConsumedStarts: history.cumulativeScopedStarts, groupConsumedStarts: [...history.cumulativeScopedGroups],
+      choiceARemainingStarts: 1250 - consumed.starts - 31 - 72,
+      windowConsumedStarts: history.phaseStarts.scoped, windowGroupConsumedStarts: [...history.scopedGroups] });
+  }
   let unsigned = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", mode: "OFFLINE_QUALIFICATION",
     ...binding, supersedes: null, closedAggregates: true, revoked: false, selectionAllowed: true,
     ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath, stateRoot: f.stateRoot, allocation,
@@ -337,7 +350,15 @@ describe("C109 original allocation4 SCOPED under one fixed TEST window", () => {
     expect(requests.every(event => event.record.acquisition.phase === "scoped")).toBe(true);
     expect(events().filter(event => event.type === "SCOPED_CONFIRMATION")).toEqual([]);
   }, 60_000);
-  it("actual original child signed SCOPED reaches unchanged native compiler against common-root FULL anchor", async () => {
+  it.each([false, true])("actual original child signed SCOPED reaches unchanged native compiler against common-root FULL anchor, finite=%s", async finite => {
+    if (finite) {
+      const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const noon = Date.parse(today + "T18:00:00.000Z"), starts = Array.from({ length: 8 }, (_, i) =>
+        new Date(i === 1 ? Date.now() - 60000 : noon + (i - 1) * 86400000).toISOString());
+      finiteWindows = finitePilotWindowsForTest({ starts });
+      time = Date.parse(finiteWindows[0].effectiveFrom) + 60000;
+    }
     await setup();
     for (const source of f.sources) results.push(await observe(source));
     await publish();
@@ -350,6 +371,7 @@ describe("C109 original allocation4 SCOPED under one fixed TEST window", () => {
       signRecordJudge: await disposableRecordJudgeSigner(f, { attemptId: attempt.attemptId }) });
     expect(anchor.receipts.every(receipt => receipt.extraction.runtimePackageRootHash === pins.outputRootHash)).toBe(true);
     const runtimeRoot = prepared.runtimeRoot; prepared.close(); prepared = null;
+    if (finite) time = Date.parse(finiteWindows[1].effectiveFrom) + 30000;
     const scoped = await signedScopedFixture(runtimeRoot, snapshot);
     const scopedAt = new Date().toISOString(); f.setLedgerNow(scopedAt);
     const scopedAttempt = f.ledger.beginAttempt({ runKind: "SCOPED", epoch: scopedAt.slice(0,10),
@@ -358,7 +380,7 @@ describe("C109 original allocation4 SCOPED under one fixed TEST window", () => {
     const descriptor = path.join(root, "child.json");
     fs.writeFileSync(descriptor, JSON.stringify({ root, nativeRoot: f.runtimeRoot, runtimeRoot,
       producerRoot: pins.outputRootHash, stateRoot: f.stateRoot, ledgerPath, attempt: scopedAttempt,
-      windowAt: new Date(time).toISOString(), windowRecord: record(), scoped, environment: scoped.environment,
+      windowAt: new Date(time).toISOString(), windowRecord: record(), ...(finite ? { windowRecords: finiteWindows } : {}), scoped, environment: scoped.environment,
       ledgerOptions: { officialHostTrustPolicy: f.trust.trustPolicy, ...f.transport.ledgerOptions },
       surfaceIds: f.manifest.surfaces.map(surface => surface.surfaceId) }), { mode: 0o600 });
     const helper = new URL("./test-helpers/prospective-full-child.mjs", import.meta.url);

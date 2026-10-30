@@ -86,7 +86,7 @@ export function fullWindowTransform(name, original) {
     replace("import { validateA6PilotAllocation } from './a6-pilot-allocation.mjs';",
       "import { validateA6PilotAllocation } from './a6-pilot-allocation.mjs';\nimport { A6_FRESHNESS_CAPACITY } from './a6-freshness-capacity.mjs';");
     replace("  const ledger = fs.realpathSync(authority.ledgerPath), stat = fs.statSync(ledger);",
-      "  if (!offline || authority.schemaVersion !== 3 || authority.allocation?.schemaVersion !== 4\n"
+      "  if (!offline || authority.schemaVersion !== 3 || ![4, 5].includes(authority.allocation?.schemaVersion)\n"
       + "    || authority.ledgerPath !== A6_FRESHNESS_CAPACITY.ledgerPath\n"
       + "    || authority.allocation.ledgerPath !== authority.ledgerPath) fail('FIXED_TEST_CANONICAL_LEDGER_REQUIRED');\n"
       + "  const ledger = fs.realpathSync(path.join(path.dirname(file), 'TEST-acquisition-ledger.jsonl')), stat = fs.statSync(ledger);");

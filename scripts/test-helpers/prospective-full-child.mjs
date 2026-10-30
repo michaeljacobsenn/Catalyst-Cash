@@ -92,7 +92,7 @@ export async function runChild() {
 export async function runScopedChild() {
   const { createProspectiveScopedCaptureUnder } = await import("../acquisition-grant-ledger.mjs");
   let time = Date.parse(descriptor.windowAt);
-  const prepared = await createProspectiveScopedCaptureUnder({ root: descriptor.root, record: descriptor.windowRecord,
+  const prepared = await createProspectiveScopedCaptureUnder({ root: descriptor.root, ...(descriptor.windowRecords ? { records: descriptor.windowRecords } : { record: descriptor.windowRecord }),
     initialUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
     nativeRuntimeRoot: descriptor.nativeRoot, clock: () => time, wait: async ms => { time += ms; },
     scoped: { ...descriptor.scoped, context: (await import(pathToFileURL(path.join(descriptor.runtimeRoot,

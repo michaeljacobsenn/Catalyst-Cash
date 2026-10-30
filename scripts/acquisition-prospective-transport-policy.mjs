@@ -2,7 +2,7 @@
 // Production START admission must independently select a recorded timed window and authentic consumer context.
 import crypto from "node:crypto";
 import { types } from "node:util";
-import { A6_PROSPECTIVE_WINDOW_DESIGN, validateA6ProspectiveAcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_PROSPECTIVE_WINDOW_DESIGN, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 
 const freeze = value => {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -223,7 +223,7 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = validateA6ProspectiveAcquisitionWindow(input);
+  const window = validateA6AcquisitionWindow(input);
   if (window.transportPolicySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256) fail("reviewed transport policy hash differs");
   return freeze({ type: "prospective-window-transport-binding-metadata", windowId: window.windowId,
     policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, executionAuthority: false });

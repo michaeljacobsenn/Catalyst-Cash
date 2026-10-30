@@ -73,6 +73,59 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+describe("finite pilot source registration is initial-only", () => {
+  it.each(["pending", "missing-outcome", "torn"])("%s prior-window journal holds successor before DNS", async fault => {
+    const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
+    const records = finitePilotWindowsForTest(); time = Date.parse(records[0].effectiveFrom) + 60000;
+    const configuration = { root, records, initialUrl, clock: () => time, wait: async ms => { time += ms; } };
+    await (await createProspectiveRegistrationCaptureUnder(configuration)).run();
+    const retained = events(), prefix = fs.readFileSync(ledger), beforeDNS = seen.filter(x => x.kind === "DNS").length;
+    if (fault === "torn") fs.appendFileSync(journal, '{"type":');
+    else fs.writeFileSync(journal, retained.slice(0, fault === "pending" ? 2 : -1).map(row => JSON.stringify(row) + "\n").join(""));
+    time = Date.parse(records[1].effectiveFrom) + 60000;
+    await expect(createProspectiveRegistrationCaptureUnder(configuration)).rejects.toThrow(/unresolved|torn journal/);
+    expect(fs.readFileSync(ledger)).toEqual(prefix);
+    expect(seen.filter(x => x.kind === "DNS")).toHaveLength(beforeDNS);
+  });
+  it("original registration consumes one initial-window START and successor registration refuses before DNS", async () => {
+    const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
+    const records = finitePilotWindowsForTest(); time = Date.parse(records[0].effectiveFrom) + 60000;
+    const prepared = await createProspectiveRegistrationCaptureUnder({ root, records, initialUrl,
+      clock: () => time, wait: async ms => { time += ms; } });
+    expect((await prepared.run()).startsAdmitted).toBe(1);
+    const prefix = fs.readFileSync(ledger), beforeDNS = seen.filter(x => x.kind === "DNS").length;
+    time = Date.parse(records[1].effectiveFrom) + 60000;
+    const next = await createProspectiveRegistrationCaptureUnder({ root, records, initialUrl,
+      clock: () => time, wait: async ms => { time += ms; } });
+    await expect(next.run()).rejects.toThrow("transport failed closed");
+    expect(fs.readFileSync(ledger)).toEqual(prefix);
+    expect(seen.filter(x => x.kind === "DNS")).toHaveLength(beforeDNS);
+  });
+  it("an uninvoked old permit cannot cross into a successor window", async () => {
+    const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
+    const records = finitePilotWindowsForTest(); time = Date.parse(records[0].effectiveFrom) + 60000;
+    const prepared = await createProspectiveRegistrationCaptureUnder({ root, records, initialUrl,
+      clock: () => time, wait: async ms => { time += ms; } });
+    time = Date.parse(records[1].effectiveFrom) + 60000;
+    await expect(prepared.run()).rejects.toThrow("old window");
+    expect(seen.filter(x => x.kind === "DNS")).toEqual([]);
+    expect(fs.readFileSync(ledger)).toEqual(baseline);
+  });
+  it.each([403, 429])("programme-wide%s STOP persists through successor selection", async status => {
+    const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
+    const records = finitePilotWindowsForTest(); time = Date.parse(records[0].effectiveFrom) + 60000;
+    replies = [{ status, error: true }];
+    const first = await createProspectiveRegistrationCaptureUnder({ root, records, initialUrl,
+      clock: () => time, wait: async ms => { time += ms; } });
+    await first.run().catch(() => {}); const before = fs.readFileSync(ledger);
+    time = Date.parse(records[1].effectiveFrom) + 60000;
+    const next = await createProspectiveRegistrationCaptureUnder({ root, records, initialUrl,
+      clock: () => time, wait: async ms => { time += ms; } });
+    await expect(next.run()).rejects.toThrow(/stopped|unresolved|transport failed closed/);
+    expect(fs.readFileSync(ledger)).toEqual(before);
+  });
+});
+
 describe("C100 original registration body under one held GENERAL window", () => {
   it("production registries stay empty and refuse before staging, state or transport", async () => {
     expect(RECORDED_PROSPECTIVE_REGISTRATION_ADOPTIONS).toEqual([]);

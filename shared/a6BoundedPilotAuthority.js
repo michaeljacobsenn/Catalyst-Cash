@@ -1,6 +1,6 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "./catalogSigningKeys.js";
 import { validateA6PilotAllocation } from "./a6PilotAllocation.js";
-import { a6ProspectiveWindowContainsInterval } from "./a6FreshnessCapacity.js";
+import { a6FinitePilotWindowContainsInterval, a6ProspectiveWindowContainsInterval } from "./a6FreshnessCapacity.js";
 import { validateA6CaptureStandingPolicy } from "./a6CaptureStandingPolicy.js";
 import { a6PilotScope, a6PilotScopeDecision } from "./a6PilotScopes.js";
 
@@ -311,6 +311,8 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
     || validUntil > Date.parse(policy.allocation.capacity.expiresAt))) fail("capacity_window_invalid");
   if (policy.allocation?.schemaVersion === 4 && !a6ProspectiveWindowContainsInterval(policy.allocation.acquisitionWindow,
     authority.validFrom, authority.validUntil)) fail("prospective_window_invalid");
+  if (policy.allocation?.schemaVersion === 5 && !a6FinitePilotWindowContainsInterval(policy.allocation.acquisitionWindow,
+    authority.validFrom, authority.validUntil)) fail("finite_pilot_window_invalid");
   const revocation = authority.revocationAuthorization;
   const revocationKeys = [
     "appSnapshotCommit", "authorityId", "contract", "manifestDigest", "releaseBinding",

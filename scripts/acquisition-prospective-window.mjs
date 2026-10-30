@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { validateA6ProspectiveAcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_FINITE_PILOT_DESIGN, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -41,7 +41,7 @@ function ledgerRows(bytes) {
 
 /** Structural record + original historical/reservation prefixes. This authenticates no approval or transport. */
 export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
-  const window = validateA6ProspectiveAcquisitionWindow(record);
+  const window = validateA6AcquisitionWindow(record);
   if (ledgerPath !== window.ledgerPath) invalid("foreign ledger");
   const snapshot = Buffer.from(bytes instanceof Uint8Array ? bytes : []);
   const rows = ledgerRows(snapshot);
@@ -57,6 +57,15 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
     fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "884 baseline altered");
   const baseline = freshnessReservationState(prefix, baselineRows);
   if (baseline.programmeStarts !== window.baselineProgrammeStarts) invalid("programme baseline changed");
+  if (window.schemaVersion === 2) {
+    const programme = window.programme;
+    const programmeRows = rows.slice(0, programme.baselineLines);
+    const prefixEnd = snapshot.toString("utf8").split("\n").slice(0, programme.baselineLines).join("\n") + "\n";
+    if (programmeRows.length !== programme.baselineLines || digest(Buffer.from(prefixEnd)) !== programme.baselineSha256
+      || programmeRows.filter(row => row.type === "START").length !== programme.baselineStarts
+      || rows.slice(window.baselineLines, programme.baselineLines).some(row => instant(row.at) >= instant(window.approvedAt)))
+      fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "programme baseline must match complete retained prior history");
+  }
   const reservation = freshnessReservationState(snapshot, rows);
   const latestAt = Math.max(...rows.map(row => instant(row.at)));
   return Object.freeze({ window, reservation, latestAt, recordSha256: digest(canonicalJson(window)) });
@@ -68,49 +77,99 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
  * human approval nor redirect/response provenance nor the original signed SCOPED request.
  * Future admission still requires the recorded resolver, durable journal and private transport.
  */
-export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath) {
+export function validateProspectiveWindowRecords(records) {
+  if (!Array.isArray(records)) invalid("record list required");
+  const windows = records.map(record => validateA6AcquisitionWindow(record));
+  const finite = windows.filter(window => window.schemaVersion === 2), legacy = windows.filter(window => window.schemaVersion === 1);
+  if ((!finite.length && legacy.length > 1) || legacy.length > 1 || (finite.length && finite.length !== 8))
+    invalid("one complete finite eight-window programme and at most one retained legacy window required");
+  if (finite.length) {
+    const first = finite[0], descriptor = canonicalJson(first.programme);
+    const common = window => canonicalJson(Object.fromEntries(Object.entries(window).filter(([key]) =>
+      !["windowId", "effectiveFrom", "expiresAt", "phaseMaxima", "windowIndex", "predecessorRecordSha256"].includes(key))));
+    for (let index = 0; index < finite.length; index++) {
+      const window = finite[index];
+      if (window.windowIndex !== index || canonicalJson(window.programme) !== descriptor || common(window) !== common(first)
+        || (index && window.predecessorRecordSha256 !== digest(canonicalJson(finite[index - 1]))))
+        invalid("finite record order, predecessor, approval or scope changed");
+    }
+    if (legacy.length && !(instant(legacy[0].expiresAt) <= instant(first.effectiveFrom)
+      || instant(legacy[0].effectiveFrom) >= instant(finite.at(-1).expiresAt)))
+      invalid("legacy window overlaps the entire finite programme interval");
+  }
+  if (windows.some((window, index) => index && instant(window.effectiveFrom) < instant(windows[index - 1].expiresAt))
+    || new Set(windows.map(window => window.windowId)).size !== windows.length) invalid("window order/overlap/identity changed");
+  return Object.freeze(windows);
+}
+
+export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, records = [record]) {
+  const windows = validateProspectiveWindowRecords(records);
   const snapshot = Buffer.from(bytes instanceof Uint8Array ? bytes : []);
   const binding = validateProspectiveWindowLedger(record, snapshot, ledgerPath), window = binding.window;
-  validateProspectiveWindowTransportBinding(window);
-  const rows = ledgerRows(snapshot), later = rows.slice(window.baselineLines);
-  const counts = { integration: 0, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0 };
-  const groups = [0, 0], attempts = new Map(), targets = new Set();
-  const scope = a6PilotScope(window.scope);
-  let lastAt = Math.max(...rows.slice(0, window.baselineLines).map(row => instant(row.at)));
+  if (!windows.some(candidate => canonicalJson(candidate) === canonicalJson(window))) invalid("selected record absent from retained history");
+  const rows = ledgerRows(snapshot), later = rows.slice(window.baselineLines), scope = a6PilotScope(window.scope);
+  const states = new Map(windows.map(candidate => {
+    validateProspectiveWindowTransportBinding(candidate);
+    return [candidate.windowId, { window: candidate, recordSha256: digest(canonicalJson(candidate)), starts: 0,
+      phaseStarts: { integration: 0, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0 },
+      scopedGroups: [0, 0], attempts: new Map(), targets: new Set() }];
+  }));
+  const groups = [0, 0], attemptOwners = new Set();
+  let lastAt = Math.max(...rows.slice(0, window.baselineLines).map(row => instant(row.at))), observedStarts = window.baselineStarts;
   for (const row of later) {
-    const meta = row.acquisition, at = instant(row.at);
-    if (row.type !== "START" || !meta || meta.windowId !== window.windowId
-      || meta.recordSha256 !== binding.recordSha256 || meta.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256
-      || at < instant(window.effectiveFrom) || at >= instant(window.expiresAt) || at < lastAt)
-      invalid("historical START does not match exact window/time/prefix");
+    const meta = row.acquisition, at = instant(row.at), state = states.get(meta?.windowId), owner = state?.window;
+    if (row.type !== "START" || !meta || !state || meta.recordSha256 !== state.recordSha256
+      || meta.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256 || at < instant(owner.effectiveFrom)
+      || at >= instant(owner.expiresAt) || at < lastAt) invalid("foreign historical START does not match exact window/time/prefix");
     const hop = validateProspectiveTransportHop({ phase: meta.phase, initialUrl: meta.initialUrl,
       url: meta.url, method: meta.method, ordinal: meta.ordinal });
     if (meta.phase === "scoped") {
       if (row.campaign !== a6PilotScopeCampaign(window.scope, hop.groupIndex))
         invalid("historical SCOPED campaign differs; signed request remains separately required");
-      groups[hop.groupIndex] += 1;
-      if (groups[hop.groupIndex] > window.phaseMaxima.scopedGroups[hop.groupIndex]) invalid("historical group ceiling");
+      state.scopedGroups[hop.groupIndex] += 1; groups[hop.groupIndex] += 1;
+      if (state.scopedGroups[hop.groupIndex] > owner.phaseMaxima.scopedGroups[hop.groupIndex]) invalid("historical group ceiling");
     } else if (row.campaign.startsWith(scope.campaignPrefix)) invalid("GENERAL cannot claim programme attribution");
-    const key = meta.phase + "\n" + meta.initialUrl, prior = attempts.get(meta.attemptId);
+    const key = meta.phase + "\n" + meta.initialUrl, prior = state.attempts.get(meta.attemptId);
     if (!prior) {
-      if (meta.ordinal !== 1 || targets.has(key)) invalid("historical repeated target or missing first hop");
-      targets.add(key);
+      if (meta.ordinal !== 1 || state.targets.has(key) || attemptOwners.has(meta.attemptId))
+        invalid("historical repeated target, cross-window attempt or missing first hop");
+      state.targets.add(key); attemptOwners.add(meta.attemptId);
     } else if (prior.key !== key || prior.campaign !== row.campaign || prior.ordinal + 1 !== meta.ordinal)
       invalid("historical attempt reused or hop sequence changed");
-    attempts.set(meta.attemptId, { key, campaign: row.campaign, ordinal: meta.ordinal });
-    counts[meta.phase] += 1;
-    if (counts[meta.phase] > window.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
+    state.attempts.set(meta.attemptId, { key, campaign: row.campaign, ordinal: meta.ordinal });
+    state.starts += 1; state.phaseStarts[meta.phase] += 1;
+    if (state.phaseStarts[meta.phase] > owner.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
+    if (++observedStarts > owner.operatingCeiling) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
-  const reservation = binding.reservation;
-  if (later.length > 249 || reservation.totalStarts > window.operatingCeiling
-    || reservation.totalStarts > window.globalCeiling
-    || reservation.nonProgrammeStarts - window.baselineStarts > 245
-    || reservation.nonProgrammeStarts > reservation.generalCeiling)
-    invalid("historical aggregate/operating/GENERAL/reservation ceiling");
+  const reservation = binding.reservation, finite = windows.find(candidate => candidate.schemaVersion === 2);
+  // Each START was checked against its own recorded ceiling above. Later retained
+  // windows must not make inspection of an earlier window erase or reject usage.
+  if (reservation.totalStarts > window.globalCeiling
+    || reservation.nonProgrammeStarts > reservation.generalCeiling) invalid("historical aggregate/operating/GENERAL/reservation ceiling");
+  if (finite) {
+    const programmeStates = [...states.values()].filter(state => state.window.schemaVersion === 2);
+    const starts = programmeStates.reduce((sum, state) => sum + state.starts, 0);
+    const general = programmeStates.reduce((sum, state) => sum + state.starts - state.phaseStarts.scoped, 0);
+    if (starts > A6_FINITE_PILOT_DESIGN.maximumNewStarts || general > A6_FINITE_PILOT_DESIGN.generalMaximum
+      || reservation.programmeStarts > A6_FINITE_PILOT_DESIGN.scopedMaximum
+      || groups.some(count => count > A6_FINITE_PILOT_DESIGN.scopedGroupMaximum)) invalid("finite programme/GENERAL/SCOPED/group ceiling");
+    const prefix = rows.slice(0, finite.programme.baselineLines);
+    if (prefix.length !== finite.programme.baselineLines
+      || rows.slice(finite.programme.baselineLines).some(row => row.acquisition?.windowId !== undefined
+        && states.get(row.acquisition.windowId)?.window.schemaVersion === 1 && instant(row.at) < instant(finite.effectiveFrom)))
+      invalid("programme prefix does not include all earlier legacy usage");
+  }
+  for (const state of states.values()) if (state.window.schemaVersion === 1
+    && (state.starts > 249 || state.starts - state.phaseStarts.scoped > 245)) invalid("legacy aggregate ceiling");
+  const selected = states.get(window.windowId);
   return Object.freeze({ type: "prospective-start-history-metadata", status: "HISTORICAL_WINDOW_START_BINDINGS_ONLY",
     windowId: window.windowId, recordSha256: binding.recordSha256, policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256,
-    starts: later.length, phaseStarts: Object.freeze(counts), scopedGroups: Object.freeze(groups), attempts: attempts.size,
+    starts: selected.starts, phaseStarts: Object.freeze(selected.phaseStarts), scopedGroups: Object.freeze(selected.scopedGroups),
+    attempts: selected.attempts.size, cumulativeScopedStarts: reservation.programmeStarts, cumulativeScopedGroups: Object.freeze(groups),
+    windows: Object.freeze([...states.values()].map(state => Object.freeze({ windowId: state.window.windowId,
+      recordSha256: state.recordSha256, starts: state.starts, phaseStarts: Object.freeze(state.phaseStarts),
+      scopedGroups: Object.freeze(state.scopedGroups) }))),
     executionAuthority: false, approvalAuthenticated: false, redirectProvenanceVerified: false,
     signedProgrammeAuthorityVerified: false });
 }
@@ -118,7 +177,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath) 
 export function inspectRecordedProspectiveStartHistory(bytes, { ledgerPath } = {}) {
   if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length)
     return Object.freeze({ status: "HELD_NOT_RECORDED", executionAuthority: false });
-  return inspectProspectiveWindowStartHistory(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[0], bytes, ledgerPath);
+  return inspectProspectiveWindowStartHistory(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[0], bytes, ledgerPath, RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
 }
 
 function checkPrivateRegular(fd) {
@@ -204,34 +263,43 @@ function witnessLapse(file, binding, observedAt) {
 function windowState(windows, bytes, ledgerPath, now, file) {
   if (windows.length === 0) return Object.freeze({ status: "HELD_NOT_RECORDED", window: null, executionAuthority: false });
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) invalid("unreadable clock");
-  const binding = validateProspectiveWindowLedger(windows[0], bytes, ledgerPath), window = binding.window;
-  const witnessed = readWitnesses(file).get(window.windowId);
-  if (witnessed && (witnessed.recordSha256 !== binding.recordSha256 || witnessed.expiresAt !== window.expiresAt
-    || witnessed.baselineSha256 !== window.baselineSha256)) fail("ACQUISITION_WINDOW_WITNESS_UNREADABLE", "witness does not match recorded window");
-  const expiryClock = Math.max(now.getTime(), binding.latestAt), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
-  return { binding, witnessed, expiryClock, status: expired ? "EXPIRED" : now.getTime() < instant(window.effectiveFrom) ? "FUTURE"
-    : "RECORDED_WINDOW_BOUND_METADATA", window, reservation: binding.reservation,
-    recordSha256: binding.recordSha256, lapseWitnessed: !!witnessed, executionAuthority: false };
+  const witnesses = readWitnesses(file), bindings = windows.map(window => validateProspectiveWindowLedger(window, bytes, ledgerPath));
+  for (const witness of witnesses.values()) {
+    const binding = bindings.find(item => item.window.windowId === witness.windowId);
+    if (!binding || witness.recordSha256 !== binding.recordSha256 || witness.expiresAt !== binding.window.expiresAt
+      || witness.baselineSha256 !== binding.window.baselineSha256)
+      fail("ACQUISITION_WINDOW_WITNESS_UNREADABLE", "witness does not match retained recorded window");
+  }
+  const expiryClock = Math.max(now.getTime(), bindings[0].latestAt, ...[...witnesses.values()].map(w => instant(w.observedAt)));
+  const binding = bindings.find(item => expiryClock < instant(item.window.expiresAt)) || bindings.at(-1), window = binding.window;
+  const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
+  const clockRollback = now.getTime() < expiryClock;
+  return { binding, witnessed, bindings, witnesses, expiryClock,
+    status: clockRollback && windows.length > 1 ? "CLOCK_ROLLBACK" : expired ? "EXPIRED"
+      : now.getTime() < instant(window.effectiveFrom) ? "FUTURE" : "RECORDED_WINDOW_BOUND_METADATA",
+    window, windows, reservation: binding.reservation, recordSha256: binding.recordSha256,
+    lapseWitnessed: !!witnessed, executionAuthority: false };
 }
 function bindWindowResolver(records, lapseWitnessFileFor) {
-  if (!Array.isArray(records) || records.length > 1) invalid("only the initial reviewed window is modeled");
-  const windows = Object.freeze(records.map(record => validateA6ProspectiveAcquisitionWindow(record)));
+  const windows = validateProspectiveWindowRecords(records);
+  const metadata = state => {
+    const { binding: _binding, witnessed: _witnessed, bindings: _bindings, witnesses: _witnesses, expiryClock: _expiryClock, ...result } = state;
+    return result;
+  };
   const resolve = (bytes, { ledgerPath, now = new Date() } = {}) => {
     if (!windows.length) return windowState(windows);
     const file = lapseWitnessFileFor(ledgerPath), state = windowState(windows, bytes, ledgerPath, now, file);
-    if (state.status === "EXPIRED" && !state.witnessed) witnessLapse(file, state.binding, state.expiryClock);
-    const { binding: _binding, witnessed: _witnessed, expiryClock: _expiryClock, ...metadata } = state;
-    return Object.freeze({ ...metadata, lapseWitnessed: state.status === "EXPIRED" });
+    for (const binding of state.bindings) if (state.expiryClock >= instant(binding.window.expiresAt)
+      && !state.witnesses.has(binding.window.windowId)) witnessLapse(file, binding, state.expiryClock);
+    return Object.freeze({ ...metadata(state), lapseWitnessed: state.status === "EXPIRED" || !!state.witnessed });
   };
-  // Read-only inspection shares exact ledger/time/lapse checks; it never records or renews a lapse.
-  // The original locked resolver still owns durable lapse persistence before any future START admission.
   Object.defineProperty(resolve, "inspect", { value: (bytes, { ledgerPath, now = new Date() } = {}) => {
     if (!windows.length) return windowState(windows);
     const state = windowState(windows, bytes, ledgerPath, now, lapseWitnessFileFor(ledgerPath));
-    const history = inspectProspectiveWindowStartHistory(windows[0], bytes, ledgerPath);
-    const { binding: _binding, witnessed: _witnessed, expiryClock: _expiryClock, ...metadata } = state;
-    return Object.freeze({ ...metadata, history, readOnly: true, approvalAuthenticated: false,
-      lapseRecordingRequired: state.status === "EXPIRED" && !state.witnessed });
+    const history = inspectProspectiveWindowStartHistory(state.window, bytes, ledgerPath, windows);
+    return Object.freeze({ ...metadata(state), history, readOnly: true, approvalAuthenticated: false,
+      lapseRecordingRequired: state.bindings.some(binding => state.expiryClock >= instant(binding.window.expiresAt)
+        && !state.witnesses.has(binding.window.windowId)) });
   } });
   return Object.freeze(resolve);
 }

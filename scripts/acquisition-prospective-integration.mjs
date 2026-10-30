@@ -100,7 +100,12 @@ function journalState(file, binding, rows) {
   const bytes = privateFile(file, true);
   const state = { claims: new Map(), targets: new Set(), requests: [], pending: null, stopped: false, lastAt: 0 };
   if (bytes && bytes.length && bytes.at(-1) !== 10) refuse("torn journal");
-  const starts = rows.filter(row => row.type === "START" && row.acquisition?.windowId === binding.window.windowId);
+  const windows = binding.windows || [binding.window], records = new Map(windows.map(window => [window.windowId,
+    { window, recordSha256: digest(canonical(window)) }]));
+  const stoppedWindows = new Set(), stoppedProgrammes = new Set();
+  const isStopped = window => stoppedWindows.has(window.windowId)
+    || (window.schemaVersion === 2 && stoppedProgrammes.has(window.programme.programmeId));
+  const starts = rows.filter(row => row.type === "START" && records.has(row.acquisition?.windowId));
   for (const line of bytes?.toString("utf8").split("\n").filter(Boolean) || []) {
     let event;
     try { event = JSON.parse(line); } catch { refuse("malformed journal"); }
@@ -116,13 +121,16 @@ function journalState(file, binding, rows) {
       : eventKind === "REQUEST" ? ["type", "at", "windowId", "recordSha256", "record"]
         : eventKind === "RESPONSE" ? ["type", "at", "windowId", "recordSha256", "attemptId", "ordinal", "status", "nextUrl"]
           : eventKind === "STOP" ? ["type", "at", "windowId", "recordSha256", "attemptId", "ordinal", "status"] : [];
-    const item = fields(event, keys), at = Date.parse(item.at);
+    const item = fields(event, keys), at = Date.parse(item.at), eventBinding = records.get(item.windowId);
     if (!Number.isFinite(at) || new Date(at).toISOString() !== item.at || at < state.lastAt
-      || item.windowId !== binding.window.windowId || item.recordSha256 !== binding.recordSha256) refuse("foreign/rollback journal");
+      || !eventBinding || item.recordSha256 !== eventBinding.recordSha256
+      || at < Date.parse(eventBinding.window.effectiveFrom) || at >= Date.parse(eventBinding.window.expiresAt))
+      refuse("foreign/rollback journal");
+    state.stopped = isStopped(eventBinding.window);
     state.lastAt = at;
     if (eventKind === "ANCHOR_CONFIRMATION") {
       const claim = state.claims.get(item.attemptId);
-      if (!claim || claim.phase !== (item.type === "SCOPED_CONFIRMATION" ? "scoped" : "anchor") || claim.done || state.pending || state.stopped
+      if (!claim || claim.windowId !== item.windowId || claim.recordSha256 !== item.recordSha256 || claim.phase !== (item.type === "SCOPED_CONFIRMATION" ? "scoped" : "anchor") || claim.done || state.pending || state.stopped
         || item.schemaVersion !== 1 || claim.pass !== "FIRST_PASS" || claim.nextUrl !== null
         || !claim.body?.complete || claim.body.status !== 200 || claim.ordinal !== 1)
         refuse("confirmation exceeds the original source allowance or first pass did not settle");
@@ -130,7 +138,7 @@ function journalState(file, binding, rows) {
     }
     if (eventKind === "ANCHOR_OUTCOME") {
       const claim = state.claims.get(item.attemptId);
-      if (!claim || claim.phase !== (item.type === "SCOPED_OUTCOME" ? "scoped" : "anchor") || state.pending || claim.outcome || item.schemaVersion !== 1
+      if (!claim || claim.windowId !== item.windowId || claim.recordSha256 !== item.recordSha256 || claim.phase !== (item.type === "SCOPED_OUTCOME" ? "scoped" : "anchor") || state.pending || claim.outcome || item.schemaVersion !== 1
         || item.phase !== claim.phase || item.sourceId !== claim.sourceId || item.runAttemptId !== claim.runAttemptId
         || item.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256 || !Array.isArray(item.documents)
         || item.documents.some(document => !claim.bodies.some(body => body.complete && body.status === 200
@@ -140,7 +148,7 @@ function journalState(file, binding, rows) {
     }
     if (eventKind === "REGISTRATION_OUTCOME") {
       const claim = state.claims.get(item.attemptId);
-      if (!claim || claim.phase !== item.phase || !claim.done || claim.outcome || item.schemaVersion !== 1
+      if (!claim || claim.windowId !== item.windowId || claim.recordSha256 !== item.recordSha256 || claim.phase !== item.phase || !claim.done || claim.outcome || item.schemaVersion !== 1
         || item.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256
         || (item.receiptSha256 !== null && (!/^[a-f0-9]{64}$/.test(item.receiptSha256)
           || item.bodySha256 !== claim.body?.bytesSha256 || item.byteLength !== claim.body?.byteLength)))
@@ -154,22 +162,23 @@ function journalState(file, binding, rows) {
       if (eventKind === "ANCHOR_CLAIM" && (phase !== (item.type === "SCOPED_CLAIM" ? "scoped" : "anchor") || item.schemaVersion !== 1
         || typeof item.sourceId !== "string" || !item.sourceId || typeof item.runAttemptId !== "string" || !item.runAttemptId))
         refuse("anchor source/run identity required");
-      const owner = phase + "\\n" + item.initialUrl;
+      const owner = item.windowId + "\\n" + phase + "\\n" + item.initialUrl;
       if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(owner))
         refuse("duplicate claim");
       prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
       state.targets.add(owner);
-      state.claims.set(item.attemptId, { phase, initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false,
+      state.claims.set(item.attemptId, { windowId: item.windowId, recordSha256: item.recordSha256, phase, initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false,
         ...(["anchor", "scoped"].includes(phase) ? { sourceId: item.sourceId, runAttemptId: item.runAttemptId, pass: "FIRST_PASS", bodies: [] } : {}) });
     } else if (eventKind === "REQUEST") {
       const row = item.record, claim = state.claims.get(row?.acquisition?.attemptId), meta = row?.acquisition;
       if (state.pending || state.stopped || !claim || claim.done || !meta || item.at !== row.at
-        || meta.phase !== claim.phase || meta.recordSha256 !== binding.recordSha256
+        || meta.phase !== claim.phase || meta.windowId !== claim.windowId || item.windowId !== claim.windowId
+        || meta.recordSha256 !== eventBinding.recordSha256
         || meta.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256 || meta.initialUrl !== claim.initialUrl
         || meta.ordinal !== claim.ordinal + 1 || meta.url !== claim.nextUrl
-        || row.campaign !== (claim.phase === "scoped" ? a6PilotScopeCampaign(binding.window.scope,
+        || row.campaign !== (claim.phase === "scoped" ? a6PilotScopeCampaign(eventBinding.window.scope,
           prospectiveTransportTarget({ phase: "scoped", initialUrl: claim.initialUrl }).groupIndex)
-          : campaignFor(binding.window.windowId, claim.initialUrl, claim.phase))
+          : campaignFor(eventBinding.window.windowId, claim.initialUrl, claim.phase))
         || (claim.phase !== "scoped" && row.transport !== "accounted:" + meta.attemptId + ":" + meta.ordinal)) refuse("invalid request history");
       validateProspectiveTransportHop(metaFields(meta));
       if (!starts.some(start => canonical(start) === canonical(row))) refuse("ambiguous uncommitted START");
@@ -177,7 +186,8 @@ function journalState(file, binding, rows) {
       state.pending = row; state.headers = null; state.requests.push(row);
     } else {
       const meta = state.pending?.acquisition, claim = state.claims.get(item.attemptId);
-      if (!meta || !claim || item.attemptId !== meta.attemptId || item.ordinal !== meta.ordinal
+      if (!meta || !claim || item.windowId !== claim.windowId || item.recordSha256 !== claim.recordSha256
+        || item.attemptId !== meta.attemptId || item.ordinal !== meta.ordinal
         || !Number.isInteger(item.status) || item.status < 0 || item.status > 599) refuse("response has no pending request");
       if (eventKind === "HEADERS") {
         if (claim.phase === "integration" || state.headers || (item.location !== null && typeof item.location !== "string"))
@@ -185,6 +195,8 @@ function journalState(file, binding, rows) {
         state.headers = item;
       } else if (eventKind === "STOP") {
         if (![403, 429].includes(item.status) || state.stopped) refuse("invalid hard stop");
+        stoppedWindows.add(eventBinding.window.windowId);
+        if (eventBinding.window.schemaVersion === 2) stoppedProgrammes.add(eventBinding.window.programme.programmeId);
         state.stopped = true;
       } else {
         if ([403, 429].includes(item.status) && !state.stopped) refuse("hard stop not durably recorded");
@@ -207,6 +219,9 @@ function journalState(file, binding, rows) {
     }
   }
   if (starts.length !== state.requests.length) refuse("START/journal disagreement");
+  if ([...state.claims.values()].some(claim => claim.windowId !== binding.window.windowId
+    && (!claim.done || (claim.phase !== "integration" && !claim.outcome)))) refuse("prior window response/outcome unresolved");
+  state.stopped = isStopped(binding.window);
   return state;
 }
 const metaFields = meta => ({ phase: meta.phase, initialUrl: meta.initialUrl, url: meta.url, method: meta.method, ordinal: meta.ordinal });
@@ -228,7 +243,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
   const permit = Object.freeze({ type: qualification ? "TEST-prospective-integration-permit" : "prospective-integration-permit" });
   const attemptId = crypto.randomBytes(16).toString("hex");
   permits.set(permit, { target, attemptId });
-  let invoked = false;
+  let invoked = false, issuedWindowId = null;
   const snapshot = () => {
     checkIdentity();
     const bytes = privateFile(ledgerPath), committed = services.readAcquisitionLedger(ledgerPath);
@@ -237,16 +252,13 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (!Number.isSafeInteger(observedAt)) refuse("unreadable clock");
     const binding = resolve(bytes, { ledgerPath: APPROVED_ACQUISITION_LEDGER, now: new Date(observedAt) });
     if (binding.status !== "RECORDED_WINDOW_BOUND_METADATA") refuse("recorded window not open");
+    if (issuedWindowId !== null && issuedWindowId !== binding.window.windowId) refuse("permit belongs to an old window");
     validateProspectiveWindowTransportBinding(binding.window);
     const state = journalState(journalPath, binding, committed.records);
     if (observedAt < state.lastAt) refuse("clock rollback");
-    for (const row of committed.records.slice(binding.window.baselineLines)) {
-      if (row.acquisition && (row.acquisition.windowId !== binding.window.windowId
-        || row.acquisition.recordSha256 !== binding.recordSha256 || row.acquisition.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256))
-        refuse("foreign prospective START");
-    }
-    inspectProspectiveWindowStartHistory(binding.window, bytes, APPROVED_ACQUISITION_LEDGER);
-    return { bytes, committed, binding, state, observedAt };
+    const history = inspectProspectiveWindowStartHistory(binding.window, bytes, APPROVED_ACQUISITION_LEDGER,
+      binding.windows || [binding.window]);
+    return { bytes, committed, binding, state, observedAt, history };
   };
   const inLock = callback => {
     checkIdentity();
@@ -255,17 +267,24 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
   const admitHop = (expectedUrl, scopedInput = null) => inLock(() => {
     registration?.verify();
     if (!permits.has(permit)) refuse("unissued permit");
-    const { bytes, committed, binding, state, observedAt } = snapshot();
+    const { bytes, committed, binding, state, observedAt, history } = snapshot();
+    if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
     const claim = state.claims.get(attemptId);
-    if ((!claim && state.targets.has(phase + "\\n" + initialUrl)) || claim?.done) refuse("target already attempted");
+    if ((!claim && state.targets.has(binding.window.windowId + "\\n" + phase + "\\n" + initialUrl)) || claim?.done) refuse("target already attempted");
     const ordinal = (claim?.ordinal || 0) + 1, url = claim?.nextUrl || initialUrl;
     if (["anchor", "scoped"].includes(phase) && claim && !claim.nextUrl) refuse("explicit original confirmation required");
     if (expectedUrl !== undefined && expectedUrl !== url) refuse("producer URL differs before DNS");
     const hop = validateProspectiveTransportHop({ phase, initialUrl, url, method: target.method, ordinal });
-    const rows = committed.records.slice(binding.window.baselineLines).filter(row => row.type === "START" && row.acquisition);
+    const allRows = committed.records.slice(binding.window.baselineLines).filter(row => row.type === "START" && row.acquisition);
+    const rows = allRows.filter(row => row.acquisition.windowId === binding.window.windowId);
+    const finite = binding.window.schemaVersion === 2;
+    const programmeWindows = new Set((binding.windows || [binding.window]).filter(window => window.schemaVersion === 2).map(window => window.windowId));
+    const programmeRows = allRows.filter(row => programmeWindows.has(row.acquisition.windowId));
     if (committed.starts >= binding.window.operatingCeiling
-      || committed.starts - binding.window.baselineStarts >= 249
+      || (finite ? programmeRows.length >= 56
+        || (phase !== "scoped" && programmeRows.filter(row => row.acquisition.phase !== "scoped").length >= 36)
+        : committed.starts - binding.window.baselineStarts >= 249)
       || (phase !== "scoped" && binding.reservation.nonProgrammeStarts >= binding.reservation.generalCeiling)
       || rows.filter(row => row.acquisition.phase === phase).length >= binding.window.phaseMaxima[phase]
       || rows.filter(row => row.acquisition.initialUrl === initialUrl && row.acquisition.phase === phase).length >= target.maximumStarts)
@@ -275,10 +294,12 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       fail("ACQUISITION_WINDOW_PACING_REQUIRED", "durable pacing required");
     if (phase === "scoped") {
       registration.validateScoped({ input: scopedInput, binding, committed, bytes, url, groupIndex: target.groupIndex });
-      const programme = rows.filter(row => row.acquisition.phase === "scoped");
-      if (programme.filter(row => prospectiveTransportTarget({ phase: "scoped", initialUrl: row.acquisition.initialUrl }).groupIndex
+      const programme = allRows.filter(row => row.acquisition.phase === "scoped");
+      const currentProgramme = rows.filter(row => row.acquisition.phase === "scoped");
+      if (currentProgramme.filter(row => prospectiveTransportTarget({ phase: "scoped", initialUrl: row.acquisition.initialUrl }).groupIndex
         === target.groupIndex).length >= binding.window.phaseMaxima.scopedGroups[target.groupIndex]
-        || binding.reservation.programmeStarts >= binding.window.programmeStarts
+        || binding.reservation.programmeStarts >= (finite ? 20 : binding.window.programmeStarts)
+        || (finite && history.cumulativeScopedGroups[target.groupIndex] >= 10)
         || committed.starts >= binding.window.globalCeiling - binding.window.reserveStarts) refuse("programme/group/reserve ceiling");
       let end = 0;
       for (let index = 0; index < scopedInput.allocation.ledgerPrefixRecords; index++) {
@@ -286,10 +307,22 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
         if (next < 0) refuse("allocation prefix missing");
         end = next + 1;
       }
+      if (finite) {
+        const allocation = scopedInput.allocation, prefix = bytes.subarray(0, end);
+        const observed = inspectProspectiveWindowStartHistory(binding.window, prefix, APPROVED_ACQUISITION_LEDGER, binding.windows);
+        if (allocation.schemaVersion !== 5 || allocation.globalConsumedStarts !== prefix.toString("utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.type === "START").length
+          || allocation.pilotConsumedStarts !== observed.cumulativeScopedStarts
+          || canonical(allocation.groupConsumedStarts) !== canonical(observed.cumulativeScopedGroups)
+          || allocation.windowConsumedStarts !== observed.phaseStarts.scoped
+          || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups))
+          refuse("signed allocation consumed counters differ from observed history");
+      }
       admitA6PilotStart(scopedInput.allocation, { globalStarts: committed.starts,
         pilotStarts: binding.reservation.programmeStarts, groupIndex: target.groupIndex,
         groupStarts: programme.filter(row => row.campaign === a6PilotScopeCampaign(binding.window.scope, target.groupIndex)).length,
-        ledgerPrefixSha256: digest(bytes.subarray(0, end)) });
+        ledgerPrefixSha256: digest(bytes.subarray(0, end)),
+        ...(finite ? { windowId: binding.window.windowId, windowStarts: history.phaseStarts.scoped,
+          windowGroupStarts: history.scopedGroups[target.groupIndex] } : {}) });
     }
     const at = new Date(observedAt).toISOString(), record = { type: "START", at, campaign: phase === "scoped" ? a6PilotScopeCampaign(binding.window.scope, target.groupIndex) : campaignFor(binding.window.windowId, initialUrl, phase),
       host: new URL(url).hostname, transport: phase === "scoped" ? "watcher-pinned-https:" + digest(JSON.stringify(scopedInput.request)) : "accounted:" + attemptId + ":" + ordinal,
@@ -380,6 +413,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
         at: new Date(observedAt).toISOString(), windowId: binding.window.windowId, recordSha256: binding.recordSha256, attemptId });
     });
   };
+  // Bind every issued permit to its current recorded window. Legacy issuance stays
+  // lazy, while finite successors must not reuse an uninvoked prior-window permit.
+  if (configuration.finite) inLock(() => { issuedWindowId = snapshot().binding.window.windowId; });
   const capture = Object.freeze({ permitType: permit.type, method: target.method, async run() {
     if (invoked) refuse("one invocation per permit");
     invoked = true;
@@ -449,18 +485,23 @@ export function createTestIntegrationCapture(services, input) {
   return bindProspectiveCapture(services, configuration, initialUrl);
 }
 export function testProspectiveConfiguration(input) {
-  const value = fields(input, ["root", "record", "initialUrl", "clock", "wait"]);
+  const finiteInput = Object.hasOwn(input || {}, "records");
+  const value = fields(input, ["root", finiteInput ? "records" : "record", "initialUrl", "clock", "wait"]);
   if (typeof value.clock !== "function" || typeof value.wait !== "function") refuse("TEST clock/wait required");
   const identity = privateRoot(value.root);
-  if (types.isProxy(value.record) || types.isProxy(Object.getOwnPropertyDescriptor(value.record || {}, "phaseMaxima")?.value))
-    refuse("proxy TEST record refused");
-  validateProspectiveWindowTransportBinding(value.record);
+  const records = finiteInput ? value.records : [value.record];
+  if (types.isProxy(records) || !Array.isArray(records)) refuse("plain TEST record list required");
+  for (const record of records) {
+    if (types.isProxy(record) || types.isProxy(Object.getOwnPropertyDescriptor(record || {}, "phaseMaxima")?.value))
+      refuse("proxy TEST record refused");
+    validateProspectiveWindowTransportBinding(record);
+  }
   const resolverRoot = path.join(value.root, "prospective-window-TEST-lapse");
   if (!fs.existsSync(resolverRoot)) fs.mkdirSync(resolverRoot, { mode: 0o700 });
-  const resolve = prospectiveWindowResolverUnder([value.record], { witnessDirectory: resolverRoot });
+  const resolve = prospectiveWindowResolverUnder(records, { witnessDirectory: resolverRoot });
   return { initialUrl: value.initialUrl, configuration: { ledgerPath: path.join(value.root, "TEST-acquisition-ledger.jsonl"),
     journalPath: path.join(value.root, "TEST-integration-attempts.jsonl"), resolve, now: value.clock, wait: value.wait,
-    qualification: true, checkIdentity: () => {
+    qualification: true, finite: finiteInput, checkIdentity: () => {
       const current = privateRoot(value.root);
       if (identity.dev !== current.dev || identity.ino !== current.ino) refuse("TEST root replaced");
     } } };

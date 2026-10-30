@@ -119,3 +119,82 @@ export function inspectA6ProspectiveWindowTime(input, now) {
     status: time < starts ? "FUTURE" : time >= ends ? "EXPIRED" : "IN_WINDOW_METADATA_ONLY",
     windowId: value.windowId, executionAuthority: false, grantAvailable: false, ledgerUsage: "NOT_READ" });
 }
+
+// A separate inactive pilot design. The historical v1 record/design and its validator above
+// remain exact: this version cannot expand the retained 143-target transport policy.
+export const A6_FINITE_PILOT_DESIGN = Object.freeze({
+  schemaVersion: 2, type: "a6-finite-pilot-source-programme-design", state: "INACTIVE", executionAuthority: false,
+  windows: 8, maximumNewStarts: 56, generalMaximum: 36, scopedMaximum: 20, scopedGroupMaximum: 10,
+  maximumWindowMs: 86400000,
+});
+export const A6_FINITE_PILOT_DECISION = "AUTHORIZE_EXACT_FINITE_TWO_CARD_SOURCE_PROGRAMME";
+const PROGRAMME_KEYS = ["programmeId", "baselineLines", "baselineStarts", "baselineSha256", "windows"];
+const CHILD_KEYS = ["windowId", "civilDate", "effectiveFrom", "expiresAt", "predecessorWindowId"];
+const nyDate = value => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York",
+  year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+const validHash = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const validWindowId = value => typeof value === "string" && /^approved-prospective-freshness-window-[A-Za-z0-9._:-]{1,120}$/.test(value);
+
+/** Structural approval metadata only. This creates neither an approval nor an active registry entry. */
+export function validateA6FinitePilotWindow(value) {
+  dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256"]);
+  const design = A6_PROSPECTIVE_WINDOW_DESIGN, finite = A6_FINITE_PILOT_DESIGN, capacity = A6_FRESHNESS_CAPACITY;
+  if (value.schemaVersion !== 2 || value.type !== A6_PROSPECTIVE_WINDOW_RECORD_TYPE
+    || value.approvalDecision !== A6_FINITE_PILOT_DECISION || !validWindowId(value.windowId)
+    || typeof value.approvalReference !== "string" || value.approvalReference.length < 32
+    || value.approvalReference.length > 2048 || [...value.approvalReference].some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+    || !validHash(value.approvalReceiptSha256) || !validHash(value.transportPolicySha256)) fail("approval_metadata_invalid");
+  const programme = value.programme;
+  dataObject(programme, PROGRAMME_KEYS);
+  if (typeof programme.programmeId !== "string" || !/^approved-finite-pilot-[A-Za-z0-9._:-]{1,120}$/.test(programme.programmeId)
+    || !Number.isSafeInteger(programme.baselineLines) || programme.baselineLines < design.baselineStarts
+    || !Number.isSafeInteger(programme.baselineStarts) || programme.baselineStarts < design.baselineStarts
+    || programme.baselineStarts > programme.baselineLines || !validHash(programme.baselineSha256)
+    || (programme.baselineLines === design.baselineStarts && (programme.baselineStarts !== design.baselineStarts
+      || programme.baselineSha256 !== design.baselineSha256))
+    || !Array.isArray(programme.windows) || programme.windows.length !== finite.windows
+    || Reflect.ownKeys(programme.windows).length !== finite.windows + 1
+    || !Number.isSafeInteger(value.windowIndex) || value.windowIndex < 0 || value.windowIndex >= finite.windows)
+    fail("programme_invalid");
+  const approved = instant(value.approvedAt), ids = new Set();
+  const windows = programme.windows.map((child, index) => {
+    dataObject(child, CHILD_KEYS);
+    const from = instant(child.effectiveFrom), until = instant(child.expiresAt), prior = programme.windows[index - 1];
+    if (!validWindowId(child.windowId) || ids.has(child.windowId) || typeof child.civilDate !== "string"
+      || !/^\d{4}-\d{2}-\d{2}$/.test(child.civilDate) || nyDate(from) !== child.civilDate
+      || until <= from || until - from > finite.maximumWindowMs || from < approved
+      || (index === 0 ? from !== approved || child.predecessorWindowId !== null
+        : child.predecessorWindowId !== prior.windowId || from < instant(prior.expiresAt)
+          || Date.parse(child.civilDate + "T00:00:00.000Z") - Date.parse(prior.civilDate + "T00:00:00.000Z") !== 86400000))
+      fail("programme_window_invalid");
+    ids.add(child.windowId);
+    return Object.freeze({ ...child });
+  });
+  const child = windows[value.windowIndex];
+  const phaseMaxima = Object.freeze({ integration: 0, registrationOnePay: value.windowIndex === 0 ? 2 : 0,
+    registrationPayPal: value.windowIndex === 0 ? 2 : 0, anchor: 4, scoped: value.windowIndex === 0 ? 0 : 4,
+    scopedGroups: Object.freeze(value.windowIndex === 0 ? [0, 0] : [2, 2]) });
+  if (value.ledgerPath !== capacity.ledgerPath || value.baselineLines !== design.baselineStarts
+    || value.baselineStarts !== design.baselineStarts || value.baselineSha256 !== design.baselineSha256
+    || value.baselineProgrammeStarts !== 0 || value.sourceIntakeSha256 !== design.sourceIntakeSha256
+    || value.cancellationUrlSetSha256 !== design.cancellationUrlSetSha256
+    || value.operatingCeilingBefore !== design.operatingCeilingBefore
+    || value.operatingCeiling !== programme.baselineStarts + finite.maximumNewStarts
+    || value.operatingCeiling > design.proposedOperatingCeiling || value.globalCeiling !== capacity.globalCeiling
+    || value.reservationStarts !== capacity.reservationStarts || value.programmeStarts !== capacity.programmeStarts
+    || value.reserveStarts !== capacity.reserveStarts || value.scope !== capacity.scope || !exactData(value.phaseMaxima, phaseMaxima)
+    || value.windowId !== child.windowId || value.effectiveFrom !== child.effectiveFrom || value.expiresAt !== child.expiresAt
+    || (value.windowIndex === 0 ? value.predecessorRecordSha256 !== null : !validHash(value.predecessorRecordSha256)))
+    fail("programme_binding_invalid");
+  return Object.freeze({ ...value, phaseMaxima,
+    programme: Object.freeze({ ...programme, windows: Object.freeze(windows) }) });
+}
+
+/** Explicit version dispatch: v1 keeps its original strict validator and semantics. */
+export function validateA6AcquisitionWindow(value) {
+  return value?.schemaVersion === 2 ? validateA6FinitePilotWindow(value) : validateA6ProspectiveAcquisitionWindow(value);
+}
+export function a6FinitePilotWindowContainsInterval(input, validFrom, validUntil) {
+  const value = validateA6FinitePilotWindow(input), from = instant(validFrom), until = instant(validUntil);
+  return until > from && from >= instant(value.effectiveFrom) && until <= instant(value.expiresAt);
+}

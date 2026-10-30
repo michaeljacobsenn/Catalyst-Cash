@@ -130,7 +130,7 @@ export async function loadCampaignAuthority({ file, pilot, runtimeRootHash, cont
     },
     prospectiveWindowContext() {
       verify();
-      if (authority.schemaVersion !== 3 || authority.allocation?.schemaVersion !== 4) fail('PROSPECTIVE_ALLOCATION_REQUIRED');
+      if (authority.schemaVersion !== 3 || ![4, 5].includes(authority.allocation?.schemaVersion)) fail('PROSPECTIVE_ALLOCATION_REQUIRED');
       return Object.freeze(structuredClone({ allocation: authority.allocation, scope: authority.scope,
         ledgerPath: ledger, qualification: offline, stateRoot: authority.stateRoot,
         scopedOccurrence: scoped, manifestDigest: pilot.manifestDigest,
