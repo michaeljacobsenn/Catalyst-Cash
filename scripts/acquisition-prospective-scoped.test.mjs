@@ -219,7 +219,11 @@ async function signedScopedFixture(runtimeRoot, snapshot, mutation = null) {
       choiceARemainingStarts: 1250 - consumed.starts - 31 - 72,
       windowConsumedStarts: history.phaseStarts.scoped, windowGroupConsumedStarts: [...history.scopedGroups] });
     if (programmeAllocation) {
-      Object.assign(allocation, { schemaVersion: 6, acquisitionWindow: finiteWindows[0], futurePilotStarts: 20, futureGroupStarts: [10, 10] });
+      // Policy precedes GENERAL bootstrap. Its fixed signed prefix must survive the
+      // later FULL anchor STARTs without rebuilding that policy before day one.
+      Object.assign(allocation, { schemaVersion: 6, acquisitionWindow: finiteWindows[0], futurePilotStarts: 20, futureGroupStarts: [10, 10],
+        ledgerPrefixSha256: crypto.createHash("sha256").update(baseline).digest("hex"), ledgerPrefixRecords: 884,
+        ledgerPrefixStarts: 884, globalConsumedStarts: 884, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0], choiceARemainingStarts: 263 });
       delete allocation.windowConsumedStarts; delete allocation.windowGroupConsumedStarts;
     }
   }
