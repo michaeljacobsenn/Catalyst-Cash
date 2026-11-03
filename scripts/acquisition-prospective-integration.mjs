@@ -13,6 +13,7 @@ import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, prospectiveTransportTarget,
   validateProspectiveTransportHop, validateProspectiveWindowTransportBinding } from "./acquisition-prospective-transport-policy.mjs";
 import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
 import { admitA6PilotStart } from "../shared/a6PilotAllocation.js";
+import { A6_INTEGRATION_SETTLED_TARGETS } from "../shared/a6FreshnessCapacity.js";
 import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
@@ -102,6 +103,25 @@ function journalState(file, binding, rows) {
   if (bytes && bytes.length && bytes.at(-1) !== 10) refuse("torn journal");
   const windows = binding.windows || [binding.window], records = new Map(windows.map(window => [window.windowId,
     { window, recordSha256: digest(canonical(window)) }]));
+  const successor = windows.find(window => window.schemaVersion === 3);
+  if (successor) {
+    const prior = successor.integrationPredecessor;
+    if (!bytes || bytes.length < prior.journalPrefixBytes || bytes[prior.journalPrefixBytes - 1] !== 10
+      || digest(bytes.subarray(0, prior.journalPrefixBytes)) !== prior.journalPrefixSha256)
+      refuse("successor retained journal prefix changed");
+    const rootEvents = bytes.subarray(0, prior.journalPrefixBytes).toString("utf8").trim().split("\n").map(line => JSON.parse(line));
+    const claims = rootEvents.filter(event => event.type === "CLAIM");
+    const stops = rootEvents.filter(event => event.type === "STOP");
+    const tail = rootEvents.at(-1);
+    if (rootEvents.some(event => event.windowId !== prior.windowId || event.recordSha256 !== prior.recordSha256)
+      || claims.length !== 8 || new Set(claims.map(event => event.initialUrl)).size !== 8
+      || claims.some(event => !A6_INTEGRATION_SETTLED_TARGETS.includes(event.initialUrl))
+      || rootEvents.filter(event => event.type === "REQUEST").length !== 18 || stops.length !== 1
+      || stops[0].status !== 403 || stops[0].attemptId !== claims.at(-1)?.attemptId
+      || claims.at(-1)?.initialUrl !== "https://account.tidal.com/subscription"
+      || tail?.type !== "RESPONSE" || tail.status !== 403 || tail.attemptId !== stops[0].attemptId
+      || Date.parse(tail.at) >= Date.parse(successor.effectiveFrom)) refuse("successor requires exact settled terminal403 predecessor");
+  }
   const stoppedWindows = new Set(), stoppedProgrammes = new Set();
   const isStopped = window => stoppedWindows.has(window.windowId)
     || (window.schemaVersion === 2 && stoppedProgrammes.has(window.programme.programmeId));
@@ -194,14 +214,18 @@ function journalState(file, binding, rows) {
           refuse("invalid body headers");
         state.headers = item;
       } else if (eventKind === "STOP") {
-        if (![403, 429].includes(item.status) || state.stopped) refuse("invalid hard stop");
-        stoppedWindows.add(eventBinding.window.windowId);
+        const targetStop = eventBinding.window.schemaVersion === 3 && claim.phase === "integration" && item.status === 403;
+        if ((eventBinding.window.schemaVersion === 3 ? ![0, 301, 302, 303, 307, 308, 403, 429].includes(item.status)
+          : ![403, 429].includes(item.status)) || state.stopped || claim.stopStatus !== undefined) refuse("invalid hard stop");
+        claim.stopStatus = item.status;
+        if (!targetStop) stoppedWindows.add(eventBinding.window.windowId);
         if (eventBinding.window.schemaVersion === 2) stoppedProgrammes.add(eventBinding.window.programme.programmeId);
-        state.stopped = true;
+        state.stopped = isStopped(eventBinding.window);
       } else {
-        if ([403, 429].includes(item.status) && !state.stopped) refuse("hard stop not durably recorded");
+        if (([403, 429].includes(item.status) || claim.stopStatus !== undefined)
+          && claim.stopStatus !== item.status) refuse("hard stop not durably recorded");
         if (item.nextUrl !== null) {
-          if (state.stopped || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
+          if (state.stopped || claim.stopStatus !== undefined || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
           validateProspectiveTransportHop({ phase: claim.phase, initialUrl: claim.initialUrl,
             url: item.nextUrl, method: meta.method, ordinal: meta.ordinal + 1 });
         }
@@ -214,6 +238,7 @@ function journalState(file, binding, rows) {
           claim.body = item;
           if (["anchor", "scoped"].includes(claim.phase)) claim.bodies.push({ ...item, pass: claim.pass });
         } else if (eventKind !== "RESPONSE") refuse("foreign body settlement");
+        claim.settlement = { ...item, finalUrl: meta.url, method: meta.method };
         claim.nextUrl = item.nextUrl; claim.done = !["anchor", "scoped"].includes(claim.phase) && item.nextUrl === null; state.pending = null;
       }
     }
@@ -221,6 +246,13 @@ function journalState(file, binding, rows) {
   if (starts.length !== state.requests.length) refuse("START/journal disagreement");
   if ([...state.claims.values()].some(claim => claim.windowId !== binding.window.windowId
     && (!claim.done || (claim.phase !== "integration" && !claim.outcome)))) refuse("prior window response/outcome unresolved");
+  if (successor) {
+    const rootClaims = [...state.claims.values()].filter(claim => claim.windowId === successor.integrationPredecessor.windowId);
+    if (rootClaims.length !== 8 || rootClaims.some(claim => !claim.done || claim.phase !== "integration"
+      || !Number.isInteger(claim.settlement?.status) || claim.settlement.status < 100)
+      || starts.filter(row => row.acquisition.windowId === successor.integrationPredecessor.windowId).length !== 18)
+      refuse("successor predecessor accounting unresolved");
+  }
   state.stopped = isStopped(binding.window);
   return state;
 }
@@ -254,6 +286,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (binding.status !== "RECORDED_WINDOW_BOUND_METADATA") refuse("recorded window not open");
     if (issuedWindowId !== null && issuedWindowId !== binding.window.windowId) refuse("permit belongs to an old window");
     validateProspectiveWindowTransportBinding(binding.window);
+    configuration.verifyBinding?.(binding.window);
     const state = journalState(journalPath, binding, committed.records);
     if (observedAt < state.lastAt) refuse("clock rollback");
     const history = inspectProspectiveWindowStartHistory(binding.window, bytes, APPROVED_ACQUISITION_LEDGER,
@@ -270,6 +303,8 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const { bytes, committed, binding, state, observedAt, history } = snapshot();
     if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
+    if (binding.window.schemaVersion === 3 && (phase !== "integration" || A6_INTEGRATION_SETTLED_TARGETS.includes(initialUrl)))
+      refuse("target already settled or successor phase held");
     const claim = state.claims.get(attemptId);
     if ((!claim && state.targets.has(binding.window.windowId + "\\n" + phase + "\\n" + initialUrl)) || claim?.done) refuse("target already attempted");
     const ordinal = (claim?.ordinal || 0) + 1, url = claim?.nextUrl || initialUrl;
@@ -367,9 +402,13 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     } finally { fs.closeSync(ownerFd); }
     const lockFd = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
     try { fs.fsyncSync(lockFd); } finally { fs.closeSync(lockFd); }
-    if ([403, 429].includes(status)) appendEvent(journalPath, { type: "STOP", ...base });
+    if ([403, 429].includes(status) || (binding.window.schemaVersion === 3
+      && (status === 0 || ([301, 302, 303, 307, 308].includes(status) && nextUrl === null))))
+      appendEvent(journalPath, { type: "STOP", ...base });
     appendEvent(journalPath, { type: "RESPONSE", ...base, nextUrl });
-    return { status, nextUrl };
+    return { status, nextUrl, stopScope: binding.window.schemaVersion === 3 && status === 403 ? "TARGET"
+      : state.stopped || [403, 429].includes(status) || (binding.window.schemaVersion === 3
+        && (status === 0 || ([301, 302, 303, 307, 308].includes(status) && nextUrl === null))) ? "WINDOW" : null };
   });
   const journalUncertain = () => {
     const ownerPath = path.join(ledgerPath + ".lock", "owner.json");
@@ -419,7 +458,18 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
   // Bind every issued permit to its current recorded window. Legacy issuance stays
   // lazy, while finite successors must not reuse an uninvoked prior-window permit.
   if (configuration.finite) inLock(() => { issuedWindowId = snapshot().binding.window.windowId; });
-  const capture = Object.freeze({ permitType: permit.type, method: target.method, async run() {
+  const capture = Object.freeze({ permitType: permit.type, method: target.method,
+    eligibility() { return inLock(() => {
+      const { binding, state } = snapshot();
+      if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
+      if (binding.window.schemaVersion === 3 && [...state.claims.values()].some(claim => !claim.done))
+        refuse("attempt outcome unresolved");
+      const settled = binding.window.schemaVersion === 3
+        ? [...state.claims.values()].filter(claim => claim.phase === "integration").map(claim => Object.freeze({
+          initialUrl: claim.initialUrl, status: claim.settlement.status, method: claim.settlement.method,
+          finalUrl: claim.settlement.finalUrl, settledAt: claim.settlement.at })) : [];
+      return Object.freeze({ settledTargets: Object.freeze(settled) });
+    }); }, async run() {
     if (invoked) refuse("one invocation per permit");
     invoked = true;
     const guard = registration?.guard || installSharedAdmittedTransportGuard({ label: "prospective-integration",
@@ -458,7 +508,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
         last = finishHop(record, response); redirectHosts.push(record.host);
         if (!last.nextUrl) return Object.freeze({ status: last.status, method: target.method,
           finalUrl: dispatch.url, redirectCount, redirectHosts: Object.freeze([...redirectHosts]),
-          startsAdmitted: redirectHosts.length, actualSourceAuthority: !qualification });
+          stopScope: last.stopScope, startsAdmitted: redirectHosts.length, actualSourceAuthority: !qualification });
         redirectCount += 1;
       }
     } finally { release(); if (!registration?.guard) guard.restore(); permits.delete(permit); }
@@ -478,7 +528,12 @@ export function createRecordedIntegrationCapture(services, input) {
   return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
     journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
     resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
-    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, qualification: false }, initialUrl);
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); },
+    verifyBinding(window) {
+      const adoption = RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS.find(item => item.recordSha256 === digest(canonical(window)));
+      if (!adoption || adoption.approvalReceiptSha256 !== window.approvalReceiptSha256
+        || adoption.consumerSha256 !== digest(privateFile(consumer, false, false))) refuse("selected window adoption missing or changed");
+    }, qualification: false }, initialUrl);
 }
 
 /** Isolated qualification only. No path, record, clock or substitute from here enters production issuance. */

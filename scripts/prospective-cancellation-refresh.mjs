@@ -50,10 +50,21 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
   const initial = validateObservationArtifact(artifact, links, groups, { requireComplete: true, freshnessSlaDays });
   if (initial.errors.length) refuse("existing observation artifact is not structurally valid");
   const previous = new Map(artifact.observations.map(observation => [observation.url, observation]));
+  const eligibility = firstCapture.eligibility ? firstCapture.eligibility() : { settledTargets: [] };
+  const skipped = new Set();
+  for (const settled of eligibility.settledTargets) {
+    const observation = previous.get(settled.initialUrl);
+    if (!observation || observation.httpStatus !== settled.status || observation.method !== settled.method
+      || observation.finalUrl !== redactCancellationObservationUrl(settled.finalUrl)
+      || observation.cancellationFlowProof !== "NOT_REVIEWED" || Date.parse(observation.observedAt) < Date.parse(settled.settledAt))
+      refuse("settled response observation missing; reconciliation required before another request");
+    skipped.add(settled.initialUrl);
+  }
   let attempted = 0, startsAdmitted = 0, stopped = null;
   for (const group of groups) {
+    if (skipped.has(group.url)) continue;
     checkIdentity();
-    const permit = attempted === 0 ? firstCapture : await capture(group.url);
+    const permit = attempted === 0 && !skipped.size ? firstCapture : await capture(group.url);
     const result = await permit.run(), observedAt = now();
     const target = prospectiveTransportTarget({ phase: "integration", initialUrl: group.url });
     if (result.actualSourceAuthority !== !qualification || result.method !== target.method
@@ -81,7 +92,7 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
     writeCancellationObservationArtifactAtomically(observationPath, artifact);
     priorBytes = readRegular(observationPath);
     attempted += 1; startsAdmitted += result.startsAdmitted;
-    if ([403, 429].includes(result.status)) { stopped = result.status; break; }
+    if (result.stopScope === "WINDOW" || ([403, 429].includes(result.status) && result.stopScope !== "TARGET")) { stopped = result.status; break; }
   }
   const validation = validateObservationArtifact(artifact, links, groups,
     { requireComplete: true, enforceFreshness: true, enforceHealth: true, freshnessSlaDays, now: new Date(now()) });
@@ -104,15 +115,16 @@ export async function refreshRecordedCancellationObservations() {
 
 /** Existing accounted TEST issuer only; never supplies a production record or synthetic result. */
 export async function refreshTestCancellationObservations(input) {
-  const keys = ["root", "record", "clock", "wait"];
+  const recordKey = Object.hasOwn(input || {}, "records") ? "records" : "record";
+  const keys = ["root", recordKey, "clock", "wait"];
   if (!input || types.isProxy(input) || Object.getPrototypeOf(input) !== Object.prototype
     || Reflect.ownKeys(input).length !== keys.length || !keys.every(key => {
       const descriptor = Object.getOwnPropertyDescriptor(input, key);
       return descriptor?.enumerable && Object.hasOwn(descriptor, "value");
     })) refuse("exact plain TEST inputs required");
-  const { root, record, clock, wait } = input, identity = testRoot(root);
+  const { root, clock, wait } = input, identity = testRoot(root);
   if (typeof clock !== "function" || typeof wait !== "function") refuse("TEST clock/wait required");
-  const capture = initialUrl => createProspectiveIntegrationCaptureUnder({ root, record, initialUrl, clock, wait });
+  const capture = initialUrl => createProspectiveIntegrationCaptureUnder({ root, [recordKey]: input[recordKey], initialUrl, clock, wait });
   const first = PROSPECTIVE_TRANSPORT_POLICY.targets.find(target => target.phase === "integration").initialUrl;
   const firstCapture = await capture(first);
   return refresh({ catalogPath: path.join(root, "TEST-catalog.json"),

@@ -194,7 +194,8 @@ export function validateA6FinitePilotWindow(value) {
 
 /** Explicit version dispatch: v1 keeps its original strict validator and semantics. */
 export function validateA6AcquisitionWindow(value) {
-  return value?.schemaVersion === 2 ? validateA6FinitePilotWindow(value) : validateA6ProspectiveAcquisitionWindow(value);
+  return value?.schemaVersion === 3 ? validateA6IntegrationSuccessorWindow(value)
+    : value?.schemaVersion === 2 ? validateA6FinitePilotWindow(value) : validateA6ProspectiveAcquisitionWindow(value);
 }
 export function a6FinitePilotWindowContainsInterval(input, validFrom, validUntil) {
   const value = validateA6FinitePilotWindow(input), from = instant(validFrom), until = instant(validUntil);
@@ -217,4 +218,36 @@ export function a6FinitePilotProgrammeWindows(input) {
         scopedGroups: windowIndex ? [2, 2] : [0, 0] } }));
   }
   return Object.freeze(records);
+}
+
+// One inactive integration continuation, never a generic grant chain or a pilot grant.
+export const A6_INTEGRATION_SUCCESSOR_STOP_RULE = Object.freeze({ schemaVersion: 1,
+  type: "a6-one-integration-successor-stop-rule", phase: "integration", http403: "TARGET",
+  http429: "WINDOW", unknownOrUnsafe: "WINDOW", pilotException: false });
+export const A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256 = hashCatalogValueSync(A6_INTEGRATION_SUCCESSOR_STOP_RULE);
+export const A6_INTEGRATION_SUCCESSOR_DECISION = "AUTHORIZE_EXACT_902_INTEGRATION_SUCCESSOR_219";
+export const A6_INTEGRATION_SETTLED_TARGETS = Object.freeze([
+  "https://account.adobe.com/plans", "https://account.grammarly.com/subscription",
+  "https://account.microsoft.com/services", "https://account.noom.com/",
+  "https://account.proton.me/dashboard", "https://account.protonvpn.com/dashboard",
+  "https://account.ring.com/account/subscription", "https://account.tidal.com/subscription",
+]);
+export function validateA6IntegrationSuccessorWindow(value) {
+  dataObject(value, [...KEYS, "integrationPredecessor", "stopRuleSha256"]);
+  const predecessor = value.integrationPredecessor;
+  dataObject(predecessor, ["windowId", "recordSha256", "journalPrefixBytes", "journalPrefixSha256", "remainingTargetSetSha256"]);
+  if (value.stopRuleSha256 !== A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256 || value.schemaVersion !== 3 || value.approvalDecision !== A6_INTEGRATION_SUCCESSOR_DECISION
+    || value.baselineLines !== 902 || value.baselineStarts !== 902 || !validHash(value.baselineSha256)
+    || !validWindowId(predecessor.windowId) || predecessor.windowId === value.windowId
+    || !validHash(predecessor.recordSha256) || !validHash(predecessor.journalPrefixSha256)
+    || !validHash(predecessor.remainingTargetSetSha256) || !Number.isSafeInteger(predecessor.journalPrefixBytes)
+    || predecessor.journalPrefixBytes < 1 || predecessor.journalPrefixBytes > 2 * 1024 * 1024
+    || !exactData(value.phaseMaxima, { integration: 219, registrationOnePay: 0, registrationPayPal: 0,
+      anchor: 0, scoped: 0, scopedGroups: [0, 0] })) fail("integration_successor_binding_invalid");
+  const { integrationPredecessor: _predecessor, stopRuleSha256: _stop, ...legacy } = value;
+  validateA6ProspectiveAcquisitionWindow({ ...legacy, schemaVersion: 1, approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
+    baselineLines: 884, baselineStarts: 884, baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256,
+    phaseMaxima: A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima });
+  return Object.freeze({ ...value, phaseMaxima: Object.freeze({ ...value.phaseMaxima, scopedGroups: Object.freeze([0, 0]) }),
+    integrationPredecessor: Object.freeze({ ...predecessor }) });
 }
