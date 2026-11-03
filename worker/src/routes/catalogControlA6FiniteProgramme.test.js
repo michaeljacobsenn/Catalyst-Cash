@@ -15,7 +15,10 @@ import { a6AuthorityControlHash, a6UnsignedAuthorityHash, verifySignedA6Authorit
 import { a6IssuancePolicyHash } from "../../../shared/a6BoundedPilotAuthority.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 import { finitePilotWindowsForTest } from "../../../scripts/test-helpers/finite-pilot-window-fixture.mjs";
-import { fixedProgrammePolicyForTest } from "../../../scripts/test-helpers/finite-pilot-policy-fixture.mjs";
+import { fixedProgrammePolicyForTest, finiteProgrammeAllocationForTest } from "../../../scripts/test-helpers/finite-pilot-policy-fixture.mjs";
+import { A6_C237_CAPACITY, A6_C237_CAPACITY_SHA256, A6_C237_PILOT_DECISION,
+  a6FinitePilotProgrammeWindows } from "../../../shared/a6FreshnessCapacity.js";
+import { C237_TRANSPORT_POLICY_SHA256 } from "../../../scripts/acquisition-prospective-transport-policy.mjs";
 import { testCaptureLivenessReport } from "../../../scripts/test-helpers/scoped-capture-liveness-fixture.mjs";
 import { A6LifecycleD1, CONTROL_TOKEN, callRoute, signingMaterial } from "./catalogControlA6AuthorityTestSupport.js";
 import { scopedCaptureLivenessReady } from "./catalogControlCaptureLiveness.js";
@@ -39,8 +42,8 @@ function memoryD1() {
   };
   return db;
 }
-async function fixture() {
-  const records = finitePilotWindowsForTest(), f = await fixedProgrammePolicyForTest({ records, sourceGroups: groups });
+async function fixture({ records = finitePilotWindowsForTest(), allocation } = {}) {
+  const f = await fixedProgrammePolicyForTest({ records, allocation, sourceGroups: groups });
   const material = await signingMaterial(), db = memoryD1();
   const env = { DB: db, CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: livenessToken };
   const pinnedKeys = { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki };
@@ -54,6 +57,38 @@ async function fixture() {
   return { ...f, records, material, db, env, pinnedKeys, post, report };
 }
 describe("fixed finite programme through Worker continuation", () => {
+  it("binds the new1278 finite capacity through real Worker issuance and successor refusal without live authority", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const baselineSha256 = "e".repeat(64);
+    const first = finitePilotWindowsForTest({ baselineLines: 1139, baselineStarts: 1139, baselineSha256 })[0];
+    const records = a6FinitePilotProgrammeWindows({ ...first, schemaVersion: 6,
+      approvalDecision: A6_C237_PILOT_DECISION, transportPolicySha256: C237_TRANSPORT_POLICY_SHA256,
+      capacityPolicySha256: A6_C237_CAPACITY_SHA256, sourceRecordSha256: "d".repeat(64), globalCeiling: 1278 });
+    const allocation = { ...finiteProgrammeAllocationForTest(records), capacity: A6_C237_CAPACITY,
+      ledgerPrefixSha256: baselineSha256, ledgerPrefixRecords: 1139, ledgerPrefixStarts: 1139,
+      globalConsumedStarts: 1139, globalCeiling: 1278, choiceARemainingStarts: 36 };
+    const f = await fixture({ records, allocation });
+    vi.setSystemTime(new Date(Date.parse(records[1].effectiveFrom) + 60000));
+    expect((await f.report(new Date(), "C237-TEST-bootstrap")).status).toBe(201);
+    const unsigned = await f.request(new Date()), response = await f.post(unsigned);
+    const body = await response.json(); expect(response.status, JSON.stringify(body)).toBe(201);
+    expect(body.authority.allocation).toMatchObject({ globalCeiling: 1278, futurePilotStarts: 20,
+      futureGroupStarts: [10, 10], reserveStarts: 31, acquisitionWindow: { schemaVersion: 6, operatingCeiling: 1195 } });
+    await expect(verifySignedA6Authority(body.authority, f.policy, { now: new Date(), pinnedKeys: f.pinnedKeys })).resolves.toBeTruthy();
+    const foreign = structuredClone(unsigned); foreign.allocation.globalCeiling = 1279;
+    expect((await f.post(foreign)).status).toBeGreaterThanOrEqual(400);
+    expect(f.db.issuances.size).toBe(1);
+    const serializedPolicy = JSON.stringify(f.policy);
+    vi.setSystemTime(new Date(Date.parse(records[2].effectiveFrom) + 60000));
+    const successor = await f.request(new Date(), 2, await a6UnsignedAuthorityHash(body.authority));
+    const control = await buildA6AuthorityControlRequest({ policy: f.policy, authority: body.authority,
+      now: new Date(), pinnedKeys: f.pinnedKeys, floor: { sequence: 0, controlHash: null,
+        active: { authorityId: body.authority.authorityId, authorityEpoch: 1,
+          unsignedAuthorityHash: await a6UnsignedAuthorityHash(body.authority) } }, action: "SUPERSEDE", successorAuthority: successor });
+    expect((await f.post(control, { token: CONTROL_TOKEN, routePath: "/api/admin/catalog-control/a6-authority-control",
+      rawBody: JSON.stringify({ control, successorAuthority: successor }) })).status).toBe(201);
+    expect(JSON.stringify(f.policy)).toBe(serializedPolicy);
+  });
   it("accepts bootstrap liveness and six atomic successors across seven dates under one policy, with byte-identical recovery and final revoke", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const f = await fixture(), policyBytes = JSON.stringify(f.policy), policyHash = await a6IssuancePolicyHash(f.policy);

@@ -67,10 +67,19 @@ function assertProductCompatibility(tuple) {
   if (!same(app, implementation)) {
     // Exact reviewed admission-only TEST connection. The frozen product basis is unchanged;
     // every other product entry (including its mode and inventory) must still compare equal.
-    const capacity = "shared/a6FreshnessCapacity.js";
-    if (!same(app[capacity], { mode: "100644", sha256: "72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f" })
-      || !same(implementation[capacity], { mode: "100644", sha256: "d13da6344511b8a661d0f92969f2f8317205df36e8603cb9766a668655c235cc" })
-      || !same(app, { ...implementation, [capacity]: app[capacity] })) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
+    const pairs = {
+      "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
+        "4e35e0f931e873ffde9eac51495fa8cb2a9442fd580ec756a6586e7c59534314"],
+      "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
+        "dbc95ed08cc20bc4a0b3ff88f067d8f6d71a5417c10fe225bd706d7656e9f1a6"],
+    };
+    const normalized = { ...implementation };
+    for (const [name, [before, after]] of Object.entries(pairs)) {
+      if (!same(app[name], { mode: "100644", sha256: before })
+        || !same(implementation[name], { mode: "100644", sha256: after })) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
+      normalized[name] = app[name];
+    }
+    if (!same(app, normalized)) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
   }
 }
 function normalizedOptions(options) {
