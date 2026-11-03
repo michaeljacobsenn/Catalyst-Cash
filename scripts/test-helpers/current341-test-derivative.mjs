@@ -72,7 +72,10 @@ function assertProductCompatibility(tuple) {
         "4e35e0f931e873ffde9eac51495fa8cb2a9442fd580ec756a6586e7c59534314"],
       "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
         "dbc95ed08cc20bc4a0b3ff88f067d8f6d71a5417c10fe225bd706d7656e9f1a6"],
+      "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
+        "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
     };
+    // The Worker test remains exact-byte pinned too; no test-path wildcard is admitted.
     const normalized = { ...implementation };
     for (const [name, [before, after]] of Object.entries(pairs)) {
       if (!same(app[name], { mode: "100644", sha256: before })
