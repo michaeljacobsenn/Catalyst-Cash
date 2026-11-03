@@ -18,7 +18,14 @@ import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
-export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
+// Quarantined C232 integration-only adoption; never merge this active registry into the held main candidate.
+export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([
+  {
+    "recordSha256": "de6f618249550f4b046842beee527aa3c2d8aeb4d93ca42ccd5ce566ebbb3b06",
+    "approvalReceiptSha256": "c0f5e722d176cdf7068cf8bf4e820de4a039d8cdc831b18307fe43f505e4925d",
+    "consumerSha256": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40"
+  }
+]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item)

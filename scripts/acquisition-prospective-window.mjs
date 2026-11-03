@@ -12,7 +12,46 @@ import { a6PilotScope, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, validateProspectiveTransportHop,
   validateProspectiveWindowTransportBinding } from "./acquisition-prospective-transport-policy.mjs";
 
-export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([]);
+// Quarantined C232 integration-only adoption; never merge this active registry into the held main candidate.
+export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([
+  {
+    "schemaVersion": 1,
+    "type": "a6-prospective-acquisition-window-record",
+    "windowId": "approved-prospective-freshness-window-C232-20261103T142511696Z",
+    "approvalDecision": "AUTHORIZE_EXACT_884_TO_1133_WINDOW_AND_SOURCE_SCOPE",
+    "approvalReference": "Direct user in Codex thread01a11946-1edd-7e03-8e23-7d8f29d8f7f0 message msg_01a1a1cc-bc10-7441-9210-90669ad5f4fb at 2026-11-03T14:25:11.696Z: Proceed as you advise. Exact C232 proposal SHA256 8b4aecdcf8e63fed6c74689614a5e5adfe5874eef8aea5924c44b178ee06f882. Integration-only237STARTs; other12held; whole-window403/429 stop.",
+    "approvalReceiptSha256": "c0f5e722d176cdf7068cf8bf4e820de4a039d8cdc831b18307fe43f505e4925d",
+    "approvedAt": "2026-11-03T14:25:11.696Z",
+    "effectiveFrom": "2026-11-03T14:25:11.696Z",
+    "expiresAt": "2026-11-04T14:25:11.696Z",
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineLines": 884,
+    "baselineStarts": 884,
+    "baselineSha256": "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd",
+    "baselineProgrammeStarts": 0,
+    "sourceIntakeSha256": "ed85cf399837e5e2b760bce256d14670787c5218268e7805ab9e397f9261faf0",
+    "cancellationUrlSetSha256": "42ee079c11cde638ec85cb29abc6c0a0a39800d0ec74891f6139718057c0cca0",
+    "transportPolicySha256": "03852f94113ac06ea24baebadd7bd3f5f74cad28b2c8664f8b7fdbfb1806a7e2",
+    "operatingCeilingBefore": 913,
+    "operatingCeiling": 1133,
+    "globalCeiling": 1250,
+    "reservationStarts": 103,
+    "programmeStarts": 72,
+    "reserveStarts": 31,
+    "scope": "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
+    "phaseMaxima": {
+      "integration": 237,
+      "registrationOnePay": 2,
+      "registrationPayPal": 2,
+      "anchor": 4,
+      "scoped": 4,
+      "scopedGroups": [
+        2,
+        2
+      ]
+    }
+  }
+]);
 export const PROSPECTIVE_WINDOW_LAPSE_SUFFIX = ".prospective-window-lapses.jsonl";
 const fail = (code, detail) => { throw Object.assign(new Error("prospective window: " + detail), { code }); };
 const invalid = detail => fail("ACQUISITION_WINDOW_INVALID", detail);
