@@ -21,7 +21,14 @@ import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-a
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
-export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([
+  {
+    "recordSha256": "9ad484043d4060ca0a23b763c8899878e6bbdc8c0126b7612912f326c9c229ad",
+    "approvalReceiptSha256": "7d353e2afd38ed51280d70f10b1e483a4ac6898cd714bd484f352b77c35e23d0",
+    "diagnosticPolicySha256": "c5163f5a5cfdf27dcb29cb289cc3e9952c683f383252cd9707c77f15c03351c3",
+    "consumerSha256": "f9e1f78e399237d8e53f9cc06242c532a972f4d6f78d3fb95eb726a8ec08e54c"
+  }
+]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item)
