@@ -1,5 +1,6 @@
 // Reconstructed current341 basis only. No source acquisition, signing, selection or live authority.
 import fs from "node:fs";
+import { A6_C237_CAPACITY } from "../shared/a6FreshnessCapacity.js";
 import { types } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -149,6 +150,14 @@ export async function validateCurrent341OperationalBasis(bytes, { frozenRoot, ma
 // preparation binds it to today's exact source/package and actual ledger prefix;
 // it issues no grant, source proof, signature, selection, claim or activation.
 export const CURRENT341_ADMISSION_PREPARATION_BUILDER = "option-b-current-inventory-admission-preparation/v2";
+// Factual closeout binding only. Never a source/adoption registry or an active capacity grant.
+const ACCEPTED_C237_SOURCE_CLOSEOUT = Object.freeze({
+  file: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C237-ACTUAL-SOURCE-OUTCOME-RECONCILIATION.json",
+  sha256: "bb5d4a01ff3f9fd438c036981390c0ccabbc72bca43544424ce8e1a56138d040",
+  adoptionFile: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C237-POPULATED-SOURCE-ADOPTION.json",
+  adoptionSha256: "7f17a92c7ec1dbcea02d7a136382fd9ebf7bdb0f0436d93d2f6bbebb1d0bbb04",
+  sourceRecordSha256: "f3d42382e4342b9eab0bffa94452cf17635253ea5b480d63750a6815d05fb507",
+});
 const ACCEPTED_CURRENT341_BASIS = Object.freeze({
   commit: "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
   manifestSha256: "bdd8e43dc98a114d6bbb0e7ebbef02ce17430a47c430c9158e5d314ba13c00fd",
@@ -189,6 +198,69 @@ function admissionPrefix(bytes, starts) {
   }
   return bytes.subarray(0, end);
 }
+const productionAdmissionReceipts = new WeakMap();
+function assertAdmissionProductCompatibility(tuple) {
+  const isProduct = name => /^(src|shared|worker)\//u.test(name)
+    || ["public/data/catalog.json", "catalog/maintenance-surface-registry.json",
+      "catalog/surface-contract.json", "catalog/typed-record-adapter-pins.json"].includes(name);
+  const app = Object.fromEntries(Object.entries(tuple.application.files).filter(([name]) => isProduct(name)));
+  const implementation = Object.fromEntries(Object.entries(tuple.implementation.files).filter(([name]) => isProduct(name)));
+  const pairs = {
+    "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
+      "4e35e0f931e873ffde9eac51495fa8cb2a9442fd580ec756a6586e7c59534314"],
+    "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
+      "dbc95ed08cc20bc4a0b3ff88f067d8f6d71a5417c10fe225bd706d7656e9f1a6"],
+    "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
+      "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
+  };
+  const normalized = { ...implementation };
+  for (const [name, [before, after]] of Object.entries(pairs)) {
+    if (!same(app[name], { mode: "100644", sha256: before })
+      || !same(implementation[name], { mode: "100644", sha256: after })) fail("ADMISSION_EXACT_PRODUCT_PAIR_CHANGED");
+    normalized[name] = app[name];
+  }
+  if (!same(app, normalized)) fail("ADMISSION_OTHER_PRODUCT_BYTES_CHANGED");
+}
+/** Only an in-process receipt from complete genuine reconstruction permits these exact product pairs. */
+export function verifyCurrent341ProductionCompatibility({ receipt, manifest, checkout, implementation }) {
+  const bound = productionAdmissionReceipts.get(receipt);
+  if (!bound || bound.manifestDigest !== manifest?.manifestDigest || bound.manifestCanonical !== sha256Canonical(manifest)
+    || bound.applicationRoot !== checkout
+    || implementation !== ROOT || manifest.testDerivation !== undefined) fail("ADMISSION_RECONSTRUCTION_RECEIPT_REQUIRED");
+  verifyExactTuple({ tuple: bound.tuple, applicationRoot: checkout, implementationRoot: ROOT, runtimeRoot: bound.runtimeRoot });
+  assertAdmissionProductCompatibility(bound.tuple);
+  return Object.freeze({ productBytesCompatible: true, exactAdmissionPairs: 3, operationalAuthorization: false });
+}
+function acceptedSourceCloseout() {
+  const pin = ACCEPTED_C237_SOURCE_CLOSEOUT;
+  if (typeof pin.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(pin.sha256)) fail("ADMISSION_SOURCE_CLOSEOUT_HELD");
+  const proofBytes = admissionBytes(pin.file), adoptionBytes = admissionBytes(pin.adoptionFile);
+  if (sha256Bytes(proofBytes) !== pin.sha256 || sha256Bytes(adoptionBytes) !== pin.adoptionSha256)
+    fail("ADMISSION_SOURCE_CLOSEOUT_CHANGED");
+  const proof = JSON.parse(proofBytes), adoption = JSON.parse(adoptionBytes);
+  // Exact final public-safe root reconciliation shape is fixed at completion, never caller data.
+  return { proof, proofBytes, adoptionBytes, records: adoption.records, pin };
+}
+async function currentSourceAccounting(ledgerPath, recordedBaseline, preparedAt) {
+  const closeout = acceptedSourceCloseout();
+  const ledger = admissionBytes(ledgerPath), journalPath = ledgerPath + ".prospective-integration-attempts.jsonl";
+  const journal = admissionBytes(journalPath), rows = ledger.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const actual = closeout.proof.actualPrefix;
+  if (!actual || !Number.isSafeInteger(actual.starts) || actual.starts < 913 || actual.starts > 1139
+    || actual.programmeStarts !== 0 || actual.allRequestsSettled !== true
+    || ledger.length !== actual.ledgerBytes || sha256Bytes(ledger) !== actual.ledgerSha256
+    || journal.length !== actual.journalBytes || sha256Bytes(journal) !== actual.journalSha256
+    || ledger.at(-1) !== 10 || rows.length !== actual.starts || rows.some(row => row.type !== "START")
+    || (recordedBaseline !== null && recordedBaseline !== actual.starts)
+    || typeof closeout.proof.completedAt !== "string" || !Number.isFinite(Date.parse(closeout.proof.completedAt)) || Date.parse(closeout.proof.completedAt) > Date.parse(preparedAt))
+    fail("ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED");
+  const { inspectSettledCapacitySourceHistory } = await import("./acquisition-prospective-integration.mjs");
+  const settled = inspectSettledCapacitySourceHistory(closeout.records, ledger, journalPath);
+  if (settled.recordSha256 !== closeout.pin.sourceRecordSha256 || settled.starts !== actual.starts
+    || settled.programmeStarts !== 0 || actual.starts + 56 > A6_C237_CAPACITY.operatingCeiling)
+    fail("ADMISSION_SOURCE_CLOSEOUT_HISTORY_CHANGED");
+  return { closeout, ledger, journal, journalPath, rows, starts: actual.starts, settled };
+}
 async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, runtimeRoot, preparedAt }, recordedBaseline = null) {
   if (!isCanonicalIso(preparedAt) || Date.parse(preparedAt) > Date.now()) fail("ADMISSION_TIME_REFUSED");
   const retainedBytes = admissionBytes(basisManifestFile, 256 * 1024), retained = JSON.parse(retainedBytes);
@@ -204,26 +276,33 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
   if (tuple.application.commit !== ACCEPTED_CURRENT341_BASIS.commit
     || tuple.application.tree !== retained.applicationSnapshot.sourceTree
     || tuple.application.digest !== retained.applicationSnapshot.sourceDigest) fail("ADMISSION_APPLICATION_CHANGED");
+  assertAdmissionProductCompatibility(tuple);
   const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
   const packaged = await readK1ProductionFullPackage(runtimeRoot, { exactTuple: tuple, applicationRoot });
   const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
-  const { verifyLedgerBaseline } = await import("./option-b-pilot-package-successor.mjs");
   if (retained.accounting.ledgerPath !== APPROVED_ACQUISITION_LEDGER) fail("ADMISSION_LEDGER_SUBSTITUTED");
-  const ledger = admissionBytes(APPROVED_ACQUISITION_LEDGER), rows = ledger.toString("utf8").trimEnd().split("\n").map(JSON.parse);
-  if (ledger.at(-1) !== 10 || rows.some(row => row.type !== "START") || rows.length < 884 || rows.length > 913)
-    fail("ADMISSION_LEDGER_REFUSED");
+  const source = await currentSourceAccounting(APPROVED_ACQUISITION_LEDGER, recordedBaseline, preparedAt);
+  const { ledger, starts } = source;
+  const observationBinding = source.closeout.proof.publicObservation;
+  if (!observationBinding || typeof observationBinding.sha256 !== "string"
+    || !/^[a-f0-9]{64}$/u.test(observationBinding.sha256)) fail("ADMISSION_SOURCE_OBSERVATION_BINDING_REQUIRED");
+  const observationBytes = admissionBytes(observationBinding.file);
+  if (sha256Bytes(observationBytes) !== observationBinding.sha256) fail("ADMISSION_SOURCE_OBSERVATION_CHANGED");
   const full884 = admissionPrefix(ledger, 884);
   if (full884.length !== retained.accounting.baselineLedgerBytes
     || sha256Bytes(full884) !== retained.accounting.baselineLedgerHash) fail("ADMISSION_FULL884_PREFIX_CHANGED");
-  const starts = recordedBaseline ?? rows.length, prefix = admissionPrefix(ledger, starts);
-  const state = verifyLedgerBaseline({ starts, prefixSha256: sha256Bytes(prefix), ledgerPath: APPROVED_ACQUISITION_LEDGER });
-  // The generic reader's historical600 grant is not an effective grant at884.
-  // Only its complete actual accounting is consumed; independent current authority remains mandatory.
-  if (state.starts !== rows.length || state.starts - starts > retained.accounting.maximumPilotStarts
-    || starts + retained.accounting.maximumPilotStarts > 913) fail("ADMISSION_LEDGER_ENVELOPE_REFUSED");
+  const prefix = admissionPrefix(ledger, starts);
+  if (retained.accounting.maximumPilotStarts !== 10 || starts + retained.accounting.maximumPilotStarts > 1195)
+    fail("ADMISSION_LEDGER_ENVELOPE_REFUSED");
   const catalogBytes = read("public/data/catalog.json"), plan = await buildCatalogRecordWatchPlan({ root: ROOT, generatedAt: preparedAt });
   if (sha256Bytes(catalogBytes) !== retained.inputs.catalogSha256) fail("ADMISSION_CATALOG_CHANGED");
-  const reconciled = reconcileCurrent341Records({ catalog: JSON.parse(catalogBytes), plan, foundation: retained });
+  const catalog = JSON.parse(catalogBytes);
+  const { validateObservationArtifact, groupCancellationLinks } = await import("./catalog-cancellation-link-audit.mjs");
+  const observations = JSON.parse(observationBytes);
+  const sourceObservationShape = validateObservationArtifact(observations, catalog.CANCELLATION_LINKS,
+    groupCancellationLinks(catalog.CANCELLATION_LINKS), { requireComplete: true });
+  if (sourceObservationShape.errors.length) fail("ADMISSION_SOURCE_OBSERVATION_SHAPE_CHANGED");
+  const reconciled = reconcileCurrent341Records({ catalog, plan, foundation: retained });
   const runtimeInputs = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS).map(([runtimeFile, sourceFile]) => {
     const expected = sha256Bytes(executableInputSourceBytes(runtimeFile, read(sourceFile)));
     if (sha256Bytes(admissionBytes(path.join(runtimeRoot, runtimeFile))) !== expected) fail("ADMISSION_RUNTIME_INPUT_CHANGED");
@@ -233,6 +312,13 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
   Object.assign(body, {
     preparedAt, deliveryTarget: "LOCAL_SUPERVISED_PILOT_ADMISSION",
     selectedRecords: reconciled.selectedRecords, sourceGroups: reconciled.sourceGroups,
+    sourceCloseout: { proofFile: source.closeout.pin.file, proofSha256: source.closeout.pin.sha256,
+      adoptionFileSha256: source.closeout.pin.adoptionSha256, sourceRecordSha256: source.settled.recordSha256,
+      ledgerSha256: sha256Bytes(ledger), ledgerBytes: ledger.length, journalSha256: sha256Bytes(source.journal),
+      journalBytes: source.journal.length, closure: source.settled.closure,
+      sourceStarts: source.settled.sourceStarts, settledTargets: source.settled.settledTargets,
+      publicObservationFile: observationBinding.file, publicObservationSha256: observationBinding.sha256,
+      sourceHttpHealthIsPilotPublicationProof: false },
     admissionBasis: { manifestFile: basisManifestFile, manifestSha256: ACCEPTED_CURRENT341_BASIS.manifestSha256,
       manifestDigest: ACCEPTED_CURRENT341_BASIS.manifestDigest, domain: "RETAINED_INACTIVE_RECONCILIATION_NOT_CURRENT_SOURCE_PROOF" },
     executionPreparation: { runtimeRootHash: packaged.runtimeRootHash, observationProtocolHash: packaged.observationProtocolHash,
@@ -241,8 +327,13 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
       currentSelectedRecordsHash: sha256Canonical(reconciled.selectedRecords), sourceGroupsHash: sha256Canonical(reconciled.sourceGroups) },
     accounting: { ...body.accounting, baselineStarts: starts, baselineLedgerHash: sha256Bytes(prefix), baselineLedgerBytes: prefix.length,
       fullCurrentUsage: { ...body.accounting.fullCurrentUsage, domain: "ACTUAL_LEDGER_PREFIX_AT_PREPARATION_NO_GRANT_RESOLUTION",
-        starts, bytes: prefix.length, sha256: sha256Bytes(prefix) }, operatingCeiling: 913,
-      operatingCeilingStatus: "EXISTING_CEILING_NOT_ACTIVE_SOURCE_PERMISSION" },
+        starts, bytes: prefix.length, sha256: sha256Bytes(prefix) }, operatingCeiling: 1195,
+      operatingCeilingStatus: "INACTIVE_1278_POLICY_NOT_ACTIVE_PILOT_PERMISSION",
+      inactiveFiniteProgrammeEnvelope: { schemaVersion: 1, state: "INACTIVE_NO_APPROVAL_OR_WINDOW_DATES",
+        windows: 8, maximumStarts: 56, maximumGeneralStarts: 36, maximumScopedStarts: 20,
+        maximumScopedGroupStarts: [10, 10], maximumPostProgrammeStarts: starts + 56,
+        globalCeiling: 1278, generalCeiling: 1175, reservationStarts: 103,
+        programmeReservation: 72, safetyReservation: 31, authorizedStarts: 0 } },
     localMaintenanceTuple: exactTupleReference(tuple),
     inputs: { ...body.inputs, executableWatcherInputs: runtimeInputs,
       executableWatcherPatchSha256: sha256Bytes(read("scripts/runtime-patches/bounded-executable.patch")),
@@ -250,6 +341,10 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
   });
   verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot });
   if (!admissionBytes(APPROVED_ACQUISITION_LEDGER).equals(ledger)
+    || !admissionBytes(source.journalPath).equals(source.journal)
+    || !admissionBytes(source.closeout.pin.file).equals(source.closeout.proofBytes)
+    || !admissionBytes(source.closeout.pin.adoptionFile).equals(source.closeout.adoptionBytes)
+    || !admissionBytes(observationBinding.file).equals(observationBytes)
     || !admissionBytes(basisManifestFile).equals(retainedBytes) || !read("public/data/catalog.json").equals(catalogBytes))
     fail("ADMISSION_INPUT_CHANGED_DURING_BUILD");
   return serialize(body);
@@ -274,6 +369,10 @@ export async function validateCurrent341AdmissionPreparation(input) {
   const rebuilt = await rebuildCurrent341Admission({ basisManifestFile: manifest.admissionBasis.manifestFile,
     applicationRoot: data.applicationRoot, runtimeRoot: data.runtimeRoot, preparedAt: manifest.preparedAt }, manifest.accounting.baselineStarts);
   if (!rebuilt.equals(bytes)) fail("ADMISSION_RECONSTRUCTION_MISMATCH");
-  return Object.freeze({ type: "verified-current341-inactive-admission-preparation", manifestDigest: manifest.manifestDigest,
+  const receipt = Object.freeze({ type: "verified-current341-inactive-admission-preparation", manifestDigest: manifest.manifestDigest,
     recordDenominator: 341, authorizedStarts: 0, operationalAuthorization: false, executionAuthority: false });
+  const tuple = JSON.parse(admissionBytes(path.join(data.runtimeRoot, "lib/local-maintenance-inputs.json")));
+  productionAdmissionReceipts.set(receipt, { manifestDigest: manifest.manifestDigest, manifestCanonical: sha256Canonical(manifest), applicationRoot: data.applicationRoot,
+    runtimeRoot: data.runtimeRoot, tuple });
+  return receipt;
 }

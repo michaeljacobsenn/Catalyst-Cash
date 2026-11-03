@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { originalFullMechanicalInput, ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
 const HASH = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -24,6 +25,7 @@ const CLOSURE = Object.freeze({
   "freshness-k1-original-full-mechanics.mjs": "freshness-k1-original-full-mechanics.mjs",
   "freshness-k1-original-full-input-contract.mjs": "freshness-k1-original-full-input-contract.mjs",
   "freshness-exact-tuple.mjs": "freshness-exact-tuple.mjs",
+  "executable-runtime-inputs.mjs": "executable-runtime-inputs.mjs",
   "catalog-maintenance-adapter-contracts.mjs": "catalog-maintenance-adapter-contracts.mjs",
 });
 const SCOPED_ENTRY = "tools/run-bounded-pilot.mjs";
@@ -129,12 +131,23 @@ async function integrity(root) {
   if (HASH(verifier) !== VERIFIER) refused();
   return import("data:text/javascript;base64," + verifier.toString("base64"));
 }
-function expectedModules(root) {
+function currentExecutableModules(tuple, runtimeRoot = null) {
+  const modules = [];
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const basisPath = "lib/k1-current-executable-basis/" + sourceFile;
+    const value = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, sourceFile)) : bytes(runtimeRoot, basisPath);
+    const sourceTuple = JSON.parse(tuple.bytes);
+    if (HASH(value) !== sourceTuple.implementation.files[sourceFile]?.sha256) refused();
+    modules.push({ path: basisPath, bytes: value }, { path: runtimeFile, bytes: executableInputSourceBytes(runtimeFile, value) });
+  }
+  return modules;
+}
+function expectedModules(root, tuple) {
   return [...TRANSFORMED_INPUTS.flatMap(relative => {
     const original = bytes(root, "lib/k1-original-full-basis/" + relative);
     return [{ path: relative, bytes: transform(relative, original) },
       { path: "lib/k1-original-full-basis/" + relative, bytes: original }];
-  }), ...closure()];
+  }), ...closure(), ...(fs.existsSync(path.join(root, "lib/k1-current-executable-basis")) ? currentExecutableModules(tuple, root) : [])];
 }
 /** Read-only full-manifest and fixed source/import/protocol verification. No supplied callbacks or authority. */
 export async function readK1ProductionFullPackage(runtimeRoot, binding = null) {
@@ -150,7 +163,7 @@ export async function readK1ProductionFullPackage(runtimeRoot, binding = null) {
     || original.hashAlgorithm !== "SHA-256" || Object.keys(original).join() !== "schemaVersion,runtimeVersion,hashAlgorithm,fileCount,files,rootHash") refused();
   const tuple = tupleInput(bytes(runtimeRoot, TUPLE));
   if (binding !== null) configuredTuple(binding, runtimeRoot);
-  const modules = expectedModules(runtimeRoot), expected = protocol(original, modules, tuple);
+  const modules = expectedModules(runtimeRoot, tuple), expected = protocol(original, modules, tuple);
   if (JSON.stringify(manifest) !== JSON.stringify(expected)) refused();
   const expectedFiles = new Map(original.files.map(item => [item.path, item]));
   expectedFiles.set(TUPLE, { path: TUPLE, byteLength: tuple.bytes.length, sha256: HASH(tuple.bytes) });
@@ -186,7 +199,7 @@ export async function prepareK1ProductionFullPackage(options) {
     const original = bytes(source, relative);
     return [{ path: relative, bytes: transform(relative, original) },
       { path: "lib/k1-original-full-basis/" + relative, bytes: original }];
-  }).concat(closure());
+  }).concat(closure(), binding ? currentExecutableModules(tuple) : []);
   fs.mkdirSync(output, { mode: 0o700 }); fs.mkdirSync(runtimeRoot, { mode: 0o700 });
   const write = (relative, value) => {
     const target = path.join(runtimeRoot, relative);

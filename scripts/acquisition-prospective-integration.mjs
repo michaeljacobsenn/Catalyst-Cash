@@ -766,3 +766,24 @@ export function createTestMaxDiagnosticCapture(services, input) {
   if (initialUrl !== A6_MAX_DIAGNOSTIC_POLICY.initialUrl) refuse("diagnostic fixed Max URL only");
   return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
 }
+
+/** Read-only settled source closeout inspection. Creates no permit, grant, lapse or START.
+ * The production admission builder pins the complete accepted ledger/journal bytes separately.
+ */
+export function inspectSettledCapacitySourceHistory(records, ledgerBytes, journalPath) {
+  if (!Array.isArray(records) || records.length !== 4 || records[3]?.schemaVersion !== 5)
+    refuse("exact four-record capacity source history required");
+  const selected = records[3], history = inspectProspectiveWindowStartHistory(selected, ledgerBytes,
+    APPROVED_ACQUISITION_LEDGER, records);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+  const state = journalState(journalPath, { window: selected, windows: records }, rows);
+  if (state.pending || [...state.claims.values()].some(claim => !claim.done || claim.phase !== "integration"
+    || !Number.isInteger(claim.settlement?.status) || claim.settlement.status < 100)) refuse("source closeout settlement unresolved");
+  const sourceClaims = [...state.claims.values()].filter(claim => claim.windowId === selected.windowId);
+  if (!state.stopped && sourceClaims.length !== 123) refuse("source window not terminal or completely settled");
+  return Object.freeze({ type: "settled-capacity-source-history", recordSha256: digest(canonical(selected)),
+    starts: rows.length, sourceStarts: history.starts, requests: state.requests.length,
+    settledTargets: state.claims.size, sourceSettledTargets: sourceClaims.length,
+    closure: state.stopped ? "DURABLY_STOPPED" : "ALL_123_TARGETS_SETTLED",
+    programmeStarts: history.cumulativeScopedStarts, executionAuthority: false });
+}
