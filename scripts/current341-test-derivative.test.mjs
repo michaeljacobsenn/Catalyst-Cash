@@ -253,3 +253,19 @@ it("bootstrap rejects accessor and proxy owner pins without invoking hooks", asy
 });
 // The three former host-Vitest pair/claim graph cases are qualified only by the fixed
 // SOURCE child in current341-scoped-gate.test.mjs; failed 6904 receipts remain historical.
+
+mountedIt.each(["capacity", "neighbor-product", "foreign-application"])(
+  "exact derivative path refuses repaired tuple with %s substitution", async fault => {
+    const exactTuple = structuredClone(options.exactTuple);
+    if (fault === "capacity") exactTuple.implementation.files["shared/a6FreshnessCapacity.js"].sha256 = "f".repeat(64);
+    if (fault === "neighbor-product") exactTuple.implementation.files["shared/a6PilotAllocation.js"].sha256 = "f".repeat(64);
+    if (fault === "foreign-application") exactTuple.application.commit = exactTuple.implementation.commit;
+    for (const side of ["application", "implementation"]) {
+      const { digest: _digest, ...body } = exactTuple[side]; exactTuple[side].digest = sha256Canonical(body);
+    }
+    const { digest: _digest, ...body } = exactTuple; exactTuple.digest = sha256Canonical(body);
+    await assert.rejects(buildCurrent341TestDerivative({ ...options, exactTuple }),
+      /INPUT_CLOSURE_MISMATCH|EXACT_COMMIT_REQUIRED|APPLICATION_BASIS_CHANGED/);
+    assert.deepEqual(fs.readFileSync(options.basisManifestFile), basisBefore[0]);
+    assert.deepEqual(fs.readFileSync(options.basisTupleFile), basisBefore[1]);
+  });

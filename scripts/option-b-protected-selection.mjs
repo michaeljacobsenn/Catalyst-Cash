@@ -207,9 +207,10 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
       || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
       || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
   }
+  let inactiveAdmission = null;
   if (production && manifest.preparationQualification?.builder === CURRENT341_ADMISSION_BUILDER) {
     const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
-    await validateCurrent341AdmissionPreparation({ bytes: readRegular(manifestFile), applicationRoot: frozenApp, runtimeRoot: candidateRoot });
+    inactiveAdmission = await validateCurrent341AdmissionPreparation({ bytes: readRegular(manifestFile), applicationRoot: frozenApp, runtimeRoot: candidateRoot });
   } else if (manifest.preparationQualification?.builder !== undefined) {
     // After the pin comparison above (which refuses a self-consistent manifest with an unpinned input on its own), a
     // successor manifest is re-validated from its recorded inputs: its ledger baseline against the approved ledger,
@@ -218,13 +219,17 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
     const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
     try { await validateSuccessorPilotManifest(manifest); } catch (error) { fail('SUCCESSOR_MANIFEST_UNVERIFIED: ' + (error?.code || error?.message)); }
   }
-  const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY });
+  const app = verifyFrozenPilotApplication({ checkout: frozenApp, manifest, implementation: REPOSITORY, inactiveAdmission });
   const prior = await verifyRuntime(priorRuntime, PRIOR_ROOT);
   const fullBytes = readRegular(fullPlist), full = parsePlist(fullBytes);
   if (hash(fullBytes) !== QUALIFIED_FULL_PLIST_HASH) fail('FULL_CONFIG_HASH_MISMATCH');
   validateFullConfiguration(full, prior.root);
   const dependencies = Object.fromEntries(['scripts/option-b-current-inventory-operational.mjs', 'scripts/freshness-k1-production-full-package.mjs', 'scripts/freshness-k1-production-full-observer.mjs', 'scripts/freshness-k1-production-scoped-observer.mjs', 'scripts/freshness-k1-production-scoped-preload.mjs', 'scripts/freshness-k1-production-observer-route.mjs', 'scripts/freshness-k1-production-registration-observer.mjs', 'scripts/freshness-k1-original-full-mechanics.mjs', 'scripts/freshness-k1-original-full-input-contract.mjs', 'scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
     'scripts/disposable-governed-tuple.mjs', 'scripts/executable-runtime-inputs.mjs',
+    'scripts/acquisition-prospective-integration.mjs', 'scripts/acquisition-prospective-window.mjs',
+    'scripts/acquisition-prospective-transport-policy.mjs', 'scripts/acquisition-freshness-reservation.mjs',
+    'scripts/acquisition-alltrails-diagnostic-policy.mjs',
+    'shared/a6FreshnessCapacity.js', 'shared/a6PilotAllocation.js',
     'scripts/a6-authority-revocation-floor.mjs',
     'scripts/frozen-pilot-application.mjs', 'scripts/bounded-pilot-entry.mjs', 'scripts/bounded-dispatch-proof.mjs',
     'scripts/rewards-native-record-consumer-compiler.mjs', 'scripts/native-reviewed-candidate-custody.mjs',
@@ -305,12 +310,12 @@ export async function verifyExecutableSelection(directory) {
   const nativeVerifier = await verifyRecordProofNativeVerifier(path.join(directory, 'native-verifier'));
   if (body.nativeVerifier.fileCount !== nativeVerifier.fileCount) fail('NATIVE_VERIFIER_CHANGED');
   const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
-  verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY });
+  let inactiveAdmission = null;
   if (productionPackage) {
     requireReconciledOperationalPreparation(manifest);
     if (manifest.preparationQualification?.builder === CURRENT341_ADMISSION_BUILDER) {
       const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
-      await validateCurrent341AdmissionPreparation({ bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot });
+      inactiveAdmission = await validateCurrent341AdmissionPreparation({ bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot });
     } else {
       const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
       await validateSuccessorPilotManifest(manifest);
@@ -321,6 +326,7 @@ export async function verifyExecutableSelection(directory) {
         fail('EXECUTABLE_INPUT_MISMATCH');
     }
   }
+  verifyFrozenPilotApplication({ checkout: body.app.checkout, manifest, implementation: REPOSITORY, inactiveAdmission });
   return { ...doc, directory };
 }
 // The sha256 of a ledger's first `lines` lines (each with its newline), or null when it has fewer or cannot be read.

@@ -1,0 +1,470 @@
+import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
+import { gunzipSync } from "node:zlib";
+import { refreshTestCancellationObservations } from "./prospective-cancellation-refresh.mjs";
+import { validateObservationArtifact, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl } from "./catalog-cancellation-link-audit.mjs";
+import { A6_C237_SOURCE_DECISION, A6_C237_CAPACITY_SHA256, A6_C237_CAPACITY,
+  A6_C237_PILOT_DECISION, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
+import { C237_TRANSPORT_POLICY, C237_TRANSPORT_POLICY_SHA256, validateProspectiveWindowTransportHop } from "./acquisition-prospective-transport-policy.mjs";
+import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
+import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory } from "./acquisition-prospective-window.mjs";
+import * as ledgerModule from "./acquisition-grant-ledger.mjs";
+import { validateIntegrationAdoptionMetadata } from "./acquisition-prospective-integration.mjs";
+import { validateAllTrailsDiagnosticAdoption } from "./acquisition-prospective-integration.mjs";
+import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+  ALLTRAILS_DIAGNOSTIC_DECISION } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
+import { A6_INTEGRATION_SUCCESSOR_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+  A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_DECISION, A6_MAX_DIAGNOSTIC_POLICY,
+  A6_MAX_DIAGNOSTIC_POLICY_SHA256 } from "../shared/a6FreshnessCapacity.js";
+import crypto from "node:crypto";
+import dns from "node:dns";
+import fs from "node:fs";
+import https from "node:https";
+import os from "node:os";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProspectiveIntegrationCaptureUnder, createProspectiveMaxDiagnosticCaptureUnder,
+  createProspectiveAllTrailsDiagnosticCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { validateProspectiveWindowLedger } from "./acquisition-prospective-window.mjs";
+import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, PROSPECTIVE_TRANSPORT_POLICY } from "./acquisition-prospective-transport-policy.mjs";
+import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
+  A6_PROSPECTIVE_WINDOW_DECISION } from "../shared/a6FreshnessCapacity.js";
+const baseline = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
+const initialUrl = "https://account.uber.com/membership";
+const anotherUrl = "https://accounts.intuit.com/";
+const record = () => ({ schemaVersion: 1, type: A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
+  windowId: "approved-prospective-freshness-window-C96-TEST", approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
+  approvalReference: "TEST ONLY hypothetical source and operating decision, never a human approval.",
+  approvalReceiptSha256: "a".repeat(64), transportPolicySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256,
+  approvedAt: "2026-10-14T13:00:00.000Z", effectiveFrom: "2026-10-14T13:00:00.000Z", expiresAt: "2026-10-15T13:00:00.000Z",
+  ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath, baselineLines: 884, baselineStarts: 884,
+  baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256, baselineProgrammeStarts: 0,
+  sourceIntakeSha256: A6_PROSPECTIVE_WINDOW_DESIGN.sourceIntakeSha256,
+  cancellationUrlSetSha256: A6_PROSPECTIVE_WINDOW_DESIGN.cancellationUrlSetSha256,
+  operatingCeilingBefore: 913, operatingCeiling: 1133, globalCeiling: 1250, reservationStarts: 103,
+  programmeStarts: 72, reserveStarts: 31, scope: A6_FRESHNESS_CAPACITY.scope,
+  phaseMaxima: { ...A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima, scopedGroups: [2, 2] } });
+let root, ledger, journal, time, responses, seen;
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "prospective-integration-TEST-")));
+  fs.chmodSync(root, 0o700); ledger = path.join(root, "TEST-acquisition-ledger.jsonl");
+  journal = path.join(root, "TEST-integration-attempts.jsonl");
+  fs.writeFileSync(ledger, baseline, { mode: 0o600 });
+  time = Date.parse("2026-10-14T14:00:00.000Z"); responses = [{ status: 200 }]; seen = [];
+  vi.spyOn(dns.promises, "lookup").mockImplementation(async hostname => {
+    seen.push({ kind: "DNS", host: hostname, starts: readAcquisitionLedger(ledger).starts });
+    return [{ address: "8.8.8.8", family: 4 }];
+  });
+  vi.spyOn(https, "request").mockImplementation((url, options, callback) => {
+    seen.push({ kind: "HTTPS", url, method: options.method, starts: readAcquisitionLedger(ledger).starts, options });
+    const request = new EventEmitter();
+    request.end = () => queueMicrotask(() => {
+      const next = responses.shift() || { status: 200 };
+      if (next.advanceMs) time += next.advanceMs;
+      if (next.error) { request.emit("error", new Error("TEST connection failed")); return; }
+      callback({ statusCode: next.status, headers: next.location !== undefined ? { location: next.location } : {}, destroy() { seen.push({ kind: "DESTROY", receiptExists: fs.existsSync(journal + ".max-location-private.json") }); } });
+    });
+    return request;
+  });
+});
+
+// One in-memory synthetic prefix, generated through the existing original TEST issuers.
+// Never reads, serializes or exports the real1123 ledger/journal or any live grant.
+let allTrailsFixture;
+async function allTrailsWindow() {
+  if (!allTrailsFixture) {
+    await sourceWindow(); let extra = 87;
+    for (const target of C237_TRANSPORT_POLICY.targets.filter(row => row.phase === "integration")) {
+      const isAllTrails = target.initialUrl === ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl;
+      const count = !isAllTrails && extra > 0 ? 2 : 1;
+      if (count === 2) extra--;
+      responses = Array.from({ length: count }, (_, index) => ({ status: index === count - 1 ? isAllTrails ? 404 : 200 : 302,
+        location: target.initialUrl }));
+      await (await newCapture(target.initialUrl)).run();
+    }
+    expect(readAcquisitionLedger(ledger).starts).toBe(1123);
+    allTrailsFixture = { ledger: fs.readFileSync(ledger), journal: fs.readFileSync(journal),
+      maxReceipt: fs.readFileSync(journal + ".max-location-private.json"), records: structuredClone(records), time: time + 5000 };
+  } else {
+    fs.writeFileSync(ledger, allTrailsFixture.ledger, { mode: 0o600 });
+    fs.writeFileSync(journal, allTrailsFixture.journal, { mode: 0o600 });
+    fs.writeFileSync(journal + ".max-location-private.json", allTrailsFixture.maxReceipt, { mode: 0o600 });
+    records = structuredClone(allTrailsFixture.records);
+  }
+  time = allTrailsFixture.time;
+  records.push({ ...records[3], schemaVersion: 7, windowId: "approved-prospective-freshness-window-C238-GET-TEST",
+    approvalDecision: ALLTRAILS_DIAGNOSTIC_DECISION, baselineLines: 1123, baselineStarts: 1123,
+    baselineSha256: hash(allTrailsFixture.ledger), diagnosticPolicySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+    transportPolicySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+    approvedAt: new Date(time).toISOString(), effectiveFrom: new Date(time).toISOString(),
+    expiresAt: new Date(time + 3600000).toISOString(),
+    phaseMaxima: { integration: 1, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    sourcePredecessor: { windowId: records[3].windowId, recordSha256: hash(canonical(records[3])),
+      journalPrefixBytes: allTrailsFixture.journal.length, journalPrefixSha256: hash(allTrailsFixture.journal) } });
+  seen = []; responses = [];
+}
+const allTrailsCapture = changes => createProspectiveAllTrailsDiagnosticCaptureUnder({ root, records,
+  initialUrl: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl, clock: () => time, wait: async ms => { time += ms; }, ...changes });
+
+describe("C238 one exact inactive AllTrails GET suffix, disposable mocked TEST only", () => {
+  it("production remains unadopted before any operational file or DNS", async () => {
+    const open = vi.spyOn(fs, "openSync");
+    await expect(ledgerModule.createProspectiveAllTrailsDiagnosticCapture()).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+    expect(open).not.toHaveBeenCalled(); expect(seen).toEqual([]);
+  });
+  it("one GET is charged before DNS, preserves239oldrequests and stops without following private Location", async () => {
+    await allTrailsWindow(); responses = [{ status: 302, location: "/TEST_PRIVATE_ROUTE?TEST_PRIVATE_QUERY=hidden" }];
+    const capture = await allTrailsCapture(), result = await capture.run();
+    expect(result).toMatchObject({ method: "GET", status: 302, startsAdmitted: 1, redirectCount: 0,
+      actualSourceAuthority: false, stopScope: "WINDOW", finalUrl: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl });
+    expect(result.diagnostic).toMatchObject({ followed: false, safeLocation: { host: "www.alltrails.com", path: "/[REDACTED]" } });
+    expect(JSON.stringify(result)).not.toContain("TEST_PRIVATE");
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1124]);
+    expect(seen.filter(item => item.kind === "HTTPS").map(item => item.method)).toEqual(["GET"]);
+    expect(fs.readFileSync(ledger).subarray(0, allTrailsFixture.ledger.length).equals(allTrailsFixture.ledger)).toBe(true);
+    expect(fs.readFileSync(journal).subarray(0, allTrailsFixture.journal.length).equals(allTrailsFixture.journal)).toBe(true);
+    const privateReceipt = journal + ".alltrails-get-location-private.json";
+    expect(fs.statSync(privateReceipt).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(fs.readFileSync(privateReceipt)).summary.safeLocation.host).toBe("www.alltrails.com");
+    seen = []; await expect(capture.run()).rejects.toThrow(/one invocation/);
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+    const history = inspectProspectiveWindowStartHistory(records[4], fs.readFileSync(ledger), A6_FRESHNESS_CAPACITY.ledgerPath, records);
+    expect(history.windows.map(item => item.starts)).toEqual([18, 10, 1, 210, 1]);
+  }, 180000);
+  it.each([200, 404, 403, 429, 500])("truthfully settles HTTP%s without fallback or another START", async status => {
+    await allTrailsWindow(); responses = [{ status }];
+    const result = await (await allTrailsCapture()).run();
+    expect(result).toMatchObject({ method: "GET", status, startsAdmitted: 1, stopScope: "WINDOW" });
+    seen = []; await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it.each(["expiry", "long", "baseline", "journal", "prior", "method", "second-hop", "URL", "extra-record", "phase", "ceiling"])(
+    "refuses changed %s before DNS", async fault => {
+      await allTrailsWindow();
+      if (fault === "expiry") time = Date.parse(records[4].expiresAt);
+      if (fault === "long") records[4].expiresAt = new Date(time + 3600001).toISOString();
+      if (fault === "baseline") records[4].baselineSha256 = "f".repeat(64);
+      if (fault === "journal") records[4].sourcePredecessor.journalPrefixSha256 = "f".repeat(64);
+      if (fault === "prior") records[4].sourcePredecessor.recordSha256 = "f".repeat(64);
+      if (fault === "extra-record") records.push({ ...records[4], windowId: records[4].windowId + "extra" });
+      if (fault === "phase") records[4].phaseMaxima.integration = 2;
+      if (fault === "ceiling") records[4].globalCeiling = 1279;
+      if (["method", "second-hop", "URL"].includes(fault)) {
+        expect(() => validateProspectiveWindowTransportHop(records[4], { phase: "integration",
+          initialUrl: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl, url: fault === "URL" ? "https://www.alltrails.com/other" : ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl,
+          method: fault === "method" ? "HEAD" : "GET", ordinal: fault === "second-hop" ? 2 : 1 })).toThrow();
+      } else await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+      expect(seen).toEqual([]);
+    });
+  it("new adoption is exact and cannot use the old source receipt or consumer", async () => {
+    await allTrailsWindow(); const consumer = fs.readFileSync(new URL("./prospective-alltrails-get-diagnostic.mjs", import.meta.url));
+    const adoption = { recordSha256: hash(canonical(records[4])), approvalReceiptSha256: records[4].approvalReceiptSha256,
+      diagnosticPolicySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256, consumerSha256: hash(consumer) };
+    expect(validateAllTrailsDiagnosticAdoption(adoption, records[4], consumer)).toEqual({ executionAuthority: false, metadataMatches: true });
+    for (const fault of [{ ...adoption, recordSha256: hash(canonical(records[3])) },
+      { ...adoption, approvalReceiptSha256: "f".repeat(64) }, { ...adoption, consumerSha256: "f".repeat(64) }])
+      expect(() => validateAllTrailsDiagnosticAdoption(fault, records[4], consumer)).toThrow();
+    expect(seen).toEqual([]);
+  });
+  it("network uncertainty charges once and remains closed without leaking a raw error through the public runner", async () => {
+    await allTrailsWindow(); responses = [{ error: true }];
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+    seen = []; await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it("settles the charged response after expiry but never admits another GET", async () => {
+    await allTrailsWindow(); responses = [{ status: 200, advanceMs: 3600001 }];
+    expect(await (await allTrailsCapture()).run()).toMatchObject({ status: 200, startsAdmitted: 1 });
+    seen = []; await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it("retains five exact owners in the later complete eight-window metadata without granting a pilot", async () => {
+    await allTrailsWindow(); responses = [{ status: 200 }]; await (await allTrailsCapture()).run();
+    const bytes = fs.readFileSync(ledger), programme = pilotAfterSource(bytes), all = [...records, ...programme];
+    expect(validateProspectiveWindowRecords(all)).toHaveLength(13);
+    const history = inspectProspectiveWindowStartHistory(programme[0], bytes, A6_FRESHNESS_CAPACITY.ledgerPath, all);
+    expect(history.windows.slice(0, 5).map(item => item.starts)).toEqual([18, 10, 1, 210, 1]);
+    expect(history.cumulativeScopedStarts).toBe(0);
+    const changed = structuredClone(all); changed[5].programme.baselineStarts = 1123;
+    expect(() => validateProspectiveWindowRecords(changed)).toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+  });
+  it("a private receipt persistence failure consumes the request and refuses another dispatch", async () => {
+    await allTrailsWindow(); responses = [{ status: 200 }];
+    const real = fs.fsyncSync;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      if (fs.existsSync(journal + ".alltrails-get-location-private.json")
+        && fs.fstatSync(fd).ino === fs.statSync(journal + ".alltrails-get-location-private.json").ino)
+        throw new Error("TEST private diagnostic receipt write failure");
+      return real(fd);
+    });
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+    vi.restoreAllMocks(); expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true });
+});
+const input = (overrides = {}) => ({ root, record: record(), initialUrl, clock: () => time,
+  wait: async ms => { time += ms; }, ...overrides });
+const capture = overrides => createProspectiveIntegrationCaptureUnder(input(overrides));
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item) && typeof item === "object"
+  ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+
+
+let records, rootBytes, rootJournal;
+async function retainedRoot(status = 403) {
+  const old = record();
+  const counts = [3, 3, 3, 3, 2, 2, 1, 1];
+  for (const [index, url] of A6_INTEGRATION_SETTLED_TARGETS.entries()) {
+    responses = Array.from({ length: counts[index] }, (_, hop) => ({ status: hop + 1 === counts[index]
+      ? index === 7 ? status : 200 : 302, location: url }));
+    await (await capture({ initialUrl: url })).run();
+  }
+  rootBytes = fs.readFileSync(ledger); rootJournal = fs.readFileSync(journal);
+  expect(readAcquisitionLedger(ledger).starts).toBe(902);
+  time += 5000;
+  const successor = { ...old, schemaVersion: 3, windowId: "approved-prospective-freshness-window-C233-TEST",
+    approvalDecision: A6_INTEGRATION_SUCCESSOR_DECISION, approvedAt: new Date(time).toISOString(),
+    effectiveFrom: new Date(time).toISOString(), expiresAt: new Date(time + 86400000).toISOString(),
+    baselineStarts: 902, baselineLines: 902, baselineSha256: hash(rootBytes),
+    phaseMaxima: { integration: 219, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    stopRuleSha256: A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+    integrationPredecessor: { windowId: old.windowId, recordSha256: validateProspectiveWindowLedger(old, baseline, old.ledgerPath).recordSha256,
+      journalPrefixBytes: rootJournal.length, journalPrefixSha256: hash(rootJournal),
+      remainingTargetSetSha256: hash(JSON.stringify(PROSPECTIVE_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration"
+        && !A6_INTEGRATION_SETTLED_TARGETS.includes(target.initialUrl)).map(target => target.initialUrl).sort())) } };
+  records = [old, successor]; seen = []; responses = [];
+}
+const next = (url = initialUrl, changes = {}) => createProspectiveIntegrationCaptureUnder({ root, records, initialUrl: url, clock: () => time, wait: async ms => { time += ms; }, ...changes });
+
+
+const maxUrl = A6_MAX_DIAGNOSTIC_POLICY.initialUrl;
+let prefix912, journal912;
+async function retained912() {
+  await retainedRoot();
+  const urls = [initialUrl, anotherUrl, "https://admin.shopify.com/settings/billing", "https://app.dashlane.com/settings/subscription",
+    "https://app.whoop.com/account", "https://apps.apple.com/account/subscriptions", maxUrl];
+  const counts = [2, 2, 1, 1, 1, 2, 1], statuses = [200, 206, 401, 403, 403, 200, 301];
+  for (const [index, url] of urls.entries()) {
+    responses = Array.from({ length: counts[index] }, (_, hop) => ({ status: hop + 1 === counts[index] ? statuses[index] : 302,
+      location: hop + 1 === counts[index] ? index === 6 ? "https://unapproved.example/TEST" : undefined : url }));
+    await (await next(url)).run();
+  }
+  prefix912 = fs.readFileSync(ledger); journal912 = fs.readFileSync(journal);
+  expect(readAcquisitionLedger(ledger).starts).toBe(912); time += 5000;
+  const { integrationPredecessor: _prior, stopRuleSha256: _stop, ...base } = records[1];
+  records.push({ ...base, schemaVersion: 4, windowId: "approved-prospective-freshness-window-C234-TEST",
+    approvalDecision: A6_MAX_DIAGNOSTIC_DECISION, baselineLines: 912, baselineStarts: 912, baselineSha256: hash(prefix912),
+    approvedAt: new Date(time).toISOString(), effectiveFrom: new Date(time).toISOString(), expiresAt: new Date(time + 86400000).toISOString(),
+    phaseMaxima: { integration: 1, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    diagnosticPolicySha256: A6_MAX_DIAGNOSTIC_POLICY_SHA256,
+    diagnosticPredecessor: { windowId: records[1].windowId, recordSha256: validateProspectiveWindowLedger(records[1], prefix912, records[1].ledgerPath).recordSha256,
+      journalPrefixBytes: journal912.length, journalPrefixSha256: hash(journal912) } });
+  seen = []; responses = [];
+}
+const diagnosticInput = () => ({ root, records, initialUrl: maxUrl, clock: () => time, wait: async ms => { time += ms; } });
+const diagnostic = changes => createProspectiveMaxDiagnosticCaptureUnder({ ...diagnosticInput(), ...changes });
+
+
+let source913, journal913;
+async function sourceWindow() {
+  await retained912(); responses = [{ status: 301, location: "https://www.hbomax.com/TEST-only-private-path?TEST_QUERY=private" }];
+  await (await diagnostic()).run(); source913 = fs.readFileSync(ledger); journal913 = fs.readFileSync(journal); time += 5000;
+  const { diagnosticPredecessor: _prior, diagnosticPolicySha256: _policy, ...base } = records[2];
+  records.push({ ...base, schemaVersion: 5, windowId: "approved-prospective-freshness-window-C237-SOURCE-TEST",
+    approvalDecision: A6_C237_SOURCE_DECISION, transportPolicySha256: C237_TRANSPORT_POLICY_SHA256,
+    baselineLines: 913, baselineStarts: 913, baselineSha256: hash(source913), globalCeiling: 1278, operatingCeiling: 1195,
+    approvedAt: new Date(time).toISOString(), effectiveFrom: new Date(time).toISOString(), expiresAt: new Date(time + 3600000).toISOString(),
+    phaseMaxima: { integration: 226, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    capacityPolicySha256: A6_C237_CAPACITY_SHA256, stopRuleSha256: A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+    sourcePredecessor: { windowId: records[2].windowId, recordSha256: validateProspectiveWindowLedger(records[2], source913, records[2].ledgerPath).recordSha256,
+      journalPrefixBytes: journal913.length, journalPrefixSha256: hash(journal913) } });
+  seen = []; responses = [];
+}
+const newCapture = (url = "https://care.siriusxm.com/") => createProspectiveIntegrationCaptureUnder({ ...diagnosticInput(), initialUrl: url });
+function pilotAfterSource(bytes = fs.readFileSync(ledger)) {
+  const count = readAcquisitionLedger(ledger).starts;
+  const old = finitePilotWindowsForTest({ baselineLines: count, baselineStarts: count, baselineSha256: hash(bytes) })[0];
+  return a6FinitePilotProgrammeWindows({ ...old, schemaVersion: 6, approvalDecision: A6_C237_PILOT_DECISION,
+    transportPolicySha256: C237_TRANSPORT_POLICY_SHA256, capacityPolicySha256: A6_C237_CAPACITY_SHA256,
+    sourceRecordSha256: validateProspectiveWindowLedger(records[3], bytes, old.ledgerPath).recordSha256,
+    operatingCeiling: count + 56, globalCeiling: 1278 });
+}
+describe("C237 exact inactive913source/capacity/transport owning-record connection", () => {
+  it("production remains held without file or DNS access", async () => {
+    const open = vi.spyOn(fs, "openSync");
+    await expect(ledgerModule.createProspectiveIntegrationCapture({ initialUrl: maxUrl })).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+    expect(open).not.toHaveBeenCalled(); expect(seen).toEqual([]);
+  });
+  it("adopts only the new source consumer without renewing stopped predecessor adoptions", async () => {
+    await sourceWindow();
+    const bytes = fs.readFileSync(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
+    const source = records[3], sourceHash = hash(canonical(source));
+    const adoption = { recordSha256: sourceHash, approvalReceiptSha256: source.approvalReceiptSha256, consumerSha256: hash(bytes) };
+    expect(validateIntegrationAdoptionMetadata(records, [adoption], bytes))
+      .toEqual({ metadataMatches: true, executionAuthority: false, selectedRecordSha256: sourceHash });
+    for (const fault of [[], [{ ...adoption, recordSha256: hash(canonical(records[0])) }],
+      [{ ...adoption, approvalReceiptSha256: "f".repeat(64) }], [{ ...adoption, consumerSha256: "f".repeat(64) }], [adoption, adoption]])
+      expect(() => validateIntegrationAdoptionMetadata(records, fault, bytes)).toThrow();
+    expect(seen).toEqual([]);
+  });
+  it("preserves old29hash/STOPs and permits only the new owning Max host with private public projection", async () => {
+    await sourceWindow();
+    expect(() => validateProspectiveWindowTransportHop(records[1], { phase: "integration", initialUrl: maxUrl,
+      url: "https://www.hbomax.com/TEST-private", method: "HEAD", ordinal: 2 })).toThrow();
+    responses = [{ status: 301, location: "https://www.hbomax.com/TEST-private?TEST_QUERY=private" }, { status: 200 }];
+    const result = await (await newCapture(maxUrl)).run();
+    expect(result).toMatchObject({ status: 200, finalUrl: null, finalHost: "www.hbomax.com", startsAdmitted: 2 });
+    expect(JSON.stringify(result)).not.toContain("TEST-private"); expect(JSON.stringify(result)).not.toContain("TEST_QUERY");
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([914, 915]);
+    expect(fs.readFileSync(ledger).subarray(0, source913.length).equals(source913)).toBe(true);
+    expect(fs.readFileSync(journal).subarray(0, journal913.length).equals(journal913)).toBe(true);
+    expect(readAcquisitionLedger(ledger).records.slice(884, 913).every(row => row.acquisition.policySha256 === PROSPECTIVE_TRANSPORT_POLICY_SHA256)).toBe(true);
+    await expect((await newCapture(maxUrl)).run()).rejects.toThrow(/already attempted/);
+  });
+  it("new integration403 terminates only that target;429 and unsafe redirect remain global", async () => {
+    await sourceWindow(); responses = [{ status: 403 }]; await (await newCapture()).run();
+    responses = [{ status: 429 }]; await (await newCapture("https://central.bitdefender.com/")).run();
+    seen = []; await expect((await newCapture(maxUrl)).run()).rejects.toThrow(/stopped/); expect(seen).toEqual([]);
+  });
+  it.each(["baseline", "journal", "prior", "policy", "global", "phase", "expiry", "long", "unknown", "extra"])("refuses changed %s before DNS", async fault => {
+    await sourceWindow();
+    if (fault === "baseline") records[3].baselineSha256 = "f".repeat(64);
+    if (fault === "journal") records[3].sourcePredecessor.journalPrefixSha256 = "f".repeat(64);
+    if (fault === "prior") records[3].sourcePredecessor.recordSha256 = "f".repeat(64);
+    if (fault === "policy") records[3].transportPolicySha256 = PROSPECTIVE_TRANSPORT_POLICY_SHA256;
+    if (fault === "global") records[3].globalCeiling = 1279;
+    if (fault === "phase") records[3].phaseMaxima.integration = 227;
+    if (fault === "expiry") time = Date.parse(records[3].expiresAt);
+    if (fault === "long") records[3].expiresAt = new Date(time + 86400001).toISOString();
+    if (fault === "unknown") fs.appendFileSync(journal, "{");
+    if (fault === "extra") records.push({ ...records[3], windowId: records[3].windowId + "extra" });
+    await expect(newCapture().then(capture => capture.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it("excludes14settled original targets and refuses method/fallback/foreign-host substitution", async () => {
+    await sourceWindow();
+    for (const target of C237_TRANSPORT_POLICY.targets) if (target.phase === "integration") expect(target.maximumStarts).toBe(6);
+    await expect(newCapture("https://account.adobe.com/plans").then(capture => capture.run())).rejects.toThrow();
+    for (const fields of [{ method: "GET" }, { url: "https://other.hbomax.com/TEST", ordinal: 2 }, { ordinal: 7 }])
+      expect(() => validateProspectiveWindowTransportHop(records[3], { phase: "integration", initialUrl: maxUrl, url: maxUrl, method: "HEAD", ordinal: 1, ...fields })).toThrow();
+    expect(seen).toEqual([]);
+  });
+  it("reconstructs exact old3+newsource+complete8 programme with no borrowed integration starts", async () => {
+    await sourceWindow(); responses = [{ status: 200 }]; await (await newCapture()).run();
+    const programme = pilotAfterSource(), all = [...records, ...programme];
+    expect(validateProspectiveWindowRecords(all)).toHaveLength(12);
+    const history = inspectProspectiveWindowStartHistory(programme[0], fs.readFileSync(ledger), A6_FRESHNESS_CAPACITY.ledgerPath, all);
+    expect(history.windows.slice(0, 4).map(window => window.starts)).toEqual([18, 10, 1, 1]);
+    expect(history).toMatchObject({ starts: 0, cumulativeScopedStarts: 0 });
+    time = Date.parse(programme[0].effectiveFrom);
+    await expect(createProspectiveIntegrationCaptureUnder({ ...diagnosticInput(), records: all, initialUrl: maxUrl }).then(capture => capture.run())).rejects.toThrow();
+  });
+  it("226lastSTART reaches1139,227 refuses before DNS and preserves full56/res103", async () => {
+    await sourceWindow(); let used = 0;
+    for (const target of C237_TRANSPORT_POLICY.targets.filter(row => row.phase === "integration")) {
+      if (used === 226) break;
+      const count = Math.min(6, 226 - used);
+      responses = Array.from({ length: count }, (_, index) => ({ status: index === count - 1 ? 200 : 302, location: target.initialUrl }));
+      await (await newCapture(target.initialUrl)).run(); used += count;
+    }
+    expect(readAcquisitionLedger(ledger).starts).toBe(1139); seen = [];
+    await expect((await newCapture("https://www.ymca.org/")).run()).rejects.toThrow(/ceiling/); expect(seen).toEqual([]);
+    const programme = pilotAfterSource();
+    expect(programme[0]).toMatchObject({ operatingCeiling: 1195, globalCeiling: 1278 });
+    const prefix = fs.readFileSync(ledger), pilotRows = [];
+    let sequence = 20000;
+    const add = (window, target, ordinal, attemptId) => {
+      const at = new Date(Date.parse(window.effectiveFrom) + (pilotRows.filter(row => row.acquisition.windowId === window.windowId).length + 1) * 5000).toISOString();
+      const recordSha256 = hash(canonical(window));
+      pilotRows.push({ type: "START", at, campaign: target.phase === "scoped" ? a6PilotScopeCampaign(window.scope, target.groupIndex) : "C237 TEST GENERAL",
+        host: new URL(target.initialUrl).hostname, transport: target.phase === "scoped" ? "watcher-pinned-https:" + "b".repeat(64) : "accounted:" + attemptId + ":" + ordinal,
+        acquisition: { schemaVersion: 1, windowId: window.windowId, recordSha256, policySha256: C237_TRANSPORT_POLICY_SHA256,
+          phase: target.phase, initialUrl: target.initialUrl, url: target.initialUrl, method: target.method, attemptId, ordinal } });
+    };
+    for (const [index, window] of programme.entries()) for (const target of C237_TRANSPORT_POLICY.targets.filter(target =>
+      target.phase === "anchor" || (!index && target.phase.startsWith("registration")) || (index > 0 && index <= 5 && target.phase === "scoped"))) {
+      const attemptId = (++sequence).toString(16).padStart(32, "0"); add(window, target, 1, attemptId); add(window, target, 2, attemptId);
+    }
+    const bytes = rows => Buffer.concat([prefix, Buffer.from(rows.map(row => JSON.stringify(row) + "\n").join(""))]);
+    const all = [...records, ...programme];
+    const history = inspectProspectiveWindowStartHistory(programme.at(-1), bytes(pilotRows), A6_FRESHNESS_CAPACITY.ledgerPath, all);
+    expect(history).toMatchObject({ cumulativeScopedStarts: 20, cumulativeScopedGroups: [10, 10] });
+    expect(pilotRows).toHaveLength(56); expect(pilotRows.filter(row => row.acquisition.phase !== "scoped")).toHaveLength(36);
+    const before = pilotRows.length, target = C237_TRANSPORT_POLICY.targets.find(row => row.phase === "scoped");
+    add(programme[6], target, 1, (++sequence).toString(16).padStart(32, "0"));
+    pilotRows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    expect(() => inspectProspectiveWindowStartHistory(programme.at(-1), bytes(pilotRows), A6_FRESHNESS_CAPACITY.ledgerPath, all)).toThrow();
+    expect(before + 1139).toBe(1195);
+  }, 90000);
+  it("new programme allocation is exact1278 and enforces shared20/group10 with full56 envelope", async () => {
+    await sourceWindow(); const window = pilotAfterSource()[0];
+    const allocation = { schemaVersion: 6, type: "a6-pilot-start-allocation", allocationId: "C237-TEST-programme",
+      appSnapshotCommit: "a".repeat(40), manifestDigest: "0".repeat(64), runtimeRootHash: "1".repeat(64),
+      selectionHash: "2".repeat(64), sourceGroupsHash: "3".repeat(64), releaseBindingHash: "4".repeat(64),
+      ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath, ledgerPrefixSha256: hash(source913), ledgerPrefixRecords: 913,
+      ledgerPrefixStarts: 913, globalConsumedStarts: 913, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0],
+      futurePilotStarts: 20, futureGroupStarts: [10, 10], choiceARemainingStarts: 262, reserveStarts: 31,
+      globalCeiling: 1278, capacity: A6_C237_CAPACITY, acquisitionWindow: window };
+    expect(validateA6PilotAllocation(allocation)).toMatchObject({ futurePilotStarts: 20, globalCeiling: 1278 });
+    for (const changed of [{ globalCeiling: 1279 }, { futurePilotStarts: 21, futureGroupStarts: [11, 10] },
+      { capacity: A6_FRESHNESS_CAPACITY }, { acquisitionWindow: records[3] }])
+      expect(() => validateA6PilotAllocation({ ...allocation, ...changed })).toThrow();
+  });
+
+  it("operator projects private Max URL as null while preserving14settlements and strict health/freshness debt", async () => {
+    await sourceWindow();
+    const artifact = JSON.parse(gunzipSync(fs.readFileSync(new URL("./test-fixtures/retained-evidence/prospective-transport-method-observations.json.gz", import.meta.url))));
+    const events = journal913.toString("utf8").trim().split("\n").map(line => JSON.parse(line));
+    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url)));
+    artifact.generatedAt = new Date(time).toISOString(); artifact.policy.acquisitionMode = "TEST_NO_SOURCE_AUTHORITY";
+    artifact.observations = artifact.observations.map(observation => {
+      const claim = events.filter(event => event.type === "CLAIM" && event.initialUrl === observation.url).at(-1);
+      if (!claim) return { ...observation, observedAt: "2026-10-04T00:00:00.000Z" };
+      const requests = events.filter(event => event.type === "REQUEST" && event.record.acquisition.attemptId === claim.attemptId).map(event => event.record);
+      const response = events.filter(event => ["RESPONSE", "DIAGNOSTIC_RESPONSE"].includes(event.type) && event.attemptId === claim.attemptId).at(-1);
+      return { ...observation, observedAt: response.at, method: requests[0].acquisition.method,
+        reachability: classifyHttpStatus(response.status), httpStatus: response.status, cancellationFlowProof: "NOT_REVIEWED",
+        finalUrl: redactCancellationObservationUrl(requests.at(-1).acquisition.url), finalHost: requests.at(-1).host,
+        redirectCount: requests.length - 1, redirectHosts: requests.map(request => request.host) };
+    });
+    artifact.summary = { reachability: Object.fromEntries([...new Set(artifact.observations.map(item => item.reachability))].map(value =>
+      [value, artifact.observations.filter(item => item.reachability === value).length])), cancellationFlowProof: { NOT_REVIEWED: 137 } };
+    const file = path.join(root, "TEST-cancellation-observations.json"); fs.writeFileSync(file, JSON.stringify(artifact), { mode: 0o600 });
+    fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+    fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
+    responses = [{ status: 302, location: "https://www.hbomax.com/TEST-private?TEST_QUERY=hidden" }, { status: 500 }, { status: 429 }];
+    const result = await refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } });
+    expect(result).toMatchObject({ state: "STOPPED_WHOLE_WINDOW_429", attempted: 2, startsAdmitted: 3 });
+    const output = JSON.parse(fs.readFileSync(file)), max = output.observations.find(item => item.url === maxUrl);
+    expect(max).toMatchObject({ httpStatus: 500, finalUrl: null, finalHost: "www.hbomax.com", cancellationFlowProof: "NOT_REVIEWED" });
+    expect(max.privateProvenanceSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(fs.readFileSync(file, "utf8")).not.toContain("TEST-private"); expect(fs.readFileSync(file, "utf8")).not.toContain("TEST_QUERY");
+    for (const old of artifact.observations.filter(item => item.url !== maxUrl && Date.parse(item.observedAt) > Date.parse("2026-10-04T00:00:00.000Z")))
+      expect(output.observations.find(item => item.url === old.url)).toEqual(old);
+    const validation = validateObservationArtifact(output, catalog.CANCELLATION_LINKS, groupCancellationLinks(catalog.CANCELLATION_LINKS),
+      { requireComplete: true, enforceFreshness: true, enforceHealth: true, freshnessSlaDays: 7, now: new Date(time) });
+    expect(validation.errors.length).toBeGreaterThan(0);
+  });
+  it.each(["unsafe", "network", "clock", "write-loss"])("new source %s closes without retry or another DNS", async kind => {
+    await sourceWindow();
+    if (kind === "unsafe") responses = [{ status: 302, location: "https://foreign.example/TEST" }];
+    if (kind === "network") responses = [{ error: true }];
+    if (kind === "clock") time -= 100000;
+    if (kind === "write-loss") {
+      const real = fs.fsyncSync;
+      vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+        if (fs.fstatSync(fd).ino === fs.statSync(journal).ino && fs.readFileSync(journal, "utf8").includes('"windowId":"approved-prospective-freshness-window-C237-SOURCE-TEST"'))
+          throw Error("TEST source journal persistence loss");
+        return real(fd);
+      });
+    }
+    try { await (await newCapture()).run(); } catch { /* uncertainty barrier is the expected retained result */ }
+    vi.restoreAllMocks(); const bytes = fs.readFileSync(ledger);
+    await expect(newCapture(maxUrl).then(capture => capture.run())).rejects.toThrow(); expect(fs.readFileSync(ledger).equals(bytes)).toBe(true);
+  });
+
+});

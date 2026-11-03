@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -41,7 +42,10 @@ describe("inactive exact transport-policy metadata; never a grant or transport",
     expect(policy.targets.filter(row => row.phase !== "integration").every(row => row.maximumStarts === 2)).toBe(true);
   });
   it("pins retained metadata only:124HEAD13prior-successfulGET, exactknownhosts; no currentness or reachability inference", () => {
-    const retained = fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url));
+    // Exact historical method/redirect evidence. Current observations advance independently.
+    const retained = gunzipSync(fs.readFileSync(new URL("./test-fixtures/retained-evidence/prospective-transport-method-observations.json.gz", import.meta.url)));
+    expect(digest(retained)).toBe("39e4ce09ab45f3c48774c8ba7af870ced822cc52339b404e2909934aed5d1369");
+    expect(crypto.createHash("sha1").update(Buffer.from("blob " + retained.length + "\0")).update(retained).digest("hex")).toBe("6c4f34db51f864c2cb89cb284bc3aae0d1113732");
     expect(digest(retained)).toBe(policy.retainedMethodEvidenceSha256);
     const rows = JSON.parse(retained).observations;
     expect(integration.filter(row => row.method === "HEAD")).toHaveLength(124);

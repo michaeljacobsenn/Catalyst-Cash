@@ -2,7 +2,9 @@
 // Production START admission must independently select a recorded timed window and authentic consumer context.
 import crypto from "node:crypto";
 import { types } from "node:util";
-import { A6_PROSPECTIVE_WINDOW_DESIGN, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+  validateAllTrailsDiagnosticWindow } from "./acquisition-alltrails-diagnostic-policy.mjs";
 
 const freeze = value => {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -223,8 +225,55 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = validateA6AcquisitionWindow(input);
-  if (window.transportPolicySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256) fail("reviewed transport policy hash differs");
+  const window = input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
+  if (window.transportPolicySha256 !== prospectiveWindowPolicySha256(window)) fail("reviewed transport policy hash differs");
   return freeze({ type: "prospective-window-transport-binding-metadata", windowId: window.windowId,
-    policySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, executionAuthority: false });
+    policySha256: prospectiveWindowPolicySha256(window), executionAuthority: false });
+}
+
+// Exact new owning-window policy. Historical object/hash above never changes.
+export const C237_TRANSPORT_POLICY = freeze({ schemaVersion: 2, type: "one-913-source-and-finite-pilot-policy",
+  legacyPolicySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, capacityPolicySha256: A6_C237_CAPACITY_SHA256,
+  integrationStopRuleSha256: A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+  sourceMaximumStarts: 226, sourceMaximumFinalStarts: 1139, maximumOperatingStarts: 1195,
+  targets: PROSPECTIVE_TRANSPORT_POLICY.targets.filter(target => target.phase !== "integration"
+    || !A6_C237_EXCLUDED_TARGETS.includes(target.initialUrl)).map(target => target.initialUrl === "https://auth.max.com/subscription"
+      && target.phase === "integration" ? { ...target, allowedRedirectHosts: [...target.allowedRedirectHosts, "www.hbomax.com"] } : target) });
+export const C237_TRANSPORT_POLICY_SHA256 = digest(canonical(C237_TRANSPORT_POLICY));
+export function prospectiveWindowPolicySha256(window) {
+  if (window.schemaVersion === 7) return ALLTRAILS_DIAGNOSTIC_POLICY_SHA256;
+  return [5, 6].includes(window.schemaVersion) ? C237_TRANSPORT_POLICY_SHA256 : PROSPECTIVE_TRANSPORT_POLICY_SHA256;
+}
+export function prospectiveWindowTransportTarget(window, input) {
+  if (window.schemaVersion === 7) {
+    const value = fields(input, ["phase", "initialUrl"]);
+    if (value.phase !== "integration" || value.initialUrl !== ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl)
+      fail("only the fixed AllTrails diagnostic target is permitted");
+    return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
+      allowedRedirectHosts: ["www.alltrails.com"] });
+  }
+  if (![5, 6].includes(window.schemaVersion)) return prospectiveTransportTarget(input);
+  const value = fields(input, ["phase", "initialUrl"]);
+  const target = C237_TRANSPORT_POLICY.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
+  if (!target || (window.schemaVersion === 5 && value.phase !== "integration")
+    || (window.schemaVersion === 6 && value.phase === "integration")) fail("target outside owning window");
+  return target;
+}
+export function validateProspectiveWindowTransportHop(window, input) {
+  if (window.schemaVersion === 7) {
+    const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+    prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
+    safeUrl(value.url);
+    if (value.method !== "GET" || value.ordinal !== 1 || value.url !== ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl)
+      fail("AllTrails diagnostic requires one fixed GET without a redirect");
+    return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
+  }
+  if (![5, 6].includes(window.schemaVersion)) return validateProspectiveTransportHop(input);
+  const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+  const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
+  if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1
+    || value.ordinal > target.maximumStarts || !target.allowedRedirectHosts.includes(url.hostname)
+    || (value.ordinal === 1 && value.url !== target.initialUrl)) fail("request differs from owning window");
+  return freeze({ ...value, groupIndex: target.groupIndex, maximumStarts: target.maximumStarts,
+    policySha256: C237_TRANSPORT_POLICY_SHA256, executionAuthority: false });
 }

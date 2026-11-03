@@ -44,7 +44,7 @@ export async function fixedProgrammePolicyForTest({ records = finitePilotWindows
       CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: "/TEST/watcher-trust.json", CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: hash("8") },
     allocation, standingPolicy: { pending: true },
     budget: { baselineStarts: allocation.globalConsumedStarts, choiceARemainingStarts: allocation.choiceARemainingStarts,
-      globalCeiling: 1250, pilotMaxStarts: allocation.futurePilotStarts, sourceGroupMaxStarts: Math.max(...allocation.futureGroupStarts), reserveStarts: 31 },
+      globalCeiling: allocation.globalCeiling, pilotMaxStarts: allocation.futurePilotStarts, sourceGroupMaxStarts: Math.max(...allocation.futureGroupStarts), reserveStarts: 31 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(records[0].effectiveFrom),
     windowStart: records[0].effectiveFrom, windowEnd: records.at(-1).expiresAt, maxRenewals: 7 });
