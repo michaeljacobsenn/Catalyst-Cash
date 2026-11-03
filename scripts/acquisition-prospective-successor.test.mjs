@@ -62,7 +62,6 @@ afterEach(() => {
 const input = (overrides = {}) => ({ root, record: record(), initialUrl, clock: () => time,
   wait: async ms => { time += ms; }, ...overrides });
 const capture = overrides => createProspectiveIntegrationCaptureUnder(input(overrides));
-const events = () => fs.readFileSync(journal, "utf8").trim().split("\n").map(line => JSON.parse(line));
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 
 
