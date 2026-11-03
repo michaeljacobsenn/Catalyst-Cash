@@ -1124,3 +1124,12 @@ export async function createProspectiveMaxDiagnosticCaptureUnder(input) {
   const module = await import("./acquisition-prospective-integration.mjs");
   return module.createTestMaxDiagnosticCapture(prospectiveIntegrationServices, input);
 }
+export async function createProspectiveAllTrailsDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("AllTrails diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedAllTrailsDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveAllTrailsDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestAllTrailsDiagnosticCapture(prospectiveIntegrationServices, input);
+}

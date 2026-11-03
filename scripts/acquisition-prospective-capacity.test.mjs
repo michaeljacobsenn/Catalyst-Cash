@@ -9,6 +9,9 @@ import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fi
 import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory } from "./acquisition-prospective-window.mjs";
 import * as ledgerModule from "./acquisition-grant-ledger.mjs";
 import { validateIntegrationAdoptionMetadata } from "./acquisition-prospective-integration.mjs";
+import { validateAllTrailsDiagnosticAdoption } from "./acquisition-prospective-integration.mjs";
+import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+  ALLTRAILS_DIAGNOSTIC_DECISION } from "./acquisition-alltrails-diagnostic-policy.mjs";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import { A6_INTEGRATION_SUCCESSOR_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
   A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_DECISION, A6_MAX_DIAGNOSTIC_POLICY,
@@ -21,7 +24,8 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProspectiveIntegrationCaptureUnder, createProspectiveMaxDiagnosticCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { createProspectiveIntegrationCaptureUnder, createProspectiveMaxDiagnosticCaptureUnder,
+  createProspectiveAllTrailsDiagnosticCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { validateProspectiveWindowLedger } from "./acquisition-prospective-window.mjs";
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, PROSPECTIVE_TRANSPORT_POLICY } from "./acquisition-prospective-transport-policy.mjs";
 import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
@@ -62,6 +66,142 @@ beforeEach(() => {
       callback({ statusCode: next.status, headers: next.location !== undefined ? { location: next.location } : {}, destroy() { seen.push({ kind: "DESTROY", receiptExists: fs.existsSync(journal + ".max-location-private.json") }); } });
     });
     return request;
+  });
+});
+
+// One in-memory synthetic prefix, generated through the existing original TEST issuers.
+// Never reads, serializes or exports the real1123 ledger/journal or any live grant.
+let allTrailsFixture;
+async function allTrailsWindow() {
+  if (!allTrailsFixture) {
+    await sourceWindow(); let extra = 87;
+    for (const target of C237_TRANSPORT_POLICY.targets.filter(row => row.phase === "integration")) {
+      const isAllTrails = target.initialUrl === ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl;
+      const count = !isAllTrails && extra > 0 ? 2 : 1;
+      if (count === 2) extra--;
+      responses = Array.from({ length: count }, (_, index) => ({ status: index === count - 1 ? isAllTrails ? 404 : 200 : 302,
+        location: target.initialUrl }));
+      await (await newCapture(target.initialUrl)).run();
+    }
+    expect(readAcquisitionLedger(ledger).starts).toBe(1123);
+    allTrailsFixture = { ledger: fs.readFileSync(ledger), journal: fs.readFileSync(journal),
+      maxReceipt: fs.readFileSync(journal + ".max-location-private.json"), records: structuredClone(records), time: time + 5000 };
+  } else {
+    fs.writeFileSync(ledger, allTrailsFixture.ledger, { mode: 0o600 });
+    fs.writeFileSync(journal, allTrailsFixture.journal, { mode: 0o600 });
+    fs.writeFileSync(journal + ".max-location-private.json", allTrailsFixture.maxReceipt, { mode: 0o600 });
+    records = structuredClone(allTrailsFixture.records);
+  }
+  time = allTrailsFixture.time;
+  records.push({ ...records[3], schemaVersion: 7, windowId: "approved-prospective-freshness-window-C238-GET-TEST",
+    approvalDecision: ALLTRAILS_DIAGNOSTIC_DECISION, baselineLines: 1123, baselineStarts: 1123,
+    baselineSha256: hash(allTrailsFixture.ledger), diagnosticPolicySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+    transportPolicySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
+    approvedAt: new Date(time).toISOString(), effectiveFrom: new Date(time).toISOString(),
+    expiresAt: new Date(time + 3600000).toISOString(),
+    phaseMaxima: { integration: 1, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    sourcePredecessor: { windowId: records[3].windowId, recordSha256: hash(canonical(records[3])),
+      journalPrefixBytes: allTrailsFixture.journal.length, journalPrefixSha256: hash(allTrailsFixture.journal) } });
+  seen = []; responses = [];
+}
+const allTrailsCapture = changes => createProspectiveAllTrailsDiagnosticCaptureUnder({ root, records,
+  initialUrl: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl, clock: () => time, wait: async ms => { time += ms; }, ...changes });
+
+describe("C238 one exact inactive AllTrails GET suffix, disposable mocked TEST only", () => {
+  it("production remains unadopted before any operational file or DNS", async () => {
+    const open = vi.spyOn(fs, "openSync");
+    await expect(ledgerModule.createProspectiveAllTrailsDiagnosticCapture()).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+    expect(open).not.toHaveBeenCalled(); expect(seen).toEqual([]);
+  });
+  it("one GET is charged before DNS, preserves239oldrequests and stops without following private Location", async () => {
+    await allTrailsWindow(); responses = [{ status: 302, location: "/TEST_PRIVATE_ROUTE?TEST_PRIVATE_QUERY=hidden" }];
+    const capture = await allTrailsCapture(), result = await capture.run();
+    expect(result).toMatchObject({ method: "GET", status: 302, startsAdmitted: 1, redirectCount: 0,
+      actualSourceAuthority: false, stopScope: "WINDOW", finalUrl: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl });
+    expect(result.diagnostic).toMatchObject({ followed: false, safeLocation: { host: "www.alltrails.com", path: "/[REDACTED]" } });
+    expect(JSON.stringify(result)).not.toContain("TEST_PRIVATE");
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1124]);
+    expect(seen.filter(item => item.kind === "HTTPS").map(item => item.method)).toEqual(["GET"]);
+    expect(fs.readFileSync(ledger).subarray(0, allTrailsFixture.ledger.length).equals(allTrailsFixture.ledger)).toBe(true);
+    expect(fs.readFileSync(journal).subarray(0, allTrailsFixture.journal.length).equals(allTrailsFixture.journal)).toBe(true);
+    const privateReceipt = journal + ".alltrails-get-location-private.json";
+    expect(fs.statSync(privateReceipt).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(fs.readFileSync(privateReceipt)).summary.safeLocation.host).toBe("www.alltrails.com");
+    seen = []; await expect(capture.run()).rejects.toThrow(/one invocation/);
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+    const history = inspectProspectiveWindowStartHistory(records[4], fs.readFileSync(ledger), A6_FRESHNESS_CAPACITY.ledgerPath, records);
+    expect(history.windows.map(item => item.starts)).toEqual([18, 10, 1, 210, 1]);
+  }, 180000);
+  it.each([200, 404, 403, 429, 500])("truthfully settles HTTP%s without fallback or another START", async status => {
+    await allTrailsWindow(); responses = [{ status }];
+    const result = await (await allTrailsCapture()).run();
+    expect(result).toMatchObject({ method: "GET", status, startsAdmitted: 1, stopScope: "WINDOW" });
+    seen = []; await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it.each(["expiry", "long", "baseline", "journal", "prior", "method", "second-hop", "URL", "extra-record", "phase", "ceiling"])(
+    "refuses changed %s before DNS", async fault => {
+      await allTrailsWindow();
+      if (fault === "expiry") time = Date.parse(records[4].expiresAt);
+      if (fault === "long") records[4].expiresAt = new Date(time + 3600001).toISOString();
+      if (fault === "baseline") records[4].baselineSha256 = "f".repeat(64);
+      if (fault === "journal") records[4].sourcePredecessor.journalPrefixSha256 = "f".repeat(64);
+      if (fault === "prior") records[4].sourcePredecessor.recordSha256 = "f".repeat(64);
+      if (fault === "extra-record") records.push({ ...records[4], windowId: records[4].windowId + "extra" });
+      if (fault === "phase") records[4].phaseMaxima.integration = 2;
+      if (fault === "ceiling") records[4].globalCeiling = 1279;
+      if (["method", "second-hop", "URL"].includes(fault)) {
+        expect(() => validateProspectiveWindowTransportHop(records[4], { phase: "integration",
+          initialUrl: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl, url: fault === "URL" ? "https://www.alltrails.com/other" : ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl,
+          method: fault === "method" ? "HEAD" : "GET", ordinal: fault === "second-hop" ? 2 : 1 })).toThrow();
+      } else await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+      expect(seen).toEqual([]);
+    });
+  it("new adoption is exact and cannot use the old source receipt or consumer", async () => {
+    await allTrailsWindow(); const consumer = fs.readFileSync(new URL("./prospective-alltrails-get-diagnostic.mjs", import.meta.url));
+    const adoption = { recordSha256: hash(canonical(records[4])), approvalReceiptSha256: records[4].approvalReceiptSha256,
+      diagnosticPolicySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256, consumerSha256: hash(consumer) };
+    expect(validateAllTrailsDiagnosticAdoption(adoption, records[4], consumer)).toEqual({ executionAuthority: false, metadataMatches: true });
+    for (const fault of [{ ...adoption, recordSha256: hash(canonical(records[3])) },
+      { ...adoption, approvalReceiptSha256: "f".repeat(64) }, { ...adoption, consumerSha256: "f".repeat(64) }])
+      expect(() => validateAllTrailsDiagnosticAdoption(fault, records[4], consumer)).toThrow();
+    expect(seen).toEqual([]);
+  });
+  it("network uncertainty charges once and remains closed without leaking a raw error through the public runner", async () => {
+    await allTrailsWindow(); responses = [{ error: true }];
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+    seen = []; await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it("settles the charged response after expiry but never admits another GET", async () => {
+    await allTrailsWindow(); responses = [{ status: 200, advanceMs: 3600001 }];
+    expect(await (await allTrailsCapture()).run()).toMatchObject({ status: 200, startsAdmitted: 1 });
+    seen = []; await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it("retains five exact owners in the later complete eight-window metadata without granting a pilot", async () => {
+    await allTrailsWindow(); responses = [{ status: 200 }]; await (await allTrailsCapture()).run();
+    const bytes = fs.readFileSync(ledger), programme = pilotAfterSource(bytes), all = [...records, ...programme];
+    expect(validateProspectiveWindowRecords(all)).toHaveLength(13);
+    const history = inspectProspectiveWindowStartHistory(programme[0], bytes, A6_FRESHNESS_CAPACITY.ledgerPath, all);
+    expect(history.windows.slice(0, 5).map(item => item.starts)).toEqual([18, 10, 1, 210, 1]);
+    expect(history.cumulativeScopedStarts).toBe(0);
+    const changed = structuredClone(all); changed[5].programme.baselineStarts = 1123;
+    expect(() => validateProspectiveWindowRecords(changed)).toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+  });
+  it("a private receipt persistence failure consumes the request and refuses another dispatch", async () => {
+    await allTrailsWindow(); responses = [{ status: 200 }];
+    const real = fs.fsyncSync;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      if (fs.existsSync(journal + ".alltrails-get-location-private.json")
+        && fs.fstatSync(fd).ino === fs.statSync(journal + ".alltrails-get-location-private.json").ino)
+        throw new Error("TEST private diagnostic receipt write failure");
+      return real(fd);
+    });
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+    vi.restoreAllMocks(); expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+    await expect(allTrailsCapture().then(item => item.run())).rejects.toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1124);
   });
 });
 afterEach(() => {

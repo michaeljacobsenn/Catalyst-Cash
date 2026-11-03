@@ -22,14 +22,15 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "catalog/pilot-real-page-registration.json": "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf",
   "catalog/pilot-record-proof-spec.json": "95fb85bc4253ddd1b037111341e138cbf9a7279f751a89c2068d3d0b9d6bf5e2",
   "scripts/a6-bounded-watcher-admission.mjs": "b3d01a942d1cf9a6782a82b5b3edf0b9e99a74409a9c0e43bcc1b0f1575e4d32",
+  "scripts/acquisition-alltrails-diagnostic-policy.mjs": "f75e8e2f6e6e4631c4d1b91f974acada741c1e98ecd164863de269c35d6c553f",
   "scripts/acquisition-accounted-consumers.mjs": "8847573b8c354a4cce26d6317314c5d36509b5f413ceb7be95ddf856fe25bf34",
   "scripts/acquisition-approved-extension.mjs": "cc02e9c12d4b2a688408ecd930d3c2e6e545d1b81c17db7e41277d499696829f",
   "scripts/acquisition-freshness-reservation.mjs": "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52",
-  "scripts/acquisition-grant-ledger.mjs": "95d9e74c191673b78bc4768b7915ff12a551087ef49d84b173b170f64eb71fde",
+  "scripts/acquisition-grant-ledger.mjs": "1813af85b326b97c622a6385ff52d6713fbba3fae6c400f3fee88c1dc639987b",
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
-  "scripts/acquisition-prospective-integration.mjs": "e0473c09f4f8901fb1499b471c68dd46e28d4c1b066952502aaf8f27154e83f7",
-  "scripts/acquisition-prospective-transport-policy.mjs": "8e97ad658f2064ff96d80f63f4ea06c8f42c636c2cb9556a50b25a1ff8352dda",
-  "scripts/acquisition-prospective-window.mjs": "f9efde64ce516a47154f4680b73a910825d2f6c8cb71f366d8988268510242b9",
+  "scripts/acquisition-prospective-integration.mjs": "41ad3bfe423365e74153469e9b052d3cf5cd83ddb43c98f715abedd5a18481e1",
+  "scripts/acquisition-prospective-transport-policy.mjs": "e638ae799d7099fe43467df143e3d2aacf7e3a976e2a23ae6e4716d00eb5302b",
+  "scripts/acquisition-prospective-window.mjs": "012deaa044feb0fc70f6dfa470512b17077eed7f96af516c09f268b57d65272c",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
   "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
@@ -54,7 +55,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "40c73848871009b7f60cf842127f1abaf9e84aab1af9c975b6f19ca8eee174d6";
+const SELF_SHA256 = "bac6c76e1eab38326e5f720aeb670ce90f68e356f995eaee6370f8aa1b4b7a09";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
