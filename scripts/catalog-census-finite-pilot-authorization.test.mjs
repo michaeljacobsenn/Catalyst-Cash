@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { V49_AUTHORIZED_HASH, V49_CHAIN_POLICY, validateFinitePilotCensusAuthorization } from "./catalog-census-finite-pilot-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import { preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -17,7 +17,7 @@ const rehash = artifact => { const { artifactCanonicalHash: _ignored, ...base } 
 
 describe("exact finite-pilot deterministic-policy census successor", () => {
   it("retains v48 and admits only fifteen deterministic additions and two DERIVED metadata mappings", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v49.1.json");
+    expect(retainedCensusChain(root).paths).toContain("catalog/census-role-migration-v49.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V49_AUTHORIZED_HASH);
     expect(validate(candidate)).toEqual([]);
     expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining([V49_CHAIN_POLICY.artifactPath]) });
