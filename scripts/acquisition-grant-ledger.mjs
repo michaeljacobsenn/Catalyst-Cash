@@ -1113,3 +1113,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (state.malformedLines > 0) process.exitCode = 1;
   }
 }
+
+/** Once-only Max HEAD diagnostic. A future reviewed recorded adoption is mandatory. */
+export async function createProspectiveMaxDiagnosticCapture() {
+  if (arguments.length) throw fail("ACQUISITION_WINDOW_REFUSED", "Max diagnostic accepts no caller overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedMaxDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveMaxDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestMaxDiagnosticCapture(prospectiveIntegrationServices, input);
+}

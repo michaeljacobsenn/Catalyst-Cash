@@ -194,7 +194,8 @@ export function validateA6FinitePilotWindow(value) {
 
 /** Explicit version dispatch: v1 keeps its original strict validator and semantics. */
 export function validateA6AcquisitionWindow(value) {
-  return value?.schemaVersion === 3 ? validateA6IntegrationSuccessorWindow(value)
+  return value?.schemaVersion === 4 ? validateA6MaxDiagnosticWindow(value)
+    : value?.schemaVersion === 3 ? validateA6IntegrationSuccessorWindow(value)
     : value?.schemaVersion === 2 ? validateA6FinitePilotWindow(value) : validateA6ProspectiveAcquisitionWindow(value);
 }
 export function a6FinitePilotWindowContainsInterval(input, validFrom, validUntil) {
@@ -250,4 +251,31 @@ export function validateA6IntegrationSuccessorWindow(value) {
     phaseMaxima: A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima });
   return Object.freeze({ ...value, phaseMaxima: Object.freeze({ ...value.phaseMaxima, scopedGroups: Object.freeze([0, 0]) }),
     integrationPredecessor: Object.freeze({ ...predecessor }) });
+}
+
+// One additional HEAD observation, only after a separately authenticated future approval.
+export const A6_MAX_DIAGNOSTIC_POLICY = Object.freeze({ schemaVersion: 1,
+  type: "a6-one-max-location-diagnostic", initialUrl: "https://auth.max.com/subscription", method: "HEAD",
+  maximumStarts: 1, followRedirects: false, retry: false, fallback: false, pilotAuthority: false,
+  maximumRetainedLocationBytes: 65536, rawLocationStorage: "PRIVATE_LOCAL_NO_GIT_NO_BACKUP_NO_CONSOLE" });
+export const A6_MAX_DIAGNOSTIC_POLICY_SHA256 = hashCatalogValueSync(A6_MAX_DIAGNOSTIC_POLICY);
+export const A6_MAX_DIAGNOSTIC_DECISION = "AUTHORIZE_ONE_ADDITIONAL_MAX_HEAD_DIAGNOSTIC_AFTER_912";
+export function validateA6MaxDiagnosticWindow(value) {
+  dataObject(value, [...KEYS, "diagnosticPredecessor", "diagnosticPolicySha256"]);
+  const prior = value.diagnosticPredecessor;
+  dataObject(prior, ["windowId", "recordSha256", "journalPrefixBytes", "journalPrefixSha256"]);
+  if (value.schemaVersion !== 4 || value.approvalDecision !== A6_MAX_DIAGNOSTIC_DECISION
+    || value.diagnosticPolicySha256 !== A6_MAX_DIAGNOSTIC_POLICY_SHA256
+    || value.baselineLines !== 912 || value.baselineStarts !== 912 || !validHash(value.baselineSha256)
+    || !validWindowId(prior.windowId) || prior.windowId === value.windowId || !validHash(prior.recordSha256)
+    || !validHash(prior.journalPrefixSha256) || !Number.isSafeInteger(prior.journalPrefixBytes)
+    || prior.journalPrefixBytes < 1 || prior.journalPrefixBytes > 2 * 1024 * 1024
+    || !exactData(value.phaseMaxima, { integration: 1, registrationOnePay: 0, registrationPayPal: 0,
+      anchor: 0, scoped: 0, scopedGroups: [0, 0] })) fail("max_diagnostic_binding_invalid");
+  const { diagnosticPredecessor: _prior, diagnosticPolicySha256: _policy, ...legacy } = value;
+  validateA6ProspectiveAcquisitionWindow({ ...legacy, schemaVersion: 1, approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
+    baselineLines: 884, baselineStarts: 884, baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256,
+    phaseMaxima: A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima });
+  return Object.freeze({ ...value, phaseMaxima: Object.freeze({ ...value.phaseMaxima, scopedGroups: Object.freeze([0, 0]) }),
+    diagnosticPredecessor: Object.freeze({ ...prior }) });
 }

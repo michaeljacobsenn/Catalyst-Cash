@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -82,6 +82,15 @@ export function validateProspectiveWindowRecords(records) {
   const windows = records.map(record => validateA6AcquisitionWindow(record));
   const finite = windows.filter(window => window.schemaVersion === 2), legacy = windows.filter(window => window.schemaVersion === 1);
   const successors = windows.filter(window => window.schemaVersion === 3);
+  const diagnostic = windows.find(window => window.schemaVersion === 4);
+  if (diagnostic) {
+    const prior = diagnostic.diagnosticPredecessor;
+    if (windows.length !== 3 || windows[2] !== diagnostic || windows[0].schemaVersion !== 1
+      || windows[1].schemaVersion !== 3 || prior.windowId !== windows[1].windowId
+      || prior.recordSha256 !== digest(canonicalJson(windows[1]))
+      || instant(diagnostic.effectiveFrom) <= instant(windows[1].effectiveFrom))
+      invalid("one exact retained legacy/successor/diagnostic history required");
+  }
   if (successors.length > 1 || (successors.length && (legacy.length !== 1 || windows[0] !== legacy[0]
     || windows[1] !== successors[0]))) invalid("exactly one retained legacy root and one integration successor required");
   if (successors.length) {
@@ -108,7 +117,7 @@ export function validateProspectiveWindowRecords(records) {
       || instant(legacy[0].effectiveFrom) >= instant(finite.at(-1).expiresAt)))
       invalid("legacy window overlaps the entire finite programme interval");
   }
-  if (windows.some((window, index) => index && window.schemaVersion !== 3 && instant(window.effectiveFrom) < instant(windows[index - 1].expiresAt))
+  if (windows.some((window, index) => index && ![3, 4].includes(window.schemaVersion) && instant(window.effectiveFrom) < instant(windows[index - 1].expiresAt))
     || new Set(windows.map(window => window.windowId)).size !== windows.length) invalid("window order/overlap/identity changed");
   return Object.freeze(windows);
 }
@@ -132,6 +141,8 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     if (row.type !== "START" || !meta || !state || meta.recordSha256 !== state.recordSha256
       || meta.policySha256 !== PROSPECTIVE_TRANSPORT_POLICY_SHA256 || at < instant(owner.effectiveFrom)
       || at >= instant(owner.expiresAt) || at < lastAt) invalid("foreign historical START does not match exact window/time/prefix");
+    if (owner.schemaVersion === 4 && (meta.phase !== "integration" || meta.initialUrl !== A6_MAX_DIAGNOSTIC_POLICY.initialUrl
+      || meta.method !== "HEAD" || meta.ordinal !== 1 || meta.url !== meta.initialUrl)) invalid("diagnostic exact one HEAD required");
     if (owner.schemaVersion === 3 && (meta.phase !== "integration"
       || A6_INTEGRATION_SETTLED_TARGETS.includes(meta.initialUrl))) invalid("successor target/phase outside remaining subset");
     const hop = validateProspectiveTransportHop({ phase: meta.phase, initialUrl: meta.initialUrl,
@@ -153,7 +164,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     state.starts += 1; state.phaseStarts[meta.phase] += 1;
     if (state.phaseStarts[meta.phase] > owner.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
     if (owner.schemaVersion === 3 && state.starts > 219) invalid("successor aggregate ceiling");
-    if (++observedStarts > (owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling)) invalid("historical START exceeds its own operating ceiling");
+    if (++observedStarts > (owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling)) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
   const reservation = binding.reservation, finite = windows.find(candidate => candidate.schemaVersion === 2);
@@ -286,7 +297,8 @@ function windowState(windows, bytes, ledgerPath, now, file) {
   }
   const expiryClock = Math.max(now.getTime(), bindings[0].latestAt, ...[...witnesses.values()].map(w => instant(w.observedAt)));
   const successor = bindings.find(item => item.window.schemaVersion === 3 && expiryClock >= instant(item.window.effectiveFrom));
-  const eligible = successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
+  const diagnostic = bindings.find(item => item.window.schemaVersion === 4 && expiryClock >= instant(item.window.effectiveFrom));
+  const eligible = diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;
   const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
   const clockRollback = now.getTime() < expiryClock;
