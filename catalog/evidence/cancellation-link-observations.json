@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56bcd7c",
-  "generatedAt": "2026-11-03T14:32:16.580Z",
+  "generatedAt": "2026-11-03T15:25:36.684Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 20000,
@@ -15,7 +15,8 @@
   "summary": {
     "reachability": {
       "ACCESS_RESTRICTED": 27,
-      "REACHABLE": 110
+      "REACHABLE": 109,
+      "UNEXPECTED_STATUS": 1
     },
     "cancellationFlowProof": {
       "NOT_REVIEWED": 137
@@ -180,7 +181,7 @@
         "uber one",
         "uber pass"
       ],
-      "observedAt": "2026-10-04T16:00:08.050Z",
+      "observedAt": "2026-11-03T15:24:54.165Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -199,11 +200,11 @@
         "intuit turbotax",
         "turbotax"
       ],
-      "observedAt": "2026-10-04T16:00:08.742Z",
+      "observedAt": "2026-11-03T15:25:04.617Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
+      "httpStatus": 206,
       "finalUrl": "https://accounts.intuit.com/app/auth-router",
       "finalHost": "accounts.intuit.com",
       "redirectCount": 1,
@@ -217,7 +218,7 @@
       "aliases": [
         "shopify"
       ],
-      "observedAt": "2026-10-04T16:00:10.791Z",
+      "observedAt": "2026-11-03T15:25:09.899Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -234,7 +235,7 @@
       "aliases": [
         "dashlane"
       ],
-      "observedAt": "2026-10-04T16:00:11.311Z",
+      "observedAt": "2026-11-03T15:25:15.093Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -251,7 +252,7 @@
       "aliases": [
         "whoop"
       ],
-      "observedAt": "2026-10-04T16:00:11.773Z",
+      "observedAt": "2026-11-03T15:25:20.364Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -284,7 +285,7 @@
         "icloud+",
         "tinder"
       ],
-      "observedAt": "2026-10-04T16:00:12.295Z",
+      "observedAt": "2026-11-03T15:25:31.293Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -304,17 +305,16 @@
         "hbo max",
         "max"
       ],
-      "observedAt": "2026-10-04T16:00:14.631Z",
+      "observedAt": "2026-11-03T15:25:36.684Z",
       "method": "HEAD",
-      "reachability": "REACHABLE",
+      "reachability": "UNEXPECTED_STATUS",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 200,
-      "finalUrl": "https://auth.hbomax.com/subscription",
-      "finalHost": "auth.hbomax.com",
-      "redirectCount": 1,
+      "httpStatus": 301,
+      "finalUrl": "https://auth.max.com/subscription",
+      "finalHost": "auth.max.com",
+      "redirectCount": 0,
       "redirectHosts": [
-        "auth.max.com",
-        "auth.hbomax.com"
+        "auth.max.com"
       ]
     },
     {
