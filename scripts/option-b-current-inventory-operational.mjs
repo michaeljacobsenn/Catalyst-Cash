@@ -152,10 +152,10 @@ export async function validateCurrent341OperationalBasis(bytes, { frozenRoot, ma
 export const CURRENT341_ADMISSION_PREPARATION_BUILDER = "option-b-current-inventory-admission-preparation/v2";
 // Factual closeout binding only. Never a source/adoption registry or an active capacity grant.
 const ACCEPTED_C237_SOURCE_CLOSEOUT = Object.freeze({
-  file: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C237-ACTUAL-SOURCE-OUTCOME-RECONCILIATION.json",
-  sha256: "bb5d4a01ff3f9fd438c036981390c0ccabbc72bca43544424ce8e1a56138d040",
-  adoptionFile: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C237-POPULATED-SOURCE-ADOPTION.json",
-  adoptionSha256: "7f17a92c7ec1dbcea02d7a136382fd9ebf7bdb0f0436d93d2f6bbebb1d0bbb04",
+  file: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C238-ACTUAL-ONEGET-OUTCOME-RECONCILIATION.json",
+  sha256: "c0e1c5b1b303af5defdf2d30cef7c92d77dc30701d70bd7a192ebdb48babd902",
+  adoptionFile: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C238-POPULATED-ONEGET-ADOPTION.json",
+  adoptionSha256: "f380fe22037cacbf7a2a294e9353b75a1a008b55b3cb3005fd94a5a5af684aa6",
   sourceRecordSha256: "f3d42382e4342b9eab0bffa94452cf17635253ea5b480d63750a6815d05fb507",
 });
 const ACCEPTED_CURRENT341_BASIS = Object.freeze({

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56bcd7c",
-  "generatedAt": "2026-11-03T22:14:48.702Z",
+  "generatedAt": "2026-11-03T23:24:34.048Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 20000,
@@ -14,8 +14,7 @@
   },
   "summary": {
     "reachability": {
-      "ACCESS_RESTRICTED": 31,
-      "BROKEN": 1,
+      "ACCESS_RESTRICTED": 32,
       "REACHABLE": 105
     },
     "cancellationFlowProof": {
@@ -1237,11 +1236,11 @@
       "aliases": [
         "alltrails"
       ],
-      "observedAt": "2026-11-03T22:02:54.759Z",
-      "method": "HEAD",
-      "reachability": "BROKEN",
+      "observedAt": "2026-11-03T23:24:34.048Z",
+      "method": "GET",
+      "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
-      "httpStatus": 404,
+      "httpStatus": 403,
       "finalUrl": "https://www.alltrails.com/account",
       "finalHost": "www.alltrails.com",
       "redirectCount": 0,
