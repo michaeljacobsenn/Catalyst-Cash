@@ -1,3 +1,6 @@
+import { PassThrough } from "node:stream";
+import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
+import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory, prospectiveWindowResolverUnder } from "./acquisition-prospective-window.mjs";
 import * as ledgerModule from "./acquisition-grant-ledger.mjs";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import { A6_INTEGRATION_SUCCESSOR_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
@@ -14,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createProspectiveIntegrationCaptureUnder, createProspectiveMaxDiagnosticCapture, createProspectiveMaxDiagnosticCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { createProspectiveIntegrationCaptureUnder, createProspectiveMaxDiagnosticCapture, createProspectiveMaxDiagnosticCaptureUnder, createProspectiveRegistrationCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { validateProspectiveWindowLedger } from "./acquisition-prospective-window.mjs";
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256, PROSPECTIVE_TRANSPORT_POLICY } from "./acquisition-prospective-transport-policy.mjs";
 import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
@@ -296,6 +299,64 @@ describe("C234 one additional inactive no-follow Max HEAD diagnostic, disposable
     expect(error).toMatchObject({ code: "MAX_DIAGNOSTIC_REFUSED_OR_UNCERTAIN" });
     expect(error.message).toBe("Max diagnostic refused or stopped; no retry authorized");
     expect(error.message).not.toContain("sensitive"); expect(seen).toEqual([]);
+  });
+
+  it("retains exact v1/v3/v4 history and one913 prefix before the complete existing eight-window pilot", async () => {
+    await retained912(); responses = [{ status: 301, location: "https://example.com/TEST" }];
+    await (await diagnostic()).run();
+    const bytes = fs.readFileSync(ledger), programme = finitePilotWindowsForTest({ baselineLines: 913, baselineStarts: 913, baselineSha256: hash(bytes) });
+    const all = [...records, ...programme];
+    expect(validateProspectiveWindowRecords(all)).toHaveLength(11);
+    const history = inspectProspectiveWindowStartHistory(programme[0], bytes, A6_FRESHNESS_CAPACITY.ledgerPath, all);
+    expect(history).toMatchObject({ starts: 0, cumulativeScopedStarts: 0 });
+    expect(history.windows.slice(0, 3).map(window => window.starts)).toEqual([18, 10, 1]);
+    const resolve = prospectiveWindowResolverUnder(all, { witnessDirectory: path.join(root, "prospective-window-TEST-lapse") });
+    expect(resolve(bytes, { ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath, now: new Date(programme[0].effectiveFrom) }).window.windowId).toBe(programme[0].windowId);
+    // A phase-zero integration producer cannot borrow the pilot window; replay still validates all three prior settlements/receipt.
+    time = Date.parse(programme[0].effectiveFrom); seen = [];
+    await expect(createProspectiveIntegrationCaptureUnder({ ...diagnosticInput(), records: all, initialUrl }).then(capture => capture.run())).rejects.toThrow(/ceiling/);
+    expect(seen).toEqual([]); expect(readAcquisitionLedger(ledger).starts).toBe(913);
+  });
+  it.each(["missing-child", "reorder", "missing-diagnostic", "duplicate-diagnostic", "omit-diagnostic-start", "wrong-prefix", "overlap"])(
+    "refuses %s in the bounded retained diagnostic plus future programme", async fault => {
+      await retained912(); responses = [{ status: 301 }]; await (await diagnostic()).run();
+      const bytes = fs.readFileSync(ledger), programme = finitePilotWindowsForTest({ baselineLines: 913, baselineStarts: 913, baselineSha256: hash(bytes) });
+      const all = [...records, ...programme];
+      if (fault === "missing-child") all.pop();
+      if (fault === "reorder") [all[3], all[4]] = [all[4], all[3]];
+      if (fault === "missing-diagnostic") all.splice(2, 1);
+      if (fault === "duplicate-diagnostic") all.splice(3, 0, { ...records[2], windowId: records[2].windowId + "extra" });
+      if (fault === "omit-diagnostic-start") for (const record of programme) {
+        record.programme.baselineLines = 912; record.programme.baselineStarts = 912; record.programme.baselineSha256 = hash(prefix912); record.operatingCeiling = 968;
+      }
+      if (fault === "wrong-prefix") for (const record of programme) record.programme.baselineSha256 = "f".repeat(64);
+      if (fault === "overlap") records[2].expiresAt = new Date(Date.parse(programme[0].effectiveFrom) + 1000).toISOString();
+      expect(() => inspectProspectiveWindowStartHistory(programme[0], bytes, A6_FRESHNESS_CAPACITY.ledgerPath, all)).toThrow();
+      expect(seen.filter(item => item.kind === "HTTPS")).toHaveLength(1);
+    });
+
+  it("existing original registration settles after v1/v3/v4 replay under the complete finite programme", async () => {
+    await retained912(); responses = [{ status: 301 }]; await (await diagnostic()).run();
+    const bytes = fs.readFileSync(ledger), programme = finitePilotWindowsForTest({ baselineLines: 913, baselineStarts: 913, baselineSha256: hash(bytes) });
+    const all = [...records, ...programme]; time = Date.parse(programme[0].effectiveFrom) + 60000; seen = [];
+    // Retained reviewed public page, transported only by the mocked TEST request below.
+    const body = Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixtures/retained-evidence/onepay-cashrewards-diagnostic-v2-round-1-3.json", import.meta.url))).captures[0].bodyBase64, "base64");
+    https.request.mockImplementation((_options, callback) => {
+      seen.push({ kind: "HTTPS", starts: readAcquisitionLedger(ledger).starts });
+      const request = new EventEmitter(); request.end = () => queueMicrotask(() => {
+        const response = new PassThrough(); response.statusCode = 200; response.headers = { "content-type": "text/html" };
+        response.setTimeout = () => {}; callback(response); queueMicrotask(() => response.end(body));
+      }); return request;
+    });
+    const initialUrl = "https://www.onepay.com/credit-card";
+    const prepared = await createProspectiveRegistrationCaptureUnder({ ...diagnosticInput(), records: all, initialUrl });
+    const result = await prepared.run();
+    expect(result).toMatchObject({ startsAdmitted: 1, actualSourceAuthority: false, citation: { contentHash: hash(body) } });
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([914]);
+    const history = inspectProspectiveWindowStartHistory(programme[0], fs.readFileSync(ledger), A6_FRESHNESS_CAPACITY.ledgerPath, all);
+    expect(history.windows.slice(0, 3).map(window => window.starts)).toEqual([18, 10, 1]);
+    expect(history).toMatchObject({ starts: 1, phaseStarts: { registrationOnePay: 1 }, cumulativeScopedStarts: 0 });
+    await expect(prepared.run()).rejects.toThrow(/one invocation/);
   });
 
 });

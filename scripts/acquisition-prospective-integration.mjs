@@ -357,7 +357,8 @@ function journalState(file, binding, rows) {
       refuse("successor predecessor accounting unresolved");
   }
   if (diagnostic) {
-    const priorClaims = [...state.claims.values()].filter(claim => claim.windowId !== diagnostic.windowId);
+    const priorClaims = [...state.claims.values()].filter(claim =>
+      [diagnostic.diagnosticPredecessor.windowId, successor.integrationPredecessor.windowId].includes(claim.windowId));
     if (priorClaims.length !== 15 || priorClaims.some(claim => !claim.done || claim.phase !== "integration"
       || !Number.isInteger(claim.settlement?.status) || claim.settlement.status < 100))
       refuse("diagnostic predecessor history unresolved");

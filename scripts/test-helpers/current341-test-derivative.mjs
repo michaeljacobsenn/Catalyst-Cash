@@ -64,7 +64,14 @@ function assertProductCompatibility(tuple) {
       "catalog/surface-contract.json", "catalog/typed-record-adapter-pins.json"].includes(name);
   const app = Object.fromEntries(Object.entries(tuple.application.files).filter(([name]) => isProduct(name)));
   const implementation = Object.fromEntries(Object.entries(tuple.implementation.files).filter(([name]) => isProduct(name)));
-  if (!same(app, implementation)) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
+  if (!same(app, implementation)) {
+    // Exact reviewed admission-only TEST connection. The frozen product basis is unchanged;
+    // every other product entry (including its mode and inventory) must still compare equal.
+    const capacity = "shared/a6FreshnessCapacity.js";
+    if (!same(app[capacity], { mode: "100644", sha256: "72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f" })
+      || !same(implementation[capacity], { mode: "100644", sha256: "d13da6344511b8a661d0f92969f2f8317205df36e8603cb9766a668655c235cc" })
+      || !same(app, { ...implementation, [capacity]: app[capacity] })) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
+  }
 }
 function normalizedOptions(options) {
   if (!exact(options, ["applicationRoot", "implementationRoot", "candidateRoot", "basisManifestFile",

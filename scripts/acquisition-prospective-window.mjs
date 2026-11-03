@@ -85,11 +85,13 @@ export function validateProspectiveWindowRecords(records) {
   const diagnostic = windows.find(window => window.schemaVersion === 4);
   if (diagnostic) {
     const prior = diagnostic.diagnosticPredecessor;
-    if (windows.length !== 3 || windows[2] !== diagnostic || windows[0].schemaVersion !== 1
+    if (![3, 11].includes(windows.length) || (windows.length === 11 && (finite.length !== 8
+      || finite[0].programme.baselineLines !== 913 || finite[0].programme.baselineStarts !== 913))
+      || windows[2] !== diagnostic || windows[0].schemaVersion !== 1
       || windows[1].schemaVersion !== 3 || prior.windowId !== windows[1].windowId
       || prior.recordSha256 !== digest(canonicalJson(windows[1]))
       || instant(diagnostic.effectiveFrom) <= instant(windows[1].effectiveFrom))
-      invalid("one exact retained legacy/successor/diagnostic history required");
+      invalid("one exact retained legacy/successor/diagnostic prefix and optional complete eight-window programme required");
   }
   if (successors.length > 1 || (successors.length && (legacy.length !== 1 || windows[0] !== legacy[0]
     || windows[1] !== successors[0]))) invalid("exactly one retained legacy root and one integration successor required");
@@ -173,6 +175,11 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
   if (reservation.totalStarts > window.globalCeiling
     || reservation.nonProgrammeStarts > reservation.generalCeiling) invalid("historical aggregate/operating/GENERAL/reservation ceiling");
   if (finite) {
+    const diagnostic = windows.find(candidate => candidate.schemaVersion === 4);
+    if (diagnostic) {
+      validateProspectiveWindowLedger(diagnostic, snapshot, ledgerPath);
+      if (states.get(diagnostic.windowId).starts !== 1) invalid("finite programme must retain the single diagnostic START");
+    }
     const programmeStates = [...states.values()].filter(state => state.window.schemaVersion === 2);
     const starts = programmeStates.reduce((sum, state) => sum + state.starts, 0);
     const general = programmeStates.reduce((sum, state) => sum + state.starts - state.phaseStarts.scoped, 0);
@@ -182,7 +189,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     const prefix = rows.slice(0, finite.programme.baselineLines);
     if (prefix.length !== finite.programme.baselineLines
       || rows.slice(finite.programme.baselineLines).some(row => row.acquisition?.windowId !== undefined
-        && [1, 3].includes(states.get(row.acquisition.windowId)?.window.schemaVersion) && instant(row.at) < instant(finite.effectiveFrom)))
+        && [1, 3, 4].includes(states.get(row.acquisition.windowId)?.window.schemaVersion) && instant(row.at) < instant(finite.effectiveFrom)))
       invalid("programme prefix does not include all earlier legacy usage");
   }
   for (const state of states.values()) if (state.window.schemaVersion === 1
@@ -298,7 +305,8 @@ function windowState(windows, bytes, ledgerPath, now, file) {
   const expiryClock = Math.max(now.getTime(), bindings[0].latestAt, ...[...witnesses.values()].map(w => instant(w.observedAt)));
   const successor = bindings.find(item => item.window.schemaVersion === 3 && expiryClock >= instant(item.window.effectiveFrom));
   const diagnostic = bindings.find(item => item.window.schemaVersion === 4 && expiryClock >= instant(item.window.effectiveFrom));
-  const eligible = diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
+  const finite = bindings.find(item => item.window.schemaVersion === 2 && expiryClock >= instant(item.window.effectiveFrom));
+  const eligible = finite ? bindings.filter(item => item.window.schemaVersion === 2) : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;
   const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
   const clockRollback = now.getTime() < expiryClock;
