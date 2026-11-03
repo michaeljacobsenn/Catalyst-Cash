@@ -23,7 +23,14 @@ import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
-export const RECORDED_PROSPECTIVE_ALLTRAILS_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_PROSPECTIVE_ALLTRAILS_DIAGNOSTIC_ADOPTIONS = Object.freeze([
+  {
+    "recordSha256": "c51f9e9e4611d3b8dd4f63f9356a8543bf49c04b87f72127b3c6273f6eae55c1",
+    "approvalReceiptSha256": "ab25392e97109ba636159577ba5746dd3087514460cc21f807ca66f8c9eebaae",
+    "diagnosticPolicySha256": "ee102c22b41cccec730754e30dffef4469a1b0312134aff94affeafc0150d067",
+    "consumerSha256": "2b791c1a431904c5c9f55e2e720f6f4068809c0be6fa2e0bf430dfd0b3120fc9"
+  }
+]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item)
