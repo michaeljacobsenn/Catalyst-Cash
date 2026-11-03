@@ -55,7 +55,7 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
   for (const settled of eligibility.settledTargets) {
     const observation = previous.get(settled.initialUrl);
     if (!observation || observation.httpStatus !== settled.status || observation.method !== settled.method
-      || observation.finalUrl !== redactCancellationObservationUrl(settled.finalUrl)
+      || observation.finalUrl !== (settled.finalUrl === null ? null : redactCancellationObservationUrl(settled.finalUrl))
       || observation.cancellationFlowProof !== "NOT_REVIEWED" || Date.parse(observation.observedAt) < Date.parse(settled.settledAt))
       refuse("settled response observation missing; reconciliation required before another request");
     skipped.add(settled.initialUrl);
@@ -73,11 +73,12 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
       || result.startsAdmitted > target.maximumStarts || result.redirectCount !== result.startsAdmitted - 1
       || !Array.isArray(result.redirectHosts) || result.redirectHosts.length !== result.startsAdmitted
       || !Number.isSafeInteger(observedAt)) refuse("issuer result or occurrence clock is invalid");
-    const finalUrl = redactCancellationObservationUrl(result.finalUrl);
+    const finalUrl = result.finalUrl === null ? null : redactCancellationObservationUrl(result.finalUrl);
     previous.set(group.url, { url: group.url, aliases: [...group.aliases], observedAt: new Date(observedAt).toISOString(),
       method: result.method, reachability: classifyHttpStatus(result.status), cancellationFlowProof: "NOT_REVIEWED",
-      httpStatus: result.status, finalUrl, finalHost: new URL(finalUrl).hostname,
-      redirectCount: result.redirectCount, redirectHosts: [...result.redirectHosts] });
+      httpStatus: result.status, finalUrl, finalHost: finalUrl === null ? result.finalHost : new URL(finalUrl).hostname,
+      redirectCount: result.redirectCount, redirectHosts: [...result.redirectHosts],
+      ...(result.privateProvenanceSha256 ? { privateProvenanceSha256: result.privateProvenanceSha256 } : {}) });
     const observations = artifact.observations.map(item => previous.get(item.url));
     const reachability = Object.fromEntries([...new Set(observations.map(item => item.reachability))].sort()
       .map(value => [value, observations.filter(item => item.reachability === value).length]));

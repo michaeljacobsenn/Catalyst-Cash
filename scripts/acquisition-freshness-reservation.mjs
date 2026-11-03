@@ -2,7 +2,7 @@
 // General transports never acquire programme privilege from caller campaign strings.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { A6_FRESHNESS_CAPACITY, validateA6FreshnessCapacity } from "../shared/a6FreshnessCapacity.js";
+import { A6_FRESHNESS_CAPACITY, validateA6FreshnessCapacity, a6WindowCapacity } from "../shared/a6FreshnessCapacity.js";
 import { a6PilotScopeCampaign, a6PilotScope } from "../shared/a6PilotScopes.js";
 import { resolveApprovedLedgerGrant, grantLapseWitnessFileFor } from "./acquisition-approved-extension.mjs";
 
@@ -84,4 +84,12 @@ export function admitFreshnessReservation({ ledgerPath, bytes, records, campaign
 export function admitGeneralFreshnessReservation(ledgerPath, records, campaign) {
   if (ledgerPath !== A6_FRESHNESS_CAPACITY.ledgerPath) return;
   admitFreshnessReservation({ ledgerPath, bytes: fs.readFileSync(ledgerPath), records, campaign });
+}
+
+// New ceilings are selected only by a structurally bound owning record; live callers still
+// require recorded adoption, exact complete history and the original locked admission.
+export function prospectiveReservationState(bytes, records, window) {
+  const state = freshnessReservationState(bytes, records), capacity = a6WindowCapacity(window);
+  return Object.freeze({ ...state, globalCeiling: capacity.globalCeiling,
+    generalCeiling: capacity.globalCeiling - capacity.reservationStarts });
 }
