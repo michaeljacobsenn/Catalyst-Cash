@@ -2,14 +2,15 @@
   "schemaVersion": 1,
   "catalogVersion": "2026-09-11.1",
   "cancellationLinksHash": "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56bcd7c",
-  "generatedAt": "2026-10-05T19:20:40.303Z",
+  "generatedAt": "2026-11-03T14:32:16.580Z",
   "policy": {
     "defaultBatchLimit": 25,
     "timeoutMs": 8000,
     "concurrency": 1,
     "observationUnit": "unique-url",
     "freshnessSlaDays": 7,
-    "successPolicy": "HTTP status is recorded, not assumed to prove an authenticated cancellation flow"
+    "successPolicy": "HTTP status only; authenticated cancellation flow NOT_REVIEWED",
+    "acquisitionMode": "RECORDED_ACCOUNTED_SOURCE"
   },
   "summary": {
     "reachability": {
@@ -27,7 +28,7 @@
         "adobe",
         "adobe creative cloud"
       ],
-      "observedAt": "2026-10-04T15:23:03.862Z",
+      "observedAt": "2026-11-03T14:30:46.094Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -44,7 +45,7 @@
       "aliases": [
         "grammarly"
       ],
-      "observedAt": "2026-10-04T15:23:04.399Z",
+      "observedAt": "2026-11-03T14:31:01.722Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -67,7 +68,7 @@
         "xbox",
         "xbox game pass"
       ],
-      "observedAt": "2026-10-04T16:00:25.517Z",
+      "observedAt": "2026-11-03T14:31:33.730Z",
       "method": "GET",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -89,7 +90,7 @@
       "aliases": [
         "noom"
       ],
-      "observedAt": "2026-10-04T15:28:05.341Z",
+      "observedAt": "2026-11-03T14:31:39.109Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -106,7 +107,7 @@
       "aliases": [
         "proton"
       ],
-      "observedAt": "2026-10-04T15:28:05.580Z",
+      "observedAt": "2026-11-03T14:31:44.736Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -123,7 +124,7 @@
       "aliases": [
         "protonvpn"
       ],
-      "observedAt": "2026-10-04T15:28:06.382Z",
+      "observedAt": "2026-11-03T14:31:50.411Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -140,7 +141,7 @@
       "aliases": [
         "ring"
       ],
-      "observedAt": "2026-10-04T15:38:01.972Z",
+      "observedAt": "2026-11-03T14:32:00.872Z",
       "method": "HEAD",
       "reachability": "REACHABLE",
       "cancellationFlowProof": "NOT_REVIEWED",
@@ -158,7 +159,7 @@
       "aliases": [
         "tidal"
       ],
-      "observedAt": "2026-10-04T15:38:02.655Z",
+      "observedAt": "2026-11-03T14:32:16.580Z",
       "method": "HEAD",
       "reachability": "ACCESS_RESTRICTED",
       "cancellationFlowProof": "NOT_REVIEWED",
