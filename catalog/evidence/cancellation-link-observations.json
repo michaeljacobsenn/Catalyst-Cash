@@ -5,7 +5,7 @@
   "generatedAt": "2026-11-03T14:32:16.580Z",
   "policy": {
     "defaultBatchLimit": 25,
-    "timeoutMs": 8000,
+    "timeoutMs": 20000,
     "concurrency": 1,
     "observationUnit": "unique-url",
     "freshnessSlaDays": 7,

@@ -13,7 +13,14 @@ import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WIN
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
 
 const baseline = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
-const initialArtifact = fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url));
+const trackedArtifactBytes = fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url));
+// TEST time is fixed. Genuine source updates must not create future-dated TEST fixtures.
+const fixtureArtifact = JSON.parse(trackedArtifactBytes);
+fixtureArtifact.generatedAt = "2026-10-04T00:00:00.000Z";
+fixtureArtifact.policy.acquisitionMode = "TEST_NO_SOURCE_AUTHORITY";
+fixtureArtifact.observations = fixtureArtifact.observations.map(observation => ({
+  ...observation, observedAt: "2026-10-04T00:00:00.000Z" }));
+const initialArtifact = Buffer.from(JSON.stringify(fixtureArtifact, null, 2) + "\n");
 const actualLedgerPath = A6_FRESHNESS_CAPACITY.ledgerPath;
 let root, ledger, artifact, time, responses, seen;
 const record = () => ({ schemaVersion: 1, type: A6_PROSPECTIVE_WINDOW_RECORD_TYPE,
@@ -70,6 +77,7 @@ describe("C232 accounted transport to durable cancellation observation connectio
       startsAdmitted: 137, validation: { errors: [], observedUniqueUrlCount: 137, staleUniqueUrlCount: 0 } });
     const output = resultArtifact(), requests = seen.filter(item => item.kind === "HTTPS");
     expect(output.policy.acquisitionMode).toBe("TEST_NO_SOURCE_AUTHORITY");
+    expect(output.policy.timeoutMs).toBe(20000);
     expect(requests.filter(item => item.method === "HEAD")).toHaveLength(124);
     expect(requests.filter(item => item.method === "GET")).toHaveLength(13);
     expect(requests.map(item => item.starts)).toEqual(Array.from({ length: 137 }, (_, index) => 885 + index));
@@ -154,6 +162,6 @@ describe("C232 accounted transport to durable cancellation observation connectio
       actualSourceAuthority: false, method: "HEAD", status: 200, startsAdmitted: 1, redirectCount: 0,
       redirectHosts: ["account.adobe.com"], finalUrl: "https://account.adobe.com/plans" }) });
     await expect(refreshRecordedCancellationObservations()).rejects.toThrow(/issuer result/);
-    expect(fs.readFileSync(tracked).equals(initialArtifact)).toBe(true); expect(seen).toEqual([]);
+    expect(fs.readFileSync(tracked).equals(trackedArtifactBytes)).toBe(true); expect(seen).toEqual([]);
   });
 });

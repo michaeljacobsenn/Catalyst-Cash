@@ -72,7 +72,7 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
       .map(value => [value, observations.filter(item => item.reachability === value).length]));
     artifact = { ...artifact, generatedAt: new Date(observedAt).toISOString(),
       policy: { ...artifact.policy, acquisitionMode: qualification ? "TEST_NO_SOURCE_AUTHORITY" : "RECORDED_ACCOUNTED_SOURCE",
-        concurrency: 1, freshnessSlaDays, successPolicy: "HTTP status only; authenticated cancellation flow NOT_REVIEWED" },
+        concurrency: 1, timeoutMs: 20000, freshnessSlaDays, successPolicy: "HTTP status only; authenticated cancellation flow NOT_REVIEWED" },
       summary: { reachability, cancellationFlowProof: { NOT_REVIEWED: observations.length } }, observations };
     checkIdentity();
     if (hash(readRegular(catalogPath)) !== hash(catalogBytes) || hash(readRegular(contractPath)) !== hash(contractBytes)
