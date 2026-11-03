@@ -81,7 +81,9 @@ for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING
       if(fault==="SOURCE_PREFIX")value.sourceCloseout.journalSha256="0".repeat(64);
       if(fault==="FUTURE_APPROVAL")value.accounting.inactiveFiniteProgrammeEnvelope.approvedAt=new Date().toISOString();
     });
-    await assert.rejects(check(corrupted),/ADMISSION_INACTIVE_NONTEST_REQUIRED|ADMISSION_RECONSTRUCTION_MISMATCH|ADMISSION_BASELINE_REFUSED/);
+    await assert.rejects(check(corrupted),fault==="BASELINE_RESET"
+      ? /ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/
+      : /ADMISSION_INACTIVE_NONTEST_REQUIRED|ADMISSION_RECONSTRUCTION_MISMATCH|ADMISSION_BASELINE_REFUSED/);
   });
 }
 test("repaired selection digest cannot substitute caller package identity",{skip:!mounted,timeout:180000},async()=>{
