@@ -104,14 +104,21 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
 
 /** No paths, timestamps, authority records, response substitutes or transport overrides from a caller. */
 export async function refreshRecordedCancellationObservations() {
-  if (arguments.length) refuse("production accepts no overrides");
-  const first = PROSPECTIVE_TRANSPORT_POLICY.targets.find(target => target.phase === "integration").initialUrl;
-  const firstCapture = await createProspectiveIntegrationCapture({ initialUrl: first });
-  return refresh({ catalogPath: path.join(ROOT, "public/data/catalog.json"),
-    observationPath: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"),
-    contractPath: path.join(ROOT, "catalog/surface-contract.json"), firstCapture,
-    capture: initialUrl => createProspectiveIntegrationCapture({ initialUrl }), now: () => Date.now(),
-    qualification: false, checkIdentity() {} });
+  try {
+    if (arguments.length) refuse("production accepts no overrides");
+    const first = PROSPECTIVE_TRANSPORT_POLICY.targets.find(target => target.phase === "integration").initialUrl;
+    const firstCapture = await createProspectiveIntegrationCapture({ initialUrl: first });
+    return await refresh({ catalogPath: path.join(ROOT, "public/data/catalog.json"),
+      observationPath: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"),
+      contractPath: path.join(ROOT, "catalog/surface-contract.json"), firstCapture,
+      capture: initialUrl => createProspectiveIntegrationCapture({ initialUrl }), now: () => Date.now(),
+      qualification: false, checkIdentity() {} });
+  } catch {
+    // Parser/network/filesystem errors can carry private URLs, headers or paths.
+    // Do not attach the original cause; the issuer retains its durable pending state.
+    throw Object.assign(new Error("prospective cancellation refresh: held; reconcile private accounting before another request"),
+      { code: "ACQUISITION_REFRESH_HELD" });
+  }
 }
 
 /** Existing accounted TEST issuer only; never supplies a production record or synthetic result. */
@@ -138,8 +145,13 @@ export async function refreshTestCancellationObservations(input) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.length !== 2) refuse("no CLI overrides allowed");
-  const result = await refreshRecordedCancellationObservations();
-  console.log(JSON.stringify(result, null, 2));
-  if (result.state !== "COMPLETE") process.exitCode = 1;
+  try {
+    if (process.argv.length !== 2) refuse("no CLI overrides allowed");
+    const result = await refreshRecordedCancellationObservations();
+    console.log(JSON.stringify(result, null, 2));
+    if (result.state !== "COMPLETE") process.exitCode = 1;
+  } catch {
+    console.error(JSON.stringify({ state: "HELD", code: "ACQUISITION_REFRESH_HELD", reconciliationRequired: true }));
+    process.exitCode = 1;
+  }
 }
