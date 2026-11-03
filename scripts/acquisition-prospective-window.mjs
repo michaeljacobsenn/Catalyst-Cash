@@ -12,7 +12,179 @@ import { a6PilotScope, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { PROSPECTIVE_TRANSPORT_POLICY,
   validateProspectiveWindowTransportBinding, prospectiveWindowPolicySha256, validateProspectiveWindowTransportHop } from "./acquisition-prospective-transport-policy.mjs";
 
-export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([]);
+export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([
+  {
+    "schemaVersion": 1,
+    "type": "a6-prospective-acquisition-window-record",
+    "windowId": "approved-prospective-freshness-window-C232-20261103T142511696Z",
+    "approvalDecision": "AUTHORIZE_EXACT_884_TO_1133_WINDOW_AND_SOURCE_SCOPE",
+    "approvalReference": "Direct user in Codex thread01a11946-1edd-7e03-8e23-7d8f29d8f7f0 message msg_01a1a1cc-bc10-7441-9210-90669ad5f4fb at 2026-11-03T14:25:11.696Z: Proceed as you advise. Exact C232 proposal SHA256 8b4aecdcf8e63fed6c74689614a5e5adfe5874eef8aea5924c44b178ee06f882. Integration-only237STARTs; other12held; whole-window403/429 stop.",
+    "approvalReceiptSha256": "c0f5e722d176cdf7068cf8bf4e820de4a039d8cdc831b18307fe43f505e4925d",
+    "approvedAt": "2026-11-03T14:25:11.696Z",
+    "effectiveFrom": "2026-11-03T14:25:11.696Z",
+    "expiresAt": "2026-11-04T14:25:11.696Z",
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineLines": 884,
+    "baselineStarts": 884,
+    "baselineSha256": "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd",
+    "baselineProgrammeStarts": 0,
+    "sourceIntakeSha256": "ed85cf399837e5e2b760bce256d14670787c5218268e7805ab9e397f9261faf0",
+    "cancellationUrlSetSha256": "42ee079c11cde638ec85cb29abc6c0a0a39800d0ec74891f6139718057c0cca0",
+    "transportPolicySha256": "03852f94113ac06ea24baebadd7bd3f5f74cad28b2c8664f8b7fdbfb1806a7e2",
+    "operatingCeilingBefore": 913,
+    "operatingCeiling": 1133,
+    "globalCeiling": 1250,
+    "reservationStarts": 103,
+    "programmeStarts": 72,
+    "reserveStarts": 31,
+    "scope": "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
+    "phaseMaxima": {
+      "integration": 237,
+      "registrationOnePay": 2,
+      "registrationPayPal": 2,
+      "anchor": 4,
+      "scoped": 4,
+      "scopedGroups": [
+        2,
+        2
+      ]
+    }
+  },
+  {
+    "schemaVersion": 3,
+    "type": "a6-prospective-acquisition-window-record",
+    "windowId": "approved-prospective-freshness-window-C233-20261103T152211569Z",
+    "approvalDecision": "AUTHORIZE_EXACT_902_INTEGRATION_SUCCESSOR_219",
+    "approvalReference": "Directuser Codexthread01a11946-1edd-7e03-8e23-7d8f29d8f7f0 messagemsg_01a1a200-eaf1-7bf3-8ca2-4202e90f9b7c at2026-11-03T15:22:11.569Z: Approve this exact new source grant. ExactrequestSHAdba0f7a51c1c3d2c99959a89eecced53e510522ab905b71c065884a2aad0c400;129remainingURLs219STARTs,902\u21921121,operating1133,overall1250,res103,otherphases0;integration403TARGET/429WINDOW.",
+    "approvalReceiptSha256": "e4ac60536ba11f51db7ee1ed331e6cb256c19765b780934be7fe006e4eb2577c",
+    "approvedAt": "2026-11-03T15:22:11.569Z",
+    "effectiveFrom": "2026-11-03T15:22:11.569Z",
+    "expiresAt": "2026-11-04T15:22:11.569Z",
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineLines": 902,
+    "baselineStarts": 902,
+    "baselineSha256": "d0b12ac4fd96cc177d25b4672c4ed9a5231aee83dee91d879d48031732087b24",
+    "baselineProgrammeStarts": 0,
+    "sourceIntakeSha256": "ed85cf399837e5e2b760bce256d14670787c5218268e7805ab9e397f9261faf0",
+    "cancellationUrlSetSha256": "42ee079c11cde638ec85cb29abc6c0a0a39800d0ec74891f6139718057c0cca0",
+    "transportPolicySha256": "03852f94113ac06ea24baebadd7bd3f5f74cad28b2c8664f8b7fdbfb1806a7e2",
+    "operatingCeilingBefore": 913,
+    "operatingCeiling": 1133,
+    "globalCeiling": 1250,
+    "reservationStarts": 103,
+    "programmeStarts": 72,
+    "reserveStarts": 31,
+    "scope": "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
+    "phaseMaxima": {
+      "integration": 219,
+      "registrationOnePay": 0,
+      "registrationPayPal": 0,
+      "anchor": 0,
+      "scoped": 0,
+      "scopedGroups": [
+        0,
+        0
+      ]
+    },
+    "stopRuleSha256": "be781c05ce12e4b56642ae0ada53851bab0396e8b35067dddbd55b2e5719af66",
+    "integrationPredecessor": {
+      "windowId": "approved-prospective-freshness-window-C232-20261103T142511696Z",
+      "recordSha256": "de6f618249550f4b046842beee527aa3c2d8aeb4d93ca42ccd5ce566ebbb3b06",
+      "journalPrefixBytes": 35468,
+      "journalPrefixSha256": "0232ce71e547cef5102f5a969049e5179cde279eb67fa1f363a833792f764cad",
+      "remainingTargetSetSha256": "ce4e9b0074753a62a92d529a3077676a1028cf024cb5178a7aa868d550dedb3b"
+    }
+  },
+  {
+    "schemaVersion": 4,
+    "type": "a6-prospective-acquisition-window-record",
+    "windowId": "approved-prospective-freshness-window-C236-A1-20261103T210214716Z",
+    "approvalDecision": "AUTHORIZE_ONE_ADDITIONAL_MAX_HEAD_DIAGNOSTIC_AFTER_912",
+    "approvalReference": "Direct user message msg_01a1a338-3ebc-7301-9969-feebed22dc38 in Codex thread 01a11946-1edd-7e03-8e23-7d8f29d8f7f0 at 2026-11-03T21:02:14.716Z: explicit A1 one HEAD max1 START within1hour; no follow/retry/fallback/auth; private retention as specified. Exact request SHA256 e6a3626d19077d0ce2e0c4d5ddf8298b535506f38b253360c95d8df3613f8c35; no other authority.",
+    "approvalReceiptSha256": "7d353e2afd38ed51280d70f10b1e483a4ac6898cd714bd484f352b77c35e23d0",
+    "approvedAt": "2026-11-03T21:02:14.716Z",
+    "effectiveFrom": "2026-11-03T21:02:14.716Z",
+    "expiresAt": "2026-11-03T22:02:14.716Z",
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineLines": 912,
+    "baselineStarts": 912,
+    "baselineSha256": "a059e6e336c81db4e13c3579a9b406cfa74ff03f2267ffbe308feb7c8fd57c2d",
+    "baselineProgrammeStarts": 0,
+    "sourceIntakeSha256": "ed85cf399837e5e2b760bce256d14670787c5218268e7805ab9e397f9261faf0",
+    "cancellationUrlSetSha256": "42ee079c11cde638ec85cb29abc6c0a0a39800d0ec74891f6139718057c0cca0",
+    "transportPolicySha256": "03852f94113ac06ea24baebadd7bd3f5f74cad28b2c8664f8b7fdbfb1806a7e2",
+    "operatingCeilingBefore": 913,
+    "operatingCeiling": 1133,
+    "globalCeiling": 1250,
+    "reservationStarts": 103,
+    "programmeStarts": 72,
+    "reserveStarts": 31,
+    "scope": "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
+    "phaseMaxima": {
+      "integration": 1,
+      "registrationOnePay": 0,
+      "registrationPayPal": 0,
+      "anchor": 0,
+      "scoped": 0,
+      "scopedGroups": [
+        0,
+        0
+      ]
+    },
+    "diagnosticPolicySha256": "c5163f5a5cfdf27dcb29cb289cc3e9952c683f383252cd9707c77f15c03351c3",
+    "diagnosticPredecessor": {
+      "windowId": "approved-prospective-freshness-window-C233-20261103T152211569Z",
+      "recordSha256": "d575f1b70b85e03058422a6992cdc8c6d83b04e61b9c4765e6a4f43e5cb13157",
+      "journalPrefixBytes": 51910,
+      "journalPrefixSha256": "8b3b7e4d5a7f93cfaf30634bb499cb5a12a27f7c1ac9c5616c0c005099fb2eab"
+    }
+  },
+  {
+    "schemaVersion": 5,
+    "type": "a6-prospective-acquisition-window-record",
+    "windowId": "approved-prospective-freshness-window-C237-20261103T215058181Z",
+    "approvalDecision": "AUTHORIZE_EXACT_913_SOURCE_226_CAPACITY_1278",
+    "approvalReference": "Direct user in Codex thread01a11946-1edd-7e03-8e23-7d8f29d8f7f0 message msg_01a1a364-da84-70c2-bded-d20e551f29d4 at2026-11-03T21:50:58.181Z: Approve this exact new source/count grant. Request SHA256 a7ae4f65c349b80d5fc637116d0e85d2463ce4c3a0c7f17b97042075132b5f5d;123targets/max226STARTs/1195operating/1278overall/res103;no otherphases.",
+    "approvalReceiptSha256": "da30c1852810abd7772197647c7c2811e749218b1f7452b656bf298cf8c8c09c",
+    "approvedAt": "2026-11-03T21:50:58.181Z",
+    "effectiveFrom": "2026-11-03T21:50:58.181Z",
+    "expiresAt": "2026-11-04T21:50:58.181Z",
+    "ledgerPath": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl",
+    "baselineLines": 913,
+    "baselineStarts": 913,
+    "baselineSha256": "371be70f5c4e029c05563675adcfb0f75eaf421cc04fdb16f9372e84cbff3a83",
+    "baselineProgrammeStarts": 0,
+    "sourceIntakeSha256": "ed85cf399837e5e2b760bce256d14670787c5218268e7805ab9e397f9261faf0",
+    "cancellationUrlSetSha256": "42ee079c11cde638ec85cb29abc6c0a0a39800d0ec74891f6139718057c0cca0",
+    "transportPolicySha256": "7b1d1ecd9912c5bdffb3039e9d3e04021bccc5cd4b0c959d559b238f57278c0f",
+    "operatingCeilingBefore": 913,
+    "operatingCeiling": 1195,
+    "globalCeiling": 1278,
+    "reservationStarts": 103,
+    "programmeStarts": 72,
+    "reserveStarts": 31,
+    "scope": "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY",
+    "phaseMaxima": {
+      "integration": 226,
+      "registrationOnePay": 0,
+      "registrationPayPal": 0,
+      "anchor": 0,
+      "scoped": 0,
+      "scopedGroups": [
+        0,
+        0
+      ]
+    },
+    "sourcePredecessor": {
+      "windowId": "approved-prospective-freshness-window-C236-A1-20261103T210214716Z",
+      "recordSha256": "9ad484043d4060ca0a23b763c8899878e6bbdc8c0126b7612912f326c9c229ad",
+      "journalPrefixBytes": 53878,
+      "journalPrefixSha256": "42c40e2e860a5bc0ca500c3f2604fb400db0f62039dd6f20b809fb451b8782d2"
+    },
+    "capacityPolicySha256": "f1e338908b25e96d47612f78a38344f11361d1bc28b1b3356556da4892d01573",
+    "stopRuleSha256": "be781c05ce12e4b56642ae0ada53851bab0396e8b35067dddbd55b2e5719af66"
+  }
+]);
 export const PROSPECTIVE_WINDOW_LAPSE_SUFFIX = ".prospective-window-lapses.jsonl";
 const fail = (code, detail) => { throw Object.assign(new Error("prospective window: " + detail), { code }); };
 const invalid = detail => fail("ACQUISITION_WINDOW_INVALID", detail);

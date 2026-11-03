@@ -20,7 +20,13 @@ import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
-export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
+export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([
+  {
+    "recordSha256": "f3d42382e4342b9eab0bffa94452cf17635253ea5b480d63750a6815d05fb507",
+    "approvalReceiptSha256": "da30c1852810abd7772197647c7c2811e749218b1f7452b656bf298cf8c8c09c",
+    "consumerSha256": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40"
+  }
+]);
 export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
