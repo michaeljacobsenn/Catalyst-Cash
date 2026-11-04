@@ -227,7 +227,7 @@ it("a parser closure file that is missing from, or differs in, the source instal
   expect(make((file) => fs.rmSync(file))).toThrow("TEST_DEPENDENCY_CLOSURE_MISSING");
 });
 
-it.each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-binding", "missing-preparation-consumer", "wrong-preparation-consumer", "missing-preparation-tuple", "wrong-preparation-tuple", "missing-preparation-adapter", "wrong-preparation-adapter"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
+it.runIf(process.platform === "darwin").each(["missing", "wrong", "correct", "missing-report-binding", "wrong-report-binding", "missing-preparation-consumer", "wrong-preparation-consumer", "missing-preparation-tuple", "wrong-preparation-tuple", "missing-preparation-adapter", "wrong-preparation-adapter"])("protected selector authenticates witness helper before evaluation: %s", async fault => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synthetic-witness-selection-")));
   roots.push(root);
   const repository = fs.realpathSync(fileURLToPath(new URL("../", import.meta.url)));

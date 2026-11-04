@@ -21,6 +21,13 @@ let root, config, context, journal, claimFile, secret, pins;
 const ids = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds;
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 beforeEach(async () => {
+  // TEST civil-day fixture, advancing with real elapsed time. The production
+  // 09:00/day/expiry and wall-versus-monotonic guards remain unchanged.
+  const RealDate = Date, offset = Date.parse("2026-10-27T15:00:00.000Z") - RealDate.now();
+  vi.stubGlobal("Date", class FixtureDate extends RealDate {
+    constructor(...args) { if (args.length === 0) super(RealDate.now() + offset); else super(...args); }
+    static now() { return RealDate.now() + offset; }
+  });
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-firstclaim-TEST-"))); fs.chmodSync(root, 0o700);
   config = { activation: "INACTIVE", stateRoot: root, ledgerPath: path.join(root, "TEST-ledger.jsonl"),
     configSha256: "a".repeat(64), appSnapshotCommit: "b".repeat(40), ownerPrincipalId: "TEST-owner", ownerEpoch: 1,
@@ -35,7 +42,7 @@ beforeEach(async () => {
   secret = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
   pins = { [K1_TOUCHID_KEY_ID]: Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url") };
 });
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); fs.rmSync(root, { recursive: true, force: true }); });
 const prepare = (route = "DAILY") => preparePilotK1TestChallenge({ config, qualification: {}, context, route });
 async function signed(prepared, patch = {}) {
   const receipt = await signCatalogEnvelope({ ...prepared.challenge, ...patch }, { keyId: K1_TOUCHID_KEY_ID, privateKeyPkcs8: secret });

@@ -98,7 +98,7 @@ it.runIf(mounted)("mounted known-v2 preparation remains operationally refused fo
     .toThrow("UNRESOLVED_SEMANTIC_CLAIM_BINDING");
 });
 
-it.each([
+it.runIf(process.platform === "darwin").each([
   ["--verify", "scripts/freshness-current341-preparation-consumption.mjs"],
   ["--supervised", "scripts/freshness-current341-preparation-consumption.mjs"],
   ["--verify-current341-preparation", "scripts/freshness-current341-preparation-consumption.mjs"],

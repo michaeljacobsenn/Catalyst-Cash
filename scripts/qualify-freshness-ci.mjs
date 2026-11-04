@@ -26,7 +26,13 @@ const loopbackFixtures = new Set([
 const signedDayFixture = "scripts/freshness-k1-day-claim.test.mjs";
 const signedDayLoopback = "two original accounted loopback STARTs|foreign attempt and a later real counted append|unrelated accounting campaign";
 const signedDayDenied = String.raw`^(?![\s\S]*(?:${signedDayLoopback}))[\s\S]*$`;
-const sandboxTests = tests.filter((name) => !loopbackFixtures.has(name) && name !== signedDayFixture);
+// Its plist-backed cases are physical-macOS proofs. They remain mandatory here
+// when the portable Linux unit lane visibly skips those individual cases.
+const nativePreparation = "scripts/option-b-protected-selection-preparation.test.mjs";
+const sandboxTests = [...tests.filter((name) => !loopbackFixtures.has(name) && name !== signedDayFixture), nativePreparation];
+if (new Set(sandboxTests).size !== sandboxTests.length || !fs.lstatSync(path.join(root, nativePreparation)).isFile()) {
+  throw new Error("Required native test partition is incomplete or duplicated");
+}
 // These tests launch their own native sandbox and also prove refusal outside it.
 const semanticSandboxProofs = ["scripts/rewards-semantic-evidence-v6-completion.test.mjs",
   "scripts/rewards-semantic-evidence-v6-derivation.test.mjs",

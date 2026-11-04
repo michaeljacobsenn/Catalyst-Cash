@@ -106,7 +106,12 @@ describe("C208 root-only fixed conditional provider observation", () => {
     for (const input of [{}, hostile, null]) expect(() => inspectProductionK1ProviderObservationOrigin(input))
       .toThrow("K1_PROVIDER_ORIGINAL_OBSERVATION_REQUIRED");
   });
-  it("exercises the same conditional branch with explicit source/image/transport substitutions but no original production origin", async () => {
+  it.runIf(process.platform !== "darwin")("refuses the unsupported physical host before substituted capability dispatch", async () => {
+    const f = await fixture();
+    await expect(f.module.observeProductionK1Provider(f.root)).rejects.toThrow("K1_PROVIDER_MACOS_REQUIRED");
+    expect(f.calls()).toBe(0);
+  });
+  it.runIf(process.platform === "darwin")("exercises the same conditional branch with explicit source/image/transport substitutions but no original production origin", async () => {
     const f = await fixture(), observation = await f.module.observeProductionK1Provider(f.root);
     expect(observation).toMatchObject({ status: "OBSERVED_READONLY_AVAILABILITY", available: true,
       nativeApprovalInvoked: false, authenticationRequested: false, keychainAccessed: false, signed: false, claimAllowed: false });
@@ -124,19 +129,19 @@ describe("C208 root-only fixed conditional provider observation", () => {
     } });
     await expect(f.module.observeProductionK1Provider(f.root)).rejects.toThrow(); expect(f.calls()).toBe(0);
   });
-  it.each(["config", "helper"])("refuses %s changes during the capability await", async kind => {
+  it.runIf(process.platform === "darwin").each(["config", "helper"])("refuses %s changes during the capability await", async kind => {
     const f = await fixture();
     f.after(() => { if (kind === "config") fs.writeFileSync(f.configFile, JSON.stringify({ ...f.config, ownerEpoch: 2 }));
       else fs.appendFileSync(f.helper, "CHANGED\n"); });
     await expect(f.module.observeProductionK1Provider(f.root)).rejects.toThrow(); expect(f.calls()).toBe(1);
   });
-  it.each(["device", "account", "unavailable"])("handles %s capability without approval or an owner", async kind => {
+  it.runIf(process.platform === "darwin").each(["device", "account", "unavailable"])("handles %s capability without approval or an owner", async kind => {
     const f = await fixture(); f.capability(kind === "device" ? { deviceBindingSha256: "7".repeat(64) }
       : kind === "account" ? { accountBindingSha256: "7".repeat(64) } : { touchID: false });
     if (kind === "unavailable") expect(await f.module.observeProductionK1Provider(f.root)).toMatchObject({ status: "HOLD", available: false, claimAllowed: false });
     else await expect(f.module.observeProductionK1Provider(f.root)).rejects.toThrow("K1_PROVIDER_DEVICE_ACCOUNT_CHANGED");
   });
-  it("rechecks captured identity and clock at later origin use without reopening a helper", async () => {
+  it.runIf(process.platform === "darwin")("rechecks captured identity and clock at later origin use without reopening a helper", async () => {
     const f = await fixture(), observation = await f.module.observeProductionK1Provider(f.root);
     fs.appendFileSync(f.helper, "CHANGED\n");
     expect(() => f.module.inspectProductionK1ProviderObservationOrigin(observation)).toThrow();

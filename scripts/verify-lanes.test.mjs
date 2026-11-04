@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
 import { classifyChangedPaths } from "./verify-scope.mjs";
@@ -279,6 +279,42 @@ describe("strict integration and catalog publication jobs", () => {
     expect(prompt).toContain("npm run prompts:check");
     expect(prompt).toContain("npm run doctrine:check");
     expect(prompt).not.toContain("\n    paths:");
+  });
+
+  it.each([0, 1])("conserves native cases in the five-phase runner and propagates denial status %s (routing only)", async status => {
+    const denied = [], ordinary = [], previousExit = process.exitCode;
+    vi.stubEnv("CC_QUALIFIED_RUNTIME", ROOT);
+    vi.stubEnv("CC_WATCHER_RUNTIME", ROOT);
+    vi.doMock("./runtime-patches/network-denial-launcher.mjs", () => ({
+      launchNetworkDenied: async input => {
+        denied.push(input.commandArgs);
+        return { exitCode: status, stdoutPath: "/nonexistent-c241-routing-output", stderrPath: "/nonexistent-c241-routing-output" };
+      },
+    }));
+    vi.doMock("node:child_process", () => ({ spawnSync: (_command, args) => {
+      ordinary.push(args); return { status: 0 };
+    } }));
+    vi.resetModules();
+    try {
+      // Executes the existing runner's partitioning, with every launch replaced.
+      // This proves routing and aggregation, never kernel or native execution.
+      await import("./qualify-freshness-ci.mjs");
+      expect(denied).toHaveLength(2);
+      expect(ordinary).toHaveLength(3);
+      for (const file of ["scripts/freshness-exact-tuple.test.mjs", "scripts/freshness-k1-production-provider.test.mjs",
+        "scripts/option-b-protected-selection-preparation.test.mjs"]) {
+        expect(denied[0].filter(value => value === file)).toHaveLength(1);
+      }
+      expect(denied[1]).toContain("scripts/freshness-k1-day-claim.test.mjs");
+      expect(ordinary[1]).toContain("scripts/freshness-k1-day-claim.test.mjs");
+      expect(process.exitCode).toBe(status);
+    } finally {
+      process.exitCode = previousExit;
+      vi.doUnmock("node:child_process");
+      vi.doUnmock("./runtime-patches/network-denial-launcher.mjs");
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
 
