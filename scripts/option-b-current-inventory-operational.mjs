@@ -11,8 +11,6 @@ import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentit
 import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
-import { verifyHistoricalCurrent341Basis } from "./freshness-current341-historical-basis.mjs";
-import { FROZEN_CURRENT341_PREPARATION as pins } from "./freshness-current341-preparation-consumption.mjs";
 import { createExactTuple, exactTupleReference, verifyExactTuple } from "./freshness-exact-tuple.mjs";
 import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./disposable-governed-tuple.mjs";
 
@@ -72,6 +70,9 @@ export async function buildCurrent341OperationalBasis(options) {
   if (!exactKeys(options, ["frozenRoot", "manifestPath", "sourceCommit", "reconciledAt"])) fail("EXACT_OPTIONS_REQUIRED");
   const { frozenRoot, manifestPath, sourceCommit, reconciledAt } = options;
   if (!isCanonicalIso(reconciledAt) || Date.parse(reconciledAt) > Date.now()) fail("RECONCILIATION_TIME_INVALID");
+  // Selector preflight owns consumer evaluation; compatibility-only imports must not load it.
+  const { verifyHistoricalCurrent341Basis } = await import("./freshness-current341-historical-basis.mjs");
+  const { FROZEN_CURRENT341_PREPARATION: pins } = await import("./freshness-current341-preparation-consumption.mjs");
   const basis = verifyHistoricalCurrent341Basis({ frozenRoot, manifestPath, sourceCommit });
   const foundationBytes = fs.readFileSync(manifestPath);
   if (sha256Bytes(foundationBytes) !== pins.manifestSha256) fail("FOUNDATION_CHANGED");

@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { V48_AUTHORIZED_HASH, V48_CHAIN_POLICY, validateFreshnessPolicyCensusAuthorization } from "./catalog-census-freshness-policy-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy, runCatalogCensusRoleMigrationCheck, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import { preflightExactCatalogCensusSourcePolicy, runCatalogCensusRoleMigrationCheck, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -15,7 +15,7 @@ const rehash = artifact => { const { artifactCanonicalHash: _ignored, ...base } 
 
 describe("exact freshness deterministic-policy census successor", () => {
   it("retains every historical transition and admits only the exact additive policy delta", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v49.1.json");
+    expect(retainedCensusChain(root).paths).toContain("catalog/census-role-migration-v48.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V48_AUTHORIZED_HASH);
     expect(validate(candidate)).toEqual([]);
     expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining(["catalog/census-role-migration-v47.1.json"]) });
