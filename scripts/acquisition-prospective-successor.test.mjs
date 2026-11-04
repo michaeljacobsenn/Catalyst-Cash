@@ -171,6 +171,7 @@ describe("C233 one bounded inactive integration successor, mocked TEST only", ()
     try { await (await next()).run(); } catch { /* original transport error retained */ }
     seen = []; await expect(next(anotherUrl).then(capture => capture.run())).rejects.toThrow(/stopped/); expect(seen).toEqual([]);
   });
+  // Hosted Linux measured 248s with real durable TEST I/O; only the harness budget differs.
   it("219 successor phase cap leaves reservation103 and cumulative1121 intact", async () => {
     await retainedRoot();
     const available = PROSPECTIVE_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration"
@@ -184,7 +185,7 @@ describe("C233 one bounded inactive integration successor, mocked TEST only", ()
     }
     expect(readAcquisitionLedger(ledger).starts).toBe(1121); seen = [];
     await expect(next(available.at(-1).initialUrl).then(capture => capture.run())).rejects.toThrow(/ceiling/); expect(seen).toEqual([]);
-  }, 60000);
+  }, process.platform === "linux" ? 600000 : 60000);
   it("operator skips8 settled genuine observations, records target403 then unrelated429 atomically", async () => {
     await retainedRoot(); const before = seedObservations(); responses = [{ status: 403 }, { status: 429 }];
     expect(await refreshTestCancellationObservations(refreshInput())).toMatchObject({ attempted: 2, startsAdmitted: 2,

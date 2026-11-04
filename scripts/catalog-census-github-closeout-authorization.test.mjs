@@ -42,6 +42,7 @@ const validate = artifact => validateCatalogCensusRoleMigration({
 });
 
 describe("isolated historical census replay", () => {
+  // Hosted Linux measured 228s with real durable TEST I/O; only the harness budget differs.
   it("preserves pinned historical bytes after expiry while current classifications still expire", () => {
     const future = Date.parse("2035-01-01T12:00:00.000Z");
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -64,7 +65,7 @@ describe("isolated historical census replay", () => {
     expect(current.errors).toContain("TARGET_SNAPSHOT_MISMATCH coverageUnitCount");
     // The separately reviewed additive C221 target needs its own successor;
     // historical replay must not waive that current-target obligation.
-  }, 120000);
+  }, process.platform === "linux" ? 600000 : 120000);
 });
 
 describe("exact GitHub census successor", () => {

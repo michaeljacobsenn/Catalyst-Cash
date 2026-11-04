@@ -113,6 +113,7 @@ describe("C238 one exact inactive AllTrails GET suffix, disposable mocked TEST o
     await expect(ledgerModule.createProspectiveAllTrailsDiagnosticCapture()).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
     expect(open).not.toHaveBeenCalled(); expect(seen).toEqual([]);
   });
+  // Hosted Linux measured 309s with real durable TEST I/O; only the harness budget differs.
   it("one GET is charged before DNS, preserves239oldrequests and stops without following private Location", async () => {
     await allTrailsWindow(); responses = [{ status: 302, location: "/TEST_PRIVATE_ROUTE?TEST_PRIVATE_QUERY=hidden" }];
     const capture = await allTrailsCapture(), result = await capture.run();
@@ -132,7 +133,7 @@ describe("C238 one exact inactive AllTrails GET suffix, disposable mocked TEST o
     expect(readAcquisitionLedger(ledger).starts).toBe(1124);
     const history = inspectProspectiveWindowStartHistory(records[4], fs.readFileSync(ledger), A6_FRESHNESS_CAPACITY.ledgerPath, records);
     expect(history.windows.map(item => item.starts)).toEqual([18, 10, 1, 210, 1]);
-  }, 180000);
+  }, process.platform === "linux" ? 600000 : 180000);
   it.each([200, 404, 403, 429, 500])("truthfully settles HTTP%s without fallback or another START", async status => {
     await allTrailsWindow(); responses = [{ status }];
     const result = await (await allTrailsCapture()).run();
@@ -363,6 +364,7 @@ describe("C237 exact inactive913source/capacity/transport owning-record connecti
     time = Date.parse(programme[0].effectiveFrom);
     await expect(createProspectiveIntegrationCaptureUnder({ ...diagnosticInput(), records: all, initialUrl: maxUrl }).then(capture => capture.run())).rejects.toThrow();
   });
+  // Hosted Linux measured 321s with real durable TEST I/O; only the harness budget differs.
   it("226lastSTART reaches1139,227 refuses before DNS and preserves full56/res103", async () => {
     await sourceWindow(); let used = 0;
     for (const target of C237_TRANSPORT_POLICY.targets.filter(row => row.phase === "integration")) {
@@ -399,7 +401,7 @@ describe("C237 exact inactive913source/capacity/transport owning-record connecti
     pilotRows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     expect(() => inspectProspectiveWindowStartHistory(programme.at(-1), bytes(pilotRows), A6_FRESHNESS_CAPACITY.ledgerPath, all)).toThrow();
     expect(before + 1139).toBe(1195);
-  }, 90000);
+  }, process.platform === "linux" ? 600000 : 90000);
   it("new programme allocation is exact1278 and enforces shared20/group10 with full56 envelope", async () => {
     await sourceWindow(); const window = pilotAfterSource()[0];
     const allocation = { schemaVersion: 6, type: "a6-pilot-start-allocation", allocationId: "C237-TEST-programme",

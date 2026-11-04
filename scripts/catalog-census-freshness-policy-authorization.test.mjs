@@ -43,6 +43,7 @@ describe("exact freshness deterministic-policy census successor", () => {
     expect(preflightExactCatalogCensusSourcePolicy({ artifact: candidate, chainPolicy: { ...V48_CHAIN_POLICY, sourceCommit: "0".repeat(40) } }))
       .toMatchObject({ ok: false, error: "chainPolicy:OVERRIDE_FORBIDDEN" });
   });
+  // Hosted Linux measured 250s with real durable TEST I/O; only the harness budget differs.
   it("qualifies exact historical main plus the actual current target and refuses current expiry", () => {
     const result = runCatalogCensusRoleMigrationCheck({ root });
     expect(result.errors).toEqual([]);
@@ -53,5 +54,5 @@ describe("exact freshness deterministic-policy census successor", () => {
       expect(expired.ok).toBe(false);
       expect(expired.errors.some(error => error.startsWith("CENSUS_ERROR SEMANTIC_EXEMPTION_EXPIRED "))).toBe(true);
     } finally { vi.useRealTimers(); }
-  }, 180000);
+  }, process.platform === "linux" ? 600000 : 180000);
 });
