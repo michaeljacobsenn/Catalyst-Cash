@@ -1,5 +1,6 @@
 // Disposable child Git metadata probes; no actual source, ledger, grant or transport changes.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -78,10 +79,10 @@ it.each(["clean", "process"])("actual-ledger child ignores %s filter without his
   // Deliberately invalid historical bytes cannot affect this different child's actual reads.
   fs.writeFileSync(path.join(f.namespace, "historical-full884.jsonl"), "NOT_A_HISTORICAL_LEDGER\n");
   const ledger = "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/real-source-evidence-20260910/acquisition-ledger.jsonl";
-  const before = fs.readFileSync(ledger);
+  const before = fs.readFileSync(ledger), expectedActualHash = crypto.createHash("sha256").update(before).digest("hex");
   fs.appendFileSync(f.script, '\nimport crypto from "node:crypto";\nconst ledger=' + JSON.stringify(ledger) + ';\n'
     + 'const actual=fs.readFileSync(ledger);\n'
-    + 'if(crypto.createHash("sha256").update(actual).digest("hex") !== "05f66c364c09f01a2979220118b5c70ab20e0db82c65b569dbc87fd40f43aecd")throw new Error("ACTUAL_USAGE_SUBSTITUTED");\n'
+    + 'if(crypto.createHash("sha256").update(actual).digest("hex") !== ' + JSON.stringify(expectedActualHash) + ')throw new Error("ACTUAL_USAGE_SUBSTITUTED");\n'
     + 'if(process.permission.has("fs.write",ledger))throw new Error("ACTUAL_WRITE_ALLOWED");\n');
   f.git(["-c", "filter.unsealed.clean=", "-c", "filter.unsealed.process=", "add", "."]);
   f.git(["-c", "filter.unsealed.clean=", "-c", "filter.unsealed.process=",

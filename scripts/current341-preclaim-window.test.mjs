@@ -26,11 +26,12 @@ it("authenticates actual TEST receipt/record hashes and untouched884 using origi
     expect(() => readCurrent341PreclaimWindowForTest(cap, f)).toThrow("ORIGINAL_WINDOW_REQUIRED");
   expect(() => readCurrent341PreclaimWindowForTest(f.capability, { ledgerPath: path.join(f.root, "other") })).toThrow("ORIGINAL_WINDOW_REQUIRED");
 });
-it.each(["record", "receipt", "module", "hash-module", "canonical-module", "ledger"])("refuses altered original TEST window %s bytes", async kind => {
+it.each(["record", "receipt", "module", "hash-module", "canonical-module", "diagnostic-policy-module", "ledger"])("refuses altered original TEST window %s bytes", async kind => {
   const f = await fixture(), file = { record: path.join(f.root, "preclaim-window-TEST-record.json"), receipt: path.join(f.root, "preclaim-window-TEST-receipt.json"),
     module: path.join(f.root, "preclaim-window-code/shared/a6FreshnessCapacity.js"),
     "hash-module": path.join(f.root, "preclaim-window-code/shared/catalogValueHash.js"),
-    "canonical-module": path.join(f.root, "preclaim-window-code/shared/catalogEnvelopeSignature.js"), ledger: f.ledgerPath }[kind];
+    "canonical-module": path.join(f.root, "preclaim-window-code/shared/catalogEnvelopeSignature.js"),
+    "diagnostic-policy-module": path.join(f.root, "preclaim-window-code/scripts/acquisition-alltrails-diagnostic-policy.mjs"), ledger: f.ledgerPath }[kind];
   fs.appendFileSync(file, " "); expect(() => readCurrent341PreclaimWindowForTest(f.capability, f)).toThrow();
 });
 it("refuses replaced root identity even when all original files are moved intact", async () => {

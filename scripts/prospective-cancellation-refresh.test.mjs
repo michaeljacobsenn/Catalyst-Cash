@@ -66,8 +66,8 @@ afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force
 
 describe("C232 accounted transport to durable cancellation observation connection", () => {
   it("production remains unadopted and caller inputs cannot select TEST authority or paths", async () => {
-    await expect(refreshRecordedCancellationObservations()).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
-    await expect(refreshRecordedCancellationObservations(input())).rejects.toThrow(/no overrides/);
+    await expect(refreshRecordedCancellationObservations()).rejects.toMatchObject({ code: "ACQUISITION_REFRESH_HELD" });
+    await expect(refreshRecordedCancellationObservations(input())).rejects.toMatchObject({ code: "ACQUISITION_REFRESH_HELD" });
     expect(seen).toEqual([]); expect(starts()).toBe(884);
     expect(fs.readFileSync(artifact).equals(initialArtifact)).toBe(true);
   });
@@ -161,7 +161,7 @@ describe("C232 accounted transport to durable cancellation observation connectio
     vi.spyOn(ledgerModule, "createProspectiveIntegrationCapture").mockResolvedValue({ run: async () => ({
       actualSourceAuthority: false, method: "HEAD", status: 200, startsAdmitted: 1, redirectCount: 0,
       redirectHosts: ["account.adobe.com"], finalUrl: "https://account.adobe.com/plans" }) });
-    await expect(refreshRecordedCancellationObservations()).rejects.toThrow(/issuer result/);
+    await expect(refreshRecordedCancellationObservations()).rejects.toMatchObject({ code: "ACQUISITION_REFRESH_HELD" });
     expect(fs.readFileSync(tracked).equals(trackedArtifactBytes)).toBe(true); expect(seen).toEqual([]);
   });
 });

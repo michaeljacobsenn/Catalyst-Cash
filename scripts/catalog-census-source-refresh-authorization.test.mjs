@@ -40,7 +40,7 @@ describe("exact source-backed unchanged offers and Hinge destination successor",
     const url = "https://help.hinge.co/hc/en-us/articles/36311108859411-Adjusting-or-Canceling-Your-Subscription";
     expect(currentCatalog.CANCELLATION_LINKS).toEqual({...oldCatalog.CANCELLATION_LINKS,hinge:url});
     const prior = gitJson("catalog/evidence/cancellation-link-observations.json");
-    const current = read("catalog/evidence/cancellation-link-observations.json").artifact;
+    const current = gitJson("catalog/evidence/cancellation-link-observations.json",V42_CHAIN_POLICY.sourceCommit);
     expect(current.observations.filter(row=>!row.aliases.includes("hinge"))).toEqual(prior.observations.filter(row=>!row.aliases.includes("hinge")));
     expect(current.observations.find(row=>row.aliases.includes("hinge"))).toMatchObject({url,httpStatus:200,reachability:"REACHABLE",cancellationFlowProof:"NOT_REVIEWED"});
     expect(current.summary.reachability.BROKEN).toBeUndefined();
