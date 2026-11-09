@@ -20,12 +20,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
 import {
   ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, ROLE_KEYS_TYPE, SIGNING_PATH, anchorsSignedOn, civilDateOf, configuredAnchorRenewal,
-  PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
+  readOriginalSigningJournalWriterReceipt, PINNED_PRODUCTION_DELEGATION_ROLE_KEYS, delegationBaselineRecord, readAnchorRenewalConfiguration, readSigningJournal, renewConfiguredPilotAnchor, renewalInternals, runtimeLedgerQueries,
 } from "./freshness-pilot-anchor-renewal.mjs";
 import {
   DELEGATION_AUTHORIZATION_TYPE, DELEGATION_CAPABILITY, DELEGATION_TYPE, delegationCoreHash, delegationSigningBytes,
 } from "./freshness-record-judge-delegation.mjs";
 import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
+import { runRecordedPilotDay } from "./freshness-pilot-day-state.mjs";
 import { PILOT_ANCHOR_CAMPAIGN } from "./freshness-pilot-anchor-build.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
@@ -147,7 +148,7 @@ async function scenario({ signingPath, delegation = null, roleKeys = null, roleK
   const root = fs.mkdtempSync(path.join(tmp, "renewal-"));
   fs.chmodSync(root, 0o700);
   const ledgerPath = path.join(root, "acquisition-ledger.jsonl");
-  fs.writeFileSync(ledgerPath, "");
+  fs.writeFileSync(ledgerPath, "", { mode: 0o600 });
   const delegated = signingPath === SIGNING_PATH.DELEGATED;
   if (delegated) {
     writeProtected(path.join(root, "delegation.json"), typeof delegation === "function" ? delegation(state.stateRoot) : delegation);
@@ -225,6 +226,27 @@ describe("K-1 supervised: the production caller signs directly, with a named per
     // real FULL attempt does — which is the only observation time the reader accepts.
     expect(new Set(outcome.renewal.bindings.map((binding) => binding.observedAt)).size).toBe(2);
     k1Bindings = outcome.renewal.bindings;
+  }, 60_000);
+
+  it("retains a caller-owned unobserved day after real renewal so daily progress can continue", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const config = readAnchorRenewalConfiguration(space.root);
+    let progressed = false;
+    const result = await runRecordedPilotDay({ config, qualification: { pinnedKeys: space.state.pinnedKeys },
+      execute: async ({ dayOwnership, recordProgress }) => {
+        await recordProgress({ step: "LEDGER_PREFIX", evidence: {
+          ledgerPrefixSha256: crypto.createHash("sha256").update(fs.readFileSync(space.ledgerPath)).digest("hex") } });
+        const renewal = await space.renew({ supervisor: "TEST-daily-owner", dayOwnership });
+        expect(renewal.code, JSON.stringify(renewal)).toBe(0);
+        await recordProgress({ step: "RENEW_ANCHOR", evidence: { anchorReceipt: renewal.receipt } });
+        progressed = true;
+        return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", code: 78, counted: false,
+          completedSteps: ["LEDGER_PREFIX", "RENEW_ANCHOR"], stoppedAt: "TEST_AFTER_RENEWAL_PROGRESS" };
+      } });
+    expect(progressed).toBe(true);
+    expect(result).toMatchObject({ code: 78, counted: false, stoppedAt: "TEST_AFTER_RENEWAL_PROGRESS",
+      completedSteps: ["LEDGER_PREFIX", "RENEW_ANCHOR"] });
+    expect(space.signerCalls).toHaveLength(2);
   }, 60_000);
 
   it("refuses without a named supervisor, before claiming the day or capturing", async () => {
@@ -408,20 +430,16 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     expect(space.captures()).toBe(0);
   });
 
-  it("even with the day's claim removed by hand, the durable journal stops a second anchor being signed that day", async () => {
+  it("canonical ownership stops a second capture even if the anchor subclaim is removed by hand", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const first = await space.renew();
     expect(first.code).toBe(0);
     fs.rmSync(path.join(space.journal, "anchor-days"), { recursive: true });
     const second = await space.renew();
-    expect(second).toMatchObject({ code: 78, status: "FAILED", stoppedAt: "DELEGATED_APPROVAL_REFUSED" });
-    expect(second.meteredAttemptId).not.toBe(first.meteredAttemptId);
-    // The second attempt's bindings were refused on the daily bound, not signed.
+    expect(second).toMatchObject({ code: 78, status: "REFUSED", stoppedAt: "ANCHOR_DAY_CLAIM_FAILED", reason: "DAY_ALREADY_OWNED" });
+    expect(space.captures()).toBe(1);
     expect(space.signerCalls).toHaveLength(2);
-    expect(second.decisions.every((decision) => !decision.permitted
-      && decision.reasons.some((reason) => reason.startsWith("DAILY_LIMIT")))).toBe(true);
-    expect(anchorsSignedOn(readSigningJournal(path.join(space.journal, "record-judge-signing.jsonl")),
-      civilDateOf(new Date()), second.meteredAttemptId)).toBe(1);
+    expect(new Set(journalRows(space).filter(row => row.type === "SIGNING_REQUESTED").map(row => row.attemptId)).size).toBe(1);
   }, 90_000);
 
   it("an unreadable signing journal is not zero: the gate refuses rather than guessing", async () => {
@@ -559,22 +577,37 @@ describe("K-2 delegated: the integrated entrypoint invokes the gate for every bi
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate() });
     const days = path.join(space.journal, "anchor-days");
     fs.mkdirSync(days, { recursive: true, mode: 0o700 });
-    fs.mkdirSync(path.join(days, civilDateOf(new Date()) + ".outcome.json"));
+    const outcomeFile = path.join(days, civilDateOf(new Date()) + ".outcome.json");
+    const originalOpen = fs.openSync;
+    const refusal = vi.spyOn(fs, "openSync").mockImplementation((file, flags, ...args) => {
+      if (file === outcomeFile && (typeof flags === "number" && (flags & fs.constants.O_WRONLY)
+        || typeof flags === "string" && /[wa]/.test(flags)))
+        throw Object.assign(new Error("TEST outcome persistence refused"), { code: "EACCES" });
+      return originalOpen(file, flags, ...args);
+    });
+    try {
     const outcome = await space.renew();
     expect(outcome).toMatchObject({ code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: "RENEWED" });
     expect(outcome.action).toMatch(/inspect the signing journal/u);
     expect((await space.renew()).code).toBe(78);
     expect(space.captures()).toBe(1);
+    } finally { refusal.mockRestore(); }
   }, 60_000);
 
-  it("a production run refuses K-2 role keys that are not pinned in reviewed code, whatever their label (review M1)", async () => {
+  it("production preclaim holds before capture and unpinned K-2 role keys refuse independently (review M1)", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.DELEGATED, roleKeys, delegation: delegate(),
       roleKeysEnvironment: "PRODUCTION", activation: "ACTIVE",
       configOverrides: { environmentModule: path.join(tmp, "never-loaded.mjs"), environmentModuleSha256: "0".repeat(64) } });
     expect(PINNED_PRODUCTION_DELEGATION_ROLE_KEYS).toEqual([]);
     const outcome = await renewConfiguredPilotAnchor({ root: space.root, environment: space.environment });
-    expect(outcome).toMatchObject({ code: 78, stoppedAt: "DELEGATION_UNUSABLE", reason: "DELEGATION_ROLE_KEYS_NOT_PINNED" });
+    expect(outcome).toMatchObject({ code: 78, status: "REFUSED",
+      preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false, counted: false } });
+    expect(outcome.stoppedAt).toBe(outcome.preclaim.stoppedAt);
     expect(space.captures()).toBe(0);
+    expect(space.signerCalls).toEqual([]);
+    expect(fs.existsSync(path.join(space.journal, "cycle-days", civilDateOf(new Date()) + ".claim.json"))).toBe(false);
+    expect(() => renewalInternals.readRoleKeys(space.config.delegation.roleKeysFile, "PRODUCTION"))
+      .toThrow(expect.objectContaining({ code: "DELEGATION_ROLE_KEYS_NOT_PINNED" }));
 
     // Both directions of the pin, against a pinned set built from these very keys.
     const spki = (key) => crypto.createHash("sha256").update(crypto.createPublicKey(key.publicKeyPem)
@@ -639,14 +672,11 @@ describe("TEST can never become operational authority through the entry", () => 
     expect(space.captures()).toBe(0);
   });
 
-  it("the command line loads an environment only from a checkout proven to be the configured snapshot", async () => {
+  it("standalone production CLI holds before importing an environment or claiming a day", async () => {
     const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED, activation: "ACTIVE",
       configOverrides: { environmentModule: null, environmentModuleSha256: null } });
-    // Whatever the module and its pin, a checkout that is not exactly the configured commit
-    // (this one: another HEAD, and a working tree with local changes) is refused before the
-    // module is opened, bound or imported — and so before any day is claimed. The loader's own
-    // cases (a pinned closure, a stray file, a change during import) are in
-    // freshness-pilot-environment.test.mjs; the full load runs in the exact lane.
+    // Production preclaim remains held before environment import, even with a correct module pin.
+    // The loader's independent checkout/pin proofs remain in freshness-pilot-environment.test.mjs.
     const module = path.join(space.root, "environment.mjs");
     fs.writeFileSync(module, "export function bindAnchorRenewalEnvironment() { throw new Error('IMPORTED'); }\n", { mode: 0o600 });
     const pin = (sha) => writeProtected(path.join(space.root, ANCHOR_RENEWAL_CONFIG),
@@ -656,7 +686,9 @@ describe("TEST can never become operational authority through the entry", () => 
       pin(sha);
       const refused = run();
       expect(refused.status).toBe(78);
-      expect(refused.stderr).toContain("PILOT_CHECKOUT_NOT_SNAPSHOT");
+      const receipt = JSON.parse(refused.stdout);
+      expect(receipt).toMatchObject({ code: 78, status: "REFUSED",
+        preclaim: { status: "HOLD", launchAllowed: false, claimCreated: false } });
       expect(refused.stderr).not.toContain("IMPORTED");
     }
     expect(fs.existsSync(path.join(space.journal, "anchor-days"))).toBe(false);
@@ -688,4 +720,120 @@ describe("TEST can never become operational authority through the entry", () => 
       .toMatchObject({ stoppedAt: "QUALIFICATION_OUTSIDE_DISPOSABLE_ROOT" });
     expect(active.captures() + operational.captures()).toBe(0);
   });
+});
+
+
+describe("C183 original journal FD provenance, default owner boundaries retained", () => {
+  it("uses exclusive no-follow creation, no-create append and complete short writes", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const target = path.join(space.journal, "record-judge-signing.jsonl"), flags = [];
+    const open = fs.openSync, write = fs.writeSync;
+    vi.spyOn(fs, "openSync").mockImplementation((file, flag, ...rest) => {
+      if (file === target && typeof flag === "number" && flag & fs.constants.O_APPEND) flags.push(flag);
+      return open(file, flag, ...rest);
+    });
+    vi.spyOn(fs, "writeSync").mockImplementation((fd, bytes, offset, length) => write(fd, bytes, offset, Math.min(length, 7)));
+    let result;
+    try { result = await space.renew({ supervisor: "TEST-writer-provenance" }); } finally { vi.restoreAllMocks(); }
+    expect(result.code, JSON.stringify(result)).toBe(0); expect(space.signerCalls).toHaveLength(2);
+    expect(flags).toHaveLength(4); expect(flags.every(flag => flag & fs.constants.O_NOFOLLOW)).toBe(true);
+    expect(flags[0] & fs.constants.O_EXCL).not.toBe(0); expect(flags[0] & fs.constants.O_CREAT).not.toBe(0);
+    expect(flags.slice(1).every(flag => !(flag & fs.constants.O_CREAT))).toBe(true);
+    expect(journalRows(space).filter(row => row.type === "SIGNED")).toHaveLength(2);
+    expect(readSigningJournal(target).malformed).toBe(0);
+    expect(() => readOriginalSigningJournalWriterReceipt({}, target, "a".repeat(64))).toThrow(/ORIGINAL_SIGNING_JOURNAL_WRITER_REQUIRED/);
+  }, 60_000);
+  it("a post-append FD substitution refuses that record and preserves sibling completion", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const target = path.join(space.journal, "record-judge-signing.jsonl"), original = fs.fsyncSync;
+    let switched = false;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      original(fd);
+      if (!switched && fs.fstatSync(fd).isFile() && fs.existsSync(target)
+        && fs.fstatSync(fd).ino === fs.statSync(target).ino) {
+        switched = true; const bytes = fs.readFileSync(target);
+        fs.renameSync(target, target + ".retained"); fs.writeFileSync(target, bytes, { mode: 0o600 });
+      }
+    });
+    let outcome;
+    try { outcome = await space.renew({ supervisor: "TEST-writer-substitution" }); } finally { vi.restoreAllMocks(); }
+    expect(switched).toBe(true); expect(outcome.stoppedAt).toBe("SIGNING_JOURNAL_CHANGED");
+    const compromised = JSON.parse(fs.readFileSync(target + ".retained", "utf8").trim()).recordId;
+    expect(space.signerCalls.some(call => call.recordId === compromised)).toBe(false);
+    expect(space.signerCalls).toHaveLength(1); expect(outcome.signed).toHaveLength(1);
+    expect(fs.existsSync(target + ".retained")).toBe(true);
+    expect((await space.renew({ supervisor: "TEST-writer-substitution" })).stoppedAt).toBe("ANCHOR_DAY_ALREADY_FAILED");
+  }, 60_000);
+  it("a partial append durability failure never signs or reopens the day", async () => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const target = path.join(space.journal, "record-judge-signing.jsonl"), original = fs.fsyncSync;
+    vi.spyOn(fs, "fsyncSync").mockImplementation(fd => {
+      if (fs.fstatSync(fd).isFile() && fs.existsSync(target) && fs.fstatSync(fd).ino === fs.statSync(target).ino)
+        throw Object.assign(new Error("TEST journal fsync failure"), { code: "EIO" });
+      return original(fd);
+    });
+    let outcome;
+    try { outcome = await space.renew({ supervisor: "TEST-writer-durability" }); } finally { vi.restoreAllMocks(); }
+    expect(outcome.code).toBe(78); expect(outcome.stoppedAt).toBe("EIO"); expect(space.signerCalls).toHaveLength(0);
+    expect(journalRows(space).some(row => row.type === "SIGNING_REQUESTED")).toBe(true);
+    expect((await space.renew({ supervisor: "TEST-writer-durability" })).stoppedAt).toBe("ANCHOR_DAY_ALREADY_FAILED");
+  }, 60_000);
+});
+
+
+// Injected compared-handoff only: these cases exercise the compiled caller's failure boundary,
+// not genuine observed-owner/native-view qualification. No phase registrar is exposed.
+describe("C185 observed signing request failure closure component", () => {
+  it.each(["bind-before-await", "pre-custody-rejection", "late-admitted-ACK"])("closes new admission for %s and retains already admitted completion", async kind => {
+    const space = await scenario({ signingPath: SIGNING_PATH.SUPERVISED });
+    const comparison = Object.freeze({}), state = { failed: false, firstRecord: null, admitted: [], closedAtAck: null };
+    let both, first;
+    const ready = new Promise(resolve => { both = resolve; });
+    const originalSign = space.environment.recordJudgeSign;
+    if (kind === "late-admitted-ACK") space.environment.recordJudgeSign = async request => {
+      state.admitted.push(request.binding.recordId);
+      if (!first) { first = request.binding.recordId; await ready; throw Object.assign(new Error("TEST first custody rejection"), { code: "TEST_CUSTODY_REJECTED" }); }
+      both(); await new Promise(resolve => setTimeout(resolve, 20));
+      const ack = await originalSign(request); state.closedAtAck = state.failed; return ack;
+    };
+    vi.doMock("./freshness-pilot-environment.mjs", async () => ({ ...await vi.importActual("./freshness-pilot-environment.mjs"),
+      readOriginalPilotTestFullRenewalHandoff: async () => ({ comparison, signingTest: true }),
+      bindOriginalPilotTestFullRenewalTicket: async () => {}, clearOriginalPilotTestFullRenewalTicket: async () => {},
+      readOriginalPilotTestCompletedSignatures: () => [] }));
+    vi.doMock("./freshness-k1-full-native-views.mjs", async () => ({ ...await vi.importActual("./freshness-k1-full-native-views.mjs"),
+      runOriginalFullComparedRenewalAssembly: async ({ ticket, comparison }) => {
+        const { consumeOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+        return consumeOriginalFullRenewalTicket({ ticket, comparison, ledger: f.ledger });
+      } }));
+    vi.doMock("./freshness-pilot-day-state.mjs", async () => {
+      const actual = await vi.importActual("./freshness-pilot-day-state.mjs");
+      return { ...actual, armPilotTestObservedSigning: async () => {},
+        bindPilotTestObservedSigningRequest: (handle, ticket, request) => {
+          if (state.failed) throw Object.assign(new Error("TEST admission closed"), { code: "TEST_ADMISSION_CLOSED" });
+          state.firstRecord ??= request.binding.recordId;
+          if (kind === "bind-before-await" && request.index === 0) throw Object.assign(new Error("TEST binding rejected"), { code: "TEST_BIND_REJECTED" });
+        },
+        inspectPilotTestSigningOwnership: input => {
+          if (kind === "pre-custody-rejection" && input.binding?.recordId === state.firstRecord)
+            throw Object.assign(new Error("TEST pre-custody rejected"), { code: "TEST_PRE_CUSTODY_REJECTED" });
+          return actual.inspectPilotTestSigningOwnership(input);
+        },
+        preparePilotTestObservedSigningJournal: (handle, row) => {
+          if (state.failed) throw Object.assign(new Error("TEST admission closed"), { code: "TEST_ADMISSION_CLOSED" });
+          return actual.preparePilotTestObservedSigningJournal(handle, row);
+        },
+        failPilotTestObservedSigning: handle => { state.failed = true; actual.closePilotTestDayOwnership(handle); },
+      };
+    });
+    try {
+      const outcome = await space.renew({ supervisor: "TEST-failure-component" });
+      expect(outcome.code).toBe(78); expect(state.failed).toBe(true);
+      if (kind === "late-admitted-ACK") {
+        expect(state.admitted).toHaveLength(2); expect(state.closedAtAck).toBe(true);
+        expect(space.signerCalls).toHaveLength(1); expect(outcome.signed).toHaveLength(1);
+      } else { expect(space.signerCalls).toHaveLength(0); expect(outcome.signed).toHaveLength(0); }
+    } finally {
+      vi.doUnmock("./freshness-pilot-day-state.mjs"); vi.doUnmock("./freshness-pilot-environment.mjs"); vi.doUnmock("./freshness-k1-full-native-views.mjs");
+    }
+  }, 60_000);
 });

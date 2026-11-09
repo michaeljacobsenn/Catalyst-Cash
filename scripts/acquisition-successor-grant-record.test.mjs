@@ -3,8 +3,10 @@
 // disposable one checked by the same resolver the admission paths use.
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant } from "./acquisition-approved-extension.mjs";
-import { buildSuccessorGrantRecord, endOfCivilDate } from "./acquisition-successor-grant-record.mjs";
+import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant, validateSuccessorGrants } from "./acquisition-approved-extension.mjs";
+import { buildSuccessorGrantRecord, endOfCivilDate, prepareInactiveFreshnessWindowDraft } from "./acquisition-successor-grant-record.mjs";
+
+import { A6_FRESHNESS_CAPACITY, validateA6FreshnessCapacity } from "../shared/a6FreshnessCapacity.js";
 
 const FIXTURE_431 = new URL("./test-fixtures/approved-ledger-prefix-431.jsonl", import.meta.url);
 const DAY = 86_400_000;
@@ -66,4 +68,81 @@ describe("the successor grant record, computed at approval and never applied", (
     expect(() => buildSuccessorGrantRecord({ ...base, lastCycleCivilDate: civil, ledgerBytes: changed }))
       .toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_CONTINUITY_FAILED" }));
   });
+});
+
+
+describe("inactive prospective window intake preserves actual authority", () => {
+  const ledgerBytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
+  const cancellationUrls = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url)))
+    .observations.map(row => row.url);
+  const input = { ledgerBytes, cancellationUrls };
+
+  it("prepares the exact distinct inactive snapshot and independently bounded phase model", () => {
+    const before = Buffer.from(ledgerBytes), history = JSON.stringify(RECORDED_SUCCESSOR_GRANTS);
+    const draft = prepareInactiveFreshnessWindowDraft(input);
+    expect(draft).toMatchObject({ state: "INACTIVE", executionAuthority: false, grant: null,
+      approvedAt: null, effectiveFrom: null, expiresAt: null,
+      snapshot: { starts: 884, programmeStarts: 0, nonProgrammeStarts: 884 },
+      design: { operatingCeilingBefore: 913, proposedOperatingCeiling: 1133, overallCeiling: 1250,
+        maximumNewStarts: 249, generalMaximum: 245, programmeMaximum: 4, reservation: 103,
+        phaseMaxima: { integration: 237, registrationOnePay: 2, registrationPayPal: 2, anchor: 4, scoped: 4, scopedGroups: [2, 2] } },
+      constraints: { bootstrapFirstHopMinimum: 6, generalMinimum: 4, programmeMinimum: 2, noPhaseBorrowing: true } });
+    expect(draft.cancellationUrls).toHaveLength(137);
+    expect(draft.pilotUrls).toEqual(["https://www.onepay.com/credit-card",
+      "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"]);
+    expect(draft.attribution.scopedCampaigns).toEqual(["approved-option-b-two-record-pilot-20260929-group-0",
+      "approved-option-b-two-record-pilot-20260929-group-1"]);
+    expect(draft.attribution.anchor).toBe("GENERAL");
+    expect(draft.design.generalMaximum + draft.design.programmeMaximum).toBe(draft.design.maximumNewStarts);
+    expect(draft.snapshot.starts + draft.design.maximumNewStarts).toBe(draft.design.proposedOperatingCeiling);
+    expect(ledgerBytes.equals(before)).toBe(true); expect(JSON.stringify(RECORDED_SUCCESSOR_GRANTS)).toBe(history);
+    expect(draft).not.toHaveProperty("sourceLine"); expect(draft).not.toHaveProperty("record");
+  });
+
+  it("cannot become live capacity or an equal-ceiling successor, and leaves the real resolver expired", () => {
+    const draft = prepareInactiveFreshnessWindowDraft(input);
+    expect(() => validateA6FreshnessCapacity(draft)).toThrow("a6_freshness_capacity_invalid");
+    expect(() => validateA6FreshnessCapacity(draft.design)).toThrow("a6_freshness_capacity_invalid");
+    expect(() => validateSuccessorGrants([draft])).toThrow(expect.objectContaining({ code: "ACQUISITION_GRANT_INVALID" }));
+    expect(resolveApprovedLedgerGrant(ledgerBytes, { now: new Date("2026-10-14T00:00:00.000Z") }))
+      .toMatchObject({ grantId: "approved-extension-600-20260910", ceilings: { requestStarts: 600 } });
+    expect(A6_FRESHNESS_CAPACITY.globalCeiling).toBe(1250);
+    expect(A6_FRESHNESS_CAPACITY.expiresAt).toBe("2026-10-07T14:45:00.000Z");
+  });
+
+  it("keeps the returned phase limits, URLs, snapshot and historical records immutable", () => {
+    const draft = prepareInactiveFreshnessWindowDraft(input);
+    for (const mutate of [
+      () => { draft.executionAuthority = true; },
+      () => { draft.design.phaseMaxima.scopedGroups[0] = 10; },
+      () => { draft.snapshot.starts = 0; },
+      () => { draft.cancellationUrls.push("https://extra.invalid"); },
+      () => { draft.retainedGrantHistory[0].expiresAt = "2099-01-01T00:00:00.000Z"; },
+    ]) expect(mutate).toThrow(TypeError);
+  });
+
+  it.each(["torn", "rewritten", "appended", "empty"])("refuses %s ledger bytes instead of resetting or rebasing usage", kind => {
+    let bytes = Buffer.from(ledgerBytes);
+    if (kind === "torn") bytes = bytes.subarray(0, -1);
+    if (kind === "rewritten") bytes[30] ^= 1;
+    if (kind === "appended") bytes = Buffer.concat([bytes, Buffer.from(JSON.stringify({ type: "START", at: "2026-10-14T00:00:00.000Z", campaign: "TEST:later-usage" }) + "\n")]);
+    if (kind === "empty") bytes = Buffer.alloc(0);
+    expect(() => prepareInactiveFreshnessWindowDraft({ ...input, ledgerBytes: bytes }))
+      .toThrow(expect.objectContaining({ code: "INACTIVE_WINDOW_LEDGER_SNAPSHOT_CHANGED" }));
+  });
+
+  it.each(["missing", "extra", "duplicate", "substituted"])("refuses %s URL targets without an invented scope", kind => {
+    const urls = [...cancellationUrls];
+    if (kind === "missing") urls.pop();
+    if (kind === "extra") urls.push("https://extra.invalid");
+    if (kind === "duplicate") urls[0] = urls[1];
+    if (kind === "substituted") urls[0] = "https://extra.invalid";
+    expect(() => prepareInactiveFreshnessWindowDraft({ ...input, cancellationUrls: urls }))
+      .toThrow(expect.objectContaining({ code: "INACTIVE_WINDOW_TARGET_SET_CHANGED" }));
+  });
+
+  it.each(["approvedAt", "effectiveFrom", "requestStarts", "operatingCeiling", "approvalReference"])("refuses caller-provided %s authority fields", key => {
+      expect(() => prepareInactiveFreshnessWindowDraft({ ...input, [key]: "caller-override" }))
+        .toThrow(expect.objectContaining({ code: "INACTIVE_WINDOW_INPUT_INVALID" }));
+    });
 });

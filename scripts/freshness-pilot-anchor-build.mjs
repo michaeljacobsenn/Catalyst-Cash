@@ -17,6 +17,14 @@
 //     separately, because that is where the acquisition happens and where it must be metered —
 //     see `assertAnchorCaptureMetered` below and `09-CAPTURE-INDEPENDENCE-…` §1c.
 import { createHash } from "node:crypto";
+import { copyOriginalFullSqlModelData as copyReceiptData } from "./freshness-k1-full-sql-tail.mjs";
+const originalAnchorReceipts=new WeakMap();
+/** Read-only original producer identity and exact private data snapshot; no receipt grants authority. */
+export function assertOriginalPilotAnchorReceipt(receipt){
+  const original=originalAnchorReceipts.get(receipt);
+  if(!original||sha256Hex(JSON.stringify(copyReceiptData(receipt)))!==original)fail("ORIGINAL_ANCHOR_RECEIPT_CHANGED");
+  return Object.freeze({originalReceiptDataUnchanged:true,executionAuthority:false});
+}
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -88,6 +96,9 @@ export function assertAnchorCaptureMetered({
   if (typeof ledgerPath !== "string" || !ledgerPath) fail("ANCHOR_LEDGER_PATH_REQUIRED");
   if (!/^[a-f0-9]{64}$/u.test(beforeBytesSha256 || "")) fail("ANCHOR_LEDGER_PREFIX_REQUIRED");
   if (!Number.isSafeInteger(expectedSourceCount) || expectedSourceCount < 1) fail("ANCHOR_SOURCE_COUNT_REQUIRED");
+  const bareHost = value => typeof value === "string" ? value.trim().toLowerCase().replace(/^www\./u, "") : null;
+  if (!Array.isArray(expectedHosts) || expectedHosts.some(value => !bareHost(value))) fail("ANCHOR_HOST_POLICY_INVALID");
+  const approvedHosts = new Set(expectedHosts.map(bareHost));
   const resolved = fs.realpathSync(ledgerPath);
   const bytes = fs.readFileSync(resolved);
   const ledger = readAcquisitionLedger(resolved);
@@ -104,8 +115,8 @@ export function assertAnchorCaptureMetered({
   // browser page load would look like from here. `expectedHosts` is the cohort's own host list,
   // so every source must be represented. Counting *distinct* hosts instead would be wrong for
   // this cohort: two of the ten pilot cards are Costco cards served from the same citi.com host.
-  const bareHost = (value) => typeof value === "string" ? value.trim().toLowerCase().replace(/^www\./u, "") : null;
-  const observedHosts = new Set(appended.map((row) => bareHost(row.host)).filter(Boolean));
+  const appendedHosts = appended.map(row => bareHost(row?.host));
+  const observedHosts = new Set(appendedHosts.filter(Boolean));
   const missingHosts = [...new Set(expectedHosts.map(bareHost).filter(Boolean))]
     .filter((host) => !observedHosts.has(host));
   if (missingHosts.length > 0) {
@@ -114,6 +125,9 @@ export function assertAnchorCaptureMetered({
   if (maximumStarts !== null && appended.length > maximumStarts) fail("ANCHOR_CAPTURE_EXCEEDED_ALLOWANCE");
   if (appended.some((row) => row?.type !== "START" || row?.campaign !== campaign)) {
     fail("ANCHOR_CAPTURE_CAMPAIGN_MISMATCH");
+  }
+  if (approvedHosts.size > 0 && appendedHosts.some(host => !approvedHosts.has(host))) {
+    fail("ANCHOR_CAPTURE_UNEXPECTED_HOST");
   }
   return Object.freeze({ campaign, appendedStarts: appended.length, prefixLines, totalStarts: ledger.starts,
     observedHosts: Object.freeze([...observedHosts].sort()) });
@@ -298,7 +312,7 @@ export async function assemblePilotAnchorFromPublishedAttempt({
   hostAttestations, hostApprovals, approvalSets, signRecordJudge,
   appSnapshotCommit, releaseId, generatedAt,
   guidance, reconciliationVersion, directory, evidenceLifetimeMsFor,
-  approvalRoles = ["catalog-independent-safety-net", "catalog-maintenance-judge"],
+  approvalRoles = ["catalog-independent-safety-net", "catalog-maintenance-judge"], observedTestOwner = null,
 }) {
   if (!ledger || !exporter || !html || !recordControl) fail("ANCHOR_RUNTIME_INPUTS_REQUIRED");
   if (typeof signRecordJudge !== "function") fail("ANCHOR_RECORD_JUDGE_SIGNER_REQUIRED");
@@ -348,7 +362,13 @@ export async function assemblePilotAnchorFromPublishedAttempt({
     plan, appSnapshotCommit, releaseId, generatedAt, receiptBridge, bindings,
     guidance, reconciliationVersion, hashJson, approvalRoles,
   });
-  const written = writePilotScopedRecordRelease(directory, release);
+  const observation = observedTestOwner === null ? null : await import("./freshness-pilot-day-state.mjs");
+  const operation = observation?.preparePilotTestObservedSignedRelease(observedTestOwner, release, directory) ?? null;
+  let written;
+  try {
+    written = writePilotScopedRecordRelease(directory, release, operation !== null);
+    if (operation !== null) observation.completePilotTestObservedSignedRelease(operation);
+  } catch (error) { observation?.abortPilotTestObservedSigningOperation(operation); throw error; }
   const verified = recordControl.readCatalogRecordRelease({
     ledger, directory: written, expectedAppCommit: appSnapshotCommit, now: new Date(generatedAt),
   });
@@ -370,7 +390,7 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
   if (!Array.isArray(bindings) || bindings.length === 0) fail("ANCHOR_RECEIPT_BINDINGS_REQUIRED");
   const expiries = bindings.map((binding) => Date.parse(binding.expiresAt));
   if (expiries.some((value) => !Number.isFinite(value))) fail("ANCHOR_RECEIPT_BINDING_EXPIRY_INVALID");
-  return Object.freeze({
+  const receipt=Object.freeze({
     schemaVersion: 1, type: "scoped-pilot-anchor-build-receipt", generatedAt,
     stateRoot, directory,
     releaseId: release.manifest.releaseId,
@@ -388,6 +408,7 @@ export function pilotAnchorReceipt({ release, verified, bindings, metering, stat
       note: "registration is the runtime's own tool; this build neither registers nor promotes",
     },
   });
+  originalAnchorReceipts.set(receipt,sha256Hex(JSON.stringify(receipt)));return receipt;
 }
 
 /**
@@ -551,7 +572,8 @@ export function writeAccountingProof(proofPath, detail) {
  * using the runtime's own bundled accounting module, and refuses to let the child run at all if
  * the ledger or the module is not named.
  */
-export async function installChildAcquisitionAccounting(env = process.env) {
+export async function installChildAcquisitionAccounting(env = process.env, { requireOwnedFullAttempt = false } = {}) {
+  if (typeof requireOwnedFullAttempt !== "boolean") fail("ANCHOR_CHILD_ACCOUNTING_MODE_INVALID");
   const modulePath = env.CATALYST_ANCHOR_ACCOUNTING_MODULE;
   const ledgerPath = env.CC_ACQUISITION_LEDGER;
   const campaign = env.CATALYST_ANCHOR_CAMPAIGN || PILOT_ANCHOR_CAMPAIGN;
@@ -560,5 +582,5 @@ export async function installChildAcquisitionAccounting(env = process.env) {
   if (!fs.existsSync(resolved) || !fs.lstatSync(resolved).isFile()) fail("ANCHOR_ACCOUNTING_MODULE_MISSING");
   const accounting = await import(pathToFileURL(resolved).href);
   if (typeof accounting.installAcquisitionAccounting !== "function") fail("ANCHOR_ACCOUNTING_MODULE_INVALID");
-  return accounting.installAcquisitionAccounting({ ledgerPath, campaign });
+  return accounting.installAcquisitionAccounting({ ledgerPath, campaign, ...(requireOwnedFullAttempt ? { requireOwnedFullAttempt: true } : {}) });
 }

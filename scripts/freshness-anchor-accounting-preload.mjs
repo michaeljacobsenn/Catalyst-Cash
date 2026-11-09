@@ -7,6 +7,8 @@
 // what is here is only the side effect and the refusal.
 import { isMainThread } from "node:worker_threads";
 import fs from "node:fs";
+import path from "node:path";
+import { createProspectiveFullCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { installAnchorStartCap, installChildAcquisitionAccounting, writeAccountingProof, ACCOUNTING_PROOF_VARIABLE,
   MAXIMUM_STARTS_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
 
@@ -23,11 +25,60 @@ function refuse(code, detail) {
   throw Object.assign(new Error("anchor accounting preload: " + code + (detail ? ": " + detail : "")), { code });
 }
 
+const productionFullEncoded = process.env.CC_K1_ORIGINAL_FULL_PRODUCTION;
+if (productionFullEncoded !== undefined && (!isMainThread || !process.connected || process.env.NODE_OPTIONS
+  || Object.keys(process.env).some(key => /(?:CC_CURRENT884|CC_PROSPECTIVE_FULL_TEST|CC_K1_ORIGINAL_.*TEST|CC_ANCHOR_PAGE)/.test(key))))
+  refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+if (process.env.CC_K1_ORIGINAL_STARTUP_TEST !== undefined) {
+  const { installK1TestOriginalStartupProbe } = await import("./freshness-k1-original-startup-preload.mjs");
+  await installK1TestOriginalStartupProbe();
+}
+
+let fullProbe = null;
+if (productionFullEncoded !== undefined) {
+  if (typeof productionFullEncoded !== "string" || Buffer.byteLength(productionFullEncoded) > 4096) refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  const request = JSON.parse(productionFullEncoded);
+  if (request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" || typeof request.runtimeRoot !== "string"
+    || process.argv[1] !== path.join(request.runtimeRoot, "run.mjs")
+    || process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE !== path.join(request.runtimeRoot, "lib/acquisition-grant-ledger.mjs"))
+    refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(request.runtimeRoot);
+  if (packaged.runtimeRootHash !== request.runtimeRootHash || packaged.observationProtocolHash !== request.observationProtocolHash)
+    refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  const { pathToFileURL } = await import("node:url");
+  const { installK1ProductionOriginalFullProbe } = await import(pathToFileURL(path.join(request.runtimeRoot, "lib/k1-production-full-observer.mjs")).href);
+  fullProbe = await installK1ProductionOriginalFullProbe();
+}
+if (process.env.CC_K1_ORIGINAL_FULL_TEST !== undefined) {
+  const { installK1TestOriginalFullProbe } = await import("./freshness-k1-original-full-preload.mjs");
+  fullProbe = await installK1TestOriginalFullProbe();
+}
 const proofPath = process.env[ACCOUNTING_PROOF_VARIABLE];
 if (!proofPath) refuse("ANCHOR_ACCOUNTING_PROOF_PATH_REQUIRED", ACCOUNTING_PROOF_VARIABLE + " is unset");
 // A failure below must stop the child: continuing would mean fetching outside the grant, which
 // is the one outcome this file exists to prevent. An uncaught rejection here does exactly that.
-const installation = await installChildAcquisitionAccounting(process.env);
+const fullTestProfile = process.env.CC_PROSPECTIVE_FULL_TEST_PROFILE;
+if (fullTestProfile) {
+  const stat = fs.lstatSync(fullTestProfile);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
+    || (stat.mode & 0o077) || fs.realpathSync(fullTestProfile) !== fullTestProfile) refuse("FULL_TEST_PROFILE_REFUSED");
+  const profile = JSON.parse(fs.readFileSync(fullTestProfile, "utf8"));
+  if (Object.keys(profile).sort().join() !== "at,nativeRuntimeRoot,record,root"
+    || fullTestProfile !== path.join(profile.root, "full-window-TEST-profile.json")
+    || process.env.CC_ACQUISITION_LEDGER !== path.join(profile.root, "TEST-acquisition-ledger.jsonl")
+    || process.env[MAXIMUM_STARTS_VARIABLE] !== "4" || !isMainThread) refuse("FULL_TEST_PROFILE_REFUSED");
+  let time = Date.parse(profile.at);
+  if (!Number.isSafeInteger(time) || new Date(time).toISOString() !== profile.at) refuse("FULL_TEST_CLOCK_REFUSED");
+  const installation = await createProspectiveFullCaptureUnder({ root: profile.root, record: profile.record,
+    initialUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+    nativeRuntimeRoot: profile.nativeRuntimeRoot, clock: () => time, wait: async ms => { time += ms; } });
+  writeAccountingProof(proofPath, { ledgerPath: process.env.CC_ACQUISITION_LEDGER,
+    campaign: "pilot-record-anchor-capture", accountingModule: process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE,
+    maximumStarts: 4, openingStarts: readAcquisitionLedger(process.env.CC_ACQUISITION_LEDGER).starts,
+    prospectiveFullTest: true, producerRoot: installation.runtimeRootHash });
+} else {
+const installation = await installChildAcquisitionAccounting(process.env, { requireOwnedFullAttempt: fullProbe !== null });
 // The start allowance (G3). The first process records the ledger's opening count in its proof; a
 // worker or grandchild reads it back, so the whole child shares one allowance.
 const maximumStarts = process.env[MAXIMUM_STARTS_VARIABLE];
@@ -55,3 +106,5 @@ if (!claimed) {
   openingStarts = proof.openingStarts;
 }
 installAnchorStartCap({ installation, maximumStarts, openingStarts, proofPath });
+fullProbe?.bindAccounting(installation);
+}

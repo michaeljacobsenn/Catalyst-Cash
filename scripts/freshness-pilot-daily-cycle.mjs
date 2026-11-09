@@ -23,8 +23,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runDailyPilotCycle } from "./freshness-daily-cycle.mjs";
-import { civilDateOf, configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
+import { configuredAnchorRenewal, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
+
+import { assertPilotTestDayConfinement, inspectPilotTestDayOwnership, readPilotDayState, runRecordedPilotDay, runProductionK1ObservedScopedDayWorkflow } from "./freshness-pilot-day-state.mjs";
+import { inspectPilotPreclaimReadiness } from "./freshness-pilot-preclaim-readiness.mjs";
 
 const fail = (code, detail) => {
   throw Object.assign(new TypeError("pilot daily cycle: " + code + (detail ? ": " + detail : "")), { code });
@@ -41,12 +44,31 @@ function refused(stoppedAt, detail) {
  * pinnedKeys, allowGenerated }` — used only with an INACTIVE configuration inside the temporary
  * directory (the renewal enforces both); the process entry never passes it.
  */
-export async function runPilotDailyCycleCommand({ root, supervisor = null, workerStatus = null, tick = null, qualification = null }) {
+export async function runPilotDailyCycleCommand({ root, supervisor = null, workerStatus = null, tick = null, qualification = null, dayOwnership = null }) {
   const config = readAnchorRenewalConfiguration(root);
-  if (qualification === null && config.activation !== "ACTIVE") {
+  if (!qualification && config.activation !== "ACTIVE") {
     return refused("RENEWAL_CONFIGURATION_INACTIVE", "the configuration is staged, not activated; activation is Michael's decision");
   }
+  if (!qualification) {
+    if (supervisor !== null || workerStatus !== null || tick !== null || dayOwnership !== null)
+      return refused("PILOT_PRODUCTION_ROOT_ONLY", "Use the protected root only; original presence, ownership and observations cannot be supplied by the caller.");
+    const preclaim = inspectPilotPreclaimReadiness(config);
+    if (config.signingPath !== "K1_SUPERVISED")
+      return Object.freeze({ ...refused("PILOT_K2_PRODUCTION_CONNECTION_UNQUALIFIED", "Keep delegated operation held until its production owner, role keys, custody and recurring authority are qualified."), preclaim });
+    if (preclaim.stoppedAt !== "PILOT_K1_PRESENCE_UNAVAILABLE")
+      return Object.freeze({ ...refused(preclaim.stoppedAt, preclaim.action), preclaim });
+    // Read-only diagnostics never grant presence. The fixed original workflow must independently
+    // recollect every actual grant/availability/identity/selected-authority fact before it can claim.
+    const boundary = await runProductionK1ObservedScopedDayWorkflow(root);
+    return boundary.dayOutcome
+      ? Object.freeze({ ...boundary.dayOutcome, preclaim })
+      : Object.freeze({ ...refused(boundary.stoppedAt, "Resolve the original protected production boundary; no caller presence or retry can replace it."), preclaim, boundary });
+  }
+  assertPilotTestDayConfinement(config, qualification);
   if (config.environmentModule === null) return refused("RENEWAL_ENVIRONMENT_MODULE_UNPINNED", "no environment module is configured");
+  if (dayOwnership !== null) inspectPilotTestDayOwnership({ handle: dayOwnership, config, qualification, route: "DAILY" });
+  const dayState = readPilotDayState(config);
+  if (!dayState.newDayAllowed && dayOwnership === null) return Object.freeze({ ...refused("PILOT_DAY_" + dayState.state, dayState.action), dayState });
   const { module, checkout } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
   if (typeof module.bindAnchorRenewalEnvironment !== "function" || typeof module.bindDailyCycleEnvironment !== "function") {
     fail("PILOT_ENVIRONMENT_MODULE_INVALID", "the environment module binds neither the renewal nor the day");
@@ -56,13 +78,13 @@ export async function runPilotDailyCycleCommand({ root, supervisor = null, worke
   const environment = await module.bindAnchorRenewalEnvironment({ config, root,
     qualification: qualification ? { captureAttempt: qualification.captureAttempt, captureLaunch: qualification.captureLaunch } : null });
   try {
-    const receipt = await runDailyPilotCycle({
+    const receipt = await runRecordedPilotDay({ config, qualification, dayOwnership, execute: ({ recordProgress, civilDate, dayOwnership }) => runDailyPilotCycle({
       ledgerPath: config.ledgerPath, allocation: cycle.allocation,
-      renewAnchor: configuredAnchorRenewal({ root, environment, supervisor, expectedConfigSha256: config.configSha256,
+      renewAnchor: configuredAnchorRenewal({ root, environment, supervisor, expectedConfigSha256: config.configSha256, dayOwnership,
         qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null }),
       registerAnchor: cycle.registerAnchor, runScoped: cycle.runScoped,
-      workerStatus, tick, civilDate: civilDateOf(new Date()),
-    });
+      workerStatus, tick, civilDate, recordProgress,
+    }) });
     return Object.freeze({ ...receipt, environment: Object.freeze({ checkoutCommit: checkout.commit, checkoutDigest: checkout.digest,
       descriptorSha256: cycle.descriptorSha256, configSha256: config.configSha256 }) });
   } finally {

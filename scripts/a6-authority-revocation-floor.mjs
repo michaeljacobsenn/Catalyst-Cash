@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   a6AuthorityControlHash,
   a6UnsignedAuthorityHash,
+  replayA6AuthorityControlChain,
   verifySignedA6Authority,
   verifySignedA6AuthorityControl,
 } from "../shared/a6AuthorityRevocation.js";
@@ -33,10 +34,10 @@ function exact(value, keys) {
     && Object.keys(value).sort().join("\n") === [...keys].sort().join("\n");
 }
 
-function protectedDirectory(root, expectedRoot = null) {
+function protectedDirectory(root, expectedRoot = null, create = true) {
   const resolved = path.resolve(root);
   if (expectedRoot && resolved !== path.resolve(expectedRoot)) fail("WRONG_FLOOR_ROOT");
-  if (!fs.existsSync(resolved)) fs.mkdirSync(resolved, { mode: 0o700 });
+  if (create && !fs.existsSync(resolved)) fs.mkdirSync(resolved, { mode: 0o700 });
   if (fs.realpathSync(resolved) !== resolved) fail("UNSAFE_ROOT");
   const stat = fs.lstatSync(resolved);
   if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid()
@@ -173,7 +174,7 @@ export async function loadA6AuthorityRevocationFloor({
   repairHead = false,
 }) {
   const policy = validateA6IssuancePolicy(policyInput);
-  root = protectedDirectory(root, path.join(policy.stateRoot, "a6-authority-revocations"));
+  root = protectedDirectory(root, path.join(policy.stateRoot, "a6-authority-revocations"), false);
   const genesis = protectedJson(path.join(root, "genesis.json"));
   const expectedGenesis = {
     lifecycleId: "a6-" + policy.releaseBindingHash,
@@ -197,7 +198,7 @@ export async function loadA6AuthorityRevocationFloor({
     },
       revokedAuthorityIds: new Set(), successions: new Map() });
   }
-  protectedDirectory(eventsRoot);
+  protectedDirectory(eventsRoot, null, false);
   const names = fs.readdirSync(eventsRoot).sort();
   if (!names.length) {
     if (fs.existsSync(path.join(root, "floor.json"))) fail("INCOMPLETE_FLOOR");
@@ -207,36 +208,18 @@ export async function loadA6AuthorityRevocationFloor({
   }
   if (names.length > MAX_EVENTS
     || names.some((name, index) => name !== eventName(index + 1))) fail("EVENT_SET_INVALID");
-  const revokedAuthorityIds = new Set();
-  const successions = new Map();
-  let previousControlHash = null;
-  let active = { authorityId: genesis.authorityId, authorityEpoch: 1,
-    unsignedAuthorityHash: genesis.unsignedAuthorityHash };
-  for (let index = 0; index < names.length; index += 1) {
-    const control = protectedJson(path.join(eventsRoot, names[index]));
-    await verifySignedA6AuthorityControl(control, policy, { now, pinnedKeys });
-    if (control.sequence !== index + 1 || control.previousControlHash !== previousControlHash) {
-      fail("CHAIN_INVALID");
-    }
-    const expected = active || {
-      authorityId: control.lifecycleId + "-e1",
-      authorityEpoch: 1,
-      unsignedAuthorityHash: control.unsignedAuthorityHash,
-    };
-    if (control.authorityId !== expected.authorityId
-      || control.authorityEpoch !== expected.authorityEpoch
-      || control.unsignedAuthorityHash !== expected.unsignedAuthorityHash) fail("ACTIVE_TARGET_INVALID");
-    if (revokedAuthorityIds.has(control.authorityId)) fail("DUPLICATE_TARGET");
-    revokedAuthorityIds.add(control.authorityId);
-    if (control.action === "SUPERSEDE") {
-      successions.set(control.authorityId, control.successor.authorityId);
-      active = control.successor;
-    } else {
-      active = null;
-      if (index !== names.length - 1) fail("TERMINAL_REVOCATION_NOT_LAST");
-    }
-    previousControlHash = await a6AuthorityControlHash(control);
+  let chain;
+  try {
+    chain = await replayA6AuthorityControlChain({
+      genesis: { authorityId: genesis.authorityId, authorityEpoch: 1, unsignedAuthorityHash: genesis.unsignedAuthorityHash },
+      controls: names.map(name => protectedJson(path.join(eventsRoot, name))), policy, now, pinnedKeys,
+    });
+  } catch (error) {
+    if (String(error?.message || "").startsWith("a6_authority_chain_"))
+      fail(error.message.slice("a6_authority_chain_".length));
+    throw error;
   }
+  const { controlHash: previousControlHash, active, revokedAuthorityIds, successions } = chain;
   const expected = expectedHead(policy, names.length, previousControlHash);
   let head = null;
   try { head = protectedJson(path.join(root, "floor.json")); } catch {

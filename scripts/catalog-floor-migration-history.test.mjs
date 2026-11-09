@@ -38,11 +38,12 @@ function tamperedRoot(relative, mutate) {
 }
 
 describe("exact historical floor interval preflight", () => {
-  it("binds the authentic ten-link interval and separate twelve-plus-thirty-one entity dispositions", () => {
+  it("binds the authentic thirteen-link interval and separate twelve-plus-thirty-one entity dispositions", () => {
     const result = preflight();
     expect(crypto.createHash("sha256").update(floorBytes).digest("hex")).toBe(policy.floor.rawSha256);
     expect(result.ok).toBe(true);
-    expect(result.entries).toHaveLength(10);
+    expect(result.entries).toHaveLength(13);
+    expect(result.entries.at(-1).artifact.migrationId).toBe("catalog-census-role-migration-v50.1");
     expect(result.retiredBaselinePolicy.listings).toHaveLength(31);
     expect(result.policy.listings).toHaveLength(12);
     expect(result.entries[0].artifact.targetSnapshot.inventoryHash).toBe(policy.floor.acceptedInventoryHash);

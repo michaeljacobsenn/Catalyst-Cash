@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { checkCurrentPublishedIntake, checkPublishedIntake } from "./catalog-published-current-intake.mjs";
-import { proveHistoricalPublishedIntake } from "./catalog-published-historical-intake.mjs";
-import { createPublishedIntakeReader, PUBLISHED_INTAKE_GIT_ENV, safePublishedIntakePath } from "./catalog-published-current-projection.mjs";
+import { proveHistoricalPublishedIntake, historicalPublishedInputPaths } from "./catalog-published-historical-intake.mjs";
+import { createPublishedIntakeReader, publishedIntakeGit, PUBLISHED_INTAKE_GIT_ENV, safePublishedIntakePath } from "./catalog-published-current-projection.mjs";
 import { checkPublishedReceiptCrossHistory } from "./catalog-published-receipt-cross-history-check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,7 +42,7 @@ afterEach(() => {
   for (const root of temporaryRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 describe("additive historical and current published intake", () => {
-  it("requires actual complete historical proof and registered physical current projection", () => {
+  it("requires the complete historical checker and registered full physical current projection", () => {
     const result = checkPublishedIntake(fixture());
     expect(result.historical.contentProjectionCanonicalHash)
       .toBe("84b51660e6711457aec7c8291d1b2acc8ab47645f463c4cea1960d1a9544e1df");
@@ -54,6 +54,65 @@ describe("additive historical and current published intake", () => {
     });
     expect(result.consumerActivation).toBe("none");
     expect(result.disposition).toBe("audit-only-not-deployment-proof");
+  });
+  it("materializes exactly the authenticated historical checker input closure", () => {
+    const root = fixture(), expected = historicalPublishedInputPaths(root);
+    expect(expected).toHaveLength(40);
+    expect(Object.isFrozen(expected)).toBe(true);
+    const remove = fs.rmSync;
+    let observed = false;
+    const spy = vi.spyOn(fs, "rmSync").mockImplementation((parent, options) => {
+      try {
+        const snapshot = path.join(String(parent), "snapshot");
+        if (fs.existsSync(snapshot)) {
+          const files = [];
+          const walk = relative => {
+            for (const entry of fs.readdirSync(path.join(snapshot, relative), { withFileTypes: true })) {
+              if (!relative && entry.name === ".git") continue;
+              const child = relative ? relative + "/" + entry.name : entry.name;
+              expect(entry.isSymbolicLink()).toBe(false);
+              if (entry.isDirectory()) walk(child);
+              else { expect(entry.isFile()).toBe(true); files.push(child); }
+            }
+          };
+          walk("");
+          expect(files.sort()).toEqual(expected);
+          let bytes = 0;
+          for (const relative of expected) {
+            const actual = fs.readFileSync(path.join(snapshot, relative));
+            const frozen = execFileSync("/usr/bin/git", ["cat-file", "blob", HISTORICAL + ":" + relative],
+              { cwd: root, env: PUBLISHED_INTAKE_GIT_ENV, timeout: 15000 });
+            expect(actual.equals(frozen)).toBe(true);
+            bytes += actual.length;
+          }
+          expect(bytes).toBe(2771565);
+          observed = true;
+        }
+      } finally { remove(parent, options); }
+    });
+    try {
+      expect(proveHistoricalPublishedIntake(root)).toMatchObject({
+        targetCommit: HISTORICAL, targetTree: "385f9616716ae67f8923bfef733a49157a8541ba",
+        contentProjectionCanonicalHash: "84b51660e6711457aec7c8291d1b2acc8ab47645f463c4cea1960d1a9544e1df",
+        consumerActivation: "none", disposition: "audit-only-not-deployment-proof",
+      });
+      expect(observed).toBe(true);
+    } finally { spy.mockRestore(); }
+  });
+  it("reports a bounded failed Git operation without exposing stderr or a success fallback", () => {
+    let refusal;
+    try { publishedIntakeGit(ROOT, ["rev-parse", "0".repeat(40) + "^{tree}"]); }
+    catch (error) { refusal = error; }
+    expect(refusal).toBeInstanceOf(Error);
+    expect(refusal.message).toMatch(/Git object or ancestry unavailable/);
+    expect(refusal.gitFailure).toMatchObject({
+      operation: "rev-parse", status: 128, signal: null, code: null,
+      stderrCategories: ["MISSING_OBJECT"],
+    });
+    expect(refusal.gitFailure.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(refusal.gitFailure.stderrBytes).toBeGreaterThan(0);
+    expect(refusal.gitFailure).not.toHaveProperty("stderr");
+    expect(refusal.message.length).toBeLessThan(400);
   });
   it("retains the immutable checker's substantive refusal of current content", () => {
     expect(() => checkPublishedReceiptCrossHistory(fixture())).toThrow(/frozen projection/);

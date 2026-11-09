@@ -30,6 +30,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { inspectPilotReadonlySnapshot } from "./freshness-pilot-readonly-snapshot.mjs";
+import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { anchorCaptureAttempt } from "./freshness-anchor-launcher.mjs";
@@ -39,6 +42,306 @@ import { PILOT_GUIDANCE_CONTRACT_VERSION } from "./freshness-pilot-bootstrap.mjs
 import { assertPilotPlanUsableAt } from "./freshness-pilot-plan-projection.mjs";
 import { assertPilotProofSpecCovers, pilotProofSpecRecord, validatePilotProofSpec } from "./freshness-pilot-proof-spec.mjs";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+
+
+const originalAcknowledgements = new WeakMap(),originalRegistrationExecutions=new WeakMap(),originalPromotionWrites=new WeakMap();
+export function readOriginalPilotRegistrationExecution(result,operation){
+  const record=originalRegistrationExecutions.get(result);if(!record||record.operation!==operation)fail("ORIGINAL_REGISTRATION_EXECUTION_REQUIRED");
+  return Object.freeze({...record});
+}
+export function readOriginalPilotPromotionWrite(receipt,operation){
+  const record=originalPromotionWrites.get(receipt);if(!record||record.operation!==operation)fail("ORIGINAL_PROMOTION_WRITER_REQUIRED");
+  return Object.freeze({...record,identity:Object.freeze([...record.identity])});
+}
+const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap(), fullBindings = new WeakMap();
+export function inspectOriginalPilotTestStartupBinding(binding) {
+  const state = startupBindings.get(binding);
+  if (!state || !["CLOSED", "STARTUP_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_STARTUP_BINDING_REQUIRED");
+  return state.metadata;
+}
+export function isOriginalPilotTestStartupCapture(capture) {
+  return originalCaptures.get(capture)?.phase === "CLOSED";
+}
+export function inspectOriginalPilotTestStartupEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state) fail("ORIGINAL_STARTUP_ENVIRONMENT_REQUIRED");
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, executionAuthority: false, captureAllowed: false });
+}
+/** Explicit confined TEST preparation; no claim, launch, source START, signature or production authority. */
+export async function prepareOriginalPilotTestStartupEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state || state.phase !== "OPEN") fail("ORIGINAL_STARTUP_ENVIRONMENT_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  const stable = ownership.assertPilotTestDayConfinement(state.config, {});
+  if (stable.signingPath !== "K1_SUPERVISED" || state.config.expectedSourceCount !== 2 || state.config.maximumStarts !== 4
+    || state.launch?.preloadByArgument !== true || (state.launch?.commandPrefix?.length ?? 0) !== 0
+    || !state.descriptor.runtime.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || fs.realpathSync(state.descriptor.runtime.root) !== state.descriptor.runtime.root) fail("ORIGINAL_STARTUP_TEST_CONFINEMENT_REQUIRED");
+  state.phase = "PREPARATION_ATTEMPTED";
+  try {
+    const latestBefore = runtimeLedgerQueries(state.ledger).latestPublishedFullAttemptId();
+    const sourceIds = registeredSources(state.ledger).map(source => source.sourceId).sort();
+    if (sourceIds.length !== 2 || new Set(sourceIds).size !== 2) fail("ORIGINAL_STARTUP_SOURCE_SCOPE_REFUSED");
+    state.ledger.close();
+    const database = path.join(stable.stateRoot, "catalog-control.sqlite");
+    for (const suffix of ["-wal", "-shm", "-journal"]) if (fs.existsSync(database + suffix)) fail("ORIGINAL_STARTUP_DATABASE_NOT_CLOSED");
+    if (fs.existsSync(path.join(stable.stateRoot, ".run-lock"))) fail("ORIGINAL_STARTUP_LOCK_PRESENT");
+    const observed = await inspectPilotReadonlySnapshot(stable.stateRoot, ({ db }) => ({
+      latest: runtimeLedgerQueries({ db }).latestPublishedFullAttemptId(),
+      sourceIds: db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all().map(row => row.source_id),
+    }));
+    if (observed.value.latest !== latestBefore || JSON.stringify(observed.value.sourceIds) !== JSON.stringify(sourceIds))
+      fail("ORIGINAL_STARTUP_CLOSED_METADATA_CHANGED");
+    state.metadata = Object.freeze({ config: stable, runtimeRoot: state.descriptor.runtime.root,
+      runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), latestBefore,
+      databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
+    state.binding = Object.freeze({}); startupBindings.set(state.binding, state); state.phase = "CLOSED";
+    return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
+  } catch (error) {
+    try { state.ledger.close(); } finally { state.phase = "PREPARATION_REFUSED"; }
+    throw error;
+  }
+}
+
+export function inspectOriginalPilotTestFullBinding(binding) {
+  const state = fullBindings.get(binding);
+  if (!state || !["FULL_CLOSED", "FULL_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_FULL_BINDING_REQUIRED");
+  return state.metadata;
+}
+/** Rechecks only an existing private FULL binding; no returned launch or continuation authority. */
+export async function recheckOriginalPilotTestFullBinding(binding) {
+  const state = fullBindings.get(binding);
+  if (!state || !["FULL_CLOSED", "FULL_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_FULL_BINDING_REQUIRED");
+  const { authenticateCurrent884OriginalFullConfiguration } = await import("./test-helpers/current884-original-full-binding.mjs");
+  const current = await authenticateCurrent884OriginalFullConfiguration({ descriptor: state.descriptor, config: state.metadata.config });
+  if (JSON.stringify(current) !== JSON.stringify(state.metadata.fullEvidence)) fail("ORIGINAL_FULL_CONFIGURATION_CHANGED");
+  return state.metadata.fullEvidence;
+}
+export function isOriginalPilotTestFullCapture(capture) {
+  return originalCaptures.get(capture)?.phase === "FULL_CLOSED";
+}
+export function inspectOriginalPilotTestFullEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state) fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
+  return Object.freeze({ phase: state.phase, result: state.result ?? null, normalRenewalResult: state.normalRenewalResult ?? null, signedFacts: state.signedFacts?.map(fact => ({ recordId: fact.recordId, sha256: fact.sha256, evidencePersisted: fact.evidencePersisted })) ?? [], childObservation: state.childObservation ?? null,
+    executionAuthority: false, captureAllowed: false });
+}
+export async function prepareOriginalPilotTestFullEnvironment(environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state || state.phase !== "OPEN") fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  const stable = ownership.assertPilotTestDayConfinement(state.config, {});
+  if (stable.signingPath !== "K1_SUPERVISED" || state.config.expectedSourceCount !== 2 || state.config.maximumStarts !== 4
+    || state.launch?.preloadByArgument !== true || (state.launch?.commandPrefix?.length ?? 0) !== 0
+    || !state.descriptor.runtime.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || fs.realpathSync(state.descriptor.runtime.root) !== state.descriptor.runtime.root) fail("ORIGINAL_FULL_TEST_CONFINEMENT_REQUIRED");
+  state.phase = "FULL_PREPARATION_ATTEMPTED";
+  try {
+    const latestBefore = runtimeLedgerQueries(state.ledger).latestPublishedFullAttemptId();
+    const registered = registeredSources(state.ledger), sourceIds = registered.map(source => source.sourceId).sort();
+    const sourceUrls = registeredPrimarySourceUrls(registered);
+    if (sourceIds.length !== 2 || new Set(sourceIds).size !== 2) fail("ORIGINAL_FULL_SOURCE_SCOPE_REFUSED");
+    state.ledger.close();
+    const database = path.join(stable.stateRoot, "catalog-control.sqlite");
+    for (const suffix of ["-wal", "-shm", "-journal"]) if (fs.existsSync(database + suffix)) fail("ORIGINAL_FULL_DATABASE_NOT_CLOSED");
+    if (fs.existsSync(path.join(stable.stateRoot, ".run-lock"))) fail("ORIGINAL_FULL_LOCK_PRESENT");
+    const observed = await inspectPilotReadonlySnapshot(stable.stateRoot, ({ db }) => ({
+      latest: runtimeLedgerQueries({ db }).latestPublishedFullAttemptId(),
+      sourceIds: db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all().map(row => row.source_id),
+    }));
+    if (observed.value.latest !== latestBefore || JSON.stringify(observed.value.sourceIds) !== JSON.stringify(sourceIds))
+      fail("ORIGINAL_FULL_CLOSED_METADATA_CHANGED");
+    state.metadata = Object.freeze({ config: stable, runtimeRoot: state.descriptor.runtime.root,
+      runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), sourceUrls, latestBefore,
+      databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
+    const { originalFullTestInputOverlayPackage } = await import("./freshness-k1-original-full-input-overlays.mjs");
+    const { authenticateCurrent884OriginalFullConfiguration } = await import("./test-helpers/current884-original-full-binding.mjs");
+    const fullEvidence = await authenticateCurrent884OriginalFullConfiguration({ descriptor: state.descriptor, config: stable });
+    state.metadata = Object.freeze({ ...state.metadata, fullEvidence, runOverlay: originalFullTestInputOverlayPackage(state.metadata.runtimeRoot).descriptor });
+    state.binding = Object.freeze({}); fullBindings.set(state.binding, state); state.phase = "FULL_CLOSED";
+    return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
+  } catch (error) {
+    try { state.ledger.close(); } finally { state.phase = "FULL_PREPARATION_REFUSED"; }
+    throw error;
+  }
+}
+
+
+/** Fixed production binding only; this closes the original parent ledger and returns no launch authority. */
+export async function prepareOriginalPilotProductionFullEnvironment(environment) {
+  const state=originalEnvironments.get(environment);
+  if(!state||state.phase!=="OPEN"||state.launch!==null||!state.renewalRoot||state.config.activation!=="ACTIVE"
+    ||state.config.signingPath!=="K1_SUPERVISED"||state.config.expectedSourceCount!==2||state.config.maximumStarts!==4)
+    fail("ORIGINAL_PRODUCTION_FULL_ENVIRONMENT_REQUIRED");
+  state.phase="PRODUCTION_FULL_PREPARING";
+  try{
+    const sources=registeredSources(state.ledger),sourceIds=sources.map(source=>source.sourceId).sort(),sourceUrls=registeredPrimarySourceUrls(sources);
+    if(sourceIds.length!==2||new Set(sourceIds).size!==2)fail("ORIGINAL_FULL_SOURCE_SCOPE_REFUSED");
+    const latestBefore=runtimeLedgerQueries(state.ledger).latestPublishedFullAttemptId();state.ledger.close();
+    const database=path.join(state.config.stateRoot,"catalog-control.sqlite");
+    for(const suffix of ["-wal","-shm","-journal"])if(fs.existsSync(database+suffix))fail("ORIGINAL_FULL_DATABASE_NOT_CLOSED");
+    if(fs.existsSync(path.join(state.config.stateRoot,".run-lock")))fail("ORIGINAL_FULL_LOCK_PRESENT");
+    const observed=await inspectPilotReadonlySnapshot(state.config.stateRoot,({db})=>({latest:runtimeLedgerQueries({db}).latestPublishedFullAttemptId(),
+      sourceIds:db.prepare("SELECT source_id FROM sources WHERE active=1 ORDER BY source_id").all().map(row=>row.source_id)}));
+    if(observed.value.latest!==latestBefore||JSON.stringify(observed.value.sourceIds)!==JSON.stringify(sourceIds))fail("ORIGINAL_FULL_CLOSED_METADATA_CHANGED");
+    const {readK1ProductionFullPackage}=await import("./freshness-k1-production-full-package.mjs");
+    const packaged=await readK1ProductionFullPackage(state.descriptor.runtime.root);
+    if(packaged.runtimeRootHash!==state.descriptor.runtime.rootHash)fail("ORIGINAL_PRODUCTION_FULL_PACKAGE_CHANGED");
+    const verifier=await import(pathToFileURL(path.join(packaged.runtimeRoot,"lib/runtime-package-integrity.mjs")).href);
+    const stable=Object.freeze(Object.fromEntries(["activation","stateRoot","ledgerPath","configSha256","appSnapshotCommit","ownerEpoch","ownerPrincipalId","signingPath"].map(key=>[key,state.config[key]])));
+    const evidence=Object.freeze({type:"ORIGINAL_PRODUCTION_FULL_CONFIGURATION_BINDING",stateRoot:stable.stateRoot,
+      runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,observationProtocolHash:packaged.observationProtocolHash,
+      policies:trustPolicies(state.descriptor.watcherEnvironment),governedBundleRoot:state.descriptor.governedRelease.bundle,
+      governedReceiptPath:state.descriptor.governedRelease.binding,appSnapshotCommit:stable.appSnapshotCommit});
+    state.productionVerifier=verifier;state.metadata=Object.freeze({config:stable,runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,
+      observationProtocolHash:packaged.observationProtocolHash,sourceIds:Object.freeze(sourceIds),sourceUrls,latestBefore,
+      databaseSha256:observed.observation.databaseSha256,openingStarts:readAcquisitionLedger(stable.ledgerPath).starts,fullEvidence:evidence});
+    state.binding=Object.freeze({});fullBindings.set(state.binding,state);state.phase="PRODUCTION_FULL_CLOSED";
+    return Object.freeze({closed:true,executionAuthority:false,captureAllowed:false});
+  }catch(error){state.phase="PRODUCTION_FULL_PREPARATION_REFUSED";try{state.ledger.close();}catch{/* Original close already completed. */}throw error;}
+}
+export function inspectOriginalPilotProductionFullBinding(binding){
+  const state=fullBindings.get(binding);
+  if(!state||!["PRODUCTION_FULL_CLOSED","PRODUCTION_FULL_ATTEMPTED","FULL_RENEWAL_HANDOFF","FULL_RENEWAL_ASSEMBLY","FULL_RENEWAL_SPENT"].includes(state.phase))fail("ORIGINAL_PRODUCTION_FULL_BINDING_REQUIRED");
+  return state.metadata;
+}
+export function recheckOriginalPilotProductionFullBinding(binding){
+  const metadata=inspectOriginalPilotProductionFullBinding(binding),state=fullBindings.get(binding);
+  if(readPilotEnvironmentDescriptor(state.renewalRoot).descriptorSha256!==state.descriptor.descriptorSha256
+    ||state.productionVerifier.verifyRuntimePackageIntegrity({root:metadata.runtimeRoot}).rootHash!==metadata.runtimeRootHash)
+    fail("ORIGINAL_PRODUCTION_FULL_CONFIGURATION_CHANGED");
+  return metadata.fullEvidence;
+}
+export function originalPilotProductionFullBinding(environment){
+  const state=originalEnvironments.get(environment);if(!state||state.phase!=="PRODUCTION_FULL_CLOSED")fail("ORIGINAL_PRODUCTION_FULL_ENVIRONMENT_REQUIRED");
+  return state.binding;
+}
+
+/** This additional TEST profile continues only to the normal renewal's pre-reservation HOLD. */
+export async function prepareOriginalPilotTestFullRenewalEnvironment(environment) {
+  await prepareOriginalPilotTestFullEnvironment(environment);
+  originalEnvironments.get(environment).normalRenewal = true;
+  return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
+}
+/** Confined disposable TEST profile only; final guard still stops before registration. */
+export async function prepareOriginalPilotTestFullSigningEnvironment(environment) {
+  const prepared = await prepareOriginalPilotTestFullRenewalEnvironment(environment);
+  const state = originalEnvironments.get(environment);
+  state.signingTest = true; state.signedFacts = []; return prepared;
+}
+/** Only the actual live configured ticket can expose this fixed TEST owner association. */
+export async function readOriginalPilotTestSigningContext(ticket) {
+  const { active, state } = await originalRenewalTicketState(ticket);
+  if ((!state.signingTest && !active.production) || state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalTicket !== ticket)
+    fail("ORIGINAL_FULL_SIGNING_TICKET_REQUIRED");
+  if (active.production) {
+    const ownership = await import("./freshness-pilot-day-state.mjs");
+    const owned = ownership.originalProductionContinuationContext(active.dayOwnership);
+    return { domain: "PRODUCTION", owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
+      ...state.signingInputs, registrationTest: true, fixtureRoot: owned.evidenceRoot, contextDigest: owned.contextDigest,
+      runtimeRoot: state.metadata.runtimeRoot, runtimeRootHash: state.metadata.runtimeRootHash, openingStarts: state.metadata.openingStarts,
+      sourceCommit: owned.sourceCommit, selectionHash: owned.selectionHash, manifestDigest: owned.manifestDigest,
+      scopedOwnerSha256: null, descriptorSha256: state.descriptor.descriptorSha256, currentDirectory: state.descriptor.anchors.currentDirectory };
+  }
+  return { domain: "TEST", owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
+    ...state.signingInputs, registrationTest:state.registrationTest===true,
+    fixtureRoot:path.dirname(state.metadata.fullEvidence.contextFile),contextDigest:state.metadata.fullEvidence.contextDigest,
+    runtimeRoot:state.metadata.runtimeRoot,runtimeRootHash:state.metadata.runtimeRootHash,openingStarts:state.metadata.openingStarts,
+    ...(()=>{const context=JSON.parse(fs.readFileSync(state.metadata.fullEvidence.contextFile));return {sourceCommit:context.tuple.implementation.commit,
+      selectionHash:context.anchor.selectionHash,manifestDigest:context.anchor.manifestDigest,
+      scopedOwnerSha256:crypto.createHash("sha256").update(JSON.stringify(context.anchor.scopedOwner)).digest("hex"),
+      descriptorSha256:crypto.createHash("sha256").update(fs.readFileSync(context.anchor.descriptorFile)).digest("hex"),
+      currentDirectory:state.descriptor.anchors.currentDirectory};})() };
+}
+export async function prepareOriginalPilotTestFullRegistrationEnvironment(environment) {
+  const prepared=await prepareOriginalPilotTestFullSigningEnvironment(environment);
+  originalEnvironments.get(environment).registrationTest=true;return prepared;
+}
+export async function retainOriginalPilotTestRegistrationAssembly(ticket,assembly) {
+  const {active,state}=await originalRenewalTicketState(ticket);
+  if((!state.registrationTest&&!active.production)||(!active.registrationTest&&!active.production)||state.registrationAssembly||!assembly?.verified)fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
+  state.registrationAssembly=assembly;
+}
+export async function takeOriginalPilotTestRegistrationAssembly(environment,owner,result) {
+  const state=originalEnvironments.get(environment);
+  if((!state?.registrationTest&&!state?.productionContinuation)||state.normalRenewalResult!==result||state.dayOwnership!==owner||!state.registrationAssembly||state.registrationAssemblyTaken)
+    fail("ORIGINAL_REGISTRATION_ASSEMBLY_REQUIRED");
+  const {assertOriginalFullNormalRenewalResult}=await import("./freshness-k1-full-native-views.mjs");
+  assertOriginalFullNormalRenewalResult(result,state.comparison);
+  const ownership=await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(owner,state.binding,state.comparison);
+  state.registrationAssemblyTaken=true;return state.registrationAssembly;
+}
+export function readOriginalPilotTestAcknowledgement(ticket, receipt) {
+  const fact = originalAcknowledgements.get(receipt);
+  if (!fact || fact.ticket !== ticket) fail("ORIGINAL_FULL_ACK_RECEIPT_REQUIRED");
+  return Object.freeze({ index: fact.index, recordId: fact.recordId, sha256: fact.sha256, ack: JSON.parse(fact.bytes.toString("utf8")) });
+}
+export function readOriginalPilotTestCompletedSignatures(environment) {
+  const state = originalEnvironments.get(environment);
+  return state?.signingTest || state?.productionContinuation ? state.signedFacts.map(fact => ({ surfaceId: "REWARDS_CATALOG", recordId: fact.recordId })) : [];
+}
+export function assertOriginalPilotTestFullEnvironmentPair(environment, capture) {
+  if (!originalEnvironments.has(environment) || originalEnvironments.get(environment) !== originalCaptures.get(capture))
+    fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
+}
+export function isOriginalPilotTestFullRenewalBinding(binding) {
+  const state = fullBindings.get(binding);
+  return state?.normalRenewal === true && ["FULL_ATTEMPTED", "PRODUCTION_FULL_ATTEMPTED"].includes(state.phase);
+}
+export function hasOriginalPilotTestFullRenewalHandoff(environment, owner) {
+  const state = originalEnvironments.get(environment);
+  return state?.normalRenewal === true && state.phase === "FULL_RENEWAL_HANDOFF" && state.dayOwnership === owner;
+}
+export async function readOriginalPilotTestFullRenewalHandoff(environment, owner) {
+  const state = originalEnvironments.get(environment);
+  if (!state?.normalRenewal) return null;
+  if (!hasOriginalPilotTestFullRenewalHandoff(environment, owner)) fail("ORIGINAL_FULL_RENEWAL_HANDOFF_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
+  return Object.freeze({ comparison: state.comparison, signingTest: state.signingTest === true,
+    registrationTest: state.registrationTest === true, production: state.productionContinuation === true });
+}
+async function originalRenewalTicketState(ticket) {
+  const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const active = readActiveOriginalFullRenewalTicket(ticket), state = originalEnvironments.get(active.environment);
+  if (!state?.normalRenewal || state.dayOwnership !== active.dayOwnership || state.comparison !== active.comparison)
+    fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(active.dayOwnership, state.binding, active.comparison);
+  return { active, state };
+}
+/** Only a running private renewal ticket can temporarily bind the fixed operation's scratch reads. */
+export async function bindOriginalPilotTestFullRenewalTicket(ticket) {
+  const { active, state } = await originalRenewalTicketState(ticket);
+  if (state.phase !== "FULL_RENEWAL_HANDOFF" || state.renewalScratch) fail("ORIGINAL_FULL_RENEWAL_TICKET_REUSED");
+  state.renewalScratch = { ledger: active.ledger, queries: runtimeLedgerQueries(active.ledger), generatedAt: active.generatedAt };
+  state.renewalTicket = ticket; state.phase = "FULL_RENEWAL_ASSEMBLY";
+}
+export async function clearOriginalPilotTestFullRenewalTicket(ticket) {
+  const { readActiveOriginalFullRenewalTicket } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const active = readActiveOriginalFullRenewalTicket(ticket), state = originalEnvironments.get(active.environment);
+  if (!state?.normalRenewal || state.dayOwnership !== active.dayOwnership || state.comparison !== active.comparison)
+    fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  try {
+    await originalRenewalTicketState(ticket);
+    if (state.phase !== "FULL_RENEWAL_ASSEMBLY" || state.renewalScratch?.ledger !== active.ledger)
+      fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  } finally { state.renewalScratch = null; state.renewalTicket = null; state.phase = "FULL_RENEWAL_SPENT"; }
+}
+export async function retainOriginalPilotTestFullRenewalResult(environment, owner, result) {
+  const state = originalEnvironments.get(environment);
+  if (!state?.normalRenewal || state.phase !== "FULL_RENEWAL_SPENT" || state.dayOwnership !== owner)
+    fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
+  const { assertOriginalFullNormalRenewalResult } = await import("./freshness-k1-full-native-views.mjs");
+  assertOriginalFullNormalRenewalResult(result, state.comparison);
+  if (((state.signingTest || state.productionContinuation) ? result?.type !== (state.productionContinuation ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_PRODUCTION" : "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY") || result.signatures !== 2 || result.nativeReaderAccepted !== true
+      : result?.type !== "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY" || result.unsignedBindings !== 2)
+    || result.predictedSqlOnly !== true || result.executionAuthority !== false) fail("ORIGINAL_FULL_RENEWAL_RESULT_REQUIRED");
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  ownership.assertPilotTestComparedFullRenewal(owner, state.binding, state.comparison);
+  state.normalRenewalResult = result;
+}
 
 export const PILOT_ENVIRONMENT_FILE = "pilot-environment.json";
 export const PILOT_ENVIRONMENT_TYPE = "pilot-environment";
@@ -210,6 +513,15 @@ export function registeredSources(ledger) {
     });
 }
 
+/** Closed FULL preparation binding from the existing registeredSources reader's nested definitions. */
+export function registeredPrimarySourceUrls(sources) {
+  if (!Array.isArray(sources) || sources.length !== 2 || sources.some(source => typeof source?.sourceId !== "string"
+    || source.definition?.sourceId !== source.sourceId || !Array.isArray(source.definition?.urls)
+    || source.definition.urls.length !== 1 || source.definition.urls[0]?.role !== "PRIMARY"
+    || typeof source.definition.urls[0]?.url !== "string")) fail("ORIGINAL_FULL_SOURCE_URL_SCOPE_REFUSED");
+  return Object.freeze(sources.map(source => Object.freeze({ sourceId: source.sourceId, url: source.definition.urls[0].url })));
+}
+
 export function sourceForRecord(sources, record) {
   const matches = sources.filter(({ definition }) => Array.isArray(definition?.facts)
     && definition.facts.some((fact) => fact?.factId === record.recordId && fact?.surfaceId === record.surfaceId));
@@ -240,8 +552,8 @@ export function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
     const hash = file.slice(prefix.length, -".json".length);
     if (!HASH.test(hash)) continue;
     try {
-      approvals.readVerifiedOfficialHostApprovalSet(ledger, gateway, sourceId, hash);
-      set = JSON.parse(fs.readFileSync(file, "utf8"));
+      const verified = approvals.readVerifiedOfficialHostApprovalSet(ledger, gateway, sourceId, hash);
+      set = verified.packet;
       break;
     } catch { /* a superseded set no longer verifies against the current registry; try the next */ }
   }
@@ -252,6 +564,35 @@ export function verifiedHostEvidence({ ledger, approvals, host, sourceId }) {
     hostApprovals.push(readVerifiedPacket(() => host.readVerifiedHostApprovalPacket(ledger, gateway, approved.eventId), "approval"));
   }
   return { set, attestations, hostApprovals };
+}
+
+/** Shared native receipt/host selection; callers supply already verified environment data; the conditional route supplies an explicit release date. */
+export function buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
+  descriptor, proofSpec, meteredAttemptId, releaseDate }) {
+  const selected = ledger.db.prepare("SELECT provenance.receipt_canonical_hash AS hash, observation.source_id AS source_id "
+    + "FROM observation_transport_provenance provenance JOIN observations observation ON observation.observation_id=provenance.observation_id "
+    + "WHERE observation.attempt_id=? ORDER BY observation.source_id, provenance.ordinal").all(meteredAttemptId)
+    .filter((row) => cohortSourceIds.includes(row.source_id));
+  const covered = sortedUnique(selected.map((row) => row.source_id));
+  if (JSON.stringify(covered) !== JSON.stringify(cohortSourceIds) || selected.some((row) => !HASH.test(row.hash || ""))) {
+    fail("METERED_ATTEMPT_COHORT_INCOMPLETE", `the metered attempt holds receipts for ${covered.length} of ${cohortSourceIds.length} cohort sources`);
+  }
+  const evidence = cohortSourceIds.map((sourceId) => verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId }));
+  const date = releaseDate ?? new Date().toISOString().slice(0, 10);
+  return {
+    ledger, exporter: modules.exporter, html: modules.html, recordControl: modules.recordControl,
+    hashJson: modules.control.hashJson, plan, records,
+    selectedReceiptCanonicalHashes: selected.map((row) => row.hash),
+    sourceIdForRecord: (record) => sourceByRecord.get(record.surfaceId + "\u0000" + record.recordId)?.sourceId
+      ?? fail("PILOT_COHORT_SOURCE_UNRESOLVED", `${record.surfaceId}/${record.recordId}`),
+    hostAttestations: evidence.flatMap((entry) => entry.attestations),
+    hostApprovals: evidence.flatMap((entry) => entry.hostApprovals),
+    approvalSets: evidence.map((entry) => entry.set),
+    releaseId: `scoped-pilot-anchor-${date}-${sha256(meteredAttemptId).slice(0, 12)}`,
+    guidance: { ...descriptor.guidance }, proofSpec,
+    reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION,
+    directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
+  };
 }
 
 function readVerifiedPacket(read, field) {
@@ -317,25 +658,86 @@ export function productionCaptureCommand({ descriptor, config }) {
  * environment binds it, and nothing else calls it.
  */
 export function productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch = null }) {
-  const runtimeRoot = descriptor.runtime.root;
-  return async () => {
-    const latestBefore = runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
-    fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
-    // `launch` is the qualification seam (see `bindAnchorRenewalEnvironment`): extra child
-    // environment, or a boundary wrapping the same node command. Never the argv or the accounting.
-    const inherited = { ...process.env, ...(launch?.environment ?? {}) };
-    for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
-    const result = await anchorCaptureAttempt({
-      runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath,
-      proofPath: path.join(journalRoot, `accounting-proof-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}.json`),
-      entry: path.join(runtimeRoot, "run.mjs"),
-      args: [...productionCaptureCommand({ descriptor, config })],
-      watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
-      cwd: runtimeRoot, timeoutMs: descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
-      preloadByArgument: launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
-    })();
-    return normalizePilotCaptureResult(result, { ledger, latestBefore });
+  const runtimeRoot = descriptor.runtime.root, state = { descriptor, config, ledger, journalRoot, launch, phase: "OPEN" };
+  const capture = async (dayOwnership = null) => {
+    const productionFull = state.phase === "PRODUCTION_FULL_CLOSED";
+    const fullTest = state.phase === "FULL_CLOSED";
+    const closedTest = state.phase !== "OPEN";
+    if (closedTest && !["CLOSED", "FULL_CLOSED", "PRODUCTION_FULL_CLOSED"].includes(state.phase) || !closedTest && dayOwnership !== null)
+      fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+    let ownership = null, request = null;
+    if (closedTest) {
+      state.phase = productionFull ? "PRODUCTION_FULL_ATTEMPTED" : fullTest ? "FULL_ATTEMPTED" : "STARTUP_ATTEMPTED";
+      ownership = await import("./freshness-pilot-day-state.mjs");
+    }
+    try {
+      const latestBefore = closedTest ? state.metadata.latestBefore : runtimeLedgerQueries(ledger).latestPublishedFullAttemptId();
+      const proofPath = path.join(journalRoot, "accounting-proof-" + new Date().toISOString().replace(/[:.]/gu, "") + "-" + crypto.randomUUID().slice(0, 8) + ".json");
+      if (closedTest) request = await (fullTest || productionFull ? ownership.preparePilotK1OriginalFull : ownership.preparePilotK1OriginalStartup)(dayOwnership, state.binding, proofPath);
+      fs.mkdirSync(journalRoot, { recursive: true, mode: 0o700 });
+      const inherited = { ...process.env, ...(launch?.environment ?? {}) };
+      for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
+      const result = await anchorCaptureAttempt({
+        runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath, proofPath,
+        entry: path.join(runtimeRoot, "run.mjs"), args: [...productionCaptureCommand({ descriptor, config })],
+        watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
+        cwd: runtimeRoot, timeoutMs: closedTest && !fullTest && !productionFull ? 30_000 : descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
+        preloadByArgument: productionFull || launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
+        ...(request ? productionFull ? { originalFullProduction: request } : fullTest ? { originalFullTest: request } : { originalStartupTest: request } : {}),
+      })();
+      if (fullTest) {
+        const codes = text => [...new Set(String(text ?? "").match(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]{3,80}\b/g) ?? [])].slice(0, 32);
+        const code = value => typeof value === "string" && /^[A-Z][A-Z0-9_]{0,100}$/.test(value) ? value : null;
+        const integer = value => Number.isSafeInteger(value) ? value : null;
+        state.childObservation = Object.freeze({ status: integer(result.status), signal: code(result.signal),
+          timedOut: result.timedOut === true, spawnFailed: result.spawnFailed === true, proofError: code(result.proofError),
+          fullProtocolError: code(result.fullProtocolError), fullPauseCount: integer(result.fullPauseCount),
+          fullFrameCount: integer(result.fullFrameCount), diagnosticError: code(result.fullFrame?.diagnosticError),
+          stdoutCodes: codes(result.stdout), stderrCodes: codes(result.stderr),
+          probeLocations: [...String(result.stderr ?? "").matchAll(/freshness-k1-original-full-preload\.mjs:(\d+):(\d+)/g)]
+            .slice(0, 8).map(match => [Number(match[1]), Number(match[2])]) });
+        // Preserve accepted protocol inputs before comparison can refuse. Private TEST evidence is not qualification.
+        if (result.fullFrame !== null && result.fullProtocolError === null) {
+          const { assertCurrent884OriginalFullConfigurationFiles } = await import("./test-helpers/current884-original-full-binding.mjs");
+          assertCurrent884OriginalFullConfigurationFiles(state.metadata.fullEvidence);
+          const root = path.dirname(state.metadata.fullEvidence.contextFile), stat = fs.lstatSync(root);
+          const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_PROTOCOL_INPUTS_TEST_ONLY",
+            qualification: "UNQUALIFIED_PROTOCOL_INPUTS_NOT_EXECUTION_PROOF", result,
+            executionAuthority: false, captureAllowed: false, counted: false }) + "\n");
+          if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700
+            || fs.realpathSync(root) !== root || bytes.length > 4 * 1024 * 1024) fail("ORIGINAL_FULL_PRIVATE_INPUTS_REFUSED");
+          const fd = fs.openSync(path.join(root, "original-full-TEST-launch-result.json"),
+            fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+          try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        }
+      }
+      if (closedTest) {
+        state.result = await (fullTest || productionFull ? ownership.completePilotK1OriginalFull : ownership.completePilotK1OriginalStartup)(dayOwnership, state.binding, request, result);
+        if (productionFull && state.result.status !== "COMPARED_PRIVATE_CONTINUATION") return state.result;
+        if (productionFull) {
+          ownership.assertOriginalProductionContinuation(dayOwnership, state.config, state.environment);
+          state.productionContinuation = true; state.normalRenewal = true; state.signedFacts = [];
+        }
+        if ((fullTest || productionFull) && state.normalRenewal === true) {
+          const comparison = ownership.readPilotTestComparedFullRenewal(dayOwnership, state.binding);
+          const { normalizeOriginalFullComparedCapture } = await import("./freshness-k1-full-native-views.mjs");
+          const normalized = await normalizeOriginalFullComparedCapture({ comparison, latestBefore,
+            result: { status: result.status, proofError: result.proofError, proof: result.proof, timedOut: result.timedOut } });
+          ownership.assertPilotTestComparedFullRenewal(dayOwnership, state.binding, comparison);
+          state.comparison = comparison; state.dayOwnership = dayOwnership; state.phase = "FULL_RENEWAL_HANDOFF";
+          return normalized.captureResult;
+        }
+        fail(fullTest ? "K1_TEST_FULL_DIAGNOSTIC_HELD" : "K1_TEST_STARTUP_HELD");
+      }
+      return normalizePilotCaptureResult(result, { ledger, latestBefore });
+    } finally {
+      if (closedTest && state.phase !== "FULL_RENEWAL_HANDOFF") {
+        ownership?.closePilotTestDayOwnership(dayOwnership); state.phase = productionFull ? "PRODUCTION_FULL_SPENT" : fullTest ? "FULL_SPENT" : "STARTUP_SPENT";
+      }
+    }
   };
+  originalCaptures.set(capture, state);
+  return capture;
 }
 
 /**
@@ -399,12 +801,18 @@ function productionRecordJudgeSigner({ context, auth, tooling, proofAuth, scope 
       actor: RECORD_JUDGE_ACTOR, capability: "APPROVE_CATALOG_RECORD", eventIds: [eventId], eventScopeHash: ack.eventScopeHash,
       subjectHash: hash(ack), decision: ack.decision, issuedAt: approvedAt, expiresAt: new Date(expiresAtMs).toISOString(),
       nonce: tooling.generateOfficialHostSigningNonce("judge"), signatureAlgorithm: "Ed25519" };
-    const signature = crypto.sign(null, auth.officialHostRoleReceiptSigningBytes(receiptCore, auth.CATALOG_RECORD_JUDGE_SIGNATURE_DOMAIN),
-      context.privateKey);
+    // Payload approvedAt is historical context, never permission to use an expired key now.
+    const signingBytes = auth.officialHostRoleReceiptSigningBytes(receiptCore, auth.CATALOG_RECORD_JUDGE_SIGNATURE_DOMAIN);
+    const signedAtMs = Date.now();
+    if (!Number.isFinite(signedAtMs) || signedAtMs < context.trustedKey.validFromMs || signedAtMs >= context.trustedKey.validUntilMs)
+      fail("RECORD_JUDGE_KEY_NOT_LIVE", "the record-judge key is not live at actual crypto dispatch");
+    if (signedAtMs < approvedAtMs || signedAtMs >= expiresAtMs || signedAtMs >= Date.parse(binding.expiresAt))
+      fail("RECORD_JUDGE_TIME_INVALID", "the binding or receipt window is not live at actual crypto dispatch");
+    const signature = crypto.sign(null, signingBytes, context.privateKey);
     const signedBase = { ...ack, authenticatedApproverReceipt: { ...receiptCore, signatureBase64: signature.toString("base64") } };
     auth.verifyCatalogRecordJudgeAuthentication({ authenticatedApproverReceipt: signedBase.authenticatedApproverReceipt,
       eventId, eventScopeHash: ack.eventScopeHash, subjectHash: hash(ack), decision: ack.decision, issuedAt: approvedAt,
-      trustStore: context.trustStore, verificationTime: new Date(approvedAtMs) });
+      trustStore: context.trustStore, verificationTime: new Date(signedAtMs) });
     return Object.freeze({ ...signedBase, ackCanonicalHash: hash(signedBase) });
   };
 }
@@ -594,41 +1002,63 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
     const captureAttempt = typeof qualification?.captureAttempt === "function" ? qualification.captureAttempt
       : productionCaptureAttempt({ descriptor, config, ledger, journalRoot, launch: qualification?.captureLaunch ?? null });
     const recordJudgeSign = custody.sign;
+    const currentQueries = () => {
+      const state = originalCaptures.get(captureAttempt);
+      if (state?.phase === "FULL_RENEWAL_ASSEMBLY" && state.renewalScratch) return state.renewalScratch.queries;
+      if (state && state.phase !== "OPEN") fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+      return queries;
+    };
     const environment = Object.freeze({
       captureAttempt,
-      latestPublishedFullAttemptId: () => queries.latestPublishedFullAttemptId(),
-      publishedFullAttemptsSince: (instant) => queries.publishedFullAttemptsSince(instant),
-      receiptAttemptId: (hash) => queries.receiptAttemptId(hash),
-      async assemblyInputs({ meteredAttemptId }) {
-        if (typeof meteredAttemptId !== "string" || !ID.test(meteredAttemptId)) fail("METERED_ATTEMPT_REQUIRED");
-        const selected = ledger.db.prepare("SELECT provenance.receipt_canonical_hash AS hash, observation.source_id AS source_id "
-          + "FROM observation_transport_provenance provenance JOIN observations observation ON observation.observation_id=provenance.observation_id "
-          + "WHERE observation.attempt_id=? ORDER BY observation.source_id, provenance.ordinal").all(meteredAttemptId)
-          .filter((row) => cohortSourceIds.includes(row.source_id));
-        const covered = sortedUnique(selected.map((row) => row.source_id));
-        if (JSON.stringify(covered) !== JSON.stringify(cohortSourceIds) || selected.some((row) => !HASH.test(row.hash || ""))) {
-          fail("METERED_ATTEMPT_COHORT_INCOMPLETE", `the metered attempt holds receipts for ${covered.length} of ${cohortSourceIds.length} cohort sources`);
-        }
-        const evidence = cohortSourceIds.map((sourceId) => verifiedHostEvidence({ ledger, approvals: modules.approvals, host: modules.host, sourceId }));
-        const releaseDate = new Date().toISOString().slice(0, 10);
-        return {
-          ledger, exporter: modules.exporter, html: modules.html, recordControl: modules.recordControl,
-          hashJson: modules.control.hashJson, plan, records,
-          selectedReceiptCanonicalHashes: selected.map((row) => row.hash),
-          sourceIdForRecord: (record) => sourceByRecord.get(record.surfaceId + "\u0000" + record.recordId)?.sourceId
-            ?? fail("PILOT_COHORT_SOURCE_UNRESOLVED", `${record.surfaceId}/${record.recordId}`),
-          hostAttestations: evidence.flatMap((entry) => entry.attestations),
-          hostApprovals: evidence.flatMap((entry) => entry.hostApprovals),
-          approvalSets: evidence.map((entry) => entry.set),
-          releaseId: `scoped-pilot-anchor-${releaseDate}-${sha256(meteredAttemptId).slice(0, 12)}`,
-          guidance: { ...descriptor.guidance }, proofSpec,
-          reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION,
-          directory: path.join(descriptor.anchors.stagingDirectory, meteredAttemptId),
-        };
+      latestPublishedFullAttemptId: () => {
+        const state = originalCaptures.get(captureAttempt);
+        if (["CLOSED", "FULL_CLOSED", "PRODUCTION_FULL_CLOSED"].includes(state?.phase)) return state.metadata.latestBefore;
+        return currentQueries().latestPublishedFullAttemptId();
       },
-      recordJudgeSign,
+      publishedFullAttemptsSince: (instant) => currentQueries().publishedFullAttemptsSince(instant),
+      receiptAttemptId: (hash) => currentQueries().receiptAttemptId(hash),
+      async assemblyInputs({ meteredAttemptId }) {
+        const state = originalCaptures.get(captureAttempt);
+        const scratch = state?.phase === "FULL_RENEWAL_ASSEMBLY" ? state.renewalScratch : null;
+        if (state && state.phase !== "OPEN" && !scratch) fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+        if (typeof meteredAttemptId !== "string" || !ID.test(meteredAttemptId)) fail("METERED_ATTEMPT_REQUIRED");
+        return buildPilotEnvironmentAssemblyInputs({ ledger: scratch?.ledger ?? ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
+          descriptor, proofSpec, meteredAttemptId, ...(scratch ? { releaseDate: scratch.generatedAt.slice(0, 10) } : {}) });
+      },
+      recordJudgeSign: (request) => {
+        const state = originalCaptures.get(captureAttempt);
+        if (!state || state.phase === "OPEN") return recordJudgeSign(request);
+        if ((!state.signingTest && !state.productionContinuation) || state.phase !== "FULL_RENEWAL_ASSEMBLY" || !state.renewalTicket)
+          fail("ORIGINAL_STARTUP_CONNECTION_HELD");
+        return (async () => {
+        const ticket = state.renewalTicket, ownership = await import("./freshness-pilot-day-state.mjs");
+        if (state.productionContinuation) await ownership.refreshOriginalProductionContinuation(state.dayOwnership);
+        ownership.admitPilotTestObservedCustody(state.dayOwnership, ticket, request);
+        try {
+          const ack = await recordJudgeSign(request), bytes = Buffer.from(JSON.stringify(ack, null, 2) + "\n");
+          const receipt = Object.freeze({}), fact = { ticket, index: request.index, recordId: request.binding.recordId,
+            bytes, sha256: crypto.createHash("sha256").update(bytes).digest("hex"), evidencePersisted: false };
+          // Record actual completed crypto before any later observation/persistence failure.
+          state.signedFacts.push(fact); originalAcknowledgements.set(receipt, fact);
+          await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
+          const root = state.productionContinuation ? ownership.originalProductionContinuationContext(state.dayOwnership).evidenceRoot
+            : path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root,
+              (state.productionContinuation ? "original-full-production-judge-ack-" : "original-full-TEST-judge-ack-") + request.index + ".json");
+          const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+          try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+          const parent = fs.openSync(root, fs.constants.O_RDONLY);
+          try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+          fact.evidencePersisted = true; return ack;
+        } catch (error) { ownership.failPilotTestObservedSigning(state.dayOwnership); throw error; }
+        })();
+      },
       close: () => ledger.close(),
     });
+    const original = typeof qualification?.captureAttempt === "function" ? null : originalCaptures.get(captureAttempt);
+    if (original && original.descriptor === descriptor && original.config === config && original.ledger === ledger)
+      { originalEnvironments.set(environment, original); original.renewalRoot=root; original.environment=environment;
+        const digest = value => crypto.createHash("sha256").update(JSON.stringify(value, null, 2) + "\n").digest("hex");
+        original.signingInputs = { planSha256: digest(plan), guidanceSha256: digest(descriptor.guidance), stagingDirectory: descriptor.anchors.stagingDirectory }; }
     return environment;
   } catch (error) {
     ledger.close();
@@ -644,10 +1074,40 @@ function spawnCollect(command, args, { cwd, env, timeoutMs }) {
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
     child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr: String(error?.message || error), timedOut }); });
-    child.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal, stdout, stderr, timedOut }); });
+    child.on("close", (status, signal) => { clearTimeout(timer); resolve({ status, signal, stdout, stderr, timedOut,pid:child.pid }); });
   });
 }
 
+async function spawnOriginalProductionRegistration(operation, descriptor, staged, environmentVariables) {
+  const ownership=await import("./freshness-pilot-day-state.mjs");
+  const request=ownership.originalProductionRegistrationRequest(operation);
+  const { readK1ProductionFullPackage }=await import("./freshness-k1-production-full-package.mjs");
+  if((await readK1ProductionFullPackage(descriptor.runtime.root)).runtimeRootHash!==request.runtimeRootHash)
+    fail("ORIGINAL_PRODUCTION_REGISTRATION_PACKAGE_CHANGED");
+  // Import/setup awaits have ended before the private freshness check and synchronous spawn fence.
+  const handle=originalRegistrationOwners.get(operation);
+  if(!handle)fail("ORIGINAL_PRODUCTION_REGISTRATION_REQUIRED");
+  await ownership.refreshOriginalProductionContinuation(handle);
+  const env={...environmentVariables,CC_K1_ORIGINAL_REGISTRATION_PRODUCTION:JSON.stringify(request)};
+  if(Object.keys(env).some(key=>key.startsWith("CC_") && /TEST|PROFILE|OVERLAY/.test(key)))fail("ORIGINAL_PRODUCTION_REGISTRATION_REQUIRED");
+  return new Promise(resolve=>{
+    ownership.assertOriginalProductionRegistrationDispatch(operation);
+    const child=spawn(process.execPath,["--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),
+      path.join(descriptor.runtime.root,"tools/sync-record-release.mjs"),"--release",staged,
+      "--expected-app-commit",descriptor.appSnapshotCommit,"--max-age-seconds",String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
+      {cwd:descriptor.runtime.root,env,stdio:["ignore","pipe","pipe","ipc"]});
+    let stdout="",stderr="",frame=null,count=0,timedOut=false,protocolError=null;
+    const stop=()=>{protocolError="ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED";child.kill("SIGKILL");};
+    const timer=setTimeout(()=>{timedOut=true;child.kill("SIGKILL");},120000);
+    child.stdout.on("data",bytes=>{stdout+=bytes;if(Buffer.byteLength(stdout)+Buffer.byteLength(stderr)>4*1024*1024)stop();});
+    child.stderr.on("data",bytes=>{stderr+=bytes;if(Buffer.byteLength(stdout)+Buffer.byteLength(stderr)>4*1024*1024)stop();});
+    child.on("message",(message,handle)=>{count++;if(handle||count!==1||Buffer.byteLength(JSON.stringify(message))>16384){handle?.destroy?.();stop();}else frame=message;});
+    child.on("error",()=>{protocolError="ORIGINAL_PRODUCTION_REGISTRATION_SPAWN_REFUSED";});
+    child.on("close",(status,signal)=>{clearTimeout(timer);resolve({status,signal,stdout,stderr,pid:child.pid,timedOut,
+      registrationFrame:frame,registrationProtocolError:protocolError,registrationFrameCount:count});});
+  });
+}
+const originalRegistrationOwners=new WeakMap();
 /**
  * Register a renewed anchor, then promote it to the one directory the scoped run reads.
  *
@@ -659,18 +1119,45 @@ function spawnCollect(command, args, { cwd, env, timeoutMs }) {
  * assembler refuses to reuse a directory, so each day's anchor is staged under its attempt and
  * moved into place; the previous one is kept, renamed, never deleted.
  */
-async function registerAndPromote({ anchor, descriptor, environmentVariables }) {
+async function registerAndPromote({ anchor, descriptor, environmentVariables,dayOwnership=null }) {
+  const ownership=dayOwnership===null?null:await import("./freshness-pilot-day-state.mjs");
+  let registrationOperation=null,promotionOperation=null;
+  try {
   const staged = anchor?.receipt?.directory;
   if (typeof staged !== "string" || !within(staged, descriptor.anchors.stagingDirectory) || anchor.directory !== staged) {
     fail("ANCHOR_NOT_FROM_THIS_ENVIRONMENT", "the anchor was not assembled into this environment's staging directory");
   }
-  const result = await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
+  if(ownership)registrationOperation=await ownership.preparePilotTestObservedNativeRegistration(dayOwnership,anchor,descriptor);
+  const production = dayOwnership !== null && (()=>{try{ownership.originalProductionContinuationContext(dayOwnership);return true;}catch{return false;}})();
+  if(production)originalRegistrationOwners.set(registrationOperation,dayOwnership);
+  const result = production ? await spawnOriginalProductionRegistration(registrationOperation,descriptor,staged,environmentVariables)
+    : await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
     "--release", staged, "--expected-app-commit", descriptor.appSnapshotCommit,
     "--max-age-seconds", String(descriptor.anchors.maxRecordReleaseAgeSeconds)],
   { cwd: descriptor.runtime.root, env: environmentVariables, timeoutMs: 120_000 });
-  if (result.status !== 0) return { status: result.status, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: null };
+  let evidenceFailure=null;
+  if(registrationOperation){
+    originalRegistrationExecutions.set(result,{operation:registrationOperation,pid:result.pid,status:result.status,
+      ...(production ? {frame: result.registrationFrame} : {})});
+    try{await ownership.preservePilotTestOriginalRegistrationExecution(registrationOperation,result);}
+    catch(error){
+      if(result.status===0)throw error;
+      evidenceFailure=typeof error.code==="string"?error.code:"EVIDENCE_WRITE_FAILED";
+    }
+    if(production && (result.registrationProtocolError || result.registrationFrameCount !== 1)) fail("ORIGINAL_PRODUCTION_REGISTRATION_PROTOCOL_REFUSED");
+  }
+  if (result.status !== 0) {
+    let cleanupFailure=null;
+    try{if(registrationOperation)ownership.abortPilotTestObservedSigningOperation(registrationOperation);}
+    catch(error){cleanupFailure=typeof error.code==="string"?error.code:"CLEANUP_FAILED";}
+    finally{if(ownership)ownership.failPilotTestObservedSigning(dayOwnership);}
+    return {status:result.status,stdout:result.stdout,stderr:result.stderr,stagedAt:staged,promotedTo:null,
+      ...(evidenceFailure?{evidenceFailure}:{}),...(cleanupFailure?{cleanupFailure}:{})};
+  }
+  if(registrationOperation)await ownership.completePilotTestObservedNativeRegistration(registrationOperation,result);
   const current = descriptor.anchors.currentDirectory;
   let supersededTo = null;
+  if(ownership)promotionOperation=ownership.preparePilotTestObservedPromotion(dayOwnership,staged,current);
   try {
     if (fs.existsSync(current)) {
       supersededTo = `${current}.superseded-${new Date().toISOString().replace(/[:.]/gu, "")}-${crypto.randomUUID().slice(0, 8)}`;
@@ -678,11 +1165,27 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables }) 
     }
     fs.mkdirSync(path.dirname(current), { recursive: true, mode: 0o700 });
     fs.renameSync(staged, current);
+    if(promotionOperation){
+      const receipt=Object.freeze({}),stat=fs.lstatSync(current,{bigint:true});
+      originalPromotionWrites.set(receipt,{operation:promotionOperation,staged,current,identity:["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]))});
+      await ownership.completePilotTestObservedPromotion(promotionOperation,receipt);
+    }
   } catch (error) {
     fail("ANCHOR_PROMOTION_FAILED", `registered, but not moved into ${current} (${error?.code || "rename failed"}); `
       + (supersededTo ? `the previous anchor is at ${supersededTo}` : "no previous anchor existed"));
   }
   return { status: 0, stdout: result.stdout, stderr: result.stderr, stagedAt: staged, promotedTo: current, supersededTo };
+  }catch(error){
+    let cleanupFailure=null;
+    try{if(registrationOperation)ownership.abortPilotTestObservedSigningOperation(registrationOperation);}
+    catch(cleanup){cleanupFailure=cleanup;}
+    try{if(promotionOperation)ownership.abortPilotTestObservedSigningOperation(promotionOperation);}
+    catch(cleanup){cleanupFailure??=cleanup;}
+    finally{if(ownership)ownership.failPilotTestObservedSigning(dayOwnership);}
+    if(cleanupFailure)throw Object.assign(new Error("registration failed; isolated reference cleanup requires repair",{cause:error}),
+      {code:error.code??"REGISTRATION_FAILED",cleanupFailure});
+    throw error;
+  }
 }
 
 /**
@@ -692,12 +1195,20 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables }) 
  * configuration must name the directory this environment promotes anchors into, so the run can
  * only compile against the anchor this day renewed.
  */
-async function supervisedScopedRun({ descriptor, environmentVariables }) {
+async function supervisedScopedRun({ descriptor, environmentVariables, dayOwnership=null }) {
   const { value: scoped } = readProtectedJson(path.join(descriptor.scopedRun.selectionRoot, "scoped-run.json"), "scoped-run configuration");
   if (scoped?.nativeReleaseDirectory !== descriptor.anchors.currentDirectory) {
     fail("SCOPED_RUN_ANCHOR_MISMATCH", "the scoped run's nativeReleaseDirectory is not this environment's current anchor");
   }
   existingFile(descriptor.scopedRun.selectorModule, "scopedRun.selectorModule");
+  if(dayOwnership!==null){
+    const owner=await import("./freshness-pilot-day-state.mjs");
+    if(owner.isPilotK1OriginalScopedConnectionArmed(dayOwnership)){
+      const selector=await import(pathToFileURL(descriptor.scopedRun.selectorModule).href);
+      return selector.supervisedExecutableSelection(descriptor.scopedRun.selectionRoot,
+        {observedOwner:owner.readPilotK1OriginalScopedPreparedTicket(dayOwnership)});
+    }
+  }
   const result = await spawnCollect(process.execPath, [descriptor.scopedRun.selectorModule, "--supervised", descriptor.scopedRun.selectionRoot],
     { cwd: path.dirname(descriptor.scopedRun.selectorModule), env: environmentVariables, timeoutMs: descriptor.scopedRun.timeoutMs });
   const receipt = lastJsonDocument(result.stdout);
@@ -725,7 +1236,7 @@ export function lastJsonDocument(text) {
  * `qualification.runScoped` replaces only the supervised scoped run, whose SUPERVISED authority
  * would reach the pilot's real hosts; the production command never passes it.
  */
-export function bindDailyCycleEnvironment({ config, root, qualification = null }) {
+export function bindDailyCycleEnvironment({ config, root, qualification = null,dayOwnership=null }) {
   const descriptor = readPilotEnvironmentDescriptor(root);
   if (descriptor.stateRoot !== config.stateRoot || descriptor.appSnapshotCommit !== config.appSnapshotCommit) {
     fail("PILOT_ENVIRONMENT_CONFIGURATION_MISMATCH", "stateRoot, appSnapshotCommit");
@@ -733,9 +1244,9 @@ export function bindDailyCycleEnvironment({ config, root, qualification = null }
   const environmentVariables = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME ?? "",
     ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout, WATCHER_STATE_DIR: descriptor.stateRoot };
   return Object.freeze({
-    registerAnchor: ({ anchor }) => registerAndPromote({ anchor, descriptor, environmentVariables }),
+    registerAnchor: ({ anchor }) => registerAndPromote({ anchor, descriptor, environmentVariables,dayOwnership }),
     runScoped: typeof qualification?.runScoped === "function" ? qualification.runScoped
-      : () => supervisedScopedRun({ descriptor, environmentVariables }),
+      : () => supervisedScopedRun({ descriptor, environmentVariables,dayOwnership }),
     allocation: Object.freeze({ ...descriptor.acceptance }),
     descriptorSha256: descriptor.descriptorSha256,
   });

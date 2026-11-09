@@ -1,0 +1,379 @@
+// Reconstructed current341 basis only. No source acquisition, signing, selection or live authority.
+import fs from "node:fs";
+import { A6_C237_CAPACITY } from "../shared/a6FreshnessCapacity.js";
+import { types } from "node:util";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { sha256Bytes, sha256Canonical, exactKeys, isCanonicalIso } from "./catalog-maintenance-adapter-contracts.mjs";
+import { buildCatalogRecordWatchPlan, validateCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
+import { buildRewardsEvidenceTargets } from "./catalog-rewards-evidence-audit.mjs";
+import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
+import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
+import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
+import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+import { createExactTuple, exactTupleReference, verifyExactTuple } from "./freshness-exact-tuple.mjs";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./disposable-governed-tuple.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const CURRENT341_OPERATIONAL_BASIS_BUILDER = "option-b-current-inventory-operational-basis/v2";
+const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
+const FIELDS = ["cardName", "surfaceId", "recordId", "recordValueHash", "proofTargetHash", "adapterId",
+  "adapterContractHash", "sourceAuthority", "freshnessSlaDays", "sourceUrl", "sourceHost", "allowedHosts",
+  "claimSetHash", "rowFactHash", "sourcePolicyHash", "requiredAssertions"];
+const fail = code => { throw new TypeError("current341 operational basis: " + code); };
+const same = (left, right) => sha256Canonical(left) === sha256Canonical(right);
+const key = row => row.surfaceId + "\0" + row.recordId;
+const read = name => fs.readFileSync(path.join(ROOT, name));
+const serialize = body => Buffer.from(JSON.stringify({ ...body, manifestDigest: sha256Canonical(body) }, null, 2) + "\n");
+
+/** Pure reconciliation is not an authenticated receipt; only the complete builder authenticates its foundation. */
+export function reconcileCurrent341Records({ catalog, plan, foundation }) {
+  validateCatalogRecordWatchPlan(plan);
+  const inventory = resolveRewardsRecordInventory(deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG));
+  if (inventory.recordDenominator !== 341 || !same(inventory, foundation.recordInventory)
+    || pilotInventoryContract(foundation).recordDenominator !== 341) fail("INVENTORY_MISMATCH");
+  const records = plan.records.filter(row => ["REWARDS_CATALOG", "ROTATING_CATEGORIES"].includes(row.surfaceId));
+  const catalogRecords = deriveRewardsAvailabilityRecords(catalog.REWARDS_CATALOG);
+  if (!same(resolveRewardsRecordInventory(records), inventory)
+    || !same(records.map(row => [key(row), row.recordValueHash]).sort(),
+      catalogRecords.map(row => [key(row), row.recordValueHash]).sort())) fail("WATCH_PLAN_ROSTER_MISMATCH");
+  const targets = buildRewardsEvidenceTargets(catalog);
+  const selectedRecords = foundation.selectedRecords.map(prior => {
+    const row = records.find(candidate => key(candidate) === key(prior));
+    const target = targets.find(candidate => candidate.cardName === prior.cardName);
+    if (!row || !target || target.urlPolicyStatus !== "ALLOWED" || row.tombstone || !row.transportEligible
+      || row.minimumAuthoritativeSources !== 1
+      || row.additionalSourceRule !== "only-when-one-source-does-not-cover-all-required-fields"
+      || !same(row.sourceCandidates, [{ url: target.sourceUrl, hostname: new URL(target.sourceUrl).hostname }])
+      || prior.currentSemanticEvidence?.test !== false
+      || prior.retainedPreparation?.currentOperationalProof !== false
+      || prior.retainedPreparation?.operationalAuthorization !== false) fail("SELECTED_SOURCE_OR_DOMAIN_CHANGED");
+    const derived = { cardName: target.cardName, surfaceId: row.surfaceId, recordId: row.recordId,
+      recordValueHash: row.recordValueHash, proofTargetHash: row.proofTargetHash, adapterId: row.adapterId,
+      adapterContractHash: row.adapterContractHash, sourceAuthority: row.sourceAuthority,
+      freshnessSlaDays: row.freshnessSlaDays, sourceUrl: target.sourceUrl,
+      sourceHost: new URL(target.sourceUrl).hostname, allowedHosts: target.allowedHosts,
+      claimSetHash: target.claimSetHash, rowFactHash: target.rowFactHash, sourcePolicyHash: target.sourcePolicyHash,
+      requiredAssertions: row.requiredAssertions };
+    if (FIELDS.some(field => !same(derived[field], prior[field]))
+      || row.adapterContractHash !== plan.typedAdapterContractHash) fail("CURRENT_CLAIM_BINDING_DRIFT");
+    return { ...structuredClone(prior), ...derived };
+  });
+  if (!isExactA6PilotScope(SCOPE, selectedRecords.map(row => row.recordId))) fail("SCOPE_CHANGED");
+  const sourceGroups = selectedRecords.map((row, index) => ({ index, sourceUrl: row.sourceUrl,
+    sourceHost: row.sourceHost, recordIds: [row.recordId], nominalStarts: 1, maximumStarts: 5 }));
+  if (!same(sourceGroups, foundation.sourceGroups)) fail("SOURCE_GROUP_BINDING_DRIFT");
+  return { recordInventory: inventory, selectedRecords, sourceGroups };
+}
+
+export async function buildCurrent341OperationalBasis(options) {
+  if (!exactKeys(options, ["frozenRoot", "manifestPath", "sourceCommit", "reconciledAt"])) fail("EXACT_OPTIONS_REQUIRED");
+  const { frozenRoot, manifestPath, sourceCommit, reconciledAt } = options;
+  if (!isCanonicalIso(reconciledAt) || Date.parse(reconciledAt) > Date.now()) fail("RECONCILIATION_TIME_INVALID");
+  // Selector preflight owns consumer evaluation; compatibility-only imports must not load it.
+  const { verifyHistoricalCurrent341Basis } = await import("./freshness-current341-historical-basis.mjs");
+  const { FROZEN_CURRENT341_PREPARATION: pins } = await import("./freshness-current341-preparation-consumption.mjs");
+  const basis = verifyHistoricalCurrent341Basis({ frozenRoot, manifestPath, sourceCommit });
+  const foundationBytes = fs.readFileSync(manifestPath);
+  if (sha256Bytes(foundationBytes) !== pins.manifestSha256) fail("FOUNDATION_CHANGED");
+  const foundation = JSON.parse(foundationBytes), catalogBytes = read("public/data/catalog.json");
+  if (Date.parse(reconciledAt) < Date.parse(foundation.preparedAt)
+    || sha256Bytes(catalogBytes) !== foundation.inputs.catalogSha256) fail("FOUNDATION_CATALOG_OR_TIME_CHANGED");
+  const tuple = createExactTuple({ applicationRoot: ROOT, implementationRoot: ROOT,
+    applicationCommit: sourceCommit, implementationCommit: sourceCommit });
+  const plan = await buildCatalogRecordWatchPlan({ root: ROOT, generatedAt: reconciledAt });
+  const reconciled = reconcileCurrent341Records({ catalog: JSON.parse(catalogBytes), plan, foundation });
+  const runtimeInputs = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS).map(([runtimeFile, sourceFile]) =>
+    [sourceFile, sha256Bytes(executableInputSourceBytes(runtimeFile, read(sourceFile)))]));
+  verifyExactTuple({ tuple, applicationRoot: ROOT, implementationRoot: ROOT });
+  if (sha256Bytes(fs.readFileSync(basis.fullCurrentUsage.ledgerPath)) !== basis.fullCurrentUsage.sha256
+    || !fs.readFileSync(manifestPath).equals(foundationBytes)) fail("INPUT_CHANGED_DURING_RECONCILIATION");
+  const body = {
+    schemaVersion: 2, type: "option-b-supervised-pilot-package", preparedAt: reconciledAt,
+    applicationSnapshotCommit: sourceCommit,
+    applicationSnapshot: { baseCommit: sourceCommit, sourceTree: tuple.application.tree,
+      qualification: "CLEAN_COMMITTED_SOURCE", sourceDigest: tuple.application.digest },
+    deliveryTarget: "OFFLINE_QUALIFICATION_ONLY",
+    evidenceAuthority: foundation.evidenceAuthority, authorityStatus: "INACTIVE_NO_EXECUTION_AUTHORITY",
+    operationallyReady: false, recordInventory: reconciled.recordInventory,
+    policy: structuredClone(foundation.policy),
+    preparationQualification: { builder: CURRENT341_OPERATIONAL_BASIS_BUILDER, pilotScope: SCOPE,
+      currentSemanticEvidence: "EVIDENCE_DEBT", currentSemanticClaimBindingDrift: [],
+      freshRecordBoundProofRequired: true, authorizedStarts: 0, localReconciliationIsSourceObservation: false,
+      retainedEvidenceDomain: "HISTORICAL_NOT_CURRENT_OPERATIONAL_PROOF",
+      currentSelectedRecordsHash: sha256Canonical(reconciled.selectedRecords),
+      sourceGroupsHash: sha256Canonical(reconciled.sourceGroups) },
+    foundation: { sourceCommit: basis.sourceCommit, sourceTree: basis.sourceTree,
+      sourceDigest: basis.sourceDigest, builderSha256: basis.builderSha256,
+      manifestDigest: basis.manifestDigest, manifestSha256: basis.manifestSha256,
+      historicalLedger: structuredClone(basis.historicalLedger),
+      actualGrantLapseSha256: basis.actualGrantLapseSha256, reconstruction: basis.reconstruction },
+    selectedRecords: reconciled.selectedRecords, sourceGroups: reconciled.sourceGroups,
+    admissionGate: structuredClone(foundation.admissionGate),
+    accounting: { ledgerPath: basis.fullCurrentUsage.ledgerPath, baselineStarts: basis.fullCurrentUsage.starts,
+      baselineLedgerHash: basis.fullCurrentUsage.sha256, baselineLedgerBytes: basis.fullCurrentUsage.bytes,
+      immutablePrefix: structuredClone(foundation.accounting.immutablePrefix),
+      fullCurrentUsage: structuredClone(basis.fullCurrentUsage),
+      capacityBinding: structuredClone(foundation.accounting.capacityBinding), capacityStatus: "EXPIRED",
+      cumulativeCeiling: foundation.accounting.cumulativeCeiling, grantedStarts: 0,
+      reservationStatus: "HISTORICAL_NOT_ACTIVE_PERMISSION", nominalPilotStarts: 2, maximumPilotStarts: 10,
+      discoveryStarts: 0 },
+    localMaintenanceTuple: exactTupleReference(tuple),
+    inputs: { catalogSha256: sha256Bytes(catalogBytes), watchPlanCanonicalHash: plan.planCanonicalHash,
+      watchPlanRecordContractHash: plan.recordContractHash, typedAdapterContractHash: plan.typedAdapterContractHash,
+      executableWatcherInputs: runtimeInputs, builderSha256: sha256Bytes(read("scripts/option-b-current-inventory-operational.mjs")) },
+    authority: structuredClone(foundation.authority),
+    excludedDeliveryTargets: structuredClone(foundation.excludedDeliveryTargets),
+  };
+  return { bytes: serialize(body), tuple };
+}
+
+/** Entire reconstruction from fixed foundation/current source; no supplied body field becomes authority. */
+export async function validateCurrent341OperationalBasis(bytes, { frozenRoot, manifestPath }) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > 256 * 1024) fail("BASIS_BYTES_REQUIRED");
+  const manifest = JSON.parse(bytes), { manifestDigest, ...body } = manifest;
+  if (body.preparationQualification?.builder !== CURRENT341_OPERATIONAL_BASIS_BUILDER
+    || manifestDigest !== sha256Canonical(body)) fail("BASIS_DIGEST_MISMATCH");
+  if (body.deliveryTarget !== "OFFLINE_QUALIFICATION_ONLY" || body.authorityStatus !== "INACTIVE_NO_EXECUTION_AUTHORITY"
+    || body.operationallyReady !== false || body.accounting?.grantedStarts !== 0
+    || body.preparationQualification.currentSemanticEvidence !== "EVIDENCE_DEBT"
+    || body.preparationQualification.freshRecordBoundProofRequired !== true) fail("INACTIVE_BASIS_REQUIRED");
+  const rebuilt = await buildCurrent341OperationalBasis({ frozenRoot, manifestPath,
+    sourceCommit: body.applicationSnapshotCommit, reconciledAt: body.preparedAt });
+  if (!rebuilt.bytes.equals(bytes)) fail("BASIS_RECONSTRUCTION_MISMATCH");
+  return Object.freeze({ type: "verified-inactive-current341-operational-basis",
+    manifestDigest, recordInventory: pilotInventoryContract(manifest), authorizedStarts: 0,
+    operationallyReady: false, operationalAuthorization: false, domain: "OFFLINE_QUALIFICATION_ONLY" });
+}
+
+
+// The accepted reconciliation stays an inactive historical basis. Current admission
+// preparation binds it to today's exact source/package and actual ledger prefix;
+// it issues no grant, source proof, signature, selection, claim or activation.
+export const CURRENT341_ADMISSION_PREPARATION_BUILDER = "option-b-current-inventory-admission-preparation/v2";
+// Factual closeout binding only. Never a source/adoption registry or an active capacity grant.
+const ACCEPTED_C237_SOURCE_CLOSEOUT = Object.freeze({
+  file: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C238-ACTUAL-ONEGET-OUTCOME-RECONCILIATION.json",
+  sha256: "c0e1c5b1b303af5defdf2d30cef7c92d77dc30701d70bd7a192ebdb48babd902",
+  adoptionFile: "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C238-POPULATED-ONEGET-ADOPTION.json",
+  adoptionSha256: "f380fe22037cacbf7a2a294e9353b75a1a008b55b3cb3005fd94a5a5af684aa6",
+  sourceRecordSha256: "f3d42382e4342b9eab0bffa94452cf17635253ea5b480d63750a6815d05fb507",
+});
+const ACCEPTED_CURRENT341_BASIS = Object.freeze({
+  commit: "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
+  manifestSha256: "bdd8e43dc98a114d6bbb0e7ebbef02ce17430a47c430c9158e5d314ba13c00fd",
+  manifestDigest: "e85dc61c705f9611f443b6a9fd571062488254c8004f7db7503e7c632113be39",
+});
+function admissionParameters(input, fields) {
+  if (!input || typeof input !== "object" || types.isProxy(input)
+    || ![Object.prototype, null].includes(Object.getPrototypeOf(input))) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const descriptors = Object.getOwnPropertyDescriptors(input), names = Reflect.ownKeys(descriptors);
+  if (names.some(name => typeof name !== "string") || names.sort().join() !== [...fields].sort().join()
+    || names.some(name => !descriptors[name].enumerable || !Object.hasOwn(descriptors[name], "value")))
+    fail("ADMISSION_OWN_DATA_REQUIRED");
+  return Object.fromEntries(names.map(name => [name, descriptors[name].value]));
+}
+function admissionBytes(file, maximum = 4 * 1024 * 1024) {
+  if (typeof file !== "string" || !path.isAbsolute(file) || path.resolve(file) !== file
+    || fs.realpathSync(file) !== file) fail("ADMISSION_PATH_REFUSED");
+  const before = fs.lstatSync(file, { bigint: true });
+  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n
+    || before.uid !== BigInt(process.getuid()) || before.mode & 0o022n || before.size > BigInt(maximum))
+    fail("ADMISSION_FILE_REFUSED");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true }), value = fs.readFileSync(fd), after = fs.lstatSync(file, { bigint: true });
+    for (const key of ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"])
+      if (opened[key] !== before[key] || after[key] !== before[key]) fail("ADMISSION_FILE_CHANGED");
+    if (BigInt(value.length) !== before.size) fail("ADMISSION_FILE_CHANGED");
+    return value;
+  } finally { fs.closeSync(fd); }
+}
+function admissionPrefix(bytes, starts) {
+  if (!Number.isSafeInteger(starts) || starts < 884) fail("ADMISSION_BASELINE_REFUSED");
+  let end = 0;
+  for (let index = 0; index < starts; index++) {
+    const next = bytes.indexOf(10, end);
+    if (next < 0) fail("ADMISSION_BASELINE_REFUSED");
+    end = next + 1;
+  }
+  return bytes.subarray(0, end);
+}
+const productionAdmissionReceipts = new WeakMap();
+function assertAdmissionProductCompatibility(tuple) {
+  const isProduct = name => /^(src|shared|worker)\//u.test(name)
+    || ["public/data/catalog.json", "catalog/maintenance-surface-registry.json",
+      "catalog/surface-contract.json", "catalog/typed-record-adapter-pins.json"].includes(name);
+  const app = Object.fromEntries(Object.entries(tuple.application.files).filter(([name]) => isProduct(name)));
+  const implementation = Object.fromEntries(Object.entries(tuple.implementation.files).filter(([name]) => isProduct(name)));
+  const pairs = {
+    "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
+      "4e35e0f931e873ffde9eac51495fa8cb2a9442fd580ec756a6586e7c59534314"],
+    "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
+      "dbc95ed08cc20bc4a0b3ff88f067d8f6d71a5417c10fe225bd706d7656e9f1a6"],
+    "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
+      "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
+  };
+  const normalized = { ...implementation };
+  for (const [name, [before, after]] of Object.entries(pairs)) {
+    if (!same(app[name], { mode: "100644", sha256: before })
+      || !same(implementation[name], { mode: "100644", sha256: after })) fail("ADMISSION_EXACT_PRODUCT_PAIR_CHANGED");
+    normalized[name] = app[name];
+  }
+  if (!same(app, normalized)) fail("ADMISSION_OTHER_PRODUCT_BYTES_CHANGED");
+}
+/** Only an in-process receipt from complete genuine reconstruction permits these exact product pairs. */
+export function verifyCurrent341ProductionCompatibility({ receipt, manifest, checkout, implementation }) {
+  const bound = productionAdmissionReceipts.get(receipt);
+  if (!bound || bound.manifestDigest !== manifest?.manifestDigest || bound.manifestCanonical !== sha256Canonical(manifest)
+    || bound.applicationRoot !== checkout
+    || implementation !== ROOT || manifest.testDerivation !== undefined) fail("ADMISSION_RECONSTRUCTION_RECEIPT_REQUIRED");
+  verifyExactTuple({ tuple: bound.tuple, applicationRoot: checkout, implementationRoot: ROOT, runtimeRoot: bound.runtimeRoot });
+  assertAdmissionProductCompatibility(bound.tuple);
+  return Object.freeze({ productBytesCompatible: true, exactAdmissionPairs: 3, operationalAuthorization: false });
+}
+function acceptedSourceCloseout() {
+  const pin = ACCEPTED_C237_SOURCE_CLOSEOUT;
+  if (typeof pin.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(pin.sha256)) fail("ADMISSION_SOURCE_CLOSEOUT_HELD");
+  const proofBytes = admissionBytes(pin.file), adoptionBytes = admissionBytes(pin.adoptionFile);
+  if (sha256Bytes(proofBytes) !== pin.sha256 || sha256Bytes(adoptionBytes) !== pin.adoptionSha256)
+    fail("ADMISSION_SOURCE_CLOSEOUT_CHANGED");
+  const proof = JSON.parse(proofBytes), adoption = JSON.parse(adoptionBytes);
+  // Exact final public-safe root reconciliation shape is fixed at completion, never caller data.
+  return { proof, proofBytes, adoptionBytes, records: adoption.records, pin };
+}
+async function currentSourceAccounting(ledgerPath, recordedBaseline, preparedAt) {
+  const closeout = acceptedSourceCloseout();
+  const ledger = admissionBytes(ledgerPath), journalPath = ledgerPath + ".prospective-integration-attempts.jsonl";
+  const journal = admissionBytes(journalPath), rows = ledger.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const actual = closeout.proof.actualPrefix;
+  if (!actual || !Number.isSafeInteger(actual.starts) || actual.starts < 913 || actual.starts > 1139
+    || actual.programmeStarts !== 0 || actual.allRequestsSettled !== true
+    || ledger.length !== actual.ledgerBytes || sha256Bytes(ledger) !== actual.ledgerSha256
+    || journal.length !== actual.journalBytes || sha256Bytes(journal) !== actual.journalSha256
+    || ledger.at(-1) !== 10 || rows.length !== actual.starts || rows.some(row => row.type !== "START")
+    || (recordedBaseline !== null && recordedBaseline !== actual.starts)
+    || typeof closeout.proof.completedAt !== "string" || !Number.isFinite(Date.parse(closeout.proof.completedAt)) || Date.parse(closeout.proof.completedAt) > Date.parse(preparedAt))
+    fail("ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED");
+  const { inspectSettledCapacitySourceHistory } = await import("./acquisition-prospective-integration.mjs");
+  const settled = inspectSettledCapacitySourceHistory(closeout.records, ledger, journalPath);
+  if (settled.recordSha256 !== closeout.pin.sourceRecordSha256 || settled.starts !== actual.starts
+    || settled.programmeStarts !== 0 || actual.starts + 56 > A6_C237_CAPACITY.operatingCeiling)
+    fail("ADMISSION_SOURCE_CLOSEOUT_HISTORY_CHANGED");
+  return { closeout, ledger, journal, journalPath, rows, starts: actual.starts, settled };
+}
+async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, runtimeRoot, preparedAt }, recordedBaseline = null) {
+  if (!isCanonicalIso(preparedAt) || Date.parse(preparedAt) > Date.now()) fail("ADMISSION_TIME_REFUSED");
+  const retainedBytes = admissionBytes(basisManifestFile, 256 * 1024), retained = JSON.parse(retainedBytes);
+  if (sha256Bytes(retainedBytes) !== ACCEPTED_CURRENT341_BASIS.manifestSha256
+    || retained.manifestDigest !== ACCEPTED_CURRENT341_BASIS.manifestDigest
+    || retained.preparationQualification?.builder !== CURRENT341_OPERATIONAL_BASIS_BUILDER
+    || retained.deliveryTarget !== "OFFLINE_QUALIFICATION_ONLY"
+    || retained.authorityStatus !== "INACTIVE_NO_EXECUTION_AUTHORITY" || retained.operationallyReady !== false
+    || retained.accounting?.grantedStarts !== 0 || Date.parse(preparedAt) < Date.parse(retained.preparedAt))
+    fail("ADMISSION_ACCEPTED_BASIS_REQUIRED");
+  const tuple = JSON.parse(admissionBytes(path.join(runtimeRoot, "lib/local-maintenance-inputs.json")));
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot });
+  if (tuple.application.commit !== ACCEPTED_CURRENT341_BASIS.commit
+    || tuple.application.tree !== retained.applicationSnapshot.sourceTree
+    || tuple.application.digest !== retained.applicationSnapshot.sourceDigest) fail("ADMISSION_APPLICATION_CHANGED");
+  assertAdmissionProductCompatibility(tuple);
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(runtimeRoot, { exactTuple: tuple, applicationRoot });
+  const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+  if (retained.accounting.ledgerPath !== APPROVED_ACQUISITION_LEDGER) fail("ADMISSION_LEDGER_SUBSTITUTED");
+  const source = await currentSourceAccounting(APPROVED_ACQUISITION_LEDGER, recordedBaseline, preparedAt);
+  const { ledger, starts } = source;
+  const observationBinding = source.closeout.proof.publicObservation;
+  if (!observationBinding || typeof observationBinding.sha256 !== "string"
+    || !/^[a-f0-9]{64}$/u.test(observationBinding.sha256)) fail("ADMISSION_SOURCE_OBSERVATION_BINDING_REQUIRED");
+  const observationBytes = admissionBytes(observationBinding.file);
+  if (sha256Bytes(observationBytes) !== observationBinding.sha256) fail("ADMISSION_SOURCE_OBSERVATION_CHANGED");
+  const full884 = admissionPrefix(ledger, 884);
+  if (full884.length !== retained.accounting.baselineLedgerBytes
+    || sha256Bytes(full884) !== retained.accounting.baselineLedgerHash) fail("ADMISSION_FULL884_PREFIX_CHANGED");
+  const prefix = admissionPrefix(ledger, starts);
+  if (retained.accounting.maximumPilotStarts !== 10 || starts + retained.accounting.maximumPilotStarts > 1195)
+    fail("ADMISSION_LEDGER_ENVELOPE_REFUSED");
+  const catalogBytes = read("public/data/catalog.json"), plan = await buildCatalogRecordWatchPlan({ root: ROOT, generatedAt: preparedAt });
+  if (sha256Bytes(catalogBytes) !== retained.inputs.catalogSha256) fail("ADMISSION_CATALOG_CHANGED");
+  const catalog = JSON.parse(catalogBytes);
+  const { validateObservationArtifact, groupCancellationLinks } = await import("./catalog-cancellation-link-audit.mjs");
+  const observations = JSON.parse(observationBytes);
+  const sourceObservationShape = validateObservationArtifact(observations, catalog.CANCELLATION_LINKS,
+    groupCancellationLinks(catalog.CANCELLATION_LINKS), { requireComplete: true });
+  if (sourceObservationShape.errors.length) fail("ADMISSION_SOURCE_OBSERVATION_SHAPE_CHANGED");
+  const reconciled = reconcileCurrent341Records({ catalog, plan, foundation: retained });
+  const runtimeInputs = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS).map(([runtimeFile, sourceFile]) => {
+    const expected = sha256Bytes(executableInputSourceBytes(runtimeFile, read(sourceFile)));
+    if (sha256Bytes(admissionBytes(path.join(runtimeRoot, runtimeFile))) !== expected) fail("ADMISSION_RUNTIME_INPUT_CHANGED");
+    return [sourceFile, expected];
+  }));
+  const { manifestDigest: _retainedDigest, ...body } = structuredClone(retained);
+  Object.assign(body, {
+    preparedAt, deliveryTarget: "LOCAL_SUPERVISED_PILOT_ADMISSION",
+    selectedRecords: reconciled.selectedRecords, sourceGroups: reconciled.sourceGroups,
+    sourceCloseout: { proofFile: source.closeout.pin.file, proofSha256: source.closeout.pin.sha256,
+      adoptionFileSha256: source.closeout.pin.adoptionSha256, sourceRecordSha256: source.settled.recordSha256,
+      ledgerSha256: sha256Bytes(ledger), ledgerBytes: ledger.length, journalSha256: sha256Bytes(source.journal),
+      journalBytes: source.journal.length, closure: source.settled.closure,
+      sourceStarts: source.settled.sourceStarts, settledTargets: source.settled.settledTargets,
+      publicObservationFile: observationBinding.file, publicObservationSha256: observationBinding.sha256,
+      sourceHttpHealthIsPilotPublicationProof: false },
+    admissionBasis: { manifestFile: basisManifestFile, manifestSha256: ACCEPTED_CURRENT341_BASIS.manifestSha256,
+      manifestDigest: ACCEPTED_CURRENT341_BASIS.manifestDigest, domain: "RETAINED_INACTIVE_RECONCILIATION_NOT_CURRENT_SOURCE_PROOF" },
+    executionPreparation: { runtimeRootHash: packaged.runtimeRootHash, observationProtocolHash: packaged.observationProtocolHash,
+      sourceRootHash: packaged.sourceRootHash, executionAuthority: false },
+    preparationQualification: { ...body.preparationQualification, builder: CURRENT341_ADMISSION_PREPARATION_BUILDER,
+      currentSelectedRecordsHash: sha256Canonical(reconciled.selectedRecords), sourceGroupsHash: sha256Canonical(reconciled.sourceGroups) },
+    accounting: { ...body.accounting, baselineStarts: starts, baselineLedgerHash: sha256Bytes(prefix), baselineLedgerBytes: prefix.length,
+      fullCurrentUsage: { ...body.accounting.fullCurrentUsage, domain: "ACTUAL_LEDGER_PREFIX_AT_PREPARATION_NO_GRANT_RESOLUTION",
+        starts, bytes: prefix.length, sha256: sha256Bytes(prefix) }, operatingCeiling: 1195,
+      operatingCeilingStatus: "INACTIVE_1278_POLICY_NOT_ACTIVE_PILOT_PERMISSION",
+      inactiveFiniteProgrammeEnvelope: { schemaVersion: 1, state: "INACTIVE_NO_APPROVAL_OR_WINDOW_DATES",
+        windows: 8, maximumStarts: 56, maximumGeneralStarts: 36, maximumScopedStarts: 20,
+        maximumScopedGroupStarts: [10, 10], maximumPostProgrammeStarts: starts + 56,
+        globalCeiling: 1278, generalCeiling: 1175, reservationStarts: 103,
+        programmeReservation: 72, safetyReservation: 31, authorizedStarts: 0 } },
+    localMaintenanceTuple: exactTupleReference(tuple),
+    inputs: { ...body.inputs, executableWatcherInputs: runtimeInputs,
+      executableWatcherPatchSha256: sha256Bytes(read("scripts/runtime-patches/bounded-executable.patch")),
+      builderSha256: sha256Bytes(read("scripts/option-b-current-inventory-operational.mjs")) },
+  });
+  verifyExactTuple({ tuple, applicationRoot, implementationRoot: ROOT, runtimeRoot });
+  if (!admissionBytes(APPROVED_ACQUISITION_LEDGER).equals(ledger)
+    || !admissionBytes(source.journalPath).equals(source.journal)
+    || !admissionBytes(source.closeout.pin.file).equals(source.closeout.proofBytes)
+    || !admissionBytes(source.closeout.pin.adoptionFile).equals(source.closeout.adoptionBytes)
+    || !admissionBytes(observationBinding.file).equals(observationBytes)
+    || !admissionBytes(basisManifestFile).equals(retainedBytes) || !read("public/data/catalog.json").equals(catalogBytes))
+    fail("ADMISSION_INPUT_CHANGED_DURING_BUILD");
+  return serialize(body);
+}
+/** Inactive preparation only. The original independent A6/floor/source/signing gates remain required. */
+export async function buildCurrent341AdmissionPreparation(input) {
+  if (arguments.length !== 1) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const data = admissionParameters(input, ["basisManifestFile", "applicationRoot", "runtimeRoot", "preparedAt"]);
+  return rebuildCurrent341Admission(data);
+}
+/** Exact reconstruction, including actual cumulative usage; never accepts a TEST derivative or a self-selected digest. */
+export async function validateCurrent341AdmissionPreparation(input) {
+  if (arguments.length !== 1) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const data = admissionParameters(input, ["bytes", "applicationRoot", "runtimeRoot"]);
+  if (!Buffer.isBuffer(data.bytes) || data.bytes.length > 256 * 1024) fail("ADMISSION_BYTES_REQUIRED");
+  const bytes = Buffer.from(data.bytes), manifest = JSON.parse(bytes);
+  if (manifest.preparationQualification?.builder !== CURRENT341_ADMISSION_PREPARATION_BUILDER
+    || manifest.authorityStatus !== "INACTIVE_NO_EXECUTION_AUTHORITY" || manifest.operationallyReady !== false
+    || manifest.accounting?.grantedStarts !== 0 || manifest.accounting.capacityStatus !== "EXPIRED"
+    || manifest.admissionBasis?.manifestSha256 !== ACCEPTED_CURRENT341_BASIS.manifestSha256
+    || manifest.testDerivation !== undefined) fail("ADMISSION_INACTIVE_NONTEST_REQUIRED");
+  const rebuilt = await rebuildCurrent341Admission({ basisManifestFile: manifest.admissionBasis.manifestFile,
+    applicationRoot: data.applicationRoot, runtimeRoot: data.runtimeRoot, preparedAt: manifest.preparedAt }, manifest.accounting.baselineStarts);
+  if (!rebuilt.equals(bytes)) fail("ADMISSION_RECONSTRUCTION_MISMATCH");
+  const receipt = Object.freeze({ type: "verified-current341-inactive-admission-preparation", manifestDigest: manifest.manifestDigest,
+    recordDenominator: 341, authorizedStarts: 0, operationalAuthorization: false, executionAuthority: false });
+  const tuple = JSON.parse(admissionBytes(path.join(data.runtimeRoot, "lib/local-maintenance-inputs.json")));
+  productionAdmissionReceipts.set(receipt, { manifestDigest: manifest.manifestDigest, manifestCanonical: sha256Canonical(manifest), applicationRoot: data.applicationRoot,
+    runtimeRoot: data.runtimeRoot, tuple });
+  return receipt;
+}

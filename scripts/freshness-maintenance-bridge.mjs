@@ -8,12 +8,17 @@ import { maintenanceCLI } from "./freshness-local-maintenance.mjs";
 import { reconcileScopedOccurrence, recoverInterruptedScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
 import { admitAuthenticatedScopedOccurrence } from "./freshness-scoped-admission.mjs";
 import { compileVerifiedScopedOccurrence } from "./bounded-scoped-compiler.mjs";
+import { projectScopedCompilationReceipt } from "./freshness-counted-inventory.mjs";
 import { createScopedReportTransport, resolveScopedReportAuthorization } from "./freshness-scoped-report-transport.mjs";
 import { describeCredentialReference } from "./freshness-notification-credential.mjs";
 import { publishTask } from "./freshness-notification-outbox.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import { verifyRecordProofNativeVerifier } from "./record-proof-native-verifier.mjs";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+
+import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
+import { validCurrentScopedInventoryBinding } from "../shared/a6ScopedInventoryBinding.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Only the generated selector beside this committed bridge is eligible by default; the
@@ -143,20 +148,35 @@ const SCOPED_RUN_CONFIG = "scoped-run.json";
 const SCOPED_RUN_KEYS = ["schemaVersion", "type", "maintenanceRoot", "owner", "epoch", "policyFile", "nativeReleaseDirectory", "endpoint", "reportCredentialRef", "timeoutMs"];
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 function readProtectedJson(file, limit = 64 * 1024) {
-  const stat = fs.lstatSync(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || (typeof process.getuid === "function" && stat.uid !== process.getuid())
-    || (stat.mode & 0o077) !== 0 || stat.size === 0 || stat.size > limit || fs.realpathSync(file) !== path.resolve(file)) throw new Error("SCOPED_RUN_FILE_PROTECTION_INVALID");
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    const safe = value => value.isFile() && value.nlink === 1n && value.uid === BigInt(process.getuid())
+      && (value.mode & 0o077n) === 0n && value.size > 0n && value.size <= BigInt(limit);
+    if (!safe(stat) || fs.realpathSync(file) !== path.resolve(file)) throw new Error("SCOPED_RUN_FILE_PROTECTION_INVALID");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd, { bigint: true }), named = fs.lstatSync(file, { bigint: true });
+    if (!safe(after) || !safe(named) || BigInt(bytes.length) !== stat.size
+      || ["dev", "ino", "size", "mtimeNs", "ctimeNs", "mode", "uid", "nlink"].some(key => stat[key] !== after[key] || stat[key] !== named[key]))
+      throw new Error("SCOPED_RUN_FILE_PROTECTION_INVALID");
+    return JSON.parse(bytes.toString("utf8"));
+  } finally { fs.closeSync(fd); }
 }
-function scopedRunConfiguration(root) {
+export function scopedRunConfiguration(root) {
   const config = readProtectedJson(path.join(root, SCOPED_RUN_CONFIG));
-  if (Object.keys(config).sort().join("|") !== [...SCOPED_RUN_KEYS].sort().join("|") || config.schemaVersion !== 1 || config.type !== "production-scoped-run"
+  const keys = config?.schemaVersion === 2 ? [...SCOPED_RUN_KEYS, "statusCredentialRef"] : SCOPED_RUN_KEYS;
+  if (!config || Object.keys(config).sort().join("|") !== [...keys].sort().join("|") || ![1, 2].includes(config.schemaVersion) || config.type !== "production-scoped-run"
     || !TOKEN.test(config.owner || "") || !Number.isSafeInteger(config.epoch) || config.epoch < 1
     || typeof config.maintenanceRoot !== "string" || !path.isAbsolute(config.maintenanceRoot)
     || typeof config.policyFile !== "string" || !path.isAbsolute(config.policyFile)
     || typeof config.nativeReleaseDirectory !== "string" || !path.isAbsolute(config.nativeReleaseDirectory)
     || typeof config.endpoint !== "string" || typeof config.reportCredentialRef !== "string"
     || !Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 120_000) throw new Error("SCOPED_RUN_CONFIGURATION_INVALID");
+  if (config.schemaVersion === 2) {
+    if (typeof config.statusCredentialRef !== "string" || config.statusCredentialRef === config.reportCredentialRef)
+      throw new Error("SCOPED_RUN_CONFIGURATION_INVALID");
+    describeCredentialReference(config.statusCredentialRef);
+    describeCredentialReference(config.reportCredentialRef);
+  }
   const maintenanceRoot = fs.realpathSync(config.maintenanceRoot);
   const relative = path.relative(ROOT, maintenanceRoot);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative) || maintenanceRoot !== path.resolve(config.maintenanceRoot)) throw new Error("DURABLE_WORKSPACE_ROOT_REQUIRED");
@@ -248,6 +268,18 @@ export async function productionScopedRunBridge({ root, stage, authority, author
     owner: config.owner, ownerEpoch: config.epoch, now, trusted: { authority, policy, pinnedKeys, floorRoot, cohort } });
   // The admission and execution authorities are one document here; the pair records that
   // the bytes the child will read are the bytes admission verified.
+  let inventoryBinding;
+  if (manifest.schemaVersion === 2 || manifest.recordInventory !== undefined) {
+    const { manifestDigest, ...body } = manifest;
+    inventoryBinding = { recordInventory: { ...pilotInventoryContract(manifest) }, manifestDigest,
+      appSnapshotCommit: manifest.applicationSnapshotCommit, selectionHash: selection.selectionHash,
+      authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch,
+      authorityHash: admitted.authorityHash, cohortHash: admitted.authority.cohortHash };
+    if (manifest.schemaVersion !== 2 || manifestDigest !== hashCatalogValueSync(body)
+      || !validCurrentScopedInventoryBinding(inventoryBinding, { ...admitted.authority,
+        cohort, authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch,
+        authorityHash: admitted.authorityHash })) throw new Error("SCOPED_INVENTORY_BINDING_REQUIRED");
+  }
   const authorityEvidence = Object.freeze({ admissionCanonicalHash: admitted.authorityHash, executionCanonicalHash: admitted.authorityHash,
     executionBytesHash: createHash("sha256").update(authorityBytes).digest("hex") });
   const transport = createScopedReportTransport({ endpoint: config.endpoint, authorization: resolveScopedReportAuthorization(config.reportCredentialRef), fetch, timeoutMs: config.timeoutMs });
@@ -266,16 +298,20 @@ export async function productionScopedRunBridge({ root, stage, authority, author
       reconciliation.push({ occurrence: row.id, before: row.status, ...result });
     } catch (error) { reconciliation.push({ occurrence: row.id, before: row.status, status: row.status, refused: reasonOf(error) }); }
   }
-  let occurrence = null, execution = null, compilation = null;
+  let occurrence = null, execution = null, compilation = null, submittedReportBytes = null;
   if (claimNew) {
     const compile = (selected) => compileProductionScopedOccurrence({ selection, authority, config, execution: selected, manifest, now, ledgerPath });
-    occurrence = await runScopedOccurrence({ ...common, assignment: { selectionHash: selection.selectionHash, stageRoot: root, cohort },
-      authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence, report: transport.report,
+    occurrence = await runScopedOccurrence({ ...common, assignment: { selectionHash: selection.selectionHash, stageRoot: root, cohort, ...(inventoryBinding ? { inventoryBinding } : {}) },
+      authority: admitted.authority, admissionAuthorityHash: admitted.authorityHash, authorityEvidence,
+      report: selection.productionPackage ? async payload => {
+        if(submittedReportBytes!==null)throw new Error("SCOPED_DUPLICATE_ORIGINAL_REPORT");
+        submittedReportBytes=JSON.stringify(payload);return transport.report(payload);
+      } : transport.report,
       execute: async (protectedRoot, claim, retainExecution) => {
         let selected;
         try { selected = await executeSelection(protectedRoot, { claim, authorityHash: admitted.authorityHash }); }
         catch (error) { execution = { ok: false, code: reasonOf(error) }; throw new Error(execution.code, { cause: error }); }
-        execution = { ok: selected.code === 0, code: selected.code, attemptId: selected.attemptId ?? null };
+        execution = { ok: selected.code === 0, code: selected.code, attemptId: selected.attemptId ?? null, scopedOccurrence: structuredClone(selected.expected ?? null) };
         retainExecution(selected);
         try {
           const compiled = compileScoped ? await compileScoped({ execution: selected, selection, manifest, authority: admitted.authority, now }) : await compile(selected);
@@ -284,12 +320,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
           // The accounting and the per-record outcomes ride along so a day's counted-cycle
           // verdict is computable from the receipt alone (`freshness-cycle-acceptance.mjs`)
           // rather than needing the live compile object a scheduled run no longer holds.
-          compilation = { ok: true, eligibleRecordCount: compiled.accounting.eligibleRecordCount, nativeReleaseDirectory: config.nativeReleaseDirectory,
-            nativeReleaseId: compiled.reportCapability?.fullAnchor?.nativeReleaseId ?? null, nativeBridgeHash: compiled.reportCapability?.fullAnchor?.nativeBridgeHash ?? null,
-            accounting: { ...compiled.accounting },
-            outcomes: (Array.isArray(compiled.nativeOutcomes) ? compiled.nativeOutcomes : []).map((outcome) => ({
-              recordId: outcome?.recordId ?? null, runtimeBindingPrepared: outcome?.runtimeBindingPrepared,
-              reasonCodes: [...(outcome?.reasonCodes || [])] })) }; return compiled;
+          compilation = projectScopedCompilationReceipt(compiled, config.nativeReleaseDirectory); return compiled;
         }
         catch (error) {
           compilation = { ok: false, code: reasonOf(error) };
@@ -302,6 +333,36 @@ export async function productionScopedRunBridge({ root, stage, authority, author
       } });
   }
   const ledgerAfter = ledgerObservation(ledgerPath);
+  // A packaged original run keeps the submitted projection as its expected value.
+  // Neither a carried COMPLETED label nor the post-target local row is an expected report.
+  let reportAssociation = null;
+  if(selection.productionPackage && occurrence){
+    const held=reason=>({type:"SCOPED_DURABLE_REPORT_READBACK",status:"HOLD",reason,
+      occurrence:occurrence.occurrence,executionAuthority:false,publicationAuthorization:false,counted:false,
+      action:"Read the retained report and Worker status for this occurrence; do not repeat capture, signing or execution."});
+    reportAssociation=held("ORIGINAL_REPORT_NOT_COMPLETED");
+    if(submittedReportBytes!==null&&occurrence.status==="COMPLETED"&&occurrence.result?.reported===true){
+      try{
+        const reportSha256=createHash("sha256").update(submittedReportBytes).digest("hex");
+        const before=scopedOccurrenceStatus(config.maintenanceRoot).rows.find(row=>row.id===occurrence.occurrence);
+        if(!before||before.owner!==config.owner||before.epoch!==config.epoch||before.status!=="COMPLETED"
+          ||before.selectionHash!==selection.selectionHash||before.report?.accepted!==true
+          ||before.report.digest!==reportSha256||JSON.stringify(before.report.payload)!==submittedReportBytes)
+          throw new Error("LOCAL_REPORT_ASSOCIATION_CHANGED");
+        const retained=JSON.stringify(before),remote=await transport.status({occurrence:occurrence.occurrence});
+        const after=scopedOccurrenceStatus(config.maintenanceRoot).rows.find(row=>row.id===occurrence.occurrence);
+        if(JSON.stringify(after)!==retained)throw new Error("LOCAL_REPORT_ASSOCIATION_CHANGED");
+        if(remote.report?.status!=="COMPLETED"||remote.report.occurrence!==occurrence.occurrence
+          ||typeof remote.report.payload_json!=="string")throw new Error("WORKER_REPORT_NOT_COMPLETED");
+        let payload;try{payload=JSON.parse(remote.report.payload_json);}catch{throw new Error("WORKER_REPORT_PAYLOAD_INVALID");}
+        if(JSON.stringify(payload)!==submittedReportBytes)throw new Error("WORKER_REPORT_DIGEST_MISMATCH");
+        reportAssociation={type:"SCOPED_DURABLE_REPORT_READBACK",status:"MATCHED",occurrence:occurrence.occurrence,
+          reportSha256,selectionHash:selection.selectionHash,denominator:payload.denominator,
+          acceptedReports:1,workerReportStatus:"COMPLETED",incident:remote.incident!==null,
+          receivedAt:remote.report.received_at??null,executionAuthority:false,publicationAuthorization:false,counted:false};
+      }catch(error){reportAssociation=held(reasonOf(error));}
+    }
+  }
   // One urgent task per day that did not complete cleanly, keyed by the occurrence so a
   // repeated invocation republishes the same revision rather than a second notice. A
   // COMPLETED day publishes nothing: quiet is the normal outcome.
@@ -318,12 +379,13 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   // Exit status for the scheduler's log: zero only when nothing is unsettled and today's
   // occurrence (if one was in scope) is COMPLETED.
   const unsettled = reconciliation.some((item) => item.status !== "COMPLETED" || item.refused);
-  const code = (occurrence && occurrence.status !== "COMPLETED") || unsettled ? 78 : 0;
-  return { mode: "PRODUCTION_SCOPED_RUN", code, binding, selectionHash: selection.selectionHash,
-    admission: { authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch, authorityHash: admitted.authorityHash, floorSequence: admitted.floorSequence ?? null },
+  const code = (occurrence && occurrence.status !== "COMPLETED") || unsettled || reportAssociation?.status==="HOLD" ? 78 : 0;
+  return { mode: "PRODUCTION_SCOPED_RUN", code, binding, selectionHash: selection.selectionHash, authorityEvidence: { ...authorityEvidence },
+    admission: { authorityId: admitted.authority.id, authorityEpoch: admitted.authority.epoch, authorityHash: admitted.authorityHash, manifestDigest: admitted.authority.manifestDigest,
+      appSnapshotCommit: admitted.authority.appSnapshotCommit, floorSequence: admitted.floorSequence ?? null },
     credential: describeCredentialReference(config.reportCredentialRef), endpoint: config.endpoint,
     reconciliation, occurrence, execution, compilation, ledger: { before: ledgerBefore, after: ledgerAfter, appended: ledgerAfter.lines - ledgerBefore.lines },
-    transport: transport.trace(), notification, operationalCredit: "NONE" };
+    transport: transport.trace(), notification, ...(selection.productionPackage?{reportAssociation}:{}), operationalCredit: "NONE" };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {

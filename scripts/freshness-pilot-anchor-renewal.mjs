@@ -34,9 +34,82 @@ import { assemblePilotAnchorFromPublishedAttempt, renewPilotAnchor } from "./fre
 import {
   DELEGATED_APPROVAL_CONDITIONS, assertionSetHash, delegatedRecordJudgeSigner, validateRecordJudgeDelegation,
 } from "./freshness-record-judge-delegation.mjs";
+import { reserveRecordJudgeSigning, snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
 import { loadA6AuthorityRevocationFloor } from "./a6-authority-revocation-floor.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
+
+const originalFullRenewalTickets = new WeakMap(), originalRenewalOutcomes=new WeakMap();
+/** Only the actual compiled finalizer creates this prewrite ticket and retains its original FD. */
+export function readOriginalObservedRenewalOutcome(ticket) {
+  const entry=originalRenewalOutcomes.get(ticket);if(!entry)fail("ORIGINAL_RENEWAL_OUTCOME_REQUIRED");
+  return Object.freeze({...entry,identity:entry.identity?Object.freeze([...entry.identity]):null});
+}
+/** A caller cannot create a ticket: only this module's actual configured assembly closure does. */
+export function readActiveOriginalFullRenewalTicket(ticket) {
+  const value = originalFullRenewalTickets.get(ticket);
+  if (!value || value.phase !== "RUNNING") fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  return Object.freeze({ environment: value.environment, dayOwnership: value.dayOwnership,
+    comparison: value.comparison, ledger: value.ledger, generatedAt: value.generatedAt, supervisor: value.supervisor, signingTest: (value.signingTest || value.production), registrationTest:value.registrationTest, production: value.production === true });
+}
+/** Only a privately created unused ticket chooses the fixed clock cardinality. */
+export function readOriginalFullRenewalEvaluationCount(ticket, comparison) {
+  const value = originalFullRenewalTickets.get(ticket);
+  if (!value || value.phase !== "NEW" || value.comparison !== comparison) fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  return (value.signingTest || value.production) ? 22 : 12;
+}
+/** Named fixed-operation consumer; the closure and settlement method are never caller supplied. */
+export async function consumeOriginalFullRenewalTicket({ ticket, comparison, ledger }) {
+  const value = originalFullRenewalTickets.get(ticket);
+  if (!value || value.phase !== "NEW" || value.comparison !== comparison) fail("ORIGINAL_FULL_RENEWAL_TICKET_REQUIRED");
+  value.phase = "RUNNING"; value.ledger = ledger;
+  const original = await import("./freshness-pilot-environment.mjs");
+  let thrown, settled, assembled, result, cleanupFailure;
+  try {
+    await original.bindOriginalPilotTestFullRenewalTicket(ticket);
+    try { assembled = await value.assemble(); } catch (error) { thrown = error; }
+    finally { await value.settleInflight(); settled = await Promise.allSettled(value.promises); }
+    if ((value.signingTest || value.production) && thrown) throw thrown;
+    const { A6_PILOT_SCOPES } = await import("../shared/a6PilotScopes.js");
+    const ids = [...A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds].sort();
+    const requests = [...value.requests].sort((a, b) => a.index - b.index);
+    const bridgeHash = requests.length === 2 ? sha256(JSON.stringify(requests[0].bridge.document)) : null;
+    if (settled.length !== 2 || requests.length !== 2
+      || ((value.signingTest || value.production) ? thrown || settled.some(result => result.status !== "fulfilled")
+        : thrown?.code !== "DAY_K1_SIGNING_NOT_QUALIFIED"
+          || settled.some(result => result.status !== "rejected" || result.reason?.code !== "DAY_K1_SIGNING_NOT_QUALIFIED"))
+      || JSON.stringify(requests.map(request => request.index)) !== "[0,1]"
+      || JSON.stringify(requests.map(request => request.binding.recordId).sort()) !== JSON.stringify(ids)
+      || requests.some(request => request.binding.surfaceId !== "REWARDS_CATALOG"
+        || request.approvedAt !== value.generatedAt || sha256(JSON.stringify(request.bridge.document)) !== bridgeHash
+        || request.recordContractHash !== requests[0].recordContractHash
+        || request.resolution.errors.length || request.resolution.warnings.length
+        || request.resolution.resolvedAssertions !== request.binding.assertions.length || request.binding.sources.length !== 1))
+      fail("ORIGINAL_FULL_RENEWAL_UNSIGNED_REFUSED");
+    if ((value.signingTest || value.production)) {
+      const ownership = await import("./freshness-pilot-day-state.mjs");
+      const complete = ownership.inspectPilotTestObservedSigningCompletion(value.dayOwnership, ticket);
+      const facts = original.inspectOriginalPilotTestFullEnvironment(value.environment).signedFacts;
+      if (!assembled?.verified || assembled.directory !== complete.releaseDirectory || facts.length !== 2
+        || facts.some(fact => fact.evidencePersisted !== true)) fail("ORIGINAL_FULL_RENEWAL_SIGNED_REFUSED");
+      if(value.registrationTest || value.production)await original.retainOriginalPilotTestRegistrationAssembly(ticket,assembled);
+      result = { type: value.production ? "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_PRODUCTION" : "ORIGINAL_FULL_NORMAL_RENEWAL_SIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
+        ...complete, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 22,
+        nativeReaderAccepted: true, heldBeforeRegistration: value.registrationTest!==true, captureAllowed: false };
+    } else {
+    result = { type: "ORIGINAL_FULL_NORMAL_RENEWAL_UNSIGNED_HELD_TEST_ONLY", normalRenewalRouteConnected: true,
+      unsignedBindings: 2, recordIds: ids, unsignedBridgeHash: bridgeHash, evaluationClockInputs: 12,
+      heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
+      executionAuthority: false, captureAllowed: false, counted: false };
+    }
+  } finally {
+    try { await value.settleInflight(); await original.clearOriginalPilotTestFullRenewalTicket(ticket); }
+    catch (cleanup) { cleanupFailure = cleanup; }
+    finally { value.ledger = null; value.phase = "SPENT"; originalFullRenewalTickets.delete(ticket); }
+  }
+  if (cleanupFailure) throw cleanupFailure;
+  return result;
+}
 
 export const ANCHOR_RENEWAL_CONFIG = "pilot-anchor-renewal.json";
 export const ANCHOR_RENEWAL_TYPE = "pilot-anchor-renewal";
@@ -141,8 +214,12 @@ export function readAnchorRenewalConfiguration(root) {
   protectedDirectory(root, "renewal root");
   const { value: config, sha256: configSha256 } = readProtectedJson(path.join(root, ANCHOR_RENEWAL_CONFIG), "renewal configuration");
   const invalid = (detail) => fail("RENEWAL_CONFIGURATION_INVALID", detail);
-  if (!exactKeys(config, CONFIG_KEYS)) invalid("the key set is not the pinned one");
-  if (config.schemaVersion !== 1 || config.type !== ANCHOR_RENEWAL_TYPE) invalid("type");
+  const keys = config?.schemaVersion === 2 ? [...CONFIG_KEYS, "implementationCommit", "implementationInputDigest"] : CONFIG_KEYS;
+  if (!exactKeys(config, keys)) invalid("the key set is not the pinned one");
+  if (![1, 2].includes(config.schemaVersion) || config.type !== ANCHOR_RENEWAL_TYPE) invalid("type");
+  if (config.schemaVersion === 2 && (!COMMIT.test(config.implementationCommit || "")
+    || typeof config.implementationInputDigest !== "string" || !/^[a-f0-9]{64}$/u.test(config.implementationInputDigest)))
+    invalid("implementation commit and exact input digest");
   if (!["INACTIVE", "ACTIVE"].includes(config.activation)) invalid("activation");
   if (!Object.values(SIGNING_PATH).includes(config.signingPath)) invalid("signingPath");
   for (const key of ["stateRoot", "ledgerPath"]) if (!absolute(config[key])) invalid(key);
@@ -287,16 +364,59 @@ function syncDirectory(directory) {
 
 /** Exclusive, durable create. Throws EEXIST when the file is already there. */
 function durableCreate(file, value) {
-  const fd = fs.openSync(file, "wx", 0o600);
-  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2) + "\n"); fs.fsyncSync(fd); }
+  const fd = fs.openSync(file, "wx", 0o600);let identity;
+  try { fs.writeFileSync(fd, JSON.stringify(value, null, 2) + "\n"); fs.fsyncSync(fd);
+    identity=signingWriterIdentity(fs.fstatSync(fd,{bigint:true})); }
   finally { fs.closeSync(fd); }
   syncDirectory(path.dirname(file));
+  if(JSON.stringify(signingWriterIdentity(fs.lstatSync(file,{bigint:true})))!==JSON.stringify(identity))fail("ORIGINAL_OUTCOME_WRITER_CHANGED");
+  return identity;
 }
 
+const signingJournalWrites = new WeakMap();
+const signingWriterIdentity = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
+/** Read-only provenance for a completed original append, never a writer or owner registrar. */
+export function readOriginalSigningJournalWriterReceipt(receipt, file, rowSha256) {
+  const stored = signingJournalWrites.get(receipt);
+  if (!stored || stored.file !== file || stored.rowSha256 !== rowSha256) fail("ORIGINAL_SIGNING_JOURNAL_WRITER_REQUIRED");
+  return Object.freeze({ file: stored.file, rowSha256: stored.rowSha256,
+    identity: Object.freeze([...stored.identity]), executionAuthority: false });
+}
 function appendSigningRow(file, row) {
-  const fd = fs.openSync(file, "a", 0o600);
-  try { fs.writeFileSync(fd, JSON.stringify(row) + "\n"); fs.fsyncSync(fd); }
-  finally { fs.closeSync(fd); }
+  const parent = path.dirname(file), folder = fs.lstatSync(parent);
+  if (!folder.isDirectory() || folder.uid !== process.getuid() || (folder.mode & 0o077) !== 0
+    || fs.realpathSync(parent) !== parent) fail("SIGNING_JOURNAL_UNSAFE");
+  let named = null;
+  try { named = fs.lstatSync(file, { bigint: true }); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW
+    | (named ? 0 : fs.constants.O_CREAT | fs.constants.O_EXCL);
+  const fd = fs.openSync(file, flags, 0o600), bytes = Buffer.from(JSON.stringify(row) + "\n");
+  let identity;
+  try {
+    const before = fs.fstatSync(fd, { bigint: true });
+    if (!before.isFile() || before.uid !== BigInt(process.getuid()) || before.nlink !== 1n
+      || (before.mode & 0o777n) !== 0o600n
+      || named && JSON.stringify(signingWriterIdentity(named)) !== JSON.stringify(signingWriterIdentity(before)))
+      fail("SIGNING_JOURNAL_UNSAFE");
+    let offset = 0;
+    while (offset < bytes.length) {
+      const written = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+      if (!Number.isSafeInteger(written) || written < 1) fail("SIGNING_JOURNAL_NO_PROGRESS");
+      offset += written;
+    }
+    fs.fsyncSync(fd);
+    const after = fs.fstatSync(fd, { bigint: true });
+    identity = signingWriterIdentity(after);
+    if (after.size !== before.size + BigInt(bytes.length)
+      || JSON.stringify(identity.slice(0, 5)) !== JSON.stringify(signingWriterIdentity(before).slice(0, 5)))
+      fail("SIGNING_JOURNAL_CHANGED");
+  } finally { fs.closeSync(fd); }
+  if (!named) syncDirectory(parent);
+  if (JSON.stringify(signingWriterIdentity(fs.lstatSync(file, { bigint: true }))) !== JSON.stringify(identity))
+    fail("SIGNING_JOURNAL_CHANGED");
+  const receipt = Object.freeze({});
+  signingJournalWrites.set(receipt, { file, rowSha256: sha256(bytes), identity });
+  return receipt;
 }
 
 export function readSigningJournal(file) {
@@ -357,6 +477,8 @@ export function actionableDecisionLines(decisions) {
 }
 
 const ACTIONS = Object.freeze({
+  DAY_K1_SIGNING_NOT_QUALIFIED: "Retain the consumed TEST day and compared FULL. The observed owner stops before signing reservation; do not retry signing or renew this day. Qualify the protected signing phase before another eligible attempt.",
+  DAY_K1_NEXT_PHASE_NOT_QUALIFIED: "Retain the consumed TEST day, prefix and anchor subclaim; do not retry capture or signing. Qualify the exact owned metered FULL and native-state transition before preparing another eligible day.",
   RENEWAL_CONFIGURATION_INACTIVE: "The configuration is staged INACTIVE. Activation is Michael's decision (packet rows J and K); nothing ran.",
   DELEGATION_REVOKED: "The A6 floor has revoked this lifecycle, so delegated signing is closed. A new authority lifecycle and a new delegation are required; switching to K1_SUPERVISED is the same-day alternative.",
   DELEGATION_REVOCATION_UNKNOWN: "The revocation floor could not be read; unknown is not permission. Restore the floor or the policy file, or sign under K1_SUPERVISED today.",
@@ -411,6 +533,16 @@ async function delegatedPreflight({ config, mode, clock, pinnedKeys, revocationS
   return { document, documentSha256, roleKeys, validated, revocation };
 }
 
+// Production remains held until genuine presence and the remaining preclaim gates qualify.
+// Reuse diagnostics; they never become execution permission, even if their fields later change.
+async function productionPreclaimHold(config, base = {}) {
+  const { inspectPilotPreclaimReadiness } = await import("./freshness-pilot-preclaim-readiness.mjs");
+  const preclaim = inspectPilotPreclaimReadiness(config);
+  return report({ ...base, code: 78, status: "REFUSED", stoppedAt: preclaim.stoppedAt,
+    reason: preclaim.stoppedAt, detail: "Production renewal preclaim remains unqualified.",
+    action: preclaim.action, preclaim });
+}
+
 /**
  * Renew one civil day's anchor under the configured signing path.
  *
@@ -431,7 +563,7 @@ async function delegatedPreflight({ config, mode, clock, pinnedKeys, revocationS
  * The clock is the real one; the environment cannot supply another.
  */
 export async function renewConfiguredPilotAnchor({ root, environment, supervisor = null, qualification = null,
-  expectedConfigSha256 = null }) {
+  expectedConfigSha256 = null, dayOwnership = null }) {
   const config = readAnchorRenewalConfiguration(root);
   if (expectedConfigSha256 !== null && config.configSha256 !== expectedConfigSha256) {
     fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed between two reads of it");
@@ -446,6 +578,13 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
 
   let mode;
   try { mode = assertInvocationMode(config, qualification); }
+  catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
+  const ownership = await import("./freshness-pilot-day-state.mjs");
+  if (mode === "PRODUCTION") {
+    try { ownership.assertOriginalProductionContinuation(dayOwnership, config, environment); base.supervisor = config.ownerPrincipalId; }
+    catch { return productionPreclaimHold(config, base); }
+  }
+  try { if (mode !== "PRODUCTION") ownership.assertPilotTestDayConfinement(config, qualification); }
   catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
   for (const name of ["captureAttempt", "latestPublishedFullAttemptId", "publishedFullAttemptsSince", "receiptAttemptId",
     "assemblyInputs", "recordJudgeSign"]) {
@@ -496,13 +635,28 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   catch (error) { return refusedWithEvidence("RUNTIME_LEDGER_UNREADABLE", codeOf(error), messageOf(error)); }
 
   // One renewal per civil day, claimed durably before anything is captured.
+  if (dayOwnership !== null) ownership.preparePilotTestObservedAnchorDirectory(dayOwnership);
   fs.mkdirSync(paths.days, { recursive: true, mode: 0o700 });
+  protectedDirectory(paths.days, "anchor days");
+  syncDirectory(paths.root);
   const files = dayFiles(paths, civilDate);
+  const standalone = dayOwnership === null;
+  let signingOwnership;
   try {
-    durableCreate(files.claim, { schemaVersion: 1, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
+    // Existing anchor evidence is a blocker even when its legacy canonical claim is absent.
+    if (fs.existsSync(files.claim)) throw Object.assign(new Error("anchor already claimed"), { code: "EEXIST" });
+    dayOwnership ??= ownership.claimPilotTestDay({ config, qualification, route: "STANDALONE_ANCHOR", expectedCivilDate: civilDate });
+    const association = ownership.consumePilotTestAnchorOwnership({ handle: dayOwnership, config, qualification });
+    const subclaim = { schemaVersion: 2, type: "pilot-anchor-day-claim", civilDate, claimedAt: started.toISOString(),
       pid: process.pid, mode, signingPath: config.signingPath, configSha256: config.configSha256,
-      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor });
+      delegationSha256: delegation?.documentSha256 ?? null, supervisor: base.supervisor, dayOwnership: association };
+    signingOwnership = ownership.createPilotTestObservedAnchorSubclaim(dayOwnership, subclaim);
+    if (signingOwnership === null) {
+      durableCreate(files.claim, subclaim);
+      signingOwnership = ownership.bindPilotTestAnchorSubclaim(dayOwnership);
+    }
   } catch (error) {
+    if (standalone) ownership.closePilotTestDayOwnership(dayOwnership);
     if (error?.code !== "EEXIST") return refusedWithEvidence("ANCHOR_DAY_CLAIM_FAILED", codeOf(error), messageOf(error));
     const claim = readJsonOrNull(files.claim);
     const outcome = readJsonOrNull(files.outcome);
@@ -517,17 +671,30 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   const revokedAtSigning = [];
   let meteredAttemptId = null;
   let captureStartedAt = null;
+  let registrationContinuation=false;
   const finish = (fields) => {
     const outcome = report({ ...base, mode, meteredAttemptId, ...fields,
       decisions: decisions.map((decision) => ({ permitted: decision.permitted, surfaceId: decision.surfaceId,
         recordId: decision.recordId, changed: [...decision.changed], reasons: [...decision.reasons] })),
-      signed: [...signed], revokedAtSigning: [...revokedAtSigning], evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
-    try { durableCreate(files.outcome, outcome); }
+      signed: [...signed], revokedAtSigning: [...revokedAtSigning], dayOwnership: signingOwnership, evidence: { claim: files.claim, outcome: files.outcome, signingJournal: paths.signing } });
+    const continuing=registrationContinuation&&fields.code===0&&fields.status==="RENEWED";
+    const ticket=continuing?Object.freeze({}):null;let operation=null;
+    try {
+      if(ticket){originalRenewalOutcomes.set(ticket,{owner:dayOwnership,file:files.outcome,value:outcome,identity:null});
+        operation=ownership.preparePilotTestObservedRenewalOutcome(ticket);}
+      const identity=durableCreate(files.outcome,outcome);
+      if(ticket){originalRenewalOutcomes.get(ticket).identity=identity;ownership.completePilotTestObservedRenewalOutcome(operation,ticket);}
+    }
     catch (error) {
+      if(operation)ownership.abortPilotTestObservedSigningOperation(operation);
+      if(continuing)ownership.failPilotTestObservedSigning(dayOwnership);
       // The day's work may be complete while its record is not. Said as exactly that, never as a
       // success and never with a blank stop reason (review L5).
       return report({ ...outcome, code: 78, stoppedAt: "OUTCOME_WRITE_FAILED", outcomeStatus: outcome.status,
         outcomeWriteFailed: codeOf(error), action: ACTIONS.OUTCOME_WRITE_FAILED });
+    }
+    finally {
+      if (standalone || ownership.hasPilotTestComparedFullRenewalOwner(dayOwnership)&&!continuing) ownership.closePilotTestDayOwnership(dayOwnership);
     }
     return outcome;
   };
@@ -537,28 +704,70 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   // through signing; the outcome is written only after all of them have settled, so it records
   // what was actually signed rather than what had been signed by the time the first one failed.
   const inflight = new Set();
+  let normalAssemblyTicket = null;
+  const appendOwnedSigningRow = row => {
+    const operation = ownership.preparePilotTestObservedSigningJournal(dayOwnership, row);
+    try { const receipt = appendSigningRow(paths.signing, row);
+      ownership.completePilotTestObservedSigningJournal(operation, receipt);
+    } catch (error) { ownership.abortPilotTestObservedSigningOperation(operation); throw error; }
+  };
+  let productionSignTail = Promise.resolve();
   const signRecordJudge = (request) => {
-    const running = signOne(request);
+    const captured = mode === "PRODUCTION" ? snapshotRecordJudgeSigningRequest(request) : request;
+    const running = mode === "PRODUCTION" ? productionSignTail.then(() => signOne(captured)) : signOne(captured);
+    if (mode === "PRODUCTION") productionSignTail = running.catch(() => undefined);
     inflight.add(running);
+    if (normalAssemblyTicket) originalFullRenewalTickets.get(normalAssemblyTicket).promises.push(running);
     running.then(() => inflight.delete(running), () => inflight.delete(running));
     return running;
   };
   const settleInflight = async () => { while (inflight.size > 0) await Promise.allSettled([...inflight]); };
-  const signOne = async (request) => {
-    const binding = request?.binding;
+  const failObservedSigningRequest = () => {
+    if (normalAssemblyTicket && (originalFullRenewalTickets.get(normalAssemblyTicket)?.signingTest || originalFullRenewalTickets.get(normalAssemblyTicket)?.production))
+      ownership.failPilotTestObservedSigning(dayOwnership);
+  };
+  const signOne = async (untrustedRequest) => {
+    try {
+    const request = snapshotRecordJudgeSigningRequest(untrustedRequest);
+    if (normalAssemblyTicket) {
+      const ticketState = originalFullRenewalTickets.get(normalAssemblyTicket);
+      ticketState.requests.push(request);
+      if ((ticketState.signingTest || ticketState.production)) ownership.bindPilotTestObservedSigningRequest(dayOwnership, normalAssemblyTicket, request);
+    }
+    const binding = request.binding;
     const row = { civilDate, attemptId: meteredAttemptId, surfaceId: identityOrNull(binding?.surfaceId),
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
     const signWith = async (approvedBinding) => {
-      appendSigningRow(paths.signing, { ...row, type: "SIGNING_REQUESTED", at: clock().toISOString() });
-      const acknowledgement = await environment.recordJudgeSign({ binding: approvedBinding, index: request.index,
+      try {
+      if (signingOwnership.k1ReceiptSha256) {
+        const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
+        if (environment.latestPublishedFullAttemptId() !== meteredAttemptId || !Array.isArray(since)
+          || since.length !== 1 || since[0] !== meteredAttemptId
+          || environment.receiptAttemptId(approvedBinding?.sources?.[0]?.provenanceReceiptHash) !== meteredAttemptId)
+          fail("DAY_K1_METERED_RECEIPT_MISMATCH", "the signed claim must use its one original metered FULL attempt");
+      }
+      // Refuse an observed TEST owner before invoking the reservation writer; keep its internal check as defense.
+      ownership.inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot: paths.root,
+        configSha256: config.configSha256, civilDate, attemptId: meteredAttemptId, binding: approvedBinding });
+      if (mode === "PRODUCTION") await ownership.refreshOriginalProductionContinuation(dayOwnership);
+      const reservation = reserveRecordJudgeSigning({ journalRoot: paths.root, configSha256: config.configSha256,
+        row, binding: approvedBinding, dayOwnership });
+      appendOwnedSigningRow({ ...row, type: "SIGNING_REQUESTED", at: clock().toISOString(),
+        reservationSha256: reservation.sha256, dayOwnership: reservation.dayOwnership });
+      if (readAnchorRenewalConfiguration(root).configSha256 !== config.configSha256)
+        fail("RENEWAL_CONFIGURATION_CHANGED", "configuration changed before TEST signer");
+      ownership.inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot: paths.root,
+        configSha256: config.configSha256, civilDate, attemptId: meteredAttemptId, binding: reservation.binding });
+      const acknowledgement = await environment.recordJudgeSign({ binding: reservation.binding, index: request.index,
         recordContractHash: request.recordContractHash, bridge: request.bridge, approvedAt: request.approvedAt,
         proofAttemptId: meteredAttemptId });
-      appendSigningRow(paths.signing, { ...row, type: "SIGNED", at: clock().toISOString() });
       signed.push({ surfaceId: row.surfaceId, recordId: row.recordId });
+      appendOwnedSigningRow({ ...row, type: "SIGNED", at: clock().toISOString() });
       return acknowledgement;
+      } catch (error) { failObservedSigningRequest(); throw error; }
     };
     // K-1: the supervised path, unchanged. A named person is present and signs directly.
-    if (config.signingPath === SIGNING_PATH.SUPERVISED) return signWith(binding);
+    if (config.signingPath === SIGNING_PATH.SUPERVISED) return await signWith(binding);
     // K-2: a gate per binding, so the attempt the binding's own receipt resolves to and the
     // resolver's answer for THIS binding reach the decision. Only plain evidence crosses into
     // the gate; the bridge (a Map of Buffers the gate would rightly refuse to adopt) is held
@@ -600,6 +809,33 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     } finally {
       decisions.push(...gate.decisions);
     }
+    } catch (error) {
+      failObservedSigningRequest(); throw error;
+    }
+  };
+
+  const assemble = async (generatedAt) => {
+    // The attempt the metered capture published: the newest committed, published FULL, not
+    // the one that was newest before the capture ran, and the ONLY FULL attempt published since
+    // the capture began — so a FULL attempt some other process published meanwhile is refused
+    // rather than adopted as this capture's (review L3).
+    meteredAttemptId = environment.latestPublishedFullAttemptId();
+    if (typeof meteredAttemptId !== "string" || !meteredAttemptId || meteredAttemptId === latestBefore) {
+      fail("METERED_ATTEMPT_NOT_PUBLISHED", "the capture did not publish a new FULL attempt");
+    }
+    const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
+    if (!Array.isArray(since) || since.length !== 1 || since[0] !== meteredAttemptId) {
+      fail("METERED_ATTEMPT_AMBIGUOUS", `${Array.isArray(since) ? since.length : "unknown"} FULL attempts were published during the capture`);
+    }
+    ownership.bindPilotTestMeteredAttempt({ handle: dayOwnership, attemptId: meteredAttemptId });
+    const signingTest = normalAssemblyTicket && (originalFullRenewalTickets.get(normalAssemblyTicket).signingTest || originalFullRenewalTickets.get(normalAssemblyTicket).production);
+    if (signingTest) await ownership.armPilotTestObservedSigning(normalAssemblyTicket);
+    const inputs = await environment.assemblyInputs({ meteredAttemptId });
+    if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
+    // The snapshot, the instant and the signer are this function's, never the environment's.
+    const { signRecordJudge: _ignored, appSnapshotCommit: _snapshot, generatedAt: _at, ...rest } = inputs;
+    return assemblePilotAnchorFromPublishedAttempt({ ...rest, appSnapshotCommit: config.appSnapshotCommit,
+      generatedAt, signRecordJudge, observedTestOwner: signingTest ? dayOwnership : null });
   };
 
   let renewal;
@@ -607,35 +843,42 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
     renewal = await renewPilotAnchor({
       ledgerPath: config.ledgerPath, expectedSourceCount: config.expectedSourceCount,
       expectedHosts: [...config.expectedHosts], maximumStarts: config.maximumStarts,
-      captureAttempt: async () => { captureStartedAt = clock(); return environment.captureAttempt(); },
+      captureAttempt: async () => {
+        captureStartedAt = clock();
+        return ownership.runPilotTestObservedCapture(dayOwnership, environment);
+      },
       stateRoot: config.stateRoot,
       assemble: async () => {
-        // The release instant is taken when assembly starts, after the capture: the reader refuses
-        // an observation more than five minutes after its release, and a real capture can take
-        // longer than that.
+        const original = await import("./freshness-pilot-environment.mjs");
+        const handoff = await original.readOriginalPilotTestFullRenewalHandoff(environment, dayOwnership);
         const generatedAt = clock().toISOString();
-        // The attempt the metered capture published: the newest committed, published FULL, not
-        // the one that was newest before the capture ran, and the ONLY FULL attempt published since
-        // the capture began — so a FULL attempt some other process published meanwhile is refused
-        // rather than adopted as this capture's (review L3).
-        meteredAttemptId = environment.latestPublishedFullAttemptId();
-        if (typeof meteredAttemptId !== "string" || !meteredAttemptId || meteredAttemptId === latestBefore) {
-          fail("METERED_ATTEMPT_NOT_PUBLISHED", "the capture did not publish a new FULL attempt");
+        if (!handoff) return assemble(generatedAt);
+        const ticket = Object.freeze({});
+        originalFullRenewalTickets.set(ticket, { phase: "NEW", environment, dayOwnership,
+          comparison: handoff.comparison, generatedAt, assemble: () => assemble(generatedAt), settleInflight,
+          requests: [], promises: [], supervisor: base.supervisor, signingTest: handoff.signingTest, registrationTest: handoff.registrationTest, production: handoff.production === true });
+        normalAssemblyTicket = ticket;
+        try {
+          const { runOriginalFullComparedRenewalAssembly } = await import("./freshness-k1-full-native-views.mjs");
+          const result = await runOriginalFullComparedRenewalAssembly({ comparison: handoff.comparison,
+            ticket, generatedAt, evaluationClocks: Array((handoff.signingTest || handoff.production) ? 22 : 12).fill(generatedAt) });
+          await original.retainOriginalPilotTestFullRenewalResult(environment, dayOwnership, result);
+          if(handoff.registrationTest || handoff.production){
+            const assembly=await original.takeOriginalPilotTestRegistrationAssembly(environment,dayOwnership,result);
+            registrationContinuation=true;return assembly;
+          }
+          fail((handoff.signingTest || handoff.production) ? "DAY_K1_REGISTRATION_NOT_QUALIFIED" : "DAY_K1_SIGNING_NOT_QUALIFIED");
+        } finally {
+          await settleInflight(); normalAssemblyTicket = null; originalFullRenewalTickets.delete(ticket);
+          if(!registrationContinuation)ownership.closePilotTestDayOwnership(dayOwnership);
         }
-        const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
-        if (!Array.isArray(since) || since.length !== 1 || since[0] !== meteredAttemptId) {
-          fail("METERED_ATTEMPT_AMBIGUOUS", `${Array.isArray(since) ? since.length : "unknown"} FULL attempts were published during the capture`);
-        }
-        const inputs = await environment.assemblyInputs({ meteredAttemptId });
-        if (!plain(inputs)) fail("ASSEMBLY_INPUTS_INVALID");
-        // The snapshot, the instant and the signer are this function's, never the environment's.
-        const { signRecordJudge: _ignored, appSnapshotCommit: _snapshot, generatedAt: _at, ...rest } = inputs;
-        return assemblePilotAnchorFromPublishedAttempt({ ...rest, appSnapshotCommit: config.appSnapshotCommit,
-          generatedAt, signRecordJudge });
       },
     });
   } catch (error) {
     await settleInflight();
+    const original = await import("./freshness-pilot-environment.mjs");
+    for (const fact of original.readOriginalPilotTestCompletedSignatures(environment))
+      if (!signed.some(record => record.surfaceId === fact.surfaceId && record.recordId === fact.recordId)) signed.push(fact);
     const stoppedAt = codeOf(error);
     return finish({ code: 78, status: "FAILED", stoppedAt, reason: stoppedAt, detail: messageOf(error),
       action: ACTIONS[stoppedAt] ?? null, refusals: actionableDecisionLines(decisions),
@@ -650,9 +893,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
  * The `renewAnchor` step `runDailyPilotCycle` expects: throws on any refusal, with the report
  * attached and the stop code as the error code, so the day stops at the renewal with a reason.
  */
-export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null, expectedConfigSha256 = null }) {
+export function configuredAnchorRenewal({ root, environment, supervisor = null, qualification = null, expectedConfigSha256 = null, dayOwnership = null }) {
   return async () => {
-    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification, expectedConfigSha256 });
+    const outcome = await renewConfiguredPilotAnchor({ root, environment, supervisor, qualification, expectedConfigSha256, dayOwnership });
     if (outcome.code !== 0) {
       throw Object.assign(new Error(`pilot anchor renewal: ${outcome.stoppedAt}: ${outcome.action ?? outcome.detail ?? ""}`),
         { code: outcome.stoppedAt, report: outcome });
@@ -752,12 +995,30 @@ async function main(argv) {
  * (`{ pinnedKeys, captureAttempt, allowGenerated }`) and is never passed by the process entry.
  */
 export async function runConfiguredRenewalCommand({ root, config, supervisor = null, qualification = null }) {
-  const { module: binding } = await loadVerifiedEnvironmentModule(config, { allowGenerated: qualification?.allowGenerated === true });
+  if (!qualification) {
+    const protectedConfig = readAnchorRenewalConfiguration(root);
+    if (protectedConfig.configSha256 !== config?.configSha256) {
+      fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed before production preclaim");
+    }
+    try { assertInvocationMode(protectedConfig, null); }
+    catch (error) {
+      return report({ code: 78, status: "REFUSED", stoppedAt: codeOf(error),
+        reason: codeOf(error), detail: messageOf(error), action: ACTIONS[codeOf(error)] ?? null });
+    }
+    // Caller fields with a copied digest do not override the protected configuration.
+    return productionPreclaimHold(protectedConfig);
+  }
+  const protectedConfig = readAnchorRenewalConfiguration(root);
+  if (protectedConfig.configSha256 !== config?.configSha256)
+    fail("RENEWAL_CONFIGURATION_CHANGED", "the configuration changed before TEST confinement");
+  const { assertPilotTestDayConfinement } = await import("./freshness-pilot-day-state.mjs");
+  assertPilotTestDayConfinement(protectedConfig, qualification);
+  const { module: binding } = await loadVerifiedEnvironmentModule(protectedConfig, { allowGenerated: qualification?.allowGenerated === true });
   if (typeof binding.bindAnchorRenewalEnvironment !== "function") fail("RENEWAL_ENVIRONMENT_MODULE_INVALID");
-  const environment = await binding.bindAnchorRenewalEnvironment({ config, root,
+  const environment = await binding.bindAnchorRenewalEnvironment({ config: protectedConfig, root,
     qualification: qualification ? { captureAttempt: qualification.captureAttempt } : null });
   try {
-    return await renewConfiguredPilotAnchor({ root, environment, supervisor, expectedConfigSha256: config.configSha256,
+    return await renewConfiguredPilotAnchor({ root, environment, supervisor, expectedConfigSha256: protectedConfig.configSha256,
       qualification: qualification ? { pinnedKeys: qualification.pinnedKeys } : null });
   } finally {
     environment.close?.();

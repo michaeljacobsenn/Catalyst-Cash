@@ -51,12 +51,16 @@ export function snapshotLedgerPrefix(ledgerPath) {
  */
 export async function runDailyPilotCycle({
   ledgerPath, allocation, renewAnchor, registerAnchor, runScoped,
-  workerStatus = null, tick = null, asOf = new Date(), civilDate = null,
+  workerStatus = null, tick = null, asOf = new Date(), civilDate = null, recordProgress = null,
 }) {
   for (const [name, value] of [["renewAnchor", renewAnchor], ["registerAnchor", registerAnchor],
     ["runScoped", runScoped]]) {
     if (typeof value !== "function") fail("CYCLE_STEP_REQUIRED", name);
   }
+  if (recordProgress !== null && typeof recordProgress !== "function") fail("CYCLE_PROGRESS_WRITER_INVALID");
+  const preserve = async (step, evidence) => {
+    if (recordProgress) await recordProgress({ step, evidence });
+  };
   const completed = [];
   const step = (name) => {
     const expected = CYCLE_STEPS[completed.length];
@@ -75,6 +79,8 @@ export async function runDailyPilotCycle({
   // 1 — the prefix, before either half acquires anything.
   step("LEDGER_PREFIX");
   const ledgerPrefixSha256 = snapshotLedgerPrefix(ledgerPath);
+  try { await preserve("LEDGER_PREFIX", { ledgerPrefixSha256 }); }
+  catch { return stopped("CYCLE_EVIDENCE_WRITE_FAILED", "ledger prefix was not preserved; nothing was captured", { ledgerPrefixSha256 }); }
 
   // 2 — the anchor. `renewPilotAnchor` proves the capture was metered before it assembles, so a
   // failure here is either a failed capture or an unaccounted one, and neither may continue.
@@ -83,6 +89,8 @@ export async function runDailyPilotCycle({
   try { anchor = await renewAnchor({ ledgerPrefixSha256 }); }
   catch (error) { return stopped(error?.code || "ANCHOR_RENEWAL_FAILED", String(error?.message || error), { ledgerPrefixSha256 }); }
   if (!anchor?.receipt) return stopped("ANCHOR_RECEIPT_MISSING", null, { ledgerPrefixSha256 });
+  try { await preserve("RENEW_ANCHOR", { anchorReceipt: anchor.receipt }); }
+  catch { return stopped("CYCLE_EVIDENCE_WRITE_FAILED", "anchor receipt was not preserved; inspect its renewal journal", { ledgerPrefixSha256, anchorReceipt: anchor.receipt }); }
 
   // 3 — registration, which is what makes the child able to read the anchor at all. An
   // unregistered anchor fails the run at e1 with a stale-release refusal, much further from its
@@ -100,6 +108,9 @@ export async function runDailyPilotCycle({
       { ledgerPrefixSha256, anchorReceipt: anchor.receipt });
   }
 
+  try { await preserve("REGISTER_ANCHOR", { status: 0, anchorReceipt: anchor.receipt }); }
+  catch { return stopped("CYCLE_EVIDENCE_WRITE_FAILED", "registration succeeded but its receipt was not preserved; do not repeat it", { ledgerPrefixSha256, anchorReceipt: anchor.receipt }); }
+
   // 4 — the occurrence itself. The bridge owns admission, the claim, the real compiler, the
   // report and the notice; a non-zero exit is a day that did not complete, not an exception.
   step("SCOPED_RUN");
@@ -109,6 +120,9 @@ export async function runDailyPilotCycle({
     return stopped(error?.code || "SCOPED_RUN_FAILED", String(error?.message || error),
       { ledgerPrefixSha256, anchorReceipt: anchor.receipt });
   }
+
+  try { await preserve("SCOPED_RUN", { runReceipt: receipt }); }
+  catch { return stopped("CYCLE_EVIDENCE_WRITE_FAILED", "scoped run returned but its receipt was not preserved; reconcile its existing occurrence", { ledgerPrefixSha256, anchorReceipt: anchor.receipt }); }
 
   // 5 — the verdict, over the run that actually happened and the ledger as it now stands.
   step("ACCEPTANCE");
@@ -124,6 +138,9 @@ export async function runDailyPilotCycle({
     return stopped("CYCLE_CIVIL_DATE_MISMATCH", `${verdict.civilDate} is not ${civilDate}`,
       { ledgerPrefixSha256, anchorReceipt: anchor.receipt, runReceipt: receipt, verdict });
   }
+
+  try { await preserve("ACCEPTANCE", { verdict }); }
+  catch { return stopped("CYCLE_EVIDENCE_WRITE_FAILED", "acceptance receipt was not preserved; no counted credit", { ledgerPrefixSha256, anchorReceipt: anchor.receipt, runReceipt: receipt }); }
 
   return Object.freeze({
     schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",

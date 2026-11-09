@@ -116,11 +116,11 @@ describe("semantic claim scanner exclusions", () => {
 });
 
 describe("resolved semantic exemptions", () => {
-  it("carries no expired exemption and keeps 63 live exemptions", () => {
+  it("carries no expired exemption and keeps 61 live synthetic or protocol exemptions", () => {
     const entries = realRegistry().entries;
     const exempt = entries.filter((entry) => entry.disposition === "exempt");
-    expect(exempt).toHaveLength(63);
-    expect(exempt.filter((entry) => entry.expiresAt === "2026-08-24")).toEqual([]);
+    expect(exempt).toHaveLength(61);
+    expect(exempt.filter((entry) => Date.parse(entry.expiresAt) <= Date.now())).toEqual([]);
   });
 
   it("owns the twelve runtime protocol identifiers canonically", () => {

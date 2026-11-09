@@ -6,7 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
-import { acquisitionState } from './acquisition-grant-ledger.mjs';
+import { acquisitionState, readAcquisitionLedger } from './acquisition-grant-ledger.mjs';
+import { validateA6FreshnessCapacity } from '../shared/a6FreshnessCapacity.js';
+import { resolveFreshnessLedgerGrant, freshnessReservationState } from './acquisition-freshness-reservation.mjs';
 import { APPROVED_ACQUISITION_LEDGER } from './acquisition-approved-extension.mjs';
 import { A6_PILOT_SCOPES, a6PilotScope, a6PilotScopeNameForRecords } from '../shared/a6PilotScopes.js';
 
@@ -104,6 +106,26 @@ function verifyCumulativeAccountingFiles(candidate) {
 export async function verifyCumulativeAccountingCapability(root) {
   return verifyCumulativeAccountingFiles(await verifyRuntime(root, BINDING.candidateRootHash));
 }
+// Both production installation and qualification use this exact baseline/identity check.
+// Test I/O supplies retained bytes and parsed records, never alternate capacity or authority.
+export function successorInstallationLedgerScope(manifest, { bytes, ledger, ledgerPath = APPROVED_ACQUISITION_LEDGER, now = new Date() }) {
+  const capacity = manifest.accounting.capacity ? validateA6FreshnessCapacity(manifest.accounting.capacity) : null;
+  const grant = capacity ? resolveFreshnessLedgerGrant(bytes, { ledgerPath, now }) : null;
+  const ceiling = grant?.ceilings.requestStarts ?? ledger.ceilings.requestStarts;
+  const lines = bytes.toString('utf8').split('\n');
+  if (manifest.accounting.ledgerPath !== ledgerPath || ledgerPath !== APPROVED_ACQUISITION_LEDGER
+    || !Number.isSafeInteger(ledger.starts) || ledger.starts < 0
+    || !Number.isSafeInteger(manifest.accounting.baselineStarts) || manifest.accounting.baselineStarts < 0
+    || !Number.isSafeInteger(manifest.accounting.maximumPilotStarts) || manifest.accounting.maximumPilotStarts < 1
+    || !Number.isSafeInteger(ceiling) || ledger.starts + manifest.accounting.maximumPilotStarts > ceiling
+    || !ledger.accountingKnown || ceiling !== (capacity ? capacity.globalCeiling : 600)
+    || (capacity && (grant.grantId !== capacity.grantId || manifest.preparationQualification.pilotScope !== capacity.scope))
+    || ledger.starts !== manifest.accounting.baselineStarts || lines.length - 1 !== manifest.accounting.baselineStarts
+    || hash(bytes) !== manifest.accounting.baselineLedgerHash) fail('durable ledger baseline drift');
+  if (capacity) freshnessReservationState(bytes, ledger.records);
+  return { starts: ledger.starts, ceiling, remainingStarts: ceiling - ledger.starts,
+    pilotStartsConsumed: 0, pilotCeiling: manifest.accounting.maximumPilotStarts };
+}
 const verifiedInputs = new WeakSet();
 export async function verifyInstallationInputs({ repository = REPOSITORY, candidateRoot, priorRuntime, fullPlist }) {
   repository = canonicalDirectory(repository);
@@ -148,12 +170,10 @@ export async function verifyInstallationInputs({ repository = REPOSITORY, candid
   } else {
     // The successor's baseline is a prefix of the approved ledger: its first `baselineStarts` lines hash as recorded, and the
     // ledger has not moved since (an installation is prepared at the baseline, as the historical one was at 431).
-    const bytes = readRegular(APPROVED_ACQUISITION_LEDGER);
-    const lines = bytes.toString('utf8').split('\n');
-    if (manifest.accounting.ledgerPath !== APPROVED_ACQUISITION_LEDGER || !ledger.accountingKnown || ledger.ceilings.requestStarts !== 600
-      || ledger.starts !== manifest.accounting.baselineStarts || lines.length - 1 !== manifest.accounting.baselineStarts
-      || hash(bytes) !== manifest.accounting.baselineLedgerHash) fail('durable ledger baseline drift');
-    ledgerScope = { starts: ledger.starts, ceiling: 600, remainingStarts: 600 - ledger.starts, pilotStartsConsumed: 0, pilotCeiling: 5 * scopeSize };
+    ledgerScope = successorInstallationLedgerScope(manifest, {
+      bytes: readRegular(APPROVED_ACQUISITION_LEDGER),
+      ledger: { ...ledger, records: readAcquisitionLedger(APPROVED_ACQUISITION_LEDGER).records },
+    });
   }
   const fullBytes = readRegular(fullPlist);
   const full = parsePlist(fullBytes);

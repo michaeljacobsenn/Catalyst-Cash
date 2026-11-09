@@ -1,5 +1,6 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "./catalogSigningKeys.js";
 import { validateA6PilotAllocation } from "./a6PilotAllocation.js";
+import { a6FinitePilotProgrammeWindows, a6FinitePilotWindowContainsInterval, a6ProspectiveWindowContainsInterval } from "./a6FreshnessCapacity.js";
 import { validateA6CaptureStandingPolicy } from "./a6CaptureStandingPolicy.js";
 import { a6PilotScope, a6PilotScopeDecision } from "./a6PilotScopes.js";
 
@@ -188,7 +189,7 @@ export function validateA6IssuancePolicy(policy) {
       || budget.sourceGroupMaxStarts !== 5 || budget.choiceARemainingStarts !== 88
       || budget.reserveStarts !== 31 || budget.baselineStarts + budget.pilotMaxStarts
         + budget.choiceARemainingStarts + budget.reserveStarts !== budget.globalCeiling) fail("policy_budget_invalid");
-  } else if (budget.globalCeiling !== 600 || budget.baselineStarts !== policy.allocation.globalConsumedStarts
+  } else if (budget.globalCeiling !== policy.allocation?.globalCeiling || budget.baselineStarts !== policy.allocation.globalConsumedStarts
     || budget.pilotMaxStarts !== policy.allocation.futurePilotStarts
     || budget.sourceGroupMaxStarts !== Math.max(...policy.allocation.futureGroupStarts)
     || budget.choiceARemainingStarts !== policy.allocation.choiceARemainingStarts
@@ -306,6 +307,15 @@ export async function validateUnsignedA6Authority(authority, policyInput, { now 
     || validFrom > nowMs || nowMs >= validUntil) fail("authority_time_invalid");
   if (policy.schemaVersion === 2 && (validFrom < Date.parse(policy.standingPolicy.windowStart)
     || validUntil > Date.parse(policy.standingPolicy.windowEnd))) fail("standing_policy_window_invalid");
+  if (policy.allocation?.schemaVersion === 3 && (validFrom < Date.parse(policy.allocation.capacity.effectiveFrom)
+    || validUntil > Date.parse(policy.allocation.capacity.expiresAt))) fail("capacity_window_invalid");
+  if (policy.allocation?.schemaVersion === 4 && !a6ProspectiveWindowContainsInterval(policy.allocation.acquisitionWindow,
+    authority.validFrom, authority.validUntil)) fail("prospective_window_invalid");
+  if (policy.allocation?.schemaVersion === 5 && !a6FinitePilotWindowContainsInterval(policy.allocation.acquisitionWindow,
+    authority.validFrom, authority.validUntil)) fail("finite_pilot_window_invalid");
+  if (policy.allocation?.schemaVersion === 6 && !a6FinitePilotProgrammeWindows(policy.allocation.acquisitionWindow)
+    .slice(1).some(window => a6FinitePilotWindowContainsInterval(window, authority.validFrom, authority.validUntil)))
+    fail("finite_pilot_programme_window_invalid");
   const revocation = authority.revocationAuthorization;
   const revocationKeys = [
     "appSnapshotCommit", "authorityId", "contract", "manifestDigest", "releaseBinding",

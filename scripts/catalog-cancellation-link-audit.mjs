@@ -208,12 +208,13 @@ export function createPinnedLookup(addresses) {
 
 function requestPinnedHttps(resolution, method, options = {}) {
   return new Promise((resolve, reject) => {
-    const request = https.request(resolution.url, {
+    const request = https.request(options.prospective ? resolution.url.toString() : resolution.url, {
       method,
+      ...(options.prospective ? { agent: false, rejectUnauthorized: true } : {}),
       signal: options.signal,
       autoSelectFamily: false,
       maxHeaderSize: MAX_RESPONSE_HEADER_BYTES,
-      lookup: createPinnedLookup(resolution.addresses),
+      lookup: options.pinnedLookup || createPinnedLookup(resolution.addresses),
       headers: {
         accept: "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1",
         "user-agent": USER_AGENT,
@@ -238,6 +239,21 @@ function requestPinnedHttps(resolution, method, options = {}) {
     request.once("error", reject);
     request.end();
   });
+}
+
+// Called only inside an already-accounted prospective hop. DNS cannot precede its START.
+// The actual HTTPS response is returned to the private issuer, never accepted from a caller.
+export async function requestProspectiveCancellationHop(url, method, signal, beforeDispatch) {
+  const resolution = await assertPublicResolution(url);
+  const pinnedLookup = createPinnedLookup(resolution.addresses);
+  beforeDispatch(pinnedLookup);
+  return requestPinnedHttps(resolution, method, { signal, prospective: true, pinnedLookup });
+}
+
+/** A separate bounded entry; the legacy audit CLI and its historical fallback are unchanged. */
+export async function fetchProspectiveCancellationObservation(initialUrl) {
+  const { createProspectiveIntegrationCapture } = await import("./acquisition-grant-ledger.mjs");
+  return (await createProspectiveIntegrationCapture({ initialUrl })).run();
 }
 
 export function classifyHttpStatus(status) {
@@ -286,6 +302,29 @@ async function requestWithReviewedRedirects(initialUrl, method, options = {}) {
   throw new Error("REDIRECT_LIMIT: redirect bound exceeded");
 }
 
+// A retained result selects a request method only; every new request still resolves and accounts independently.
+function hasSuccessfulPriorGet(group, prior, observedAt) {
+  if (!prior || prior.url !== group.url || prior.method !== "GET"
+    || !Number.isInteger(prior.httpStatus) || prior.httpStatus < 200 || prior.httpStatus >= 300
+    || prior.reachability !== "REACHABLE" || prior.cancellationFlowProof !== "NOT_REVIEWED"
+    || typeof prior.observedAt !== "string"
+    || !Array.isArray(prior.aliases) || prior.aliases.some(alias => typeof alias !== "string" || !alias)
+    || JSON.stringify([...prior.aliases].sort()) !== JSON.stringify([...group.aliases].sort())) return false;
+  const retainedAt = Date.parse(prior.observedAt);
+  if (!Number.isFinite(retainedAt)
+    || new Date(retainedAt).toISOString() !== prior.observedAt || retainedAt > Date.parse(observedAt)
+    || !Number.isInteger(prior.redirectCount) || prior.redirectCount < 0 || prior.redirectCount > MAX_REDIRECTS
+    || !Array.isArray(prior.redirectHosts) || prior.redirectHosts.length !== prior.redirectCount + 1) return false;
+  try {
+    const initial = assertSafeHttpsUrl(group.url), final = assertSafeHttpsUrl(prior.finalUrl);
+    return prior.finalUrl === redactCancellationObservationUrl(prior.finalUrl)
+      && prior.finalHost === final.hostname && prior.redirectHosts[0] === initial.hostname
+      && prior.redirectHosts.at(-1) === final.hostname
+      && prior.redirectHosts.every(host => typeof host === "string"
+        && assertSafeHttpsUrl("https://" + host + "/").hostname === host);
+  } catch { return false; }
+}
+
 export async function fetchCancellationLinkObservation(group, timeoutMs, options = {}) {
   const now = options.now || (() => new Date());
   const observedAt = now().toISOString();
@@ -300,10 +339,10 @@ export async function fetchCancellationLinkObservation(group, timeoutMs, options
     if (result.response.body) await result.response.body.cancel();
     return result;
   };
+  let method = hasSuccessfulPriorGet(group, options.priorObservation, observedAt) ? "GET" : "HEAD";
   try {
-    let method = "HEAD";
     let result = await request(method);
-    if ([404, 405, 410, 501].includes(result.response.status)) {
+    if (method === "HEAD" && [404, 405, 410, 501].includes(result.response.status)) {
       method = "GET";
       result = await request(method);
     }
@@ -328,7 +367,7 @@ export async function fetchCancellationLinkObservation(group, timeoutMs, options
       url: group.url,
       aliases: [...group.aliases],
       observedAt,
-      method: "HEAD",
+      method,
       reachability: securityBlocked
         ? "SECURITY_BLOCKED"
         : redirectLimit
@@ -572,7 +611,7 @@ export async function runCancellationLinkAudit(options) {
   const observations = await mapWithConcurrency(
     candidates,
     options.concurrency,
-    (group) => fetchCancellationLinkObservation(group, options.timeoutMs),
+    (group) => fetchCancellationLinkObservation(group, options.timeoutMs, { priorObservation: previous.get(group.url) }),
   );
   for (const observation of observations) previous.set(observation.url, observation);
   const ordered = groups.flatMap((group) => {

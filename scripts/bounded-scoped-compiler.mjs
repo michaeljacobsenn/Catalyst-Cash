@@ -1,5 +1,6 @@
 // Private reporting projection: separate FULL release approval and actual SCOPED observation proofs.
 import crypto from "node:crypto";
+import { countedInventoryAgreement } from "./freshness-counted-inventory.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { verifyScopedAttemptEvidence } from "./freshness-scoped-authority-evidence.mjs";
@@ -120,10 +121,23 @@ export async function compileVerifiedScopedOccurrence({ catalogLedger, attemptId
   const eligibleRecordCount = nativeOutcomes.filter((outcome) => outcome.runtimeBindingPrepared).length;
   const accounting = Object.freeze({ recordDenominator: full.inventory.recordDenominator, selectedRecordCount: scopeSize, eligibleRecordCount,
     selectedDebtRecordCount: scopeSize - eligibleRecordCount, unavailableRecordCount: full.inventory.recordDenominator - eligibleRecordCount });
+  let inventoryAgreement = {};
+  if (pilot?.schemaVersion === 2) {
+    const { readRegisteredCatalogRecordWatchPlan, readCatalogRecordRelease } = await import(pathToFileURL(path.join(nativeRuntimeRoot,
+      "lib/record-control.mjs")).href);
+    const registered = readRegisteredCatalogRecordWatchPlan(catalogLedger, { now: new Date(asOf) });
+    const release = readCatalogRecordRelease({ ledger: catalogLedger, directory: releaseDirectory,
+      expectedAppCommit: appSnapshotCommit, now: new Date(asOf) });
+    if (release.manifest.releaseId !== capability.nativeReleaseId
+      || release.receiptBridge?.document?.bundleCanonicalHash !== capability.bridgeHash) fail("FULL_INVENTORY_ANCHOR_CHANGED");
+    inventoryAgreement = countedInventoryAgreement({ pilot, registeredPlan: registered.plan,
+      releasePlan: release.artifacts.get("record-watch-plan.json")?.document,
+      full, capability, provenance, receiptHashes: scoped.receiptHashes });
+  }
   const reportCapability = Object.freeze({ ...(pairedEvidence ? { authorityEvidence: pairedEvidence } : {}), type: "private-scoped-report-projection", publicationAuthorization: false,
     fullAnchor: Object.freeze({ nativeReleaseId: capability.nativeReleaseId, nativeBridgeHash: full.nativeBridgeHash,
       appSnapshotCommit }), scopedObservation: Object.freeze({ attemptId, manifestDigest: provenance.manifestDigest,
       receiptHashes: [...scoped.receiptHashes] }), occurrence: structuredClone(expected) });
-  return Object.freeze({ code: 0, nativeOutcomes: structuredClone(nativeOutcomes), accounting,
+  return Object.freeze({ code: 0, nativeOutcomes: structuredClone(nativeOutcomes), accounting, ...inventoryAgreement,
     reportCapability, provenance: structuredClone(provenance) });
 }

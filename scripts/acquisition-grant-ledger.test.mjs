@@ -15,7 +15,8 @@ import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./disposable-governed-tuple.mjs";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -25,6 +26,8 @@ import {
   acquisitionState,
   installAcquisitionAccounting,
   readAcquisitionLedger,
+  validateAcquisitionRecord,
+  createAccountedRequestScheduler,
 } from "./acquisition-grant-ledger.mjs";
 
 let directory;
@@ -542,5 +545,133 @@ describe("the preload reaches the same admission path", () => {
     });
     expect(readAcquisitionLedger(ledgerPath).records.map((record) => record.transport))
       .toEqual(["https.request", "https.get", "http.request", "http.get", "fetch"]);
+  });
+});
+
+// This typed extension recognises consumption only; it is never a source grant or admitted request.
+describe("prospective acquisition metadata recognition on the original ledger", () => {
+  const attemptId = "a".repeat(32), initialUrl = "https://www.onepay.com/credit-card";
+  const row = () => ({ type: "START", at: "2026-10-14T13:30:00.000Z", campaign: "TEST:window-capture",
+    host: "www.onepay.com", transport: "accounted:" + attemptId + ":1",
+    acquisition: { schemaVersion: 1, windowId: "approved-prospective-freshness-window-TEST-only",
+      recordSha256: "b".repeat(64), policySha256: "c".repeat(64), phase: "anchor",
+      initialUrl, url: initialUrl, method: "GET", attemptId, ordinal: 1 } });
+  it("keeps legacy optional host/transport and browser recognition exactly as before", () => {
+    for (const record of [
+      { type: "START", at: row().at, campaign: "legacy" },
+      { type: "START", at: row().at, campaign: "legacy", host: null, transport: null },
+    ]) expect(validateAcquisitionRecord(record)).toEqual({ kind: "START" });
+    expect(validateAcquisitionRecord({ type: "BROWSER", at: row().at, campaign: "legacy", seconds: 12 }))
+      .toEqual({ kind: "BROWSER", seconds: 12 });
+    expect(validateAcquisitionRecord({ type: "START", at: row().at, campaign: "legacy", extra: "invalid" })).toBeNull();
+  });
+  it("recognises one strict typed row as one START and preserves the exact stored bytes/metadata", () => {
+    const record = row(), serialized = JSON.stringify(record) + "\n";
+    expect(validateAcquisitionRecord(record)).toEqual({ kind: "START" });
+    fs.writeFileSync(ledgerPath, serialized);
+    const parsed = readAcquisitionLedger(ledgerPath);
+    expect(parsed).toMatchObject({ starts: 1, malformed: 0, reportedBrowserSeconds: 0 });
+    expect(parsed.records).toEqual([record]); expect(fs.readFileSync(ledgerPath, "utf8")).toBe(serialized);
+    expect(acquisitionState(ledgerPath).ceilings).toEqual(GRANT_CEILINGS); // No new window ceiling is selected.
+  });
+  it.each(["missing", "extra", "version", "window", "record-hash", "policy-hash", "phase", "method",
+    "attempt", "ordinal", "host", "initial", "transport", "time", "browser"])("refuses %s typed metadata instead of dropping a spent row", kind => {
+    const record = row();
+    if (kind === "missing") delete record.acquisition.url;
+    if (kind === "extra") record.acquisition.ceiling = 9999;
+    if (kind === "version") record.acquisition.schemaVersion = 2;
+    if (kind === "window") record.acquisition.windowId = "old-successor-grant";
+    if (kind === "record-hash") record.acquisition.recordSha256 = "b".repeat(63);
+    if (kind === "policy-hash") record.acquisition.policySha256 = "Z".repeat(64);
+    if (kind === "phase") record.acquisition.phase = "PROGRAMME";
+    if (kind === "method") record.acquisition.method = "POST";
+    if (kind === "attempt") record.acquisition.attemptId = "not-a-bound-attempt";
+    if (kind === "ordinal") record.acquisition.ordinal = 0;
+    if (kind === "host") record.host = "foreign.example";
+    if (kind === "initial") record.acquisition.url = "https://www.onepay.com/other";
+    if (kind === "transport") record.transport = "accounted:" + attemptId + ":2";
+    if (kind === "time") record.at = "2026-99-99T00:00:00.000Z";
+    if (kind === "browser") record.type = "BROWSER";
+    expect(validateAcquisitionRecord(record)).toBeNull();
+    fs.writeFileSync(ledgerPath, JSON.stringify(record) + "\n");
+    expect(readAcquisitionLedger(ledgerPath)).toMatchObject({ starts: 0, malformed: 1 });
+    expect(acquisitionState(ledgerPath)).toMatchObject({ accountingKnown: false, remainingStarts: null });
+  });
+  it("requires every new outer field and rejects unknown legacy/new annotations", () => {
+    for (const key of ["type", "at", "campaign", "host", "transport"]) {
+      const record = row(); delete record[key]; expect(validateAcquisitionRecord(record)).toBeNull();
+    }
+    expect(validateAcquisitionRecord({ ...row(), schemaVersion: 2 })).toBeNull();
+    expect(validateAcquisitionRecord({ ...row(), programmeAuthorized: true })).toBeNull();
+    const missing = row(); delete missing.acquisition;
+    expect(validateAcquisitionRecord(missing)).toEqual({ kind: "START" }); // Ordinary legacy consumption, no window claim.
+  });
+  it("scoped metadata keeps the original watcher marker while general captures retain ordinal/attempt markers", () => {
+    const scoped = row(); scoped.acquisition.phase = "scoped";
+    scoped.campaign = "approved-option-b-two-record-pilot-20260929-group-0";
+    scoped.transport = "watcher-pinned-https:" + "d".repeat(64);
+    expect(validateAcquisitionRecord(scoped)).toEqual({ kind: "START" });
+    fs.writeFileSync(ledgerPath, JSON.stringify(scoped) + "\n");
+    expect(readAcquisitionLedger(ledgerPath).records[0].transport).toBe(scoped.transport);
+    const invalid = structuredClone(scoped); invalid.transport = row().transport;
+    expect(validateAcquisitionRecord(invalid)).toBeNull();
+    const general = row(); general.transport = scoped.transport;
+    expect(validateAcquisitionRecord(general)).toBeNull();
+    expect(validateAcquisitionRecord(scoped)).not.toHaveProperty("programmeAuthorized");
+  });
+  it("typed URLs/ordinals are canonical metadata, without authenticating redirect responses or policy hashes", () => {
+    const redirected = row(); redirected.acquisition.ordinal = 2;
+    redirected.acquisition.url = "https://www.onepay.com/redirected";
+    redirected.transport = "accounted:" + attemptId + ":2";
+    expect(validateAcquisitionRecord(redirected)).toEqual({ kind: "START" });
+    for (const url of ["http://www.onepay.com/credit-card", "https://www.onepay.com:8443/credit-card",
+      "https://www.onepay.com/credit-card#fragment", "https://WWW.ONEPAY.COM/credit-card"]) {
+      const record = row(); record.acquisition.url = url; expect(validateAcquisitionRecord(record)).toBeNull();
+    }
+    const credentialUrl = new URL(initialUrl); credentialUrl.username = "invalid-TEST-input";
+    const credentials = row(); credentials.acquisition.url = credentialUrl.toString();
+    expect(validateAcquisitionRecord(credentials)).toBeNull();
+    for (const ordinal of [-1, 1.5, NaN, "1"]) {
+      const record = row(); record.acquisition.ordinal = ordinal; expect(validateAcquisitionRecord(record)).toBeNull();
+    }
+  });
+  it("hostile proxy/accessor/symbol/inherited/object values refuse without invoking hooks", () => {
+    let hooks = 0;
+    for (const scope of ["outer", "nested"]) {
+      const record = row(), target = scope === "outer" ? record : record.acquisition;
+      const proxy = new Proxy(target, { get() { hooks += 1; throw new Error("TEST hook"); },
+        ownKeys() { hooks += 1; throw new Error("TEST hook"); },
+        getPrototypeOf() { hooks += 1; throw new Error("TEST hook"); } });
+      expect(validateAcquisitionRecord(scope === "outer" ? proxy : { ...record, acquisition: proxy })).toBeNull();
+    }
+    const getter = row(); Object.defineProperty(getter.acquisition, "url", { enumerable: true,
+      get() { hooks += 1; return initialUrl; } }); expect(validateAcquisitionRecord(getter)).toBeNull();
+    const coercion = row(); coercion.acquisition.attemptId = { toString() { hooks += 1; return attemptId; } };
+    expect(validateAcquisitionRecord(coercion)).toBeNull();
+    const symbol = row(); symbol.acquisition[Symbol("grant")] = true; expect(validateAcquisitionRecord(symbol)).toBeNull();
+    expect(validateAcquisitionRecord({ ...row(), acquisition: Object.assign(Object.create(null), row().acquisition) })).toBeNull();
+    expect(hooks).toBe(0);
+  });
+  it("the existing transformed runtime copy imports the new parser without any additional dependency map", async () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), runtime = path.join(directory, "runtime-copy");
+    for (const [target, source] of Object.entries(EXECUTABLE_INPUTS).filter(([name]) => name.startsWith("lib/"))) {
+      const destination = path.join(runtime, target); fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(destination, executableInputSourceBytes(target, fs.readFileSync(path.join(root, source))), { mode: 0o600 });
+    }
+    const copied = await import(pathToFileURL(path.join(runtime, "lib/acquisition-grant-ledger.mjs")).href);
+    expect(copied.validateAcquisitionRecord(row())).toEqual({ kind: "START" });
+    fs.writeFileSync(ledgerPath, JSON.stringify(row()) + "\n");
+    expect(copied.readAcquisitionLedger(ledgerPath)).toMatchObject({ starts: 1, malformed: 0 });
+    expect(copied.acquisitionState(ledgerPath).ceilings).toEqual(GRANT_CEILINGS);
+  });
+  it("caller scheduler options cannot construct acquisition metadata or raise any allowance", async () => {
+    const scheduler = createAccountedRequestScheduler({ ledgerPath, campaign: "TEST:original-scheduler",
+      attemptId, maximumStarts: 1, acquisition: row().acquisition, requestStarts: 9999 });
+    try { await scheduler("www.onepay.com", async () => ({ testOnly: true })); }
+    finally { scheduler.close(); }
+    const records = readAcquisitionLedger(ledgerPath).records;
+    expect(records).toHaveLength(1); expect(records[0]).not.toHaveProperty("acquisition");
+    expect(Object.keys(records[0]).sort()).toEqual(["at", "campaign", "host", "transport", "type"]);
+    expect(acquisitionState(ledgerPath).ceilings).toEqual(GRANT_CEILINGS);
   });
 });

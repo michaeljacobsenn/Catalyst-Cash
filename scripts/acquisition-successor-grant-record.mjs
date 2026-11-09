@@ -15,8 +15,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  APPROVED_EXTENSION_GRANT_ID, MAX_SUCCESSOR_WINDOW_MS, SUCCESSOR_GRANT_TYPE, resolveApprovedLedgerGrant, validateSuccessorGrants,
+  APPROVED_EXTENSION_GRANT_ID, MAX_SUCCESSOR_WINDOW_MS, SUCCESSOR_GRANT_TYPE, RECORDED_SUCCESSOR_GRANTS,
+  resolveApprovedLedgerGrant, validateApprovedLedgerBaseline, validateSuccessorGrants,
 } from "./acquisition-approved-extension.mjs";
+
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN } from "../shared/a6FreshnessCapacity.js";
+import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
+import { freshnessReservationState } from "./acquisition-freshness-reservation.mjs";
 
 export const PROGRAMME_TIME_ZONE = "America/New_York";
 const fail = (code, detail) => {
@@ -78,6 +84,58 @@ export function buildSuccessorGrantRecord({ ledgerBytes, grantId, requestStarts,
     sourceLine: `export const RECORDED_SUCCESSOR_GRANTS = Object.freeze([${chain.map((grant) => JSON.stringify(grant)).join(", ")}]);` });
 }
 
+
+
+/** Read-only intake for a new window type; a draft can never act as a successor or capacity. */
+export function prepareInactiveFreshnessWindowDraft(input) {
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype
+    || Reflect.ownKeys(input).sort().join("\n") !== "cancellationUrls\nledgerBytes") {
+    fail("INACTIVE_WINDOW_INPUT_INVALID", "only the retained bytes and exact cancellation URL set are accepted");
+  }
+  const { ledgerBytes, cancellationUrls } = input, design = A6_PROSPECTIVE_WINDOW_DESIGN;
+  if (!Buffer.isBuffer(ledgerBytes) || ledgerBytes.length === 0 || ledgerBytes.at(-1) !== 10
+    || crypto.createHash("sha256").update(ledgerBytes).digest("hex") !== design.baselineSha256) {
+    fail("INACTIVE_WINDOW_LEDGER_SNAPSHOT_CHANGED", "reconcile usage; never rebase the approved design silently");
+  }
+  validateApprovedLedgerBaseline(ledgerBytes);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+  const reservation = freshnessReservationState(ledgerBytes, rows);
+  if (rows.length !== design.baselineStarts || reservation.totalStarts !== design.baselineStarts
+    || reservation.programmeStarts !== 0 || reservation.nonProgrammeStarts !== design.baselineStarts) {
+    fail("INACTIVE_WINDOW_ACCOUNTING_CHANGED", "the reviewed snapshot and reservation must still match");
+  }
+  if (!Array.isArray(cancellationUrls) || cancellationUrls.length !== 137
+    || cancellationUrls.some(url => typeof url !== "string") || new Set(cancellationUrls).size !== 137) {
+    fail("INACTIVE_WINDOW_TARGET_SET_CHANGED", "the exact integration targets are required");
+  }
+  const urls = [...cancellationUrls].sort();
+  if (crypto.createHash("sha256").update(JSON.stringify(urls)).digest("hex") !== design.cancellationUrlSetSha256)
+    fail("INACTIVE_WINDOW_TARGET_SET_CHANGED", "target scope cannot expand");
+  const pilotUrls = Object.freeze(["https://www.onepay.com/credit-card",
+    "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"]);
+  return Object.freeze({
+    schemaVersion: 1, type: "a6-prospective-acquisition-window-draft", state: "INACTIVE",
+    executionAuthority: false, grant: null, approvedAt: null, effectiveFrom: null, expiresAt: null,
+    ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath,
+    snapshot: Object.freeze({ lines: rows.length, starts: reservation.totalStarts,
+      sha256: design.baselineSha256, programmeStarts: reservation.programmeStarts,
+      nonProgrammeStarts: reservation.nonProgrammeStarts }),
+    retainedCapacity: A6_FRESHNESS_CAPACITY, design,
+    retainedGrantHistory: Object.freeze(RECORDED_SUCCESSOR_GRANTS.map(grant =>
+      Object.freeze({ grantId: grant.grantId, predecessorGrantId: grant.predecessorGrantId,
+        requestStarts: grant.requestStarts, approvedAt: grant.approvedAt,
+        effectiveFrom: grant.effectiveFrom, expiresAt: grant.expiresAt, baselineSha256: grant.baselineSha256 }))),
+    cancellationUrls: Object.freeze(urls), pilotUrls,
+    attribution: Object.freeze({ integration: "GENERAL", registration: "GENERAL", anchor: "GENERAL",
+      scoped: "PROGRAMME_ONLY_WITH_ORIGINAL_SIGNED_ATTRIBUTION",
+      scopedCampaigns: Object.freeze(pilotUrls.map((_url, group) => a6PilotScopeCampaign(A6_FRESHNESS_CAPACITY.scope, group))) }),
+    constraints: Object.freeze({ noPhaseBorrowing: true, allRedirectsCounted: true, noRetries: true,
+      stopOn403Or429OrExhaustion: true, immutableHistoryAndLapseWitnesses: true,
+      bootstrapFirstHopMinimum: 6, generalMinimum: 4, programmeMinimum: 2 }),
+    next: "Qualify the distinct window resolver and original admission paths. Separate explicit current source approval must precede any timed record or START.",
+  });
+}
+
 async function main(argv) {
   const flags = new Map();
   for (let index = 0; index < argv.length; index += 2) {
@@ -100,4 +158,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(JSON.stringify({ refused: error?.code ?? "UNEXPECTED_FAILURE", detail: String(error?.message || error) }) + "\n");
     process.exitCode = 78;
   });
+}
+
+// New window records are adopted only by a separately approved reviewed change, never CLI/env data.
+// The inactive design choice records none and changes neither the original chain nor actual ceilings.
+export { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+export function inspectRecordedProspectiveWindows() {
+  return Object.freeze({ type: "recorded-prospective-window-inspection",
+    recordedWindows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length, status: "HELD_NOT_RECORDED",
+    executionAuthority: false, actualOperatingCeiling: A6_PROSPECTIVE_WINDOW_DESIGN.operatingCeilingBefore });
 }

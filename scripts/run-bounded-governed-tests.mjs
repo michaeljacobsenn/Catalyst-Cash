@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Offline qualification for one sealed candidate tuple; canonical production pins stay unchanged.
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -9,6 +10,7 @@ import { isQualifiedHistoricalManifest } from "./test-helpers/historical-pilot-a
 import { createExactTuple, verifyExactLauncher, linkExistingTestDependencies } from "./freshness-exact-tuple.mjs";
 
 
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FULL_PLIST_HASH = "3feced17b11e9a011ea9ed8400463b9fd938d27ebd527059ea7c1e9669a3d5fd";
 const LEDGER_PREFIX_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
@@ -59,7 +61,7 @@ async function expectRefusal(action, pattern, label) {
   throw new Error(`disposable governed tuple: ${label} unexpectedly succeeded`);
 }
 
-async function proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot, applicationRoot, exactTuple, runtimeFile, temporary }) {
+async function proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot, applicationRoot, exactTuple, runtimeFile, temporary, verifyReviewedCandidate }) {
   const directory = path.join(temporary, `self-integritied-${path.basename(runtimeFile, ".mjs")}`);
   fs.cpSync(path.dirname(candidateRoot), directory, { recursive: true });
   const root = path.join(directory, "runtime");
@@ -94,14 +96,14 @@ if (provenanceOnly && exactSnapshot) throw new Error("provenance-only mode accep
 // Bind the actual executing checkout, including the canonical selector closure,
 // before importing generators or creating worktrees/candidates/output directories.
 const launcherBinding = sourceCommit ? verifyExactLauncher(ROOT, sourceCommit) : null;
-const { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest, sha256, verifyReviewedCandidate, writeDisposableSelector } = await import("./disposable-governed-tuple.mjs");
 let candidateRoot = exactSnapshot ? null : requiredDirectory("OPTION_B_CANDIDATE_ROOT");
 if (provenanceOnly) {
+  const { verifyReviewedCandidate } = await import("./disposable-governed-tuple.mjs");
   const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-governed-provenance-")));
   try {
     const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: ROOT });
     for (const runtimeFile of ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"]) {
-      await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: ROOT, runtimeFile, temporary });
+      await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: ROOT, runtimeFile, temporary, verifyReviewedCandidate });
     }
     console.log(JSON.stringify({ status: "REVIEWED_RUNTIME_PROVENANCE_REFUSALS_VERIFIED", rootHash: tuple.rootHash,
       refusedRuntimeInputs: ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"] }));
@@ -142,6 +144,9 @@ if (process.argv.includes("--preflight-only")) {
   console.log(JSON.stringify({ status: "EXACT_LAUNCHER_VERIFIED", sourceCommit, applicationSnapshotCommit: snapshot, inputDigest: launcherBinding.digest, dependentArtifactsCreated: false }));
   process.exit(0);
 }
+// Generator reconstruction is unnecessary for a read-only exact preflight.
+// Keep it after every existing manifest/fixture prerequisite and the preflight exit.
+const { buildDisposableContract, buildDisposableSelector, canonicalHash, deriveDisposableManifest, verifyReviewedCandidate, writeDisposableSelector } = await import("./disposable-governed-tuple.mjs");
 const { scanGeneratedContent: scanGenerated } = await import("./scan-generated-content.mjs");
 const retainedOutput = process.env.OPTION_B_QUALIFICATION_OUTPUT;
 if (retainedOutput && fs.existsSync(retainedOutput)) throw new Error("qualification output must be new");
@@ -188,7 +193,7 @@ try {
   const reviewedImplementation = exactSnapshot ? implementation : ROOT;
   const tuple = await verifyReviewedCandidate({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple });
   for (const runtimeFile of ["lib/a6-bounded-watcher-admission.mjs", "lib/a6-capture-standing-policy.mjs"]) {
-    await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple, runtimeFile, temporary });
+    await proveReviewedRuntimeInputRefusal({ candidateRoot, implementationRoot: reviewedImplementation, applicationRoot: frozenApp, exactTuple, runtimeFile, temporary, verifyReviewedCandidate });
   }
   const disposableManifest = deriveDisposableManifest(manifest, tuple, exactSnapshot ? { ledgerPath: fs.realpathSync(disposableLedger) } : {});
   const disposableManifestPath = path.join(temporary, "disposable-option-b-pilot-manifest.json");

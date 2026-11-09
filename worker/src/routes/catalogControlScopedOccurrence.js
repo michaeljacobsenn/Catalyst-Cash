@@ -1,6 +1,8 @@
 import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
 import { a6PilotScopeNameForRecords } from "../../../shared/a6PilotScopes.js";
 
+import { validCurrentScopedInventoryBinding, sameScopedInventoryBinding } from "../../../shared/a6ScopedInventoryBinding.js";
+
 const HASH = /^[a-f0-9]{64}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const OCCURRENCE = /^daily:\d{4}-\d\d-\d\d$/;
@@ -30,15 +32,26 @@ function configured(env) {
   if (reportToken.length < 43 || reportToken.length > 512 || !raw || raw.length > 32 * 1024) return null;
   try {
     const value = JSON.parse(raw), windowMs = Date.parse(`${value.windowEnd}T12:00:00.000Z`) - Date.parse(`${value.windowStart}T12:00:00.000Z`);
-    if (!exact(value, ["assignmentIdentity", "authorityId", "authorityEpoch", "cohort", "cohortHash", "denominator", "owner", "selectionHash", "timeZone", "windowEnd", "windowStart"]) || !HASH.test(value.assignmentIdentity) || !TOKEN.test(value.authorityId) || !Number.isSafeInteger(value.authorityEpoch) || value.authorityEpoch < 1 || !TOKEN.test(value.owner) || !HASH.test(value.selectionHash) || !HASH.test(value.cohortHash) || value.timeZone !== "America/New_York" || value.denominator !== 339 || !CIVIL_DATE.test(value.windowStart) || !CIVIL_DATE.test(value.windowEnd) || !Number.isFinite(windowMs) || windowMs < 0 || windowMs > 31 * 86_400_000 || !Array.isArray(value.cohort) || value.cohort.some((id) => !TOKEN.test(id)) || a6PilotScopeNameForRecords(value.cohort) === null) return null;
+    const current = value.denominator === 341;
+    if (current && !validCurrentScopedInventoryBinding(value.inventoryBinding, { ...value,
+      authorityHash: value.inventoryBinding?.authorityHash, manifestDigest: value.inventoryBinding?.manifestDigest,
+      appSnapshotCommit: value.inventoryBinding?.appSnapshotCommit })) return null;
+    if (!exact(value, ["assignmentIdentity", "authorityId", "authorityEpoch", "cohort", "cohortHash", "denominator", "owner", "selectionHash", "timeZone", "windowEnd", "windowStart", ...(current ? ["inventoryBinding"] : [])]) || !HASH.test(value.assignmentIdentity) || !TOKEN.test(value.authorityId) || !Number.isSafeInteger(value.authorityEpoch) || value.authorityEpoch < 1 || !TOKEN.test(value.owner) || !HASH.test(value.selectionHash) || !HASH.test(value.cohortHash) || value.timeZone !== "America/New_York" || (current ? value.denominator !== 341 : value.denominator !== 339) || !CIVIL_DATE.test(value.windowStart) || !CIVIL_DATE.test(value.windowEnd) || !Number.isFinite(windowMs) || windowMs < 0 || windowMs > 31 * 86_400_000 || !Array.isArray(value.cohort) || value.cohort.some((id) => !TOKEN.test(id)) || a6PilotScopeNameForRecords(value.cohort) === null) return null;
     return { config: value, reportToken };
   } catch { return null; }
 }
 export function normalizeScopedOccurrenceReport(input, standing) {
   const fields = ["liveness", "capture", "compilation", "delivery"];
+  const current = standing.denominator === 341;
   const hasEvidence = Object.hasOwn(input ?? {}, "authorityEvidence");
+  if (current && (!hasEvidence || !validCurrentScopedInventoryBinding(input?.inventoryBinding, { ...standing,
+    authorityHash: standing.inventoryBinding?.authorityHash, manifestDigest: standing.inventoryBinding?.manifestDigest,
+    appSnapshotCommit: standing.inventoryBinding?.appSnapshotCommit })
+    || !sameScopedInventoryBinding(input.inventoryBinding, standing.inventoryBinding)
+    || input.authorityEvidence?.admissionCanonicalHash !== input.inventoryBinding.authorityHash
+    || input.authorityEvidence?.executionCanonicalHash !== input.inventoryBinding.authorityHash)) return { ok: false, error: "invalid_scoped_inventory_binding" };
   if (hasEvidence && !validAuthorityEvidence(input.authorityEvidence, input)) return { ok: false, error: "invalid_scoped_authority_evidence" };
-  if (!exact(input, ["assignmentIdentity", "authority", "cohort", "denominator", "liveness", "capture", "compilation", "delivery", "occurrence", "outcomes", "owner", "selectionHash", "status", ...(hasEvidence ? ["authorityEvidence"] : [])]) || input.status !== "SCOPED" || !HASH.test(input.assignmentIdentity) || input.assignmentIdentity !== standing.assignmentIdentity || !occurrenceAt(input.occurrence) || input.owner !== standing.owner || input.selectionHash !== standing.selectionHash || input.denominator !== 339 || !exact(input.authority, ["cohortHash", "epoch", "id"]) || input.authority.id !== standing.authorityId || input.authority.epoch !== standing.authorityEpoch || input.authority.cohortHash !== standing.cohortHash || !Array.isArray(input.cohort) || input.cohort.length !== standing.cohort.length || new Set(input.cohort).size !== standing.cohort.length || input.cohort.some((id) => !TOKEN.test(id)) || [...input.cohort].sort().join("|") !== [...standing.cohort].sort().join("|")) return { ok: false, error: "invalid_scoped_occurrence_identity" };
+  if (!exact(input, ["assignmentIdentity", "authority", "cohort", "denominator", "liveness", "capture", "compilation", "delivery", "occurrence", "outcomes", "owner", "selectionHash", "status", ...(hasEvidence ? ["authorityEvidence"] : []), ...(current ? ["inventoryBinding"] : [])]) || input.status !== "SCOPED" || !HASH.test(input.assignmentIdentity) || input.assignmentIdentity !== standing.assignmentIdentity || !occurrenceAt(input.occurrence) || input.owner !== standing.owner || input.selectionHash !== standing.selectionHash || input.denominator !== standing.denominator || !exact(input.authority, ["cohortHash", "epoch", "id"]) || input.authority.id !== standing.authorityId || input.authority.epoch !== standing.authorityEpoch || input.authority.cohortHash !== standing.cohortHash || !Array.isArray(input.cohort) || input.cohort.length !== standing.cohort.length || new Set(input.cohort).size !== standing.cohort.length || input.cohort.some((id) => !TOKEN.test(id)) || [...input.cohort].sort().join("|") !== [...standing.cohort].sort().join("|")) return { ok: false, error: "invalid_scoped_occurrence_identity" };
   if (input.occurrence.slice(6) < standing.windowStart || input.occurrence.slice(6) > standing.windowEnd) return { ok: false, error: "scoped_occurrence_outside_window" };
   for (const field of fields) if (!exact(input[field], ["status"]) || !["completed", "failed", "unavailable"].includes(input[field].status)) return { ok: false, error: "invalid_scoped_occurrence_status" };
   if (!Array.isArray(input.outcomes) || input.outcomes.length !== standing.cohort.length || input.outcomes.some((item) => !exact(item, ["evidenceHash", "reasons", "recordId", "status"]) || !TOKEN.test(item.recordId) || !["eligible", "debt"].includes(item.status) || !HASH.test(item.evidenceHash) || !Array.isArray(item.reasons) || item.reasons.some((reason) => !TOKEN.test(reason))) || new Set(input.outcomes.map((item) => item.recordId)).size !== standing.cohort.length || [...input.outcomes.map((item) => item.recordId)].sort().join("|") !== [...standing.cohort].sort().join("|")) return { ok: false, error: "invalid_scoped_occurrence_outcomes" };

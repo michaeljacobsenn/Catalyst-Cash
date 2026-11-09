@@ -56,6 +56,7 @@
 import { admitGeneralFreshnessReservation } from "./acquisition-freshness-reservation.mjs";
 import { enforceCatalogRefreshAdmission, transportHostOf } from "./catalog-refresh-grant-policy.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { types } from "node:util";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -175,6 +176,52 @@ const START_DETAIL_KEYS = new Set(["host", "transport"]);
 const BROWSER_DETAIL_KEYS = new Set(["surface"]);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
+// New acquisition metadata is structural only. It creates no grant, permit or caller START annotation.
+const PROSPECTIVE_START_KEYS = ["type", "at", "campaign", "host", "transport", "acquisition"];
+const PROSPECTIVE_ACQUISITION_KEYS = ["schemaVersion", "windowId", "recordSha256", "policySha256",
+  "phase", "initialUrl", "url", "method", "attemptId", "ordinal"];
+const PROSPECTIVE_PHASES = new Set(["integration", "registrationOnePay", "registrationPayPal", "anchor", "scoped"]);
+function snapshotPlainData(value, keys) {
+  if (types.isProxy(value) || !value || Object.getPrototypeOf(value) !== Object.prototype
+    || Reflect.ownKeys(value).length !== keys.length) return null;
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (!keys.every(key => Object.hasOwn(descriptors, key) && descriptors[key].enumerable
+    && Object.hasOwn(descriptors[key], "value"))) return null;
+  return Object.fromEntries(keys.map(key => [key, descriptors[key].value]));
+}
+function canonicalAcquisitionUrl(value) {
+  if (typeof value !== "string" || value.length > 8192) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && !url.hash
+      && url.toString() === value ? url : null;
+  } catch { return null; }
+}
+function validateProspectiveStart(record) {
+  const row = snapshotPlainData(record, PROSPECTIVE_START_KEYS);
+  if (!row) return null;
+  const acquisition = snapshotPlainData(row.acquisition, PROSPECTIVE_ACQUISITION_KEYS);
+  const initial = canonicalAcquisitionUrl(acquisition?.initialUrl), url = canonicalAcquisitionUrl(acquisition?.url);
+  const at = typeof row.at === "string" ? Date.parse(row.at) : NaN;
+  if (row.type !== START || !Number.isFinite(at) || new Date(at).toISOString() !== row.at
+    || typeof row.campaign !== "string" || !row.campaign.length || row.campaign.length > 256
+    || !acquisition || acquisition.schemaVersion !== 1
+    || typeof acquisition.windowId !== "string"
+    || !/^approved-prospective-freshness-window-[A-Za-z0-9._:-]{1,120}$/.test(acquisition.windowId)
+    || !["recordSha256", "policySha256"].every(key => typeof acquisition[key] === "string" && /^[a-f0-9]{64}$/.test(acquisition[key]))
+    || !PROSPECTIVE_PHASES.has(acquisition.phase) || !["HEAD", "GET"].includes(acquisition.method)
+    || typeof acquisition.attemptId !== "string" || !/^[a-f0-9]{32}$/.test(acquisition.attemptId) || !Number.isSafeInteger(acquisition.ordinal)
+    || acquisition.ordinal < 1 || !initial || !url || row.host !== url.hostname
+    || (acquisition.ordinal === 1 && acquisition.url !== acquisition.initialUrl)) return null;
+  // Existing transport markers remain intact for their original evidence and reservation readers.
+  if (acquisition.phase === "scoped") {
+    if (typeof row.transport !== "string" || !/^watcher-pinned-https:[a-f0-9]{64}$/.test(row.transport)) return null;
+  } else if (row.transport !== accountedStartAttribution(acquisition.attemptId, acquisition.ordinal)) return null;
+  return { kind: START };
+}
+// Shared pure recognition for retained bytes; never admission or approval authentication.
+export { validateRecord as validateAcquisitionRecord };
+
 /**
  * Whether one parsed line is an accounting record this ledger recognises.
  *
@@ -187,7 +234,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
  * `__proto__` key in the JSON cannot dress one record up as another.
  */
 function validateRecord(record) {
+  if (types.isProxy(record)) return null;
   if (record === null || typeof record !== "object" || Array.isArray(record)) return null;
+  if (Object.hasOwn(record, "acquisition")) return validateProspectiveStart(record);
   const own = (key) => Object.hasOwn(record, key);
   const type = own("type") ? record.type : null;
   // Shape and instant. "2026-99-99T99:99:99.999Z" has the right shape and is
@@ -408,10 +457,41 @@ export const { admitBoundedWatcherStart, recoverBoundedWatcherAppend, safeAcquis
  * planning convenience within this process and is documented as such where it
  * is defined.
  */
+// Installation-local attribution is accounting metadata, never acquisition authority.
+// The existing grant/reservation checks and one locked append still decide every START.
+function ownedFullLedgerSnapshot(ledgerPath, identity = null) {
+  const fd = fs.openSync(ledgerPath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const before = fs.fstatSync(fd), named = fs.lstatSync(ledgerPath);
+    const same = value => value.dev === before.dev && value.ino === before.ino && value.uid === before.uid
+      && value.mode === before.mode && value.nlink === 1;
+    if (!before.isFile() || before.nlink !== 1 || before.uid !== process.getuid() || (before.mode & 0o077)
+      || before.size > 16 * 1024 * 1024 || !same(named)
+      || identity && !same(identity)) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger identity is not stable");
+    const bytes = fs.readFileSync(fd), after = fs.fstatSync(fd);
+    if (!same(after) || !same(fs.lstatSync(ledgerPath)) || after.size !== before.size
+      || after.mtimeMs !== before.mtimeMs || bytes.length !== before.size)
+      throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger changed during read");
+    const text = bytes.toString("utf8");
+    if (!Buffer.from(text, "utf8").equals(bytes) || text && !text.endsWith("\n"))
+      throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger encoding or ending is invalid");
+    const records = text === "" ? [] : text.slice(0, -1).split("\n").map(line => {
+      let row;
+      try { row = JSON.parse(line); } catch { throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger JSON is invalid"); }
+      if (validateRecord(row) === null) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger record is invalid");
+      return row;
+    });
+    return { bytes, records, starts: records.filter(row => row.type === START).length,
+      identity: { dev: before.dev, ino: before.ino, uid: before.uid, mode: before.mode, nlink: before.nlink } };
+  } finally { fs.closeSync(fd); }
+}
+
 export function installAcquisitionAccounting({
   ledgerPath = process.env[LEDGER_ENVIRONMENT_VARIABLE],
-  campaign = "unnamed",
+  campaign = "unnamed", requireOwnedFullAttempt = false,
 } = {}) {
+  if (typeof requireOwnedFullAttempt !== "boolean")
+    throw fail("ACQUISITION_OWNED_FULL_MODE_INVALID", "owned FULL mode must be boolean");
   if (!ledgerPath) throw fail("ACQUISITION_LEDGER_UNSET", `${LEDGER_ENVIRONMENT_VARIABLE} must name the cumulative grant ledger`);
   if (typeof campaign !== "string" || campaign.length === 0) {
     throw fail("ACQUISITION_CAMPAIGN_INVALID", "campaign must be a non-empty string");
@@ -438,6 +518,12 @@ export function installAcquisitionAccounting({
       `${resolved} carries ${opening.malformed} unreadable lines; acquisition is refused`);
   }
   acquisitionCeilingsForLedger(resolved);
+  const ownedFull = requireOwnedFullAttempt ? withLedgerLock(resolved, () => {
+    const baseline = ownedFullLedgerSnapshot(resolved);
+    if (baseline.starts !== opening.starts) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "opening count changed");
+    return { phase: "UNBOUND", fullAttemptId: null, attributionId: null, appendedStarts: 0, committedBytes: baseline.bytes, baseline };
+  }) : null;
+  let restored = false;
   activeInstallation = resolved;
   let outstanding = 0;
   const realRequest = { https: https.request, http: http.request };
@@ -471,14 +557,33 @@ export function installAcquisitionAccounting({
         }
         enforceCatalogRefreshAdmission(resolved, committed, detail.host);
         admitGeneralFreshnessReservation(resolved, committed.records, campaign);
-        appendRecord(resolved, {
-          ...validatedDetail(detail, START_DETAIL_KEYS, "start detail"),
-          type: START,
-          at: new Date().toISOString(),
-          campaign,
-        });
+        const safeDetail = validatedDetail(detail, START_DETAIL_KEYS, "start detail");
+        let ordinal = null;
+        if (ownedFull) {
+          if (ownedFull.phase !== "BOUND") throw fail("ACQUISITION_OWNED_FULL_NOT_BOUND", "owned FULL is not bound or is terminal");
+          const current = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+          if (!current.bytes.equals(ownedFull.committedBytes)
+            || current.starts !== committed.starts) throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned prefix or count changed");
+          const suffix = current.records.slice(ownedFull.baseline.records.length);
+          if (suffix.length !== ownedFull.appendedStarts || suffix.some((row, index) => row.type !== START || row.campaign !== campaign
+            || row.transport !== accountedStartAttribution(ownedFull.attributionId, index + 1)))
+            throw fail("ACQUISITION_OWNED_FULL_SUFFIX_CHANGED", "every new START must belong to this FULL in order");
+          ordinal = suffix.length + 1;
+          if (ordinal > 4) throw fail("ACQUISITION_OWNED_FULL_ALLOWANCE_EXCEEDED", "owned two-source FULL is limited to four starts");
+          safeDetail.transport = accountedStartAttribution(ownedFull.attributionId, ordinal);
+        }
+        const record = { ...safeDetail, type: START, at: new Date().toISOString(), campaign };
+        appendRecord(resolved, record);
+        if (ownedFull) {
+          const expected = Buffer.concat([ownedFull.committedBytes, Buffer.from(JSON.stringify(record) + "\n")]);
+          const persisted = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+          if (!persisted.bytes.equals(expected))
+            throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned append did not preserve the committed ledger");
+          ownedFull.committedBytes = expected; ownedFull.appendedStarts = ordinal;
+        }
       });
     } catch (error) {
+      if (ownedFull && ownedFull.phase !== "CLOSED") ownedFull.phase = "REFUSED";
       throw normalizeAccountingFailure(error, "request-start accounting");
     }
   };
@@ -519,6 +624,39 @@ export function installAcquisitionAccounting({
   return Object.freeze({
     ledgerPath: resolved,
     state: () => acquisitionState(resolved),
+    ...(ownedFull ? {
+      bindOwnedFullAttempt(fullAttemptId) {
+        try {
+          if (restored || ownedFull.phase !== "UNBOUND" || typeof fullAttemptId !== "string"
+            || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(fullAttemptId))
+            throw fail("ACQUISITION_OWNED_FULL_BINDING_REFUSED", "one original FULL identity is required");
+          withLedgerLock(resolved, () => {
+            const current = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+            if (!current.bytes.equals(ownedFull.baseline.bytes))
+              throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "ledger changed before original FULL binding");
+            if (current.starts + 4 > acquisitionCeilingsForLedger(resolved).requestStarts)
+              throw fail("ACQUISITION_ALLOWANCE_UNAVAILABLE", "four owned FULL starts do not fit the existing grant");
+            ownedFull.fullAttemptId = fullAttemptId;
+            ownedFull.attributionId = fullAttemptId.slice(5).replaceAll("-", "");
+            ownedFull.phase = "BOUND";
+          });
+        } catch (error) { ownedFull.phase = "REFUSED"; throw normalizeAccountingFailure(error, "owned FULL binding"); }
+      },
+      closeOwnedFullAttempt() {
+        try {
+          if (ownedFull.phase !== "BOUND")
+            throw fail("ACQUISITION_OWNED_FULL_NOT_BOUND", "only a bound FULL can close");
+          withLedgerLock(resolved, () => {
+            const current = ownedFullLedgerSnapshot(resolved, ownedFull.baseline.identity);
+            if (!current.bytes.equals(ownedFull.committedBytes))
+              throw fail("ACQUISITION_OWNED_FULL_LEDGER_CHANGED", "owned ledger changed before terminal close");
+          });
+        } finally { ownedFull.phase = "CLOSED"; }
+      },
+      ownedFullState: () => Object.freeze({ phase: ownedFull.phase, fullAttemptId: ownedFull.fullAttemptId,
+        attributionId: ownedFull.attributionId, appendedStarts: ownedFull.appendedStarts, executionAuthority: false }),
+    } : {}),
+
     /**
      * A **process-local** planning check, and nothing more.
      *
@@ -613,6 +751,9 @@ export function installAcquisitionAccounting({
      * traffic after it is outside the grant's accounting.
      */
     restore() {
+      if (restored) return;
+      restored = true;
+      if (ownedFull) ownedFull.phase = "CLOSED";
       if (activeInstallation === null) return;
       activeInstallation = null;
       // Local plans belong to the installation that made them.
@@ -629,6 +770,145 @@ export function installAcquisitionAccounting({
 const ATTEMPT_ID = /^[a-f0-9]{32}$/u;
 const ATTRIBUTION_PREFIX = "accounted:";
 const normalizedHostname = (value) => String(value || "").trim().toLowerCase().replace(/\.$/u, "");
+
+// The optional prospective integration branch is deliberately absent from staged FULL/SCOPED.
+// Loading it asynchronously avoids the pure window parser's existing dependency on this ledger.
+const prospectiveDispatches = new WeakMap();
+const prospectiveBodies = new WeakMap();
+export function prospectiveAccountedDispatch(slot) { return prospectiveDispatches.get(slot) || null; }
+// Public mutators can only consume existing permission; they cannot mint, reopen or change it.
+export function consumeProspectiveAccountedDispatch(slot, connection = false) {
+  const dispatch = prospectiveDispatches.get(slot);
+  if (!dispatch || dispatch.closed || (connection ? !dispatch.consumed || dispatch.connections !== 0 : dispatch.consumed))
+    throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "prospective permission spent or retired");
+  prospectiveDispatches.set(slot, Object.freeze({ ...dispatch,
+    consumed: true, connections: connection ? 1 : dispatch.connections }));
+}
+const prospectiveIntegrationServices = Object.freeze({
+  withLedgerLock, readAcquisitionLedger, appendRecord, validateRecord,
+  async runAdmission(slot, dispatch, run) {
+    const { onHeaders, contextMatches, ...shape } = dispatch;
+    if (shape.profile === "registration-body") prospectiveBodies.set(slot, { onHeaders, contextMatches,
+      response: null, status: 0, location: null, complete: false, byteLength: 0, hash: crypto.createHash("sha256") });
+    prospectiveDispatches.set(slot, Object.freeze({ ...shape, hostname: new URL(dispatch.url).hostname,
+      lookup: null, closed: false, consumed: false, connections: 0 }));
+    try { return await admissionSlots.run(slot, run); }
+    finally {
+      // Keep a private tombstone: a retained async context must never become a legacy slot.
+      const current = prospectiveDispatches.get(slot);
+      prospectiveDispatches.set(slot, Object.freeze({ ...current, closed: true }));
+    }
+  },
+  registrationDns(slot, rows) {
+    const dispatch = prospectiveDispatches.get(slot), body = prospectiveBodies.get(slot);
+    if (!dispatch || dispatch.closed || dispatch.consumed || !body || body.pinned || !body.contextMatches()
+      || !Array.isArray(rows) || !rows.length || rows.some(row => !row || typeof row.address !== "string"
+        || ![4, 6].includes(row.family))) throw fail("ACQUISITION_WINDOW_REFUSED", "unissued/repeated original DNS witness");
+    const selected = [...rows].sort((a, b) => a.family - b.family || a.address.localeCompare(b.address))[0];
+    body.pinned = Object.freeze({ address: selected.address, family: selected.family });
+  },
+  registrationRequest(slot, input, options) {
+    const dispatch = prospectiveDispatches.get(slot), body = prospectiveBodies.get(slot);
+    if (!dispatch || dispatch.closed || dispatch.consumed || dispatch.profile !== "registration-body"
+      || !body || body.response || !body.contextMatches()) throw fail("ACQUISITION_WINDOW_REFUSED", "unissued body dispatch");
+    const keys = ["agent", "rejectUnauthorized", "protocol", "hostname", "port", "path", "method", "servername", "headers", "lookup", "timeout"];
+    const plain = (value, names) => !types.isProxy(value) && value && Object.getPrototypeOf(value) === Object.prototype
+      && Reflect.ownKeys(value).length === names.length && names.every(name =>
+        Object.hasOwn(Object.getOwnPropertyDescriptor(value, name) || {}, "value"));
+    const url = new URL(dispatch.url);
+    if (!plain(input, keys) || options !== undefined || input.agent !== false || input.rejectUnauthorized !== true
+      || input.protocol !== "https:" || input.hostname !== url.hostname || input.port !== 443
+      || input.path !== url.pathname + url.search || input.method !== "GET" || input.servername !== url.hostname
+      || !plain(input.headers, ["user-agent", "accept", "accept-language"])
+      || input.headers["user-agent"] !== "CatalystCash-Catalog-Control/19.1"
+      || input.headers.accept !== "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"
+      || input.headers["accept-language"] !== "en-US,en;q=0.9" || typeof input.lookup !== "function"
+      || !Number.isSafeInteger(input.timeout) || input.timeout < 1 || input.timeout > 45000)
+      throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "original whole-body options differ");
+    if (!body.pinned) throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "original DNS pin missing");
+    const matches = rows => Array.isArray(rows) && rows.length === 1 && rows[0]?.address === body.pinned.address
+      && rows[0]?.family === body.pinned.family;
+    let calls = 0, exact = false;
+    input.lookup(url.hostname, { all: true }, (error, rows) => { calls++; exact = !error && matches(rows); });
+    if (calls !== 1 || !exact) throw fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "producer lookup differs from original DNS pin");
+    // Validate every actual pin callback too; a substitute cannot change its answer after the probe.
+    const checkedLookup = (hostname, options, callback) => {
+      if (hostname !== url.hostname) return callback(fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "pin hostname differs"));
+      input.lookup(hostname, options, (error, address, family) => {
+        const valid = !error && (options?.all ? matches(address)
+          : address === body.pinned.address && family === body.pinned.family);
+        if (!valid) return callback(fail("ACQUISITION_WINDOW_TRANSPORT_REFUSED", "actual pin differs"));
+        callback(null, address, family);
+      });
+    };
+    this.bindLookup(slot, checkedLookup);
+    return { ...input, lookup: checkedLookup };
+  },
+  registrationResponse(slot, response) {
+    const dispatch = prospectiveDispatches.get(slot), body = prospectiveBodies.get(slot);
+    if (!dispatch || dispatch.closed || !dispatch.consumed || !body || body.response || !body.contextMatches())
+      throw fail("ACQUISITION_WINDOW_REFUSED", "body response is not from its dispatch");
+    body.response = response; body.status = Number(response.statusCode || 0);
+    body.location = typeof response.headers?.location === "string" ? response.headers.location : null;
+    // Persist immutable observed headers before the original producer gets the actual response.
+    body.onHeaders(Object.freeze({ status: body.status, location: body.location }));
+    response.prependListener("data", chunk => { body.byteLength += chunk.length; body.hash.update(chunk); });
+    response.once("end", () => { body.complete = true; body.sha256 = body.hash.digest("hex"); });
+  },
+  registrationBody(slot, hop) {
+    const body = prospectiveBodies.get(slot);
+    if (!body || !body.response || !body.complete || hop?.status !== body.status)
+      throw fail("ACQUISITION_WINDOW_REFUSED", "original body did not settle");
+    const redirect = [301, 302, 303, 307, 308].includes(body.status);
+    const expected = redirect && body.location ? new URL(body.location, prospectiveDispatches.get(slot).url).href : null;
+    if (hop.redirect !== expected || (!redirect && (!Buffer.isBuffer(hop.bytes)
+      || hop.bytes.length !== body.byteLength || crypto.createHash("sha256").update(hop.bytes).digest("hex") !== body.sha256)))
+      throw fail("ACQUISITION_WINDOW_REFUSED", "body/redirect differs from actual response");
+    return Object.freeze({ status: body.status, nextUrl: expected, byteLength: body.byteLength, bytesSha256: body.sha256 });
+  },
+  bindLookup(slot, lookup) {
+    const dispatch = prospectiveDispatches.get(slot);
+    if (!dispatch || dispatch.closed || dispatch.consumed || dispatch.lookup || typeof lookup !== "function") throw fail("ACQUISITION_WINDOW_REFUSED", "unissued/repeated pin");
+    prospectiveDispatches.set(slot, Object.freeze({ ...dispatch, lookup }));
+  },
+  registerScheduler() {
+    if (activeInstallation !== null || liveSchedulers.size) throw fail("ACQUISITION_SCHEDULER_ACTIVE", "another accounting owner is open");
+    const token = Symbol("prospective-integration"); liveSchedulers.add(token);
+    return () => liveSchedulers.delete(token);
+  },
+});
+export async function createProspectiveScopedCapture(input) {
+  const module = await import("./acquisition-prospective-scoped.mjs");
+  return module.createRecordedScopedCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveScopedCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-scoped.mjs");
+  return module.createTestScopedCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveFullCapture(input) {
+  const module = await import("./acquisition-prospective-full.mjs");
+  return module.createRecordedFullCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveFullCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-full.mjs");
+  return module.createTestFullCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveRegistrationCapture(input) {
+  const module = await import("./acquisition-prospective-registration.mjs");
+  return module.createRecordedRegistrationCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveRegistrationCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-registration.mjs");
+  return module.createTestRegistrationCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveIntegrationCapture(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedIntegrationCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveIntegrationCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestIntegrationCapture(prospectiveIntegrationServices, input);
+}
 
 /** The attribution a START admitted for `attemptId` carries in its `transport` field. */
 export function accountedStartAttribution(attemptId, index) {
@@ -832,4 +1112,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     // Unreadable accounting is never reported as spare allowance.
     if (state.malformedLines > 0) process.exitCode = 1;
   }
+}
+
+/** Once-only Max HEAD diagnostic. A future reviewed recorded adoption is mandatory. */
+export async function createProspectiveMaxDiagnosticCapture() {
+  if (arguments.length) throw fail("ACQUISITION_WINDOW_REFUSED", "Max diagnostic accepts no caller overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedMaxDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveMaxDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestMaxDiagnosticCapture(prospectiveIntegrationServices, input);
+}
+export async function createProspectiveAllTrailsDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("AllTrails diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedAllTrailsDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveAllTrailsDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestAllTrailsDiagnosticCapture(prospectiveIntegrationServices, input);
 }

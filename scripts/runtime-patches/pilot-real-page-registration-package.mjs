@@ -6,6 +6,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { registrationWindowTransport } from "./registration-window-transport.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PATCH = "scripts/runtime-patches/pilot-real-page-registration.patch";
 const BEFORE = "07ea47202d1290b5c7d38297e02f8c41799b00194e6befc4c11c8c8bdfc11e9a";
@@ -26,7 +28,10 @@ const INPUTS = Object.freeze([
 ]);
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
-export async function applyPilotRealPageRegistrationPatch(runtimeRoot) {
+export async function applyPilotRealPageRegistrationPatch(runtimeRoot, { registrationWindow = false } = {}) {
+  // Pin before the first mutation, including gateway chmod/apply.
+  const transportFile = path.join(runtimeRoot, "lib/secure-transport.mjs");
+  const transport = registrationWindow ? registrationWindowTransport(fs.readFileSync(transportFile)) : null;
   const gateway = path.join(runtimeRoot, "lib/proposal-gateway.mjs");
   if (sha256(fs.readFileSync(gateway)) !== BEFORE) throw new Error("REGISTRATION_GATEWAY_BEFORE_MISMATCH");
   const patch = fs.readFileSync(path.join(ROOT, PATCH));
@@ -46,6 +51,12 @@ export async function applyPilotRealPageRegistrationPatch(runtimeRoot) {
     const bytes = fs.readFileSync(path.join(ROOT, source));
     if (sha256(bytes) !== expected) throw new Error("REGISTRATION_INPUT_CHANGED:" + source);
     fs.writeFileSync(path.join(runtimeRoot, destination), bytes, { flag: "wx", mode: 0o600 });
+  }
+  if (registrationWindow) {
+    fs.chmodSync(transportFile, 0o600);
+    fs.writeFileSync(transportFile, transport);
+    fs.writeFileSync(path.join(runtimeRoot, "lib/registration-window-context.mjs"),
+      fs.readFileSync(path.join(ROOT, "scripts/runtime-patches/registration-window-context.mjs")), { flag: "wx", mode: 0o600 });
   }
   const verifierBytes = fs.readFileSync(path.join(runtimeRoot, "lib/runtime-package-integrity.mjs"));
   const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));

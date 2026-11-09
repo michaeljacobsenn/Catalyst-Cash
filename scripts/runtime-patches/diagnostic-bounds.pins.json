@@ -21,7 +21,7 @@
   },
   "lib/secure-transport.mjs": {
     "before": "25e02028ff71b2a8639de4d68a8f3c5f84d3cba9761f4d3d12359d5ba270669f",
-    "after": "3fd15e90823a5f77535b3590eced05a0aeabb6f579f14114bdd87423ff62625e"
+    "after": "f67062e4c5575f3396fafb48434bcc56890b60e6bb3f880a405254c30d385d50"
   },
   "run.mjs": {
     "before": "1339e9bd56eab05385432b9531a0aa2681e84bff2b3e3c942d344a4312e4c48f",
@@ -85,7 +85,7 @@
   },
   "test/run-capture.test.mjs": {
     "before": "8211269c7eef847e8736cd4e909c1fd56ab948129a7123df513c20650b76df1d",
-    "after": "b0ab22cc789c6757b4f2e72f6337f437b4f49672a72422fb17bc5154669bd8ae"
+    "after": "0cf1e1230a6afb32a737b091d2f21321be25db86fd75ce0a6441e20605190fe6"
   },
   "test/runtime-package-manifest.test.mjs": {
     "before": "27cc30f6668f6bc3c84707933bf6b25adec93884dead58b46a04e49243ebd065",
@@ -114,5 +114,9 @@
   "test/fixtures/native-thin-network.mjs": {
     "before": null,
     "after": "de8d270d7d77d344857ceccba53e0692268c922921889c9451b3e901ddcdf405"
+  },
+  "test/secure-transport.test.mjs": {
+    "before": "f57cb788c4c33dab97e4b6bbb18e50039a561dc6c6d3a41b64f7e428ae477ed8",
+    "after": "be302270276cc4be8505160dd1bfdadfbf8e1872e64f7ca31a0642ff1e25ae7d"
   }
 }

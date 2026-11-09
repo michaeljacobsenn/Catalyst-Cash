@@ -25,6 +25,21 @@ const ALLOWED_DISCOVERY_DRIFT_PREFIXES = Object.freeze([
 ]);
 
 export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
+  { path: "src/modules/demoReset.ts", binding: "DEMO_GUARDED_DB_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/demoReset.ts", binding: "DEMO_ONLY_FINANCIAL_CONFIG_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_PROSPECTIVE_WINDOW_DESIGN", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_FINITE_PILOT_DESIGN", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_C237_CAPACITY", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_C237_EXCLUDED_TARGETS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_INTEGRATION_SETTLED_TARGETS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_INTEGRATION_SUCCESSOR_STOP_RULE", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_MAX_DIAGNOSTIC_POLICY", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "PROGRAMME_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js", binding: "EXPECTED_KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js", binding: "KEYS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "worker/src/routes/catalogControlA6AuthorityWitnessSchema.js", binding: "REASONS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "worker/src/routes/catalogControlA6AuthorityWitness.js", binding: "LIMIT", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/catalogSigningKeys.js", binding: "PINNED_CATALOG_PUBLIC_KEYS", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/financialSafetySupportResources.js", binding: "GENERIC_US_SAFETY_COPY", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/cardIncentiveGeofenceRecommendation.ts", locator: "\"Open Catalyst Cash to review cards after merchant category evidence is verified.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },

@@ -2,16 +2,18 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
   V47_AUTHORIZED_HASH, V47_CHAIN_POLICY, V47_COMPETITOR_PACKAGING,
 } from "./catalog-census-github-closeout-authorization.mjs";
 import {
-  chainPolicyFor, DEFAULT_ARTIFACT_PATH,
-  preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration,
+  chainPolicyFor,
+  preflightExactCatalogCensusSourcePolicy, reproduceExactCatalogCensusSource,
+  runCatalogCensusRoleMigrationCheck, validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
+import { discoverSemanticTables } from "./catalog-semantic-table-registry.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -22,7 +24,7 @@ const read = relative => {
 const gitJson = relative => JSON.parse(execFileSync("git", [
   "show", V47_CHAIN_POLICY.sourceCommit + ":" + relative,
 ], { cwd: root, maxBuffer: 8 * 1024 * 1024 }));
-const candidate = read(DEFAULT_ARTIFACT_PATH).artifact;
+const candidate = read("catalog/census-role-migration-v47.1.json").artifact;
 const previous = read(V47_CHAIN_POLICY.artifactPath);
 const oldManifest = gitJson("catalog/evidence/published-factual-claims.json");
 const manifest = read("catalog/evidence/published-factual-claims.json").artifact;
@@ -39,9 +41,36 @@ const validate = artifact => validateCatalogCensusRoleMigration({
   predecessorRawBytes: previous.rawBytes, resolveChainedArtifact: read,
 });
 
+describe("isolated historical census replay", () => {
+  // Hosted Linux measured 228s with real durable TEST I/O; only the harness budget differs.
+  it("preserves pinned historical bytes after expiry while current classifications still expire", () => {
+    const future = Date.parse("2035-01-01T12:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(future);
+      const exact = reproduceExactCatalogCensusSource({ artifact: candidate, root });
+      expect(exact.error).toBeUndefined();
+      expect(sha(exact.sourceSummaryRawBytes)).toBe(candidate.sourceAttestation.sourceSummarySha256);
+      expect(sha256Canonical(exact.sourceSummary)).toBe(candidate.sourceAttestation.sourceSummaryCanonicalHash);
+      expect(Date.now()).toBe(future);
+      expect(discoverSemanticTables(root).errors.some(error => error.startsWith("SEMANTIC_EXEMPTION_EXPIRED ")))
+        .toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Reuses the exact replay cache, but independently evaluates the current
+    // target with the actual clock and every unchanged migration constraint.
+    const current = runCatalogCensusRoleMigrationCheck({ root, artifactPath: "catalog/census-role-migration-v47.1.json" });
+    expect(current.errors.some(error => error.startsWith("sourceAttestation:"))).toBe(false);
+    expect(current.errors).toContain("TARGET_SNAPSHOT_MISMATCH coverageUnitCount");
+    // The separately reviewed additive C221 target needs its own successor;
+    // historical replay must not waive that current-target obligation.
+  }, process.platform === "linux" ? 600000 : 120000);
+});
+
 describe("exact GitHub census successor", () => {
   it("preserves the complete registered chain and accounts for every endpoint", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v47.1.json");
+    expect(retainedCensusChain(root).paths).toContain("catalog/census-role-migration-v47.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V47_AUTHORIZED_HASH);
     expect(validate(candidate)).toEqual([]);
     expect(retainedCensusChain(root).errors).toEqual([]);
@@ -115,7 +144,7 @@ describe("exact GitHub census successor", () => {
   );
 
   it("refuses an unknown head and caller-substituted source policy before replay", () => {
-    const unknown = rehash({ ...candidate, migrationId: "catalog-census-role-migration-v48.1" });
+    const unknown = rehash({ ...candidate, migrationId: "catalog-census-role-migration-unregistered-TEST" });
     expect(preflightExactCatalogCensusSourcePolicy({ artifact: unknown }).ok).toBe(false);
     expect(chainPolicyFor(unknown.migrationId)).toBeNull();
     expect(preflightExactCatalogCensusSourcePolicy({

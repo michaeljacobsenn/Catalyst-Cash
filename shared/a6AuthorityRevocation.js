@@ -119,4 +119,34 @@ export async function verifySignedA6Authority(
   return authority;
 }
 
+/** Pure replay of the existing signed-control floor; callers separately authenticate genesis storage/authority. */
+export async function replayA6AuthorityControlChain({ genesis, controls, policy: policyInput,
+  now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS }) {
+  const policy = validateA6IssuancePolicy(policyInput);
+  const invalid = code => { throw new TypeError("a6_authority_chain_" + code); };
+  if (!Array.isArray(controls) || controls.length > 10000
+    || !identityTuple(genesis, a6AuthorityLifecycleId(policy), 1)) invalid("GENESIS_INVALID");
+  const revokedAuthorityIds = new Set(), successions = new Map();
+  let previousControlHash = null, active = genesis;
+  for (let index = 0; index < controls.length; index += 1) {
+    const control = controls[index];
+    await verifySignedA6AuthorityControl(control, policy, { now, pinnedKeys });
+    if (control.sequence !== index + 1 || control.previousControlHash !== previousControlHash) invalid("CHAIN_INVALID");
+    const expected = active || { authorityId: control.lifecycleId + "-e1", authorityEpoch: 1,
+      unsignedAuthorityHash: control.unsignedAuthorityHash };
+    if (control.authorityId !== expected.authorityId || control.authorityEpoch !== expected.authorityEpoch
+      || control.unsignedAuthorityHash !== expected.unsignedAuthorityHash) invalid("ACTIVE_TARGET_INVALID");
+    if (revokedAuthorityIds.has(control.authorityId)) invalid("DUPLICATE_TARGET");
+    revokedAuthorityIds.add(control.authorityId);
+    if (control.action === "SUPERSEDE") {
+      successions.set(control.authorityId, control.successor.authorityId); active = control.successor;
+    } else {
+      active = null; if (index !== controls.length - 1) invalid("TERMINAL_REVOCATION_NOT_LAST");
+    }
+    previousControlHash = await a6AuthorityControlHash(control);
+  }
+  return Object.freeze({ sequence: controls.length, controlHash: previousControlHash,
+    active, revokedAuthorityIds, successions });
+}
+
 export const a6AuthorityRevocationInternals = Object.freeze({ CONTROL_KEYS, identityTuple });

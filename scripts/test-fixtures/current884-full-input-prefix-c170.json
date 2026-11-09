@@ -1,0 +1,584 @@
+{
+  "schemaVersion": 1,
+  "type": "C170_REJECTED_TEST_PREFIX_DIAGNOSTIC_PROJECTION_ONLY",
+  "origin": {
+    "sourceHead": "0b33fd8a48b0c6f8471edb2ed6975e0adeeadbf0",
+    "rawPrivateFrameSha256": "01a7d2cddb33c4915db31cf598ae6bcb3f2d9351c4dd572299089d0743964956",
+    "originalInputTraceSha256": "ac19a981e971fe6a0fe0c2ef3da3396fc800065edfe7ca44bf8e7fb938654cc4",
+    "captureAt": "2026-10-23T23:30:07.820Z",
+    "qualifying": false,
+    "description": "Original37inputeventsunchanged. Methodtraceprojectionkeepsindex/method/completed andonlyrecordObservation sourceassociation;otherarguments/returns/clocks/UUIDsomitted. No releasedlockcapability,nonce,presence/key/contextorgrantbytes. Testsreplaymechanicsonly."
+  },
+  "inputTrace": [
+    {
+      "index": 0,
+      "methodCount": 0,
+      "attemptId": null,
+      "afterAck": false,
+      "kind": "run-start-clock",
+      "value": 1792798206995
+    },
+    {
+      "index": 1,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "admission-journal-prewrite",
+      "value": {
+        "namespace": "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-l59SUw/option-b-native-proof-s6c543/state/artifacts/inflight/full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "kind": "FULL",
+        "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "eventType": "LIMITS",
+        "id": null,
+        "sourceId": null,
+        "url": null,
+        "at": "2026-10-23T23:30:07.162Z"
+      }
+    },
+    {
+      "index": 2,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-created",
+      "value": {
+        "minimumDelayMs": 2000,
+        "maximumDelayMs": 2000,
+        "maximumCooldownMs": 60000
+      }
+    },
+    {
+      "index": 3,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-request",
+      "value": {
+        "requestId": 1,
+        "hostname": "www.onepay.com",
+        "key": "www.onepay.com",
+        "deadlineAt": 1792798252168
+      }
+    },
+    {
+      "index": 4,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-queue-installed",
+      "value": {
+        "requestId": 1,
+        "key": "www.onepay.com"
+      }
+    },
+    {
+      "index": 5,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-request",
+      "value": {
+        "requestId": 2,
+        "hostname": "www.paypal.com",
+        "key": "www.paypal.com",
+        "deadlineAt": 1792798252168
+      }
+    },
+    {
+      "index": 6,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-queue-installed",
+      "value": {
+        "requestId": 2,
+        "key": "www.paypal.com"
+      }
+    },
+    {
+      "index": 7,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-admitted",
+      "value": {
+        "requestId": 1,
+        "key": "www.onepay.com"
+      }
+    },
+    {
+      "index": 8,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-random",
+      "value": {
+        "requestId": 1,
+        "value": 0
+      }
+    },
+    {
+      "index": 9,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 1,
+        "phase": "LOOP",
+        "loop": 1,
+        "wall": 1792798207168,
+        "elapsed": 5135.484375
+      }
+    },
+    {
+      "index": 10,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 1,
+        "phase": "BEFORE_OPERATION",
+        "loop": 1,
+        "wall": 1792798207168,
+        "elapsed": 5135.515459
+      }
+    },
+    {
+      "index": 11,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-operation-enter",
+      "value": {
+        "requestId": 1,
+        "key": "www.onepay.com"
+      }
+    },
+    {
+      "index": 12,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "admission-journal-prewrite",
+      "value": {
+        "namespace": "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-l59SUw/option-b-native-proof-s6c543/state/artifacts/inflight/full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "kind": "FULL",
+        "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "eventType": "STARTED",
+        "id": 1,
+        "sourceId": "pilot-registration:2200754bef192dfaaeed8c4d23df94c195023402128d7c1a",
+        "url": "https://www.onepay.com/credit-card",
+        "at": "2026-10-23T23:30:07.169Z"
+      }
+    },
+    {
+      "index": 13,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "admission-journal-prewrite",
+      "value": {
+        "namespace": "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-l59SUw/option-b-native-proof-s6c543/state/artifacts/inflight/full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "kind": "FULL",
+        "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "eventType": "SETTLED",
+        "id": 1,
+        "sourceId": "pilot-registration:2200754bef192dfaaeed8c4d23df94c195023402128d7c1a",
+        "url": "https://www.onepay.com/credit-card",
+        "at": "2026-10-23T23:30:07.185Z"
+      }
+    },
+    {
+      "index": 14,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-operation-settled",
+      "value": {
+        "requestId": 1,
+        "status": "FULFILLED"
+      }
+    },
+    {
+      "index": 15,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 1,
+        "phase": "COMPLETION",
+        "loop": 1,
+        "wall": 1792798207188,
+        "elapsed": 5155.489625
+      }
+    },
+    {
+      "index": 16,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-completion-updated",
+      "value": {
+        "requestId": 1,
+        "key": "www.onepay.com"
+      }
+    },
+    {
+      "index": 17,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-released",
+      "value": {
+        "requestId": 1,
+        "key": "www.onepay.com"
+      }
+    },
+    {
+      "index": 18,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-cleanup",
+      "value": {
+        "requestId": 1,
+        "key": "www.onepay.com",
+        "activeHostQueues": 1
+      }
+    },
+    {
+      "index": 19,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-admitted",
+      "value": {
+        "requestId": 2,
+        "key": "www.paypal.com"
+      }
+    },
+    {
+      "index": 20,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-random",
+      "value": {
+        "requestId": 2,
+        "value": 0
+      }
+    },
+    {
+      "index": 21,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 2,
+        "phase": "LOOP",
+        "loop": 1,
+        "wall": 1792798207189,
+        "elapsed": 5155.714292
+      }
+    },
+    {
+      "index": 22,
+      "methodCount": 3,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-wait-enter",
+      "value": {
+        "requestId": 2,
+        "remaining": 499.7753330000005
+      }
+    },
+    {
+      "index": 23,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-wait-settled",
+      "value": {
+        "requestId": 2,
+        "status": "FULFILLED"
+      }
+    },
+    {
+      "index": 24,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 2,
+        "phase": "LOOP",
+        "loop": 2,
+        "wall": 1792798207691,
+        "elapsed": 5657.903542
+      }
+    },
+    {
+      "index": 25,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 2,
+        "phase": "BEFORE_OPERATION",
+        "loop": 2,
+        "wall": 1792798207691,
+        "elapsed": 5657.963292
+      }
+    },
+    {
+      "index": 26,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-operation-enter",
+      "value": {
+        "requestId": 2,
+        "key": "www.paypal.com"
+      }
+    },
+    {
+      "index": 27,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "admission-journal-prewrite",
+      "value": {
+        "namespace": "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-l59SUw/option-b-native-proof-s6c543/state/artifacts/inflight/full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "kind": "FULL",
+        "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "eventType": "STARTED",
+        "id": 2,
+        "sourceId": "pilot-registration:74631107db9a215c06571c19bfdb91addb1cf77fbd2c695e",
+        "url": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+        "at": "2026-10-23T23:30:07.692Z"
+      }
+    },
+    {
+      "index": 28,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "admission-journal-prewrite",
+      "value": {
+        "namespace": "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-l59SUw/option-b-native-proof-s6c543/state/artifacts/inflight/full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "kind": "FULL",
+        "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+        "eventType": "SETTLED",
+        "id": 2,
+        "sourceId": "pilot-registration:74631107db9a215c06571c19bfdb91addb1cf77fbd2c695e",
+        "url": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+        "at": "2026-10-23T23:30:07.715Z"
+      }
+    },
+    {
+      "index": 29,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-operation-settled",
+      "value": {
+        "requestId": 2,
+        "status": "FULFILLED"
+      }
+    },
+    {
+      "index": 30,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-times",
+      "value": {
+        "requestId": 2,
+        "phase": "COMPLETION",
+        "loop": 2,
+        "wall": 1792798207719,
+        "elapsed": 5686.533292
+      }
+    },
+    {
+      "index": 31,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-completion-updated",
+      "value": {
+        "requestId": 2,
+        "key": "www.paypal.com"
+      }
+    },
+    {
+      "index": 32,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-released",
+      "value": {
+        "requestId": 2,
+        "key": "www.paypal.com"
+      }
+    },
+    {
+      "index": 33,
+      "methodCount": 4,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-cleanup",
+      "value": {
+        "requestId": 2,
+        "key": "www.paypal.com",
+        "activeHostQueues": 0
+      }
+    },
+    {
+      "index": 34,
+      "methodCount": 5,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "cache-persist-clock",
+      "value": 1792798207768
+    },
+    {
+      "index": 35,
+      "methodCount": 5,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-stats-begin",
+      "value": null
+    },
+    {
+      "index": 36,
+      "methodCount": 5,
+      "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+      "afterAck": false,
+      "kind": "scheduler-stats-result",
+      "value": {
+        "requests": 2,
+        "waitCount": 1,
+        "totalWaitMs": 499.7753330000005,
+        "cooldownDeferrals": 0,
+        "cooldownWaits": 0,
+        "totalCooldownWaitMs": 0,
+        "maximumObservedCooldownMs": 0,
+        "activeHostQueues": 0,
+        "activeHostCooldowns": 0
+      }
+    }
+  ],
+  "trace": [
+    {
+      "index": 0,
+      "method": "acquire",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 1,
+      "method": "beginAttempt",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 2,
+      "method": "begin",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 3,
+      "method": "recordObservation",
+      "completed": true,
+      "arguments": [
+        null,
+        {
+          "sourceId": "pilot-registration:2200754bef192dfaaeed8c4d23df94c195023402128d7c1a"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "method": "recordObservation",
+      "completed": true,
+      "arguments": [
+        null,
+        {
+          "sourceId": "pilot-registration:74631107db9a215c06571c19bfdb91addb1cf77fbd2c695e"
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "method": "writeArtifact",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 6,
+      "method": "recordArtifact",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 7,
+      "method": "recordSurfaceCheckpoint",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 8,
+      "method": "writeArtifact",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 9,
+      "method": "recordArtifact",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 10,
+      "method": "recordSurfaceCheckpoint",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 11,
+      "method": "writeArtifact",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 12,
+      "method": "recordArtifact",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 13,
+      "method": "recordCensus",
+      "completed": true,
+      "arguments": []
+    },
+    {
+      "index": 14,
+      "method": "retentionPins",
+      "completed": true,
+      "arguments": []
+    }
+  ],
+  "attemptId": "full-d9aa21f5-9fcc-4367-bb74-692fb0492d49",
+  "stateRoot": "/private/var/folders/nd/tmqtrvx55mzcf7qdk9th9q100000gn/T/bounded-offline-current884-l59SUw/option-b-native-proof-s6c543/state",
+  "executionAuthority": false,
+  "captureAllowed": false,
+  "counted": false
+}

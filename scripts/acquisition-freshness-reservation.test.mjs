@@ -38,7 +38,8 @@ function disposable(extraRows = [], mode = "partition") {
   for (const file of ["scripts/acquisition-grant-ledger.mjs", "scripts/a6-bounded-watcher-admission.mjs",
     "scripts/acquisition-freshness-reservation.mjs", "scripts/acquisition-approved-extension.mjs",
     "scripts/catalog-refresh-grant-policy.mjs",
-    "shared/a6FreshnessCapacity.js", "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js"]) {
+    "shared/a6FreshnessCapacity.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js",
+    "shared/a6PilotAllocation.js", "shared/a6PilotScopes.js"]) {
     let text = fs.readFileSync(new URL("../" + file, import.meta.url), "utf8");
     if (file === "shared/a6FreshnessCapacity.js") text = text.replace(JSON.stringify(capacity, null, 2), JSON.stringify(binding, null, 2));
     if (file === "scripts/acquisition-approved-extension.mjs") {
@@ -77,6 +78,8 @@ async function child(f, mode = "transport", campaign = "other", now = new Date(D
 }
 
 describe("shared103 reservation through durable admission", () => {
+  // Hosted macOS run 38140780957 timed out both real child-process races at 5 seconds.
+  // This is an execution budget; the one-admitted/one-refused and exact-byte assertions remain unchanged.
   it.each(["transport", "scheduler"])("serializes competing %s processes at the partition boundary", async mode => {
     const f = disposable(Array.from({ length: 276 }, () => row()));
     const before = fs.readFileSync(f.ledger);
@@ -85,7 +88,7 @@ describe("shared103 reservation through durable admission", () => {
     const after = fs.readFileSync(f.ledger);
     expect(after.subarray(0, before.length).equals(before)).toBe(true);
     expect(after.toString().trim().split("\n")).toHaveLength(1147);
-  });
+  }, 30_000);
   it.each(["transport", "scheduler"])("preserves the stricter913 operational boundary under racing %s admissions", async mode => {
     const f = disposable(Array.from({length:42},()=>row("other",{host:"synthetic.invalid"})),"combined");
     const before=fs.readFileSync(f.ledger);const outcomes=await Promise.all([child(f,mode),child(f,mode)]);

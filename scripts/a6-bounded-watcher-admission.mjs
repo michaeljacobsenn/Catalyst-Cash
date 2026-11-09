@@ -7,6 +7,8 @@ import { APPROVED_ACQUISITION_LEDGER, grantLapseWitnessFileFor, resolveApprovedL
 import { admitA6PilotStart } from "../shared/a6PilotAllocation.js";
 import { a6PilotScope, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 
+import { admitFreshnessReservation, resolveFreshnessLedgerGrant } from "./acquisition-freshness-reservation.mjs";
+
 const PILOT_PREFIX = "approved-option-b-supervised-pilot-20260912-group-";
 const PILOT_BASELINE_HASH = "7595f1ca65b4f5dbbc4b2576e4810d4e0146f2b634264f5e70f1471efcf87525";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -55,7 +57,9 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
       // signed allocation says. The allocation pins a ceiling at issuance; the grant can lapse
       // after it, and a lapsed grant must close scoped admission exactly as it closes transport
       // admission. Before this, the scoped path never asked which grant was in force at all.
-      const grant = resolveGrant(bytes, { lapseWitnessFile: grantLapseWitnessFileFor(resolved) });
+      const grant = allocation?.schemaVersion === 3
+        ? resolveFreshnessLedgerGrant(bytes, { ledgerPath: resolved })
+        : resolveGrant(bytes, { lapseWitnessFile: grantLapseWitnessFileFor(resolved) });
       if (committed.starts >= grant.ceilings.requestStarts) {
         throw fail("ACQUISITION_CEILING_REACHED", `grant ${grant.grantId} ceiling of ${grant.ceilings.requestStarts} request starts is exhausted`);
       }
@@ -78,6 +82,8 @@ export function createBoundedWatcherAdmission({ canonicalLedgerPath, withLedgerL
         if (pilot.length >= 5 * pilotScope.recordIds.length) throw fail("ACQUISITION_PILOT_CEILING_REACHED", "pilot starts exhausted");
         if (groupStarts >= 5) throw fail("ACQUISITION_SOURCE_CEILING_REACHED", "source cumulative five starts exhausted");
       }
+      admitFreshnessReservation({ ledgerPath: resolved, bytes, records: committed.records, campaign,
+        programme: allocation?.schemaVersion === 3 ? { allocation, scope, groupIndex, request, qualification } : null });
       const bindingBytes = Buffer.from(JSON.stringify(request));
       const record = { type: startType, at: new Date().toISOString(), campaign,
         host: new URL(request.url).hostname, transport: "watcher-pinned-https:" + digest(bindingBytes) };

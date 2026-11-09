@@ -1,4 +1,5 @@
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
 
 const HASH = /^[a-f0-9]{64}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -22,12 +23,10 @@ export function validateBoundedPilotManifest(manifest, expectedDigest, expectedS
   if (!COMMIT.test(String(expectedSnapshot || "")) || manifest.applicationSnapshotCommit !== expectedSnapshot) {
     fail("application snapshot is not the governed snapshot");
   }
-  if (manifest.type !== "option-b-supervised-pilot-package" || manifest.schemaVersion !== 1) fail("manifest type is unsupported");
+  if (manifest.type !== "option-b-supervised-pilot-package" || ![1, 2].includes(manifest.schemaVersion)) fail("manifest type is unsupported");
   const policy = plain(manifest.policy, "manifest policy");
-  if (policy.globalRecordDenominator !== 339 || policy.currentEligibleRecordCount !== 0
-    || policy.currentUnavailableRecordCount !== 339 || policy.rotatingDemonstration !== "WITHHELD") {
-    fail("manifest policy is not the closed 339-record state");
-  }
+  try { pilotInventoryContract(manifest); }
+  catch (error) { fail(String(error.message)); }
   if (manifest.operationallyReady !== false) fail("pilot must remain inactive");
   if (!Array.isArray(manifest.selectedRecords) || !Array.isArray(manifest.sourceGroups)
     || manifest.selectedRecords.length !== policy.selectedTargetCount

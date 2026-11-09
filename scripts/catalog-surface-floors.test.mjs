@@ -117,6 +117,14 @@ describe("catalog surface inventory floors", () => {
     );
   });
 
+  it("keeps the committed reachability floor bound to the real census", () => {
+    const checked = runSurfaceInventoryFloorCheck({ root: ROOT });
+    expect(checked.ok, checked.errors.join("\n")).toBe(true);
+    expect(checked.summary.inventoryComponents.map(component => component.path).sort((left, right) => left.localeCompare(right)))
+      .toEqual(checked.baseline.reachability.paths);
+    expect(checked.summary.reachabilityHash).toBe(checked.baseline.reachability.acceptedPathHash);
+  }, 120_000);
+
   it("keeps replicas of asset or derived state out of fact counts and rejects chained replicas", () => {
     const root = temporaryRoot();
     const sourcePath = "src/modules/replicaCatalog.js";

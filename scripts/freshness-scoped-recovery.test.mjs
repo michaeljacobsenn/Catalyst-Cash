@@ -6,15 +6,29 @@ import { spawnSync } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
 import { initializeCalendar } from "./freshness-calendar-owner.mjs";
 import { initializeScopedOccurrenceState, reconcileScopedOccurrence, recoverInterruptedScopedOccurrence, runScopedOccurrence, scopedOccurrenceStatus } from "./freshness-scoped-occurrence.mjs";
+import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 
 const roots = [], now = "2026-09-20T13:05:00.000Z", owner = "recovery-owner";
 const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
-function fixture() {
+function fixture(current = false) {
+  const cohort = [...A6_PILOT_SCOPES[current ? "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" : "EXACT_TEN_RECORD_CAPTURE"].recordIds];
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "scoped-recovery-"))); roots.push(root);
   initializeCalendar(root, { owner, now: "2026-09-20T12:00:00.000Z" }); initializeScopedOccurrenceState(root, { owner, now });
   const allocation = { schemaVersion: 2, type: "a6-pilot-start-allocation", allocationId: "allocation", appSnapshotCommit: "a".repeat(40), manifestDigest: "b".repeat(64), runtimeRootHash: "c".repeat(64), selectionHash: "d".repeat(64), sourceGroupsHash: "e".repeat(64), releaseBindingHash: "f".repeat(64), ledgerPath: path.join(root, "ledger.jsonl"), ledgerPrefixSha256: "1".repeat(64), ledgerPrefixRecords: 431, ledgerPrefixStarts: 431, globalConsumedStarts: 431, pilotConsumedStarts: 1, groupConsumedStarts: [1, ...Array(9).fill(0)], futurePilotStarts: 50, futureGroupStarts: Array(10).fill(5), choiceARemainingStarts: 88, reserveStarts: 31, globalCeiling: 600 };
-  return { root, owner, epoch: 1, now, assignment: { selectionHash: allocation.selectionHash, stageRoot: root, cohort }, authority: { ...allocation, allocation, id: "authority", epoch: 1, validFrom: "2026-09-20T12:00:00.000Z", validUntil: "2026-09-20T14:00:00.000Z", cohortHash: crypto.createHash("sha256").update(JSON.stringify([...cohort].sort())).digest("hex") } };
+  const input = { root, owner, epoch: 1, now, assignment: { selectionHash: allocation.selectionHash, stageRoot: root, cohort }, authority: { ...allocation, allocation, id: "authority", epoch: 1, validFrom: "2026-09-20T12:00:00.000Z", validUntil: "2026-09-20T14:00:00.000Z", cohortHash: crypto.createHash("sha256").update(JSON.stringify([...cohort].sort())).digest("hex") } };
+  if (current) {
+    input.authority.allocation.groupConsumedStarts = [1, 0];
+    input.authority.allocation.futureGroupStarts = [25, 25];
+    input.admissionAuthorityHash = "2".repeat(64);
+    input.authorityEvidence = { admissionCanonicalHash: input.admissionAuthorityHash,
+      executionCanonicalHash: input.admissionAuthorityHash, executionBytesHash: "3".repeat(64) };
+    input.assignment.inventoryBinding = { recordInventory: { ...CURRENT_REWARDS_RECORD_INVENTORY },
+      manifestDigest: input.authority.manifestDigest, appSnapshotCommit: input.authority.appSnapshotCommit,
+      selectionHash: input.assignment.selectionHash, authorityId: input.authority.id, authorityEpoch: input.authority.epoch,
+      authorityHash: input.admissionAuthorityHash, cohortHash: input.authority.cohortHash };
+  }
+  return input;
 }
 function execution(code) { return { code, outcomes: cohort.map(recordId => ({ recordId, status: "debt", reasons: ["FIXTURE_DEBT"], evidenceHash: "e".repeat(64) })) }; }
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -131,4 +145,50 @@ it("lets a refusal narrow the failed lane, but never present a thrown run as ful
   const malformed = new Error("SCOPED_EXECUTOR_ERROR"); malformed.lanes = { liveness: "completed" };
   await runScopedOccurrence({ ...partial, execute: async () => { throw malformed; }, report: partialReport });
   expect(partialReport.mock.calls[0][0]).toMatchObject({ liveness: { status: "failed" }, compilation: { status: "unavailable" } });
+});
+
+it("persists current341 at claim-time through real interruption, REPORT_PENDING and reconciliation", async () => {
+  const input = fixture(true), binding = structuredClone(input.assignment.inventoryBinding);
+  const module = new URL("./freshness-scoped-occurrence.mjs", import.meta.url).href;
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e",
+    `import { runScopedOccurrence } from ${JSON.stringify(module)}; await runScopedOccurrence({ ...${JSON.stringify(input)},
+      execute: async () => process.exit(74), report: async () => { throw new Error("unreachable"); } });`],
+    { encoding: "utf8", timeout: 10000 });
+  expect(child.status, child.stderr).toBe(74);
+  const claimed = scopedOccurrenceStatus(input.root).rows[0];
+  expect(claimed.inventoryBinding).toEqual(binding);
+  expect(claimed.report).toBeUndefined();
+  await expect(recoverInterruptedScopedOccurrence({ ...input, occurrence: claimed.id,
+    report: async () => { throw new Error("ack_lost"); } })).resolves.toMatchObject({ status: "REPORT_PENDING" });
+  const pending = scopedOccurrenceStatus(input.root).rows[0];
+  expect(pending.report.payload).toMatchObject({ denominator: 341, inventoryBinding: binding,
+    authorityEvidence: { attemptId: null, admissionCanonicalHash: binding.authorityHash } });
+  const report = vi.fn(async payload => expect(payload).toEqual(pending.report.payload));
+  await expect(reconcileScopedOccurrence({ ...input, occurrence: claimed.id, report,
+    status: async () => ({ report: null }) })).resolves.toMatchObject({ status: "FAILED", reconciled: true });
+  expect(report).toHaveBeenCalledOnce();
+  expect(scopedOccurrenceStatus(input.root).rows[0].inventoryBinding).toEqual(binding);
+  const execute = vi.fn();
+  await expect(runScopedOccurrence({ ...input, execute, report })).resolves.toMatchObject({ status: "FAILED", dispatched: 0 });
+  expect(execute).not.toHaveBeenCalled();
+});
+it.each(["manifestDigest", "appSnapshotCommit", "authorityHash", "recordInventory"])(
+  "refuses mutated current341 assignment before durable claim: %s", async field => {
+    const input = fixture(true), execute = vi.fn(), report = vi.fn();
+    if (field === "recordInventory") input.assignment.inventoryBinding.recordInventory.recordDenominator = 339;
+    else input.assignment.inventoryBinding[field] = field === "appSnapshotCommit" ? "0".repeat(40) : "0".repeat(64);
+    await expect(runScopedOccurrence({ ...input, execute, report })).rejects.toThrow("SCOPED_INVENTORY_BINDING_REQUIRED");
+    expect(execute).not.toHaveBeenCalled();
+    expect(scopedOccurrenceStatus(input.root).rows).toEqual([]);
+  });
+
+it("reports the validated claim-time341binding despite mutation of the caller assignment", async () => {
+  const input = fixture(true), original = structuredClone(input.assignment.inventoryBinding);
+  const report = vi.fn(async () => {});
+  await expect(runScopedOccurrence({ ...input, report, execute: async () => {
+    input.assignment.inventoryBinding.manifestDigest = "0".repeat(64);
+    throw new Error("SCOPED_EXECUTION_INTERRUPTED");
+  } })).resolves.toMatchObject({ status: "FAILED" });
+  expect(report.mock.calls[0][0].inventoryBinding).toEqual(original);
+  expect(scopedOccurrenceStatus(input.root).rows[0].inventoryBinding).toEqual(original);
 });

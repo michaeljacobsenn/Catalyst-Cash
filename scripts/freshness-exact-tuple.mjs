@@ -17,16 +17,25 @@ const REQUIRED = [
   "scripts/freshness-state-locks.mjs", "scripts/freshness-budget-ledger.mjs",
   "scripts/freshness-incident-completion.mjs", "scripts/freshness-repair-packet.mjs",
   "scripts/freshness-exact-tuple.mjs", "scripts/freshness-maintenance-bridge.mjs",
-  "scripts/run-bounded-governed-tests.mjs", "scripts/disposable-governed-tuple.mjs",
+  "scripts/freshness-counted-inventory.mjs", "scripts/freshness-current341-preparation-consumption.mjs",
+  "scripts/run-bounded-governed-tests.mjs", "scripts/disposable-governed-tuple.mjs", "scripts/executable-runtime-inputs.mjs",
   "scripts/option-b-protected-selection.mjs", "scripts/option-b-installation-contract.mjs",
   "scripts/native-reviewed-candidate-custody.mjs", "scripts/catalog-maintenance-adapter-contracts.mjs",
   "scripts/prepare-freshness-runtime.mjs", "scripts/runtime-patches/diagnostic-bounds.patch",
   "scripts/runtime-patches/diagnostic-bounds.pins.json", "scripts/runtime-patches/bounded-pilot.patch",
   "scripts/runtime-patches/bounded-executable.patch", "package.json", "package-lock.json",
-  "shared/a6PilotScopes.js",
+  "shared/a6PilotScopes.js", "shared/a6PilotInventory.js", "shared/rewardsRecordInventoryContracts.js",
+  "shared/a6ScopedInventoryBinding.js", "shared/catalogValueHash.js", "shared/catalogEnvelopeSignature.js",
 ];
 function fail(code) { throw new Error(`exact tuple: ${code}`); }
-function git(root, args) { return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim(); }
+// Git configuration is outside the sealed source tree; parent authentication must not execute its hooks.
+function git(root, args) {
+  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME, LANG: "C", LC_ALL: "C",
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1",
+    GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", GIT_NO_REPLACE_OBJECTS: "1" };
+  return execFileSync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
+    { cwd: root, env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).trim();
+}
 function filesAt(root, commit) {
   const entries = git(root, ["ls-tree", "-rz", "--full-tree", commit]).split("\0").filter(Boolean);
   return Object.fromEntries(entries.map((entry) => {
@@ -38,16 +47,19 @@ function filesAt(root, commit) {
 }
 export function captureExactInputs(root, commit, { generated = false } = {}) {
   if (!/^[a-f0-9]{40}$/.test(commit) || fs.realpathSync(root) !== path.resolve(root) || git(root, ["rev-parse", "HEAD"]) !== commit) fail("EXACT_COMMIT_REQUIRED");
-  if (git(root, ["diff", "HEAD", "--name-only"])) fail("TRACKED_INPUT_DRIFT");
+  // Index comparison reads stored objects only; worktree diff can execute unsealed clean/process filters.
+  if (git(root, ["diff", "--cached", "--no-ext-diff", "--no-textconv", "HEAD", "--name-only"])) fail("TRACKED_INPUT_DRIFT");
   const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
   if (untracked.some((name) => !generated || !GENERATED.has(name))) fail("UNTRACKED_INPUT");
   const tree = filesAt(root, commit);
   const files = Object.fromEntries(Object.entries(tree).map(([name, { mode, object }]) => {
-    const file = path.join(root, name), stat = fs.lstatSync(file);
+    const file = path.join(root, name), stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) fail("TRACKED_INPUT_DRIFT");
     if (!stat.isFile() || stat.isSymbolicLink() || fs.realpathSync(file) !== file) fail("UNSAFE_INPUT");
+    if (Boolean(stat.mode & 0o100) !== (mode === "100755")) fail("TRACKED_INPUT_DRIFT");
     const bytes = fs.readFileSync(file);
     const blob = crypto.createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
-    if (blob !== object) fail("INPUT_BYTES_DRIFT");
+    if (blob !== object) fail("TRACKED_INPUT_DRIFT");
     return [name, { mode, sha256: sha256Bytes(bytes) }];
   }));
   const body = { commit, tree: git(root, ["rev-parse", `${commit}^{tree}`]), files };

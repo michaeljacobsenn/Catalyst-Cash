@@ -61,7 +61,18 @@ it("prepares through the real CLI without personal paths and exports identical i
     // Reproduced twice with the reservation/capacity and catalog admission policy dependencies.
     // Adding the byte-identical policy changes only that module and the runtime manifest.
     // Defaulted admission resolver only; twice reproduced, predecessor authority is test-only.
-    outputRootHash: "8acd7d9ef9fdeb663ed4ca1522713fd5ec7811871c3614bf7ff9d8b939f8c9d5",
+    // Versioned inventory admission: reproduced twice; only the bounded child reader,
+    // two inventory modules and their package-manifest entries change. Production selector pins stay unchanged.
+    // Direct inventory constants retain the original protocol identities without a collection wrapper.
+    // Reproduced twice; only the two inventory modules and their manifest entries differ from 74347e8a….
+    // Recovered reviewed capacity/allocation admission: only the two corresponding runtime modules
+    // and their manifest entries differ from the retained63958 tree; inactive CLI output is reverified.
+    // Global500ms pacing: original reconstruction changes only secure transport, its tests,
+    // the existing run-argument fixture correction and their package-manifest entries.
+    // Current runtime layers match full-window-run.pins.json inputRootHash;
+    // retain the exact exported inventory comparisons below.
+    // C239 accepted current input derives44af from the same immutable inventory; native transforms unchanged.
+    outputRootHash: "44af9cae37b602ded0f94204d31e2585e588e7c3304c9ee274634fd210a5aafd",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

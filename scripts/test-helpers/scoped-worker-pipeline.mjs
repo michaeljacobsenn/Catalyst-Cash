@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { handleCatalogControlRoute } from "../../worker/src/routes/catalogControlRoutes.js";
 import { monitorScopedOccurrences } from "../../worker/src/routes/catalogControlScopedOccurrence.js";
@@ -12,14 +13,35 @@ const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 
 // Construct before admission. This adapter never creates a claim, runs execution,
 // or rewrites a compiler capability; reportScoped receives the real projection.
-export function createScopedWorkerPipeline({ context, authority, pilot }) {
+export function createScopedWorkerPipeline({ context, authority, pilot, inventoryBinding = null, databaseRoot = null }) {
   const cohort = pilot.selectedRecords.map(row => row.recordId).sort();
   const date = context.occurrence.slice(6);
   const identity = digest(JSON.stringify([authority.authorityId, authority.authorityEpoch, context.selectionHash, context.cohortHash]));
   const standing = { assignmentIdentity: identity, authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch,
-    cohort, cohortHash: context.cohortHash, denominator: 339, owner: context.owner, selectionHash: context.selectionHash,
+    cohort, cohortHash: context.cohortHash, denominator: inventoryBinding ? 341 : 339,
+    ...(inventoryBinding ? { inventoryBinding: structuredClone(inventoryBinding) } : {}), owner: context.owner, selectionHash: context.selectionHash,
     timeZone: "America/New_York", windowStart: date, windowEnd: date };
-  const database = new DatabaseSync(":memory:");
+  let databaseFile = null, databaseIdentity = null;
+  if (databaseRoot !== null) {
+    const info = fs.lstatSync(databaseRoot);
+    if (fs.realpathSync(databaseRoot) !== databaseRoot || !info.isDirectory() || info.uid !== process.getuid()
+      || (info.mode & 0o077) || !databaseRoot.startsWith(fs.realpathSync(process.env.TMPDIR) + path.sep)
+      || !path.basename(databaseRoot).startsWith("bounded-offline-current884-")) throw new Error("SCOPED_WORKER_PRIVATE_ROOT_REQUIRED");
+    databaseFile = path.join(databaseRoot, "scoped-worker-test.sqlite");
+    const fd = fs.openSync(databaseFile, "wx", 0o600);
+    try { const { dev, ino, uid } = fs.fstatSync(fd); databaseIdentity = { dev, ino, uid }; }
+    finally { fs.closeSync(fd); }
+  }
+  const verifyDatabaseFile = () => {
+    const info = fs.lstatSync(databaseFile);
+    if (!info.isFile() || info.isSymbolicLink() || fs.realpathSync(databaseFile) !== databaseFile
+      || info.nlink !== 1 || (info.mode & 0o077)
+      || ["dev", "ino", "uid"].some(key => info[key] !== databaseIdentity[key]))
+      throw new Error("SCOPED_WORKER_DATABASE_IDENTITY_CHANGED");
+  };
+  if (databaseFile) verifyDatabaseFile();
+  let closed = false;
+  const database = new DatabaseSync(databaseFile || ":memory:");
   for (const name of ["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql",
     "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
     database.exec(fs.readFileSync(new URL(`../../worker/migrations/${name}`, import.meta.url), "utf8"));
@@ -86,7 +108,8 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
       assert.equal(submitted.selectionHash, claim.selectionHash);
       assert.deepEqual(submitted.authority, { id: claim.authority.id, epoch: claim.authority.epoch, cohortHash: claim.authority.cohortHash });
       assert.deepEqual(JSON.parse(stored.report.payload_json), submitted);
-      assert.equal(submitted.denominator, 339);
+      assert.equal(submitted.denominator, standing.denominator);
+      if (inventoryBinding) assert.deepEqual(submitted.inventoryBinding, inventoryBinding);
       assert.equal(submitted.outcomes.filter(row => row.status === "eligible").length, compiled.accounting.eligibleRecordCount);
       assert.equal(submitted.outcomes.length, pilot.selectedRecords.length);
       assert.equal(stored.incident.status, "LATE_COMPLETED");
@@ -99,6 +122,20 @@ export function createScopedWorkerPipeline({ context, authority, pilot }) {
       assert.equal(requests[0].headers["Idempotency-Key"], persisted.idempotency_key);
       assert.equal(persisted.provider_id, "fixture-provider-id");
     },
-    close: () => database.close(),
+    durableReopen() {
+      assert.ok(databaseFile, "file-backed TEST store required for durable witness");
+      const expected = snapshot();
+      const expectedOutbox = database.prepare("SELECT * FROM catalog_control_scoped_occurrence_outbox ORDER BY assignment_identity, occurrence").all();
+      verifyDatabaseFile(); database.close(); closed = true; verifyDatabaseFile();
+      const reopened = new DatabaseSync(databaseFile, { readOnly: true });
+      try {
+        for (const [name, rows] of Object.entries(expected)) assert.deepEqual(
+          reopened.prepare(`SELECT * FROM catalog_control_scoped_occurrence_${name} ORDER BY assignment_identity, occurrence`).all(), rows);
+        assert.deepEqual(reopened.prepare("SELECT * FROM catalog_control_scoped_occurrence_outbox ORDER BY assignment_identity, occurrence").all(), expectedOutbox);
+        return { fileBacked: true, readOnlyReopen: true, reports: expected.reports.length,
+          incidents: expected.incidents.length, outbox: expected.outbox.length, exactPayload: true };
+      } finally { reopened.close(); }
+    },
+    close: () => { if (!closed) { database.close(); closed = true; } },
   };
 }
