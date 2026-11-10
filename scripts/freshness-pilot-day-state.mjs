@@ -986,7 +986,9 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     const comparisonInput = { witnessInput: {
       attemptId: attempt.attemptId, before: owner.observedPreclaim.logicalState, trace: frame.trace, completedAt: frame.completedAt,
       stateRoot: owner.config.stateRoot, witnessRoot: owner.config.stateRoot, gatewayWitnessRoot: owner.config.stateRoot,
-      runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies, provider: probe.production ? { kind: "ORIGINAL_HTTPS_PREWRITE_INPUTS", inputTrace: frame.inputTrace, prefix: frame.inputPrefix } : e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
+      runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies,
+      ...(probe.production ? { expectedAppCommit: owner.config.appSnapshotCommit } : {}),
+      provider: probe.production ? { kind: "ORIGINAL_HTTPS_PREWRITE_INPUTS", inputTrace: frame.inputTrace, prefix: frame.inputPrefix } : e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
       originalInputs: inputObservation.originalInputs, policies: e.policies,
       logicalAtRetention: probe.pause.logical.logicalState, logicalAfter: logical.logicalState,
       filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files],

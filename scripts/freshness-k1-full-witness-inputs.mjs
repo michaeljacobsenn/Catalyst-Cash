@@ -83,6 +83,10 @@ export async function verifyOriginalFullObservedWitnesses(options){
   if(typeof runtimeRootHash!=="string"||!/^[a-f0-9]{64}$/.test(runtimeRootHash))refuse();
   const fields="attemptId,before,completedAt,gatewayWitnessRoot,governedBundleRoot,governedReceiptPath,officialHostTrustPolicy,provider,runtimeRoot,stateRoot,trace,watcherTransportTrustPolicy,witnessRoot".split(",");
   if(Object.hasOwn(input,"runtimeRootHash"))fields.push("runtimeRootHash");
+  const expectedAppCommit = Object.hasOwn(input, "expectedAppCommit")
+    ? input.expectedAppCommit : "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8";
+  if (Object.hasOwn(input, "expectedAppCommit")) fields.push("expectedAppCommit");
+  if (typeof expectedAppCommit !== "string" || !/^[a-f0-9]{40}$/.test(expectedAppCommit)) refuse();
   if(arguments.length!==1||Object.keys(input).sort().join()!==fields.sort().join())refuse();
   const runtimeRoot=canonicalRoot(input.runtimeRoot),stateRoot=canonicalRoot(input.witnessRoot),packetRoot=canonicalRoot(input.gatewayWitnessRoot);
   if(typeof input.stateRoot!=="string"||!path.isAbsolute(input.stateRoot)||path.resolve(input.stateRoot)!==input.stateRoot)refuse();
@@ -249,7 +253,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
   const governed=await import(pathToFileURL(path.join(runtimeRoot,"lib/governed-release.mjs")).href);
   const surfaceCalls=frame.trace.filter(r=>r.method==="recordSurfaceCheckpoint");if(surfaceCalls.length!==2)refuse();
   const release=governed.readGovernedReleaseBundle({bundleRoot:canonicalRoot(input.governedBundleRoot),bindingReceiptPath:input.governedReceiptPath,
-    expectedAppCommit:"9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8",maxBundleAgeMs:600000,trustedNow:new Date(surfaceCalls[0].arguments[1].completedAt)});
+    expectedAppCommit,maxBundleAgeMs:600000,trustedNow:new Date(surfaceCalls[0].arguments[1].completedAt)});
   const bindings={releaseId:"id",appSnapshotCommit:"app_commit",promotionManifestCanonicalHash:"promotion_manifest_canonical_hash",promotedManifestBytesHash:"promoted_manifest_bytes_hash",
     contractCanonicalHash:"contract_canonical_hash",contractBytesHash:"contract_bytes_hash",censusCanonicalHash:"census_canonical_hash",censusBytesHash:"census_bytes_hash",
     compactCensusProjectionCanonicalHash:"compact_projection_canonical_hash",compactCensusProjectionBytesHash:"compact_projection_bytes_hash",compactCensusReceiptCanonicalHash:"compact_receipt_canonical_hash",compactCensusReceiptBytesHash:"compact_receipt_bytes_hash",
