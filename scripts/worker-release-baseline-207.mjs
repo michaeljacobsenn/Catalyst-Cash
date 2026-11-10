@@ -17,6 +17,7 @@ export const WORKER_207_BASELINE = Object.freeze({
   deploymentId: "2344993f-736b-487d-bd9d-d940b1dd873a",
   versionETag: "5bb6e5f6237ddc66d086f07f8fe7f66fd310df70216cfe16f5a3218baf3d84fb",
   sourceCommit: "5193b97af6ae28c0ecc8754b8397ccffdcb39ae4",
+  sourceSha256: "e3b2a494770ee5d5fbd2138b82e661d4db38727c58cc1b22b5a9f0c3837b6d43",
   moduleSha256: "57b70668d20630af743d2da007ee406fc1ddd5c7ae201b484e49a5331c1ffaf3",
   archiveManifestSha256: "d8f32e9e7e8de20a68421d47cffa8cc1b62cde576e17e47340b12091d7e51d7a",
   authenticatedReceiptSha256: "518119f4e555e5b24483f65377aea4c41d95195705a8f0ebf07650d54c599bac",
@@ -30,6 +31,12 @@ export const WORKER_207_SUCCESSOR = Object.freeze({
   moduleSha256: "f879d5fb6fd101eed39474378a522ac853fca0ccb1f7e466a227f1b666c6f32e",
   sourceConfigSha256: "c372e8c1605af7bdcdd208a34c0ce65cf2b277fa1b36a4d416b957ef3ca8f6a8",
   stagedConfigSha256: "8699cdd423cd6077ce6b33160c82f6738e5f0b6843ca4c93a15b8f4c41095ba8",
+});
+
+// Exact published-input comparison against the confirmed source of the module above.
+// The entrypoint/config are among 226 byte-identical published inputs in C248.
+export const WORKER_207_SOURCE_COMPARISON = Object.freeze({
+  predecessorFiles: 242, successorFiles: 258, identical: 226, changed: 16, added: 16, removed: 0,
 });
 
 export const WORKER_207_PUBLICATION_HOLD = "WORKER_207_BASELINE_PREPARATION_ONLY";

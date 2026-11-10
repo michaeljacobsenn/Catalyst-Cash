@@ -6,6 +6,8 @@
 
 import crypto from "node:crypto";
 
+import { inspectWorker207Preparation, WORKER_207_BASELINE, WORKER_207_SUCCESSOR, WORKER_207_SOURCE_COMPARISON } from "./worker-release-baseline-207.mjs";
+
 export const WORKER_RELEASE_CONFIG_PATH = "worker/wrangler.release.toml";
 export const WORKER_RELEASE_CONFIG_NAME = "wrangler.toml";
 export const WORKER_KEEP_VARS_FLAG = "--keep-vars";
@@ -225,4 +227,20 @@ export function validateWorkerReleaseBinding({ configToml, argv, baseline = PROD
   }
   validateHistoricalBaseline(baseline, problems);
   return { ok: problems.length === 0, problems, baselineFingerprint: releaseBindingFingerprint(baseline) };
+}
+
+/** Exact 207 artifact compatibility only. CLI reservation/attestation remain held. */
+export function validateWorker207ReleaseBinding({ root, configToml, argv } = {}) {
+  const preparation = inspectWorker207Preparation(root);
+  const problems = [...preparation.problems];
+  if (sha256(String(configToml || "")) !== WORKER_207_SUCCESSOR.stagedConfigSha256) {
+    problems.push("WORKER_207_STAGED_CONFIG_DRIFT");
+  }
+  const expectedArgv = ["deploy", "--no-bundle", "--config", WORKER_RELEASE_CONFIG_NAME, WORKER_KEEP_VARS_FLAG];
+  if (JSON.stringify(argv) !== JSON.stringify(expectedArgv)) problems.push("WORKER_207_PUBLISH_ARGV_DRIFT");
+  const baselineFingerprint = sha256(JSON.stringify({
+    baseline: WORKER_207_BASELINE, successor: WORKER_207_SUCCESSOR, sourceComparison: WORKER_207_SOURCE_COMPARISON,
+  }));
+  return { ok: problems.length === 0, problems, baselineFingerprint,
+    scope: "WORKER_207_EXACT_ARTIFACT_COMPATIBILITY_ONLY", publicationAllowed: false };
 }

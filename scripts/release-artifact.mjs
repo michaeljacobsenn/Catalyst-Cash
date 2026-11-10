@@ -73,7 +73,7 @@ import {
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { computeDestinationContentHash } from "./release-destinations.mjs";
 import { RESERVED_CONFIG_PIN_VERSION, activeReleaseAttempt } from "./release-preflight.mjs";
-import { validateWorkerReleaseBinding } from "./worker-release-binding.mjs";
+import { validateWorker207ReleaseBinding } from "./worker-release-binding.mjs";
 
 export { classifyBuildOutput, describeConfig, stagedConfigFrom, workerArtifactContract };
 
@@ -253,7 +253,8 @@ export function stageWorkerArtifact({
   // the copy: resolved against the approved config, staged with a different one.
   const sourceConfig = fs.readFileSync(path.join(root, SOURCE_CONFIG), "utf8");
   const stagedConfig = stagedConfigFrom(sourceConfig, CONTRACT);
-  const releaseBinding = validateWorkerReleaseBinding({
+  const releaseBinding = validateWorker207ReleaseBinding({
+    root,
     configToml: stagedConfig,
     argv: workerPublishArgv({ mode: "publish" }),
   });
@@ -461,7 +462,8 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
     if (describeConfig(stagedConfig).upload_source_maps !== null) {
       add("the staged configuration enables source-map upload, which the artifact does not carry");
     }
-    const releaseBinding = validateWorkerReleaseBinding({
+    const releaseBinding = validateWorker207ReleaseBinding({
+      root,
       configToml: stagedConfig,
       argv: workerPublishArgv({ mode: "publish" }),
     });
