@@ -230,9 +230,11 @@ export function validateWorkerReleaseBinding({ configToml, argv, baseline = PROD
 }
 
 /** Exact 207 artifact compatibility only. CLI reservation/attestation remain held. */
-export function validateWorker207ReleaseBinding({ root, configToml, argv } = {}) {
+export function validateWorker207ReleaseBinding({ root, configToml, argv, sourceSha256, bundleSha256 } = {}) {
   const preparation = inspectWorker207Preparation(root);
   const problems = [...preparation.problems];
+  if (sourceSha256 !== WORKER_207_SUCCESSOR.sourceSha256) problems.push("WORKER_207_ARTIFACT_SOURCE_DRIFT");
+  if (bundleSha256 !== WORKER_207_SUCCESSOR.bundleSha256) problems.push("WORKER_207_ARTIFACT_BUNDLE_DRIFT");
   if (sha256(String(configToml || "")) !== WORKER_207_SUCCESSOR.stagedConfigSha256) {
     problems.push("WORKER_207_STAGED_CONFIG_DRIFT");
   }

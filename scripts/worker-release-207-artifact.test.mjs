@@ -4,9 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
-import { RELEASE_DESTINATIONS } from "./release-destinations.mjs";
-import { resolveDeployableContent } from "./release-bundle.mjs";
+import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
+import { computeBundleHash, resolveDeployableContent } from "./release-bundle.mjs";
 import { reserveAttestation } from "./release-preflight.mjs";
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { stageWorkerArtifact, verifyStagedArtifact, stagingDirFor, stagedConfigFrom, workerPublishArgv } from "./release-artifact.mjs";
 import { validateWorker207ReleaseBinding, validateWorkerReleaseBinding } from "./worker-release-binding.mjs";
 
@@ -15,7 +16,8 @@ let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "worker207-artifact-test-")); });
 afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 const validate = (config, argv = workerPublishArgv({ mode: "publish" })) =>
-  validateWorker207ReleaseBinding({ root, configToml: config, argv });
+  validateWorker207ReleaseBinding({ root, configToml: config, argv,
+    sourceSha256: computeDestinationContentHash(root, "worker"), bundleSha256: computeBundleHash(root, "worker") });
 
 it("refuses unavailable exact preparation inputs", () => {
   const result = validate("");
@@ -55,6 +57,26 @@ describe.runIf(Boolean(candidate))("actual pinned 207 successor artifact", () =>
     manifest.config.releaseBindingFingerprint = "0".repeat(64);
     fs.writeFileSync(manifestFile, JSON.stringify(manifest));
     expect(verifyStagedArtifact({ root, attemptId }).ok).toBe(false);
+  });
+
+  it("refuses a different upload even when its scratch manifest and reservation agree and ambient bytes remain pinned", () => {
+    stageWorkerArtifact({ root, attemptId });
+    const directory = stagingDirFor(root, attemptId), artifact = path.join(directory, "artifact");
+    fs.appendFileSync(path.join(artifact, "index.js"), "\n// different reserved TEST upload\n");
+    const entries = fs.readdirSync(artifact).sort().map(name => [name,
+      crypto.createHash("sha256").update(fs.readFileSync(path.join(artifact, name))).digest("hex")]);
+    const replacementHash = sha256Canonical(entries.filter(([name]) => name !== "wrangler.toml"));
+    const manifestFile = path.join(directory, "manifest.json"), manifest = JSON.parse(fs.readFileSync(manifestFile));
+    manifest.files = entries; manifest.artifactHash = sha256Canonical(entries); manifest.copyHash = replacementHash;
+    manifest.attested.contentHash = replacementHash; manifest.attempt.contentHash = replacementHash;
+    fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+    const ledgerFile = path.join(root, ".release-attestations/published.json"), ledger = JSON.parse(fs.readFileSync(ledgerFile));
+    ledger.published.worker.pending.contentHash = replacementHash;
+    fs.writeFileSync(ledgerFile, JSON.stringify(ledger));
+    expect(validate(config).ok).toBe(true);
+    const result = verifyStagedArtifact({ root, attemptId });
+    expect(result.ok).toBe(false);
+    expect(result.problems).toEqual(["release binding is invalid: WORKER_207_ARTIFACT_BUNDLE_DRIFT"]);
   });
 
   it.each(["source", "module", "extra-module", "config", "argv"])("refuses exact %s drift", fault => {

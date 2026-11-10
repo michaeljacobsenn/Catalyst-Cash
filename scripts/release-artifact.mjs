@@ -255,6 +255,7 @@ export function stageWorkerArtifact({
   const stagedConfig = stagedConfigFrom(sourceConfig, CONTRACT);
   const releaseBinding = validateWorker207ReleaseBinding({
     root,
+    sourceSha256: content.sourceHash, bundleSha256: content.hash,
     configToml: stagedConfig,
     argv: workerPublishArgv({ mode: "publish" }),
   });
@@ -413,6 +414,8 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   const artifactDir = path.join(stagingDir, "artifact");
   const actual = fileEntries(artifactDir);
   const actualByPath = new Map(actual);
+  const copyHash = copiedBundleHash(stagingDir, CONTRACT.excludeSuffixes);
+  const attempt = activeReleaseAttempt({ root, destination: "worker" });
   const expectedByPath = new Map(manifest.files || []);
   // The allowed set comes from the contract, not from the manifest. A caller
   // that chooses its own exclusions can otherwise hide an executable file from
@@ -464,6 +467,7 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
     }
     const releaseBinding = validateWorker207ReleaseBinding({
       root,
+      sourceSha256: attempt?.sourceHash, bundleSha256: copyHash,
       configToml: stagedConfig,
       argv: workerPublishArgv({ mode: "publish" }),
     });
@@ -494,7 +498,6 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
   // Continuity, not self-consistency. A rewritten manifest with matching
   // replacement files agrees with itself perfectly; what it cannot do is agree
   // with the reservation recorded outside this directory.
-  const attempt = activeReleaseAttempt({ root, destination: "worker" });
   if (!attempt) add("no attempt is reserved for worker; this artifact is not the active release");
   else if (attempt.attemptId !== attemptId) add(`worker has ${attempt.attemptId} reserved, not ${attemptId}`);
   else if (attempt.state !== "PENDING_RECONCILIATION") add(`attempt ${attemptId} is ${attempt.state}`);
@@ -524,7 +527,6 @@ export function verifyStagedArtifact({ root = ROOT, attemptId, now = null } = {}
       }
     }
   }
-  const copyHash = copiedBundleHash(stagingDir, CONTRACT.excludeSuffixes);
   if (copyHash !== manifest.attested?.contentHash) {
     add(`the staged copy hashes ${copyHash}, not the attested ${manifest.attested?.contentHash}`);
   }
