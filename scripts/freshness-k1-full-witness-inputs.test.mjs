@@ -40,7 +40,7 @@ describe.runIf(Boolean(evidenceRoot&&runtimeRoot))("native receipt/provider/host
     const explicit = await verify({ ...input, expectedAppCommit: "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8" });
     assert.equal(explicit.release.appSnapshotCommit, result.release.appSnapshotCommit);
     assert.equal(explicit.inputOwnerProvenanceQualified, false);
-    await assert.rejects(verify({ ...input, expectedAppCommit: "0".repeat(40) }), /APP_SNAPSHOT_COMMIT_MISMATCH/);
+    await assert.rejects(verify({ ...input, expectedAppCommit: "0".repeat(40) }), { code: "APP_SNAPSHOT_COMMIT_MISMATCH" });
     await assert.rejects(verify({ ...input, expectedAppCommit: null }), /K1_FULL_OBSERVED_WITNESS_REFUSED/);
   });
   it.each(["attempt","runtime-root-mismatch","runtime-root-malformed","runtime-root-null","source-order","observation-bytes","metadata-hash","clock-before-attempt","source-registry","provider-table-hash","provider-code","watcher-trust","host-trust","packet-hash","packet-reference","release-metadata","state-namespace","extra-field"])("refuses changed %s binding",async fault=>{

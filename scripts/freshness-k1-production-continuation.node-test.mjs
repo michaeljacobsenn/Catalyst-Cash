@@ -85,6 +85,9 @@ async function configured(fault){
       .replace("await owner.revalidatePilotK1OriginalFullProductionLaunch(request);",
         prefix+".afterLauncherImport(); await owner.revalidatePilotK1OriginalFullProductionLaunch(request);")
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = "+prefix+".spawn(execPath, nodeArgs,");
+    if(workerSuccessor&&name==="freshness-k1-full-native-views.mjs")copied=copied.replace(
+      'if((stat.mode&0o777)!==(Number(prior.identity[3])&0o777)||prior.kind==="file"&&(!stat.isFile()||hash(fs.readFileSync(file))!==prior.sha256))fail();',
+      'if((stat.mode&0o777)!==(Number(prior.identity[3])&0o777)||prior.kind==="file"&&(!stat.isFile()||hash(fs.readFileSync(file))!==prior.sha256)){console.error("C247_TEST_REFERENCE_FILE_MISMATCH "+JSON.stringify({path:file,expected:prior,actualMode:stat.mode&0o777,actualSha256:stat.isFile()?hash(fs.readFileSync(file)):null}));fail();}');
     if(scoped&&name==="freshness-k1-scoped-native-reference.mjs")copied=copied.replace(
       'const fail=()=>{throw new Error("K1_SCOPED_NATIVE_REFERENCE_REFUSED");};',
       'const fail=()=>{console.error("C217_TEST_REFERENCE_REFUSAL "+JSON.stringify({stack:new Error().stack}));throw new Error("K1_SCOPED_NATIVE_REFERENCE_REFUSED");};')
