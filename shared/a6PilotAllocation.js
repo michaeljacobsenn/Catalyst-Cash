@@ -45,7 +45,7 @@ const SCOPE_GROUP_COUNTS = new Set(Object.values(A6_PILOT_SCOPES).map((scope) =>
 
 export function validateA6PilotAllocation(allocation, binding) {
   const programme = allocation?.schemaVersion === 6;
-  const capacityWindow = programme && allocation?.acquisitionWindow?.schemaVersion === 6;
+  const capacityWindow = programme && [6, 9].includes(allocation?.acquisitionWindow?.schemaVersion);
   const finite = allocation?.schemaVersion === 5 || programme;
   const prospective = allocation?.schemaVersion === 4 || finite;
   const successor = allocation?.schemaVersion === 3 || prospective;
@@ -59,7 +59,7 @@ export function validateA6PilotAllocation(allocation, binding) {
     || !count(allocation.ledgerPrefixRecords) || !count(allocation.ledgerPrefixStarts) || !count(allocation.globalConsumedStarts)
     || !count(allocation.pilotConsumedStarts) || !count(allocation.futurePilotStarts)
     || !count(allocation.choiceARemainingStarts) || !count(allocation.reserveStarts)
-    || allocation.globalCeiling !== (capacityWindow ? 1278 : successor ? 1250 : 600) || !Array.isArray(allocation.groupConsumedStarts)
+    || allocation.globalCeiling !== (capacityWindow ? allocation.acquisitionWindow.schemaVersion === 9 ? 1500 : 1278 : successor ? 1250 : 600) || !Array.isArray(allocation.groupConsumedStarts)
     || !Array.isArray(allocation.futureGroupStarts) || !SCOPE_GROUP_COUNTS.has(allocation.groupConsumedStarts.length)
     || allocation.futureGroupStarts.length !== allocation.groupConsumedStarts.length || allocation.groupConsumedStarts.some((value) => !count(value))
     || allocation.futureGroupStarts.some((value) => !count(value))) fail("invalid");

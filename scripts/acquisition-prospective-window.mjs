@@ -58,7 +58,7 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
     fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "884 baseline altered");
   const baseline = freshnessReservationState(prefix, baselineRows);
   if (baseline.programmeStarts !== window.baselineProgrammeStarts) invalid("programme baseline changed");
-  if ([2, 6].includes(window.schemaVersion)) {
+  if ([2, 6, 9].includes(window.schemaVersion)) {
     const programme = window.programme;
     const programmeRows = rows.slice(0, programme.baselineLines);
     const prefixEnd = snapshot.toString("utf8").split("\n").slice(0, programme.baselineLines).join("\n") + "\n";
@@ -85,7 +85,34 @@ export function validateProspectiveWindowRecords(records) {
   if (!Array.isArray(records)) invalid("record list required");
   const windows = records.map(record => record?.schemaVersion === 7
     ? validateAllTrailsDiagnosticWindow(record) : validateA6AcquisitionWindow(record));
-  const finite = windows.filter(window => [2, 6].includes(window.schemaVersion)), legacy = windows.filter(window => window.schemaVersion === 1);
+  const refresh = windows.find(window => window.schemaVersion === 8);
+  if (refresh) {
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 5));
+    const programme = windows.slice(6), prior = refresh.refreshPredecessor;
+    if (![6, 14].includes(windows.length) || windows[5] !== refresh || historical[4]?.schemaVersion !== 7
+      || prior.windowId !== historical[4].windowId || prior.recordSha256 !== digest(canonicalJson(historical[4]))
+      || instant(refresh.effectiveFrom) <= instant(historical[4].expiresAt)
+      || windows.filter(window => window.schemaVersion === 8).length !== 1
+      || programme.some(window => window.schemaVersion !== 9
+        || window.sourceRecordSha256 !== digest(canonicalJson(refresh))
+        || instant(window.approvedAt) < instant(refresh.expiresAt)))
+      invalid("exact retained five-window prefix, one refresh and optional complete later programme required");
+    if (programme.length) {
+      const first = programme[0], descriptor = canonicalJson(first.programme);
+      const common = window => canonicalJson(Object.fromEntries(Object.entries(window).filter(([key]) =>
+        !["windowId", "effectiveFrom", "expiresAt", "phaseMaxima", "windowIndex", "predecessorRecordSha256"].includes(key))));
+      if (first.predecessorRecordSha256 !== null) invalid("refresh programme root predecessor changed");
+      for (const [index, window] of programme.entries()) {
+        if (window.windowIndex !== index || canonicalJson(window.programme) !== descriptor || common(window) !== common(first)
+          || index && window.predecessorRecordSha256 !== digest(canonicalJson(programme[index - 1])))
+          invalid("refresh programme order, predecessor or approval changed");
+      }
+    }
+    if (new Set(windows.map(window => window.windowId)).size !== windows.length) invalid("duplicate refresh identity");
+    return Object.freeze(windows);
+  }
+  if (windows.some(window => window.schemaVersion === 9)) invalid("refresh programme requires exact refresh predecessor");
+  const finite = windows.filter(window => [2, 6, 9].includes(window.schemaVersion)), legacy = windows.filter(window => window.schemaVersion === 1);
   const successors = windows.filter(window => window.schemaVersion === 3);
   const diagnostic = windows.find(window => window.schemaVersion === 4);
   const capacitySource = windows.find(window => window.schemaVersion === 5);
@@ -192,12 +219,13 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     state.starts += 1; state.phaseStarts[meta.phase] += 1;
     if (state.phaseStarts[meta.phase] > owner.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
     if (owner.schemaVersion === 3 && state.starts > 219) invalid("successor aggregate ceiling");
-    if (++observedStarts > (owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling)) invalid("historical START exceeds its own operating ceiling");
+    if (++observedStarts > (owner.schemaVersion === 8 ? 1361 : owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling)) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
-  const capacityOwner = windows.find(candidate => [5, 6].includes(candidate.schemaVersion));
+  const capacityOwner = windows.find(candidate => [8, 9].includes(candidate.schemaVersion))
+    || windows.find(candidate => [5, 6].includes(candidate.schemaVersion));
   const reservation = capacityOwner ? prospectiveReservationState(snapshot, rows, capacityOwner) : binding.reservation;
-  const finite = windows.find(candidate => [2, 6].includes(candidate.schemaVersion));
+  const finite = windows.find(candidate => [2, 6, 9].includes(candidate.schemaVersion));
   // Each START was checked against its own recorded ceiling above. Later retained
   // windows must not make inspection of an earlier window erase or reject usage.
   if (reservation.totalStarts > reservation.globalCeiling
@@ -208,7 +236,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
       validateProspectiveWindowLedger(diagnostic, snapshot, ledgerPath);
       if (states.get(diagnostic.windowId).starts !== 1) invalid("finite programme must retain the single diagnostic START");
     }
-    const programmeStates = [...states.values()].filter(state => [2, 6].includes(state.window.schemaVersion));
+    const programmeStates = [...states.values()].filter(state => [2, 6, 9].includes(state.window.schemaVersion));
     const starts = programmeStates.reduce((sum, state) => sum + state.starts, 0);
     const general = programmeStates.reduce((sum, state) => sum + state.starts - state.phaseStarts.scoped, 0);
     if (starts > A6_FINITE_PILOT_DESIGN.maximumNewStarts || general > A6_FINITE_PILOT_DESIGN.generalMaximum
@@ -217,7 +245,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     const prefix = rows.slice(0, finite.programme.baselineLines);
     if (prefix.length !== finite.programme.baselineLines
       || rows.slice(finite.programme.baselineLines).some(row => row.acquisition?.windowId !== undefined
-        && [1, 3, 4, 5, 7].includes(states.get(row.acquisition.windowId)?.window.schemaVersion) && instant(row.at) < instant(finite.effectiveFrom)))
+        && [1, 3, 4, 5, 7, 8].includes(states.get(row.acquisition.windowId)?.window.schemaVersion) && instant(row.at) < instant(finite.effectiveFrom)))
       invalid("programme prefix does not include all earlier legacy usage");
   }
   for (const state of states.values()) if (state.window.schemaVersion === 1
@@ -333,10 +361,11 @@ function windowState(windows, bytes, ledgerPath, now, file) {
   const expiryClock = Math.max(now.getTime(), bindings[0].latestAt, ...[...witnesses.values()].map(w => instant(w.observedAt)));
   const successor = bindings.find(item => item.window.schemaVersion === 3 && expiryClock >= instant(item.window.effectiveFrom));
   const diagnostic = bindings.find(item => item.window.schemaVersion === 4 && expiryClock >= instant(item.window.effectiveFrom));
-  const finite = bindings.find(item => [2, 6].includes(item.window.schemaVersion) && expiryClock >= instant(item.window.effectiveFrom));
+  const finite = bindings.find(item => [2, 6, 9].includes(item.window.schemaVersion) && expiryClock >= instant(item.window.effectiveFrom));
+  const refresh = bindings.find(item => item.window.schemaVersion === 8 && expiryClock >= instant(item.window.effectiveFrom));
   const capacitySource = bindings.find(item => item.window.schemaVersion === 5 && expiryClock >= instant(item.window.effectiveFrom));
   const allTrails = bindings.find(item => item.window.schemaVersion === 7 && expiryClock >= instant(item.window.effectiveFrom));
-  const eligible = finite ? bindings.filter(item => [2, 6].includes(item.window.schemaVersion)) : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
+  const eligible = finite ? bindings.filter(item => [2, 6, 9].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;
   const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
   const clockRollback = now.getTime() < expiryClock;

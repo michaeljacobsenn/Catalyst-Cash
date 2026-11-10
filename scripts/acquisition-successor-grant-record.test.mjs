@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant, validateSuccessorGrants } from "./acquisition-approved-extension.mjs";
-import { buildSuccessorGrantRecord, endOfCivilDate, prepareInactiveFreshnessWindowDraft } from "./acquisition-successor-grant-record.mjs";
+import { buildSuccessorGrantRecord, endOfCivilDate, prepareInactiveFreshnessWindowDraft, prepareInactiveCancellationRefreshDraft } from "./acquisition-successor-grant-record.mjs";
 
 import { A6_FRESHNESS_CAPACITY, validateA6FreshnessCapacity } from "../shared/a6FreshnessCapacity.js";
 
@@ -145,4 +145,13 @@ describe("inactive prospective window intake preserves actual authority", () => 
       expect(() => prepareInactiveFreshnessWindowDraft({ ...input, [key]: "caller-override" }))
         .toThrow(expect.objectContaining({ code: "INACTIVE_WINDOW_INPUT_INVALID" }));
     });
+});
+
+it("C249 refresh draft refuses accessors and proxies before I/O and never becomes a grant", () => {
+  let traps = 0;
+  const proxy = new Proxy({}, { getPrototypeOf() { traps++; return Object.prototype; }, ownKeys() { traps++; return []; } });
+  const accessor = { journalPath: "/never-read", records: [], get ledgerBytes() { traps++; return Buffer.alloc(0); } };
+  for (const input of [proxy, accessor, {}, { journalPath: "/never-read", records: [], ledgerBytes: Buffer.alloc(0) }])
+    expect(() => prepareInactiveCancellationRefreshDraft(input)).toThrow();
+  expect(traps).toBe(0);
 });

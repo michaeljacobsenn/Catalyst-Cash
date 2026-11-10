@@ -66,7 +66,7 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
     checkIdentity();
     const permit = attempted === 0 && !skipped.size ? firstCapture : await capture(group.url);
     const result = await permit.run(), observedAt = now();
-    const target = prospectiveTransportTarget({ phase: "integration", initialUrl: group.url });
+    const target = { method: permit.method, maximumStarts: prospectiveTransportTarget({ phase: "integration", initialUrl: group.url }).maximumStarts };
     if (result.actualSourceAuthority !== !qualification || result.method !== target.method
       || !Number.isInteger(result.status) || result.status < 100 || result.status > 599
       || !Number.isSafeInteger(result.startsAdmitted) || result.startsAdmitted < 1

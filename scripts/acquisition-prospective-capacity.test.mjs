@@ -2,6 +2,9 @@ import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { gunzipSync } from "node:zlib";
 import { refreshTestCancellationObservations } from "./prospective-cancellation-refresh.mjs";
 import { validateObservationArtifact, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl } from "./catalog-cancellation-link-audit.mjs";
+import { A6_C249_SOURCE_DECISION, A6_C249_PILOT_DECISION, A6_C249_CAPACITY, A6_C249_CAPACITY_SHA256,
+  validateA6RefreshSourceWindow, validateA6RefreshPilotWindow } from "../shared/a6FreshnessCapacity.js";
+import { C249_TRANSPORT_POLICY, C249_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
 import { A6_C237_SOURCE_DECISION, A6_C237_CAPACITY_SHA256, A6_C237_CAPACITY,
   A6_C237_PILOT_DECISION, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { C237_TRANSPORT_POLICY, C237_TRANSPORT_POLICY_SHA256, validateProspectiveWindowTransportHop } from "./acquisition-prospective-transport-policy.mjs";
@@ -469,4 +472,122 @@ describe("C237 exact inactive913source/capacity/transport owning-record connecti
     await expect(newCapture(maxUrl).then(capture => capture.run())).rejects.toThrow(); expect(fs.readFileSync(ledger).equals(bytes)).toBe(true);
   });
 
+});
+
+// New approvals below are disposable metadata. Production registries stay empty.
+let refreshPrefix, refreshJournal;
+async function refreshWindow() {
+  await allTrailsWindow(); responses = [{ status: 403 }];
+  await (await allTrailsCapture()).run();
+  refreshPrefix = fs.readFileSync(ledger); refreshJournal = fs.readFileSync(journal);
+  time = Date.parse(records[4].expiresAt) + 5000;
+  const { diagnosticPolicySha256: _diagnostic, sourcePredecessor: _source, ...base } = records[4];
+  records.push({ ...base, schemaVersion: 8, windowId: "approved-prospective-freshness-window-C249-REFRESH-TEST",
+    approvalDecision: A6_C249_SOURCE_DECISION, transportPolicySha256: C249_TRANSPORT_POLICY_SHA256,
+    baselineLines: 1124, baselineStarts: 1124, baselineSha256: hash(refreshPrefix),
+    operatingCeilingBefore: 1195, operatingCeiling: 1417, globalCeiling: 1500,
+    capacityPolicySha256: A6_C249_CAPACITY_SHA256,
+    approvedAt: new Date(time).toISOString(), effectiveFrom: new Date(time).toISOString(), expiresAt: new Date(time + 3600000).toISOString(),
+    phaseMaxima: { integration: 237, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    refreshPredecessor: { windowId: records[4].windowId, recordSha256: hash(canonical(records[4])),
+      journalPrefixBytes: refreshJournal.length, journalPrefixSha256: hash(refreshJournal) } });
+  seen = []; responses = [];
+}
+const refreshCapture = url => createProspectiveIntegrationCaptureUnder({ root, records, initialUrl: url, clock: () => time, wait: async ms => { time += ms; } });
+function pilotAfterRefresh() {
+  const bytes = fs.readFileSync(ledger), count = readAcquisitionLedger(ledger).starts;
+  const rootRecord = finitePilotWindowsForTest({ baselineLines: count, baselineStarts: count, baselineSha256: hash(bytes) })[0];
+  return a6FinitePilotProgrammeWindows({ ...rootRecord, schemaVersion: 9, approvalDecision: A6_C249_PILOT_DECISION,
+    operatingCeilingBefore: 1195, transportPolicySha256: C249_TRANSPORT_POLICY_SHA256,
+    capacityPolicySha256: A6_C249_CAPACITY_SHA256, sourceRecordSha256: hash(canonical(records[5])),
+    operatingCeiling: count + 56, globalCeiling: 1500 });
+}
+describe("C249 inactive137target refresh and preserved finite56 programme", () => {
+  it("C249 future programme allocation rejects historicalcapacity and 21SCOPED over its exact1500 envelope", () => {
+    const base = finitePilotWindowsForTest({ baselineLines: 1361, baselineStarts: 1361, baselineSha256: "f".repeat(64) })[0];
+    const window = a6FinitePilotProgrammeWindows({ ...base, schemaVersion: 9, approvalDecision: A6_C249_PILOT_DECISION,
+      operatingCeilingBefore: 1195, operatingCeiling: 1417, globalCeiling: 1500,
+      capacityPolicySha256: A6_C249_CAPACITY_SHA256, transportPolicySha256: C249_TRANSPORT_POLICY_SHA256,
+      sourceRecordSha256: "e".repeat(64) })[0];
+    const allocation = { schemaVersion: 6, type: "a6-pilot-start-allocation", allocationId: "C249-TEST-programme",
+      appSnapshotCommit: "a".repeat(40), manifestDigest: "0".repeat(64), runtimeRootHash: "1".repeat(64),
+      selectionHash: "2".repeat(64), sourceGroupsHash: "3".repeat(64), releaseBindingHash: "4".repeat(64),
+      ledgerPath: A6_FRESHNESS_CAPACITY.ledgerPath, ledgerPrefixSha256: "f".repeat(64), ledgerPrefixRecords: 1361,
+      ledgerPrefixStarts: 1361, globalConsumedStarts: 1361, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0],
+      futurePilotStarts: 20, futureGroupStarts: [10, 10], choiceARemainingStarts: 36, reserveStarts: 31,
+      globalCeiling: 1500, capacity: A6_C249_CAPACITY, acquisitionWindow: window };
+    expect(validateA6PilotAllocation(allocation)).toMatchObject({ globalCeiling: 1500, futurePilotStarts: 20 });
+    for (const changed of [{ capacity: A6_C237_CAPACITY }, { globalCeiling: 1501 },
+      { futurePilotStarts: 21, futureGroupStarts: [11, 10] }, { acquisitionWindow: { ...window, operatingCeiling: 1418 } }])
+      expect(() => validateA6PilotAllocation({ ...allocation, ...changed })).toThrow();
+  });
+
+  it("reconstructs137exact targets with only inherited Max and oneGET AllTrails exceptions", () => {
+    const targets = C249_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration");
+    expect(targets).toHaveLength(137);
+    expect(targets.filter(target => target.method === "HEAD")).toHaveLength(123);
+    expect(targets.filter(target => target.method === "GET")).toHaveLength(14);
+    expect(targets.find(target => target.initialUrl === ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl)).toMatchObject({ method: "GET", maximumStarts: 1 });
+    expect(targets.find(target => target.initialUrl === maxUrl).allowedRedirectHosts).toEqual(["auth.hbomax.com", "auth.max.com", "www.hbomax.com"]);
+  });
+  it("charges new requests over retained1124 and keeps oldSTOP while target403 allows only other targets", { timeout: 120000 }, async () => {
+    await refreshWindow(); responses = [{ status: 403 }];
+    expect((await (await refreshCapture(initialUrl)).run()).stopScope).toBe("TARGET");
+    await expect(refreshCapture(initialUrl).then(item => item.run())).rejects.toThrow();
+    responses = [{ status: 200 }]; await (await refreshCapture(anotherUrl)).run();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1126);
+    expect(fs.readFileSync(ledger).subarray(0, refreshPrefix.length)).toEqual(refreshPrefix);
+    expect(fs.readFileSync(journal).subarray(0, refreshJournal.length)).toEqual(refreshJournal);
+    expect(inspectProspectiveWindowStartHistory(records[5], fs.readFileSync(ledger), records[5].ledgerPath, records).windows.map(item => item.starts))
+      .toEqual([18, 10, 1, 210, 1, 2]);
+  });
+  it.each(["count", "capacity", "phase", "prefix", "predecessor", "journal"])("refuses changed %s before DNS", async fault => {
+    await refreshWindow();
+    if (fault === "count") records[5].baselineStarts = 1123;
+    if (fault === "capacity") records[5].globalCeiling = 1501;
+    if (fault === "phase") records[5].phaseMaxima.anchor = 1;
+    if (fault === "prefix") records[5].baselineSha256 = "f".repeat(64);
+    if (fault === "predecessor") records[5].refreshPredecessor.recordSha256 = "f".repeat(64);
+    if (fault === "journal") records[5].refreshPredecessor.journalPrefixSha256 = "f".repeat(64);
+    await expect(refreshCapture(initialUrl).then(item => item.run())).rejects.toThrow();
+    expect(seen).toEqual([]); expect(readAcquisitionLedger(ledger).starts).toBe(1124);
+  });
+  it("AllTrails stays oneGET and redirect stops globally without a second START", async () => {
+    await refreshWindow(); responses = [{ status: 302, location: ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl }];
+    expect(await (await refreshCapture(ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl)).run()).toMatchObject({
+      method: "GET", status: 302, startsAdmitted: 1, redirectCount: 0, stopScope: "WINDOW" });
+    expect(readAcquisitionLedger(ledger).starts).toBe(1125);
+    expect(seen.filter(item => item.kind === "HTTPS").map(item => item.method)).toEqual(["GET"]);
+    const before = seen.length; await expect(refreshCapture(initialUrl).then(item => item.run())).rejects.toThrow();
+    expect(seen).toHaveLength(before);
+  });
+  it("429 stops the new window durably with no next request", async () => {
+    await refreshWindow(); responses = [{ status: 429 }];
+    expect((await (await refreshCapture(initialUrl)).run()).stopScope).toBe("WINDOW");
+    const before = seen.length; await expect(refreshCapture(anotherUrl).then(item => item.run())).rejects.toThrow();
+    expect(seen).toHaveLength(before); expect(readAcquisitionLedger(ledger).starts).toBe(1125);
+  });
+  it("237newSTART cap preserves full56 and103, and programme root binds exact successor", { timeout: 420000 }, async () => {
+    await refreshWindow(); let extra = 100;
+    for (const target of C249_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration")) {
+      const count = target.maximumStarts === 1 || extra === 0 ? 1 : 2;
+      if (count === 2) extra--;
+      responses = Array.from({ length: count }, (_, index) => ({ status: index === count - 1 ? 200 : 302, location: target.initialUrl }));
+      await (await refreshCapture(target.initialUrl)).run();
+    }
+    expect(readAcquisitionLedger(ledger).starts).toBe(1361);
+    const programme = pilotAfterRefresh(); expect(validateProspectiveWindowRecords([...records, ...programme])).toHaveLength(14);
+    expect(validateA6RefreshPilotWindow(programme[0])).toMatchObject({ operatingCeiling: 1417, globalCeiling: 1500 });
+    expect(1361 + 36 + 103).toBe(1500); expect(1361 + 56).toBe(1417);
+    const changed = { ...programme[0], sourceRecordSha256: "f".repeat(64) };
+    expect(() => validateProspectiveWindowRecords([...records, changed, ...programme.slice(1)])).toThrow();
+    seen = []; await expect(refreshCapture(initialUrl).then(item => item.run())).rejects.toThrow(); expect(seen).toEqual([]);
+  });
+  it("adopts only new sourceconsumer and rejects design as active production permission", async () => {
+    await refreshWindow(); const source = records[5], bytes = fs.readFileSync(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
+    const adoption = { recordSha256: hash(canonical(source)), approvalReceiptSha256: source.approvalReceiptSha256, consumerSha256: hash(bytes) };
+    expect(validateIntegrationAdoptionMetadata(records, [adoption], bytes).metadataMatches).toBe(true);
+    expect(validateA6RefreshSourceWindow(source).schemaVersion).toBe(8);
+    await expect(ledgerModule.createProspectiveIntegrationCapture({ initialUrl })).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+  });
 });
