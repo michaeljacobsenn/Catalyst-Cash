@@ -119,7 +119,7 @@ jobs:
       CC_V6_REJECTED_PROTOTYPE: ${{ github.workspace }}/scripts/fixtures/rewards-v6-historical/rejected-prototype.json
     # Only the affected freshness lane, not the full app/e2e/build suite. Private
     # repository macOS minutes are billable at the account's applicable rate.
-    runs-on: macos-14
+    runs-on: macos-15
     # Exact native qualification measured 7.1 minutes locally before the
     # additional kernel and admitted-loopback proofs. Keep all assertions and
     # allow a finite supported-host ceiling for the complete lane.
