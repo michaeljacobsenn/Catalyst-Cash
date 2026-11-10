@@ -26,8 +26,12 @@ export async function installC215TestData(file){
   for(const [name,text]of Object.entries(data.modules))modules.set(pathToFileURL(path.join(ROOT,name)).href,{original:sources[name],test:Buffer.from(text)});
   const runtimeRoots=f.fault==="SCOPED_OBSERVATION"?new Set([f.packaged.runtimeRoot,c.anchor.runtimeRoot]):[f.packaged.runtimeRoot];
   for(const runtimeRoot of runtimeRoots)for(const [name,relative]of Object.entries(runtimeDataPaths)){
-    const target=path.join(runtimeRoot,relative);assert.equal(hash(fs.readFileSync(target)),hash(sources[name]));
-    modules.set(pathToFileURL(target).href,{original:sources[name],test:Buffer.from(data.modules[name])});
+    // The packaged capacity module uses the runtime's sibling value-hash module.
+    const runtimeBytes = bytes => name === "shared/a6FreshnessCapacity.js"
+      ? Buffer.from(bytes.toString("utf8").replace("./catalogValueHash.js", "./catalog-value-hash.mjs")) : bytes;
+    const original = runtimeBytes(sources[name]);
+    const target=path.join(runtimeRoot,relative);assert.equal(hash(fs.readFileSync(target)),hash(original));
+    modules.set(pathToFileURL(target).href,{original,test:runtimeBytes(Buffer.from(data.modules[name]))});
   }
   if(f.fault==="SCOPED_OBSERVATION"){
     const helper=await import("./c217-scoped-test-authority.mjs");helper.addC217ScopedRuntimeTestOverlays(f,modules);
