@@ -61,15 +61,33 @@ export async function installC215RegistrationTestFault(file){
 export async function runC215TestDriver(file){
   const f=await installC215TestData(file),c=f.context;
   const day=await import(pathToFileURL(path.join(f.graph,"freshness-pilot-day-state.mjs")).href);
-  const {readAnchorRenewalConfiguration}=await import("../freshness-pilot-anchor-renewal.mjs");
+  const {civilDateOf, readAnchorRenewalConfiguration, RENEWAL_JOURNAL_DIRECTORY}=await import("../freshness-pilot-anchor-renewal.mjs");
   const {inspectPilotReadonlyLogicalState}=await import("../freshness-pilot-readonly-snapshot.mjs");
-  const {canonicalCatalogJson,signCatalogEnvelope}=await import("../../shared/catalogEnvelopeSignature.js");
+  const {canonicalCatalogJson,signCatalogEnvelope,verifyCatalogEnvelopeSignature}=await import("../../shared/catalogEnvelopeSignature.js");
   const {K1_TOUCHID_KEY_ID}=await import("../freshness-k1-presence.mjs");
   const pair=await crypto.webcrypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
   const privateKeyPkcs8=Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8",pair.privateKey)).toString("base64url");
   const publicKeySpki=Buffer.from(await crypto.webcrypto.subtle.exportKey("spki",pair.publicKey)).toString("base64url");
   const seen=new WeakSet(),flags={collects:0,dispatches:0,spawns:0,acks:0,cryptoCalls:0,missing:[],drift:false,expired:false,token:null};
   const external=hash(fs.readFileSync(c.anchor.descriptorFile)),config=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile));
+  const renewalRoot = path.dirname(c.anchor.configFile);
+  const adoptionPath = path.join(renewalRoot, "pilot-worker-expected-adoption.json");
+  const testAdoptionKeyId = "catalystcash-worker-expected-adoption-v1";
+  let predecessor, adoptionSigner;
+  if (f.workerSuccessor) {
+    assert.equal(f.fault, "SCOPED_OBSERVATION");
+    assert.equal(c.operationalAuthorization, false);
+    adoptionSigner = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const unsigned = { schemaVersion: 1, type: "pilot-worker-expected-adoption",
+      expected: { runtimeVersion: { id: "39168c93-ce43-4559-92a6-e2d63e839601", tag: "TEST predecessor",
+        timestamp: new Date(Date.now() - 60000).toISOString() }, recordControl: { releaseId: "TEST-before" } },
+      adoptedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 240000).toISOString() };
+    const signed = await signCatalogEnvelope(unsigned, { keyId: testAdoptionKeyId,
+      privateKeyPkcs8: adoptionSigner.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64url") });
+    const bytes = Buffer.from(JSON.stringify(signed));
+    fs.writeFileSync(adoptionPath, bytes, { flag: "wx", mode: 0o600 });
+    predecessor = { ...unsigned, packetSha256: hash(bytes) };
+  }
   const collector=async(externalOnly=false)=>{
     flags.collects++;
     const current=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile)),dayState=day.readPilotDayState(current);
@@ -86,12 +104,32 @@ export async function runC215TestDriver(file){
       externalFactsSha256:flags.drift?"0".repeat(64):external,externalIdentitySha256:external,
       transitionFactsSha256:flags.drift?"0".repeat(64):external,transitionIdentitySha256:external,
       associationContinuitySha256:external,associationIdentitySha256:external,
+      ...(predecessor ? { workerAdoption: predecessor, associationSuccessorContinuitySha256: external } : {}),
       acquisitionLedgerSha256:hash(fs.readFileSync(current.ledgerPath)),nativeLogicalStateSha256:logical?.logicalStateSha256??null,
       providerRecordSha256:external,publicKeySpkiSha256:hash(Buffer.from(publicKeySpki,"base64url")),
       minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
     collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
+    publishTestSuccessor(request) {
+      assert.ok(predecessor && request && !flags.workerPublication);
+      const cycles = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "cycle-days"), civilDate = civilDateOf(new Date());
+      const progress = JSON.parse(fs.readFileSync(path.join(cycles, civilDate + ".step-3-REGISTER_ANCHOR.json"), "utf8"));
+      assert.deepEqual(progress.evidence.workerHandoff, request);
+      assert.equal(hash(fs.readFileSync(path.join(cycles, civilDate + ".k1-attempt.json"))), request.presenceAttemptSha256);
+      flags.workerPublication = (async () => {
+        const adoptedAt = new Date().toISOString();
+        const signed = await signCatalogEnvelope({ schemaVersion: 2, type: "pilot-worker-expected-adoption",
+          successorOf: { predecessorPacketSha256: request.predecessorPacketSha256, presenceAttemptSha256: request.presenceAttemptSha256 },
+          adoptedAt, expiresAt: request.expiresAt,
+          expected: { runtimeVersion: { id: "7dd45935-210a-4aaf-ae72-c756719f1e47", tag: "TEST successor", timestamp: adoptedAt },
+            recordControl: request.recordControl } },
+        { keyId: testAdoptionKeyId, privateKeyPkcs8: adoptionSigner.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64url") });
+        const temporary = adoptionPath + ".test-staged";
+        fs.writeFileSync(temporary, JSON.stringify(signed), { flag: "wx", mode: 0o600 });
+        fs.renameSync(temporary, adoptionPath);
+      })();
+    },
     // Explicit TEST external adoption/Worker edge only. The local tuple is read by the
     // unchanged native selected-context reader; the owner's expected tuple is separately replayed.
     async collectAssociation(){
@@ -107,6 +145,17 @@ export async function runC215TestDriver(file){
       if(f.fault==="ASSOCIATION_WRONG_WORKER")tuple.manifestBytesHash="f".repeat(64);
       if(f.fault==="ASSOCIATION_CONTEXT_DRIFT")next.associationContinuitySha256="0".repeat(64);
       if(f.fault==="ASSOCIATION_EXPIRED")next.minimumExpiresAt=new Date(0).toISOString();
+      if (predecessor) {
+        await flags.workerPublication;
+        const bytes = fs.readFileSync(adoptionPath), packet = JSON.parse(bytes);
+        const pinnedKeys = { [testAdoptionKeyId]: adoptionSigner.publicKey.export({ type: "spki", format: "der" }).toString("base64url") };
+        assert.equal((await verifyCatalogEnvelopeSignature(packet, { pinnedKeys })).valid, true);
+        assert.deepEqual(packet.expected.recordControl, tuple);
+        const packetSha256 = hash(bytes);
+        next.associationContinuitySha256 = hash(canonicalCatalogJson(packet.expected.runtimeVersion));
+        return { ...next, registeredNativeContext: local.registration, adoptedWorkerRecordControl: tuple,
+          adoptionPacketSha256: packetSha256, workerAdoption: { ...packet, packetSha256 } };
+      }
       return {...next,registeredNativeContext:local.registration,adoptedWorkerRecordControl:tuple,adoptionPacketSha256:external};
     },
     // Declared TEST time fault only; production Date.now and native private-key crypto are not replaced there.
@@ -235,6 +284,10 @@ export async function runC215TestDriver(file){
     assert.equal(flags.spawns,2);assert.equal(flags.acks,1);assert.equal(flags.scopedAcks,1);assert.equal(flags.cryptoCalls,2);
     assert.equal(fs.readFileSync(config.ledgerPath).subarray(before.length).toString().trim().split("\n").length,4);
     assert.equal(f.c217.executionEqualsAdmission,true);assert.equal(result.counted,false);
+    if (predecessor) {
+      assert.ok(flags.workerPublication);
+      assert.equal(result.dayOutcome.workerAssociation.adoptionPacketSha256, hash(fs.readFileSync(adoptionPath)));
+    }
   }else if(f.fault.startsWith("ASSOCIATION_")){
     const matched=f.fault==="ASSOCIATION_MATCH",association=result.dayOutcome.workerAssociation;
     assert.equal(result.canonicalClaimCreated,true);assert.equal(result.privateOwnerClosed,true);

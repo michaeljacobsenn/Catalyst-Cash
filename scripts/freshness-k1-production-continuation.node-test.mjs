@@ -26,6 +26,8 @@ async function configured(fault){
   const output=path.join(root,"candidate");
   await prepareFreshnessRuntime({source:priorRuntime,output,exactTuple,applicationRoot,nodeModules:path.join(ROOT,"node_modules")});
   const scoped=fault==="SCOPED_OBSERVATION",entry=process.env.C219_TEST_ENTRY??null;
+  const workerSuccessor = process.env.C247_TEST_SUCCESSOR === "1";
+  assert.ok(!workerSuccessor || scoped);
   assert.ok(entry===null||scoped&&["DAILY","WAKE","WAKE_LOST_ACK"].includes(entry));
   let packaged=null;
   if(scoped){
@@ -75,6 +77,8 @@ async function configured(fault){
         "const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot); "+prefix+".afterPreparationSnapshot();")
       .replace("const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);",
         "const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot); "+prefix+".afterRetentionSnapshot();");
+    if(workerSuccessor && name==="freshness-pilot-day-state.mjs")copied=copied.replace(
+      "const request = state.workerHandoffRequest;", "const request = state.workerHandoffRequest; "+prefix+".publishTestSuccessor(request);");
     if(name==="freshness-anchor-launcher.mjs")copied=copied
       .replace('["--import", ACCOUNTING_PRELOAD, entry, ...args]',
         '["--import", '+JSON.stringify(bootstrap)+', "--import", ACCOUNTING_PRELOAD, entry, ...args]')
@@ -105,7 +109,7 @@ async function configured(fault){
   // Production native registrar stays the packaged original; its fixed IPC observer receives only the parent's private request.
   const bootstrapText='import {installC215TestData,installC215RegistrationTestFault} from '+JSON.stringify(new URL("./test-helpers/c215-production-continuation-driver.mjs",import.meta.url).href)+';if(process.env.CC_K1_ORIGINAL_REGISTRATION_PRODUCTION)await installC215RegistrationTestFault('+JSON.stringify(fixtureFile)+');else await installC215TestData('+JSON.stringify(fixtureFile)+');\n';
   scanGeneratedContent("C215-bootstrap.mjs",bootstrapText);fs.writeFileSync(bootstrap,bootstrapText,{flag:"wx",mode:0o600});
-  const data={context:c,packaged,graph,fault,entry,substitutions,bootstrap};
+  const data={context:c,packaged,graph,fault,entry,substitutions,bootstrap,workerSuccessor};
   scanGeneratedContent("c215-test-fixture.json",JSON.stringify(data));fs.writeFileSync(fixtureFile,JSON.stringify(data)+"\n",{flag:"wx",mode:0o600});
   const log=path.join(root,"connected-driver.log");
   const fd=fs.openSync(log,"wx",0o600);
@@ -124,8 +128,10 @@ async function configured(fault){
 }
 // Generated selectors deliberately bind one fixture root. A fresh process prevents
 // their ESM module cache from carrying the first root into another disposable case.
-async function isolated(fault){
+async function isolated(fault, workerSuccessor = false){
   const environment={...process.env};delete environment.NODE_TEST_CONTEXT;
+  if (workerSuccessor) environment.C247_TEST_SUCCESSOR = "1";
+  else delete environment.C247_TEST_SUCCESSOR;
   const result=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--c215-single-fixture",fault],
     {cwd:ROOT,env:environment,encoding:"utf8",timeout:180000,maxBuffer:4*1024*1024});
   process.stdout.write(result.stdout??"");process.stderr.write(result.stderr??"");
@@ -135,6 +141,8 @@ if(process.argv[2]==="--c215-single-fixture"){
   assert.ok(mounted);assert.ok(["NONE","AFTER_PRESENCE_CONTEXT","AFTER_PREPARATION_SNAPSHOT","AFTER_LAUNCH_IMPORT","AFTER_RETENTION_SNAPSHOT","BEFORE_FIRST_SIGNATURE","BEFORE_SECOND_SIGNATURE","FIRST_KEY_EXPIRY","SECOND_KEY_EXPIRY","REGISTRATION_IPC_MISSING","RECEIPT_WINDOW_EXPIRY","ASSOCIATION_MATCH","ASSOCIATION_WRONG_WORKER","ASSOCIATION_CONTEXT_DRIFT","ASSOCIATION_EXPIRED","SCOPED_OBSERVATION"].includes(process.argv[3]));
   await configured(process.argv[3]);
 }else{
+  test("C247 signed successor joins the original owner through SCOPED and durable report",{skip:!mounted,timeout:190000},
+    async()=>{await isolated("SCOPED_OBSERVATION", true);});
   test("C217 same original owner observes nativeSCOPED and complete model through durable341TESTreport HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("SCOPED_OBSERVATION");});
   test("same production-domain private owner reaches original two signatures and native intake then Worker-association HOLD",{skip:!mounted,timeout:190000},async()=>{await isolated("NONE");});
   test("fresh context drift after presence burns day and blocks capture",{skip:!mounted,timeout:190000},async()=>{await isolated("AFTER_PRESENCE_CONTEXT");});

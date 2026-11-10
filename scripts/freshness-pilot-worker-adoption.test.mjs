@@ -6,7 +6,8 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { inspectPreclaimWorkerAdoptionForTest, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS,
-  PRECLAIM_WORKER_ADOPTION_FILE, PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID } from "./freshness-pilot-protected-context.mjs";
+  PRECLAIM_WORKER_ADOPTION_FILE, PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID,
+  waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 
 const roots = [], scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", hash = value => crypto.createHash("sha256").update(value).digest("hex");
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true }); });
@@ -35,9 +36,9 @@ async function fixture() {
   const privateKeyPkcs8 = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
   const pin = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
   const file = path.join(root, PRECLAIM_WORKER_ADOPTION_FILE), pins = { [KEY_ID]: pin };
-  const write = async (value = unsigned, keyId = KEY_ID) => {
+  const write = async (value = unsigned, keyId = KEY_ID, target = file) => {
     const signed = await signCatalogEnvelope(value, { privateKeyPkcs8, keyId });
-    fs.writeFileSync(file, JSON.stringify(signed), { mode: 0o600 }); return signed;
+    fs.writeFileSync(target, JSON.stringify(signed), { mode: 0o600 }); return signed;
   };
   const signed = await write();
   return { root, file, pins, unsigned, signed, write, input: { root, bindings }, now };
@@ -123,4 +124,46 @@ it.each(["expiry", "wall-drift", "packet-change"])("keeps adoption current acros
   await expect(inspectPreclaimWorkerAdoptionForTest(f.input, { pinnedKeys: f.pins, witness })).rejects.toThrow(
     kind === "expiry" ? "WORKER_ADOPTION_NOT_CURRENT" : kind === "wall-drift" ? "WORKER_ADOPTION_OBSERVATION_INTERRUPTED" : "PROTECTED_INPUT_CHANGED");
   expect(calls).toBe(1); expect(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS).toEqual({});
+});
+
+it("joins one atomic replacement signed by the disposable adoption identity to the exact prior packet and presence attempt", async () => {
+  const f = await fixture(), prior = (await inspect(f)).result;
+  const request = { predecessorPacketSha256: prior.packetSha256, predecessorVersion: prior.expected.runtimeVersion,
+    presenceAttemptSha256: "a".repeat(64), requestedAt: new Date(f.now - 100).toISOString(),
+    expiresAt: new Date(Date.now() + 4000).toISOString() };
+  const successor = structuredClone(f.unsigned);
+  successor.schemaVersion = 2;
+  successor.successorOf = { predecessorPacketSha256: prior.packetSha256, presenceAttemptSha256: request.presenceAttemptSha256 };
+  successor.adoptedAt = new Date(f.now).toISOString();
+  successor.expected.runtimeVersion = { id: "5d65eef9-c088-4976-87b3-0de4d679200d", tag: "TEST-successor", timestamp: successor.adoptedAt };
+  successor.expected.recordControl.manifestBytesHash = "f".repeat(64);
+  request.recordControl = structuredClone(successor.expected.recordControl);
+  const waiting = waitForWorkerAdoptionReplacement(f.root, prior.packetSha256, request.expiresAt);
+  await f.write(successor, KEY_ID, path.join(f.root, "replacement.json"));
+  fs.renameSync(path.join(f.root, "replacement.json"), f.file);
+  const replacement = await waiting, adopted = (await inspect(f)).result;
+  const continuity = "3".repeat(64);
+  const next = { associationSuccessorContinuitySha256: continuity, workerAdoption: adopted };
+  expect(workerSuccessorMatches(request, continuity, next, replacement)).toBe(true);
+  const wrong = "0".repeat(64);
+  expect(workerSuccessorMatches(request, wrong, next, replacement)).toBe(false);
+  expect(workerSuccessorMatches(request, continuity, next, wrong)).toBe(false);
+  expect(workerSuccessorMatches({ ...request, recordControl: prior.expected.recordControl }, continuity, next, replacement)).toBe(false);
+  expect(workerSuccessorMatches({ ...request, predecessorPacketSha256: wrong }, continuity, next, replacement)).toBe(false);
+  expect(workerSuccessorMatches({ ...request, presenceAttemptSha256: wrong }, continuity, next, replacement)).toBe(false);
+  expect(workerSuccessorMatches({ ...request, requestedAt: new Date(f.now + 1).toISOString() }, continuity, next, replacement)).toBe(false);
+  expect(workerSuccessorMatches({ ...request, predecessorVersion: adopted.expected.runtimeVersion }, continuity, next, replacement)).toBe(false);
+  expect(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS).toEqual({});
+});
+
+it("rejects a signed successor with an incomplete predecessor link", async () => {
+  const f = await fixture();
+  await f.write({ ...f.unsigned, schemaVersion: 2, successorOf: { predecessorPacketSha256: "a".repeat(64) } });
+  await expect(inspect(f)).rejects.toThrow("WORKER_ADOPTION_SUCCESSOR_INVALID");
+});
+
+it("holds an unchanged packet until the bounded deadline", async () => {
+  const f = await fixture(), prior = (await inspect(f)).result;
+  await expect(waitForWorkerAdoptionReplacement(f.root, prior.packetSha256,
+    new Date(Date.now() + 50).toISOString())).rejects.toMatchObject({ code: "WORKER_ADOPTION_HANDOFF_TIMEOUT" });
 });

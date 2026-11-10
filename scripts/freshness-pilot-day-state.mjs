@@ -6,7 +6,7 @@ import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
-import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin } from "./freshness-pilot-protected-context.mjs";
+import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin, waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest, dispatchProductionK1Presence } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
@@ -1226,6 +1226,20 @@ export async function refreshOriginalProductionContinuation(handle) {
     || next.config.configSha256 !== owner.config.configSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
   owner.productionObservation = next; assertProductionContinuationCurrent(owner);
 }
+function registeredWorkerTuple(registration) {
+  return Object.fromEntries(["releaseId", "bundleCanonicalHash", "manifestBytesHash", "planCanonicalHash",
+    "controlContractHash", "enforcementBundleHash"].map(key => [key, registration[key]]));
+}
+function requestWorkerSuccessor(owner) {
+  const prepared = owner.productionPrepared, predecessor = prepared?.workerAdoption;
+  if (!owner.workerAssociationRequested || !predecessor) return null;
+  const recordControl = registeredWorkerTuple(owner.testSigning.registered.registration);
+  if (canonicalCatalogJson(recordControl) === canonicalCatalogJson(predecessor.expected.recordControl)) return null;
+  return Object.freeze({ predecessorPacketSha256: predecessor.packetSha256,
+    predecessorVersion: predecessor.expected.runtimeVersion, presenceAttemptSha256: prepared.presenceAttempt.intent.sha256,
+    recordControl, requestedAt: new Date().toISOString(), expiresAt: new Date(Math.min(
+      Date.parse(prepared.challenge.expiresAt), Date.parse(predecessor.expiresAt))).toISOString() });
+}
 /** One fixed post-intake join. Neither a packet nor this diagnostic can create or revive an owner. */
 async function completeOriginalProductionWorkerAssociation(handle) {
   const owner=signingContext(handle),state=owner.testSigning,prepared=owner.productionPrepared;
@@ -1236,29 +1250,37 @@ async function completeOriginalProductionWorkerAssociation(handle) {
   const failHeld=reason=>Object.freeze({status:"HOLD",reason,executionAuthority:false,counted:false});
   try {
     const before=inventoryDigest(k1ManagedInventory(owner.config.stateRoot)),ledger=k1Ledger(owner.config);
+    const request = state.workerHandoffRequest;
+    const replacement = request
+      ? await waitForWorkerAdoptionReplacement(prepared.root, request.predecessorPacketSha256, request.expiresAt) : null;
+    signingContext(handle);
+    if (request && Date.parse(request.expiresAt) <= Date.now()) return failHeld("WORKER_ADOPTION_HANDOFF_TIMEOUT");
     const next=await collectProductionK1RegisteredAssociation(prepared.root);
     // The post-intake logical state comes from the independent registration reference, never this collector.
     signingContext(handle);verifyK1ManagedBaseline(observedOwnerContext(owner));
     const logical=await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     signingContext(handle);verifyK1ManagedBaseline(observedOwnerContext(owner));
+    const continuity = request
+      ? Date.parse(request.expiresAt) > Date.now()
+        && workerSuccessorMatches(request, prepared.associationSuccessorContinuitySha256, next, replacement)
+      : next.associationContinuitySha256 === prepared.associationContinuitySha256;
     if(inventoryDigest(k1ManagedInventory(owner.config.stateRoot))!==before||!k1Ledger(owner.config).equals(ledger)
       ||logical.logicalStateSha256!==owner.fullCompared.baseline.logicalStateSha256
       ||next.acquisitionLedgerSha256!==hash(ledger)
-      ||next.config.configSha256!==owner.config.configSha256
-      ||next.associationContinuitySha256!==prepared.associationContinuitySha256
+      ||next.config.configSha256!==owner.config.configSha256 || !continuity
       ||next.associationIdentitySha256!==prepared.associationIdentitySha256)
       fail("DAY_K1_WORKER_ASSOCIATION_CONTEXT_CHANGED");
     assertPresenceAttempt(prepared.presenceAttempt);
     assertProductionK1ObservationCurrent(prepared,next);
     const missing=next.missing.filter(code=>!["PILOT_DAY_ALREADY_OWNED","PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
     const registration=state.registered.registration;
-    const exactTuple=Object.fromEntries(["releaseId","bundleCanonicalHash","manifestBytesHash","planCanonicalHash",
-      "controlContractHash","enforcementBundleHash"].map(key=>[key,registration[key]]));
+    const exactTuple=registeredWorkerTuple(registration);
     if(missing.length||typeof next.adoptionPacketSha256!=="string"||!/^[a-f0-9]{64}$/.test(next.adoptionPacketSha256)
       ||canonicalCatalogJson(next.registeredNativeContext)!==canonicalCatalogJson(registration)
       ||canonicalCatalogJson(next.adoptedWorkerRecordControl)!==canonicalCatalogJson(exactTuple))
       return failHeld("INDEPENDENT_EXACT_WORKER_ASSOCIATION_UNAVAILABLE");
-    owner.workerAssociation={observation:next,tuple:exactTuple,adoptionPacketSha256:next.adoptionPacketSha256};
+    owner.workerAssociation={observation:next,tuple:exactTuple,adoptionPacketSha256:next.adoptionPacketSha256,
+      continuitySha256: next.associationContinuitySha256};
     return Object.freeze({status:"MATCHED",recordControl:exactTuple,adoptionPacketSha256:next.adoptionPacketSha256,
       nativeRegistrationIndependentlyCompared:true,executionAuthority:false,counted:false});
   } catch(error) {
@@ -1283,7 +1305,7 @@ async function refreshOriginalScopedExternal(operation){
   scopedOperation(operation.token,["PREPARING","DISPATCHING","PAUSED","ACKNOWLEDGED","SETTLED","COMPARED","CLEANED","REPORTED"]);
   const missing=next.missing.filter(code=>!["PILOT_DAY_ALREADY_OWNED","PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
   if(missing.length||next.config.configSha256!==owner.config.configSha256
-    ||next.associationContinuitySha256!==prepared.associationContinuitySha256
+    ||next.associationContinuitySha256!==owner.workerAssociation.continuitySha256
     ||next.associationIdentitySha256!==prepared.associationIdentitySha256
     ||next.acquisitionLedgerSha256!==hash(ledger)||!k1Ledger(owner.config).equals(ledger)
     ||canonicalCatalogJson(next.adoptedWorkerRecordControl)!==canonicalCatalogJson(owner.workerAssociation.tuple)
@@ -2124,6 +2146,11 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
       } else if(next===2&&owner.testSigning?.promoted&&!owner.testSigning.registrationProgress){
         signingContext(dayOwnership);stableEvidence=k1Data(evidence,["status","anchorReceipt"]);
         if(stableEvidence.status!==0||stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
+        const request = requestWorkerSuccessor(owner);
+        if (request) {
+          owner.testSigning.workerHandoffRequest = request;
+          stableEvidence = { ...stableEvidence, workerHandoff: request };
+        }
       } else if(next===3&&owner.scopedDay&&!owner.scopedDay.runProgress){
         scopedOperation(owner.scopedDay.operation.token,["REPORTED"]);verifyK1ManagedBaseline(observedOwnerContext(owner));
         stableEvidence=k1Data(evidence,["runReceipt"]);
@@ -2311,7 +2338,9 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
       appSnapshotCommit: stable.appSnapshotCommit, issuedAt: now.toISOString(), expiresAt: new Date(expires).toISOString() }, now);
     prepared = { domain: "PRODUCTION", fullWorkflow, root, config: stable,
       transitionFactsSha256: initial.transitionFactsSha256, transitionIdentitySha256: initial.transitionIdentitySha256,
-      associationContinuitySha256:initial.associationContinuitySha256,associationIdentitySha256:initial.associationIdentitySha256, route: "DAILY", ownedContext, challenge, attempted: false,
+      associationContinuitySha256:initial.associationContinuitySha256,associationIdentitySha256:initial.associationIdentitySha256,
+      associationSuccessorContinuitySha256: initial.associationSuccessorContinuitySha256, workerAdoption: initial.workerAdoption,
+      route: "DAILY", ownedContext, challenge, attempted: false,
       presenceReservationAttempted: false, presenceAttempt: null, providerRecordSha256: initial.providerRecordSha256,
       publicKeySpkiSha256: initial.publicKeySpkiSha256, externalFactsSha256: initial.externalFactsSha256,
       externalIdentitySha256: initial.externalIdentitySha256, challengeHandle: Object.freeze({}),
@@ -2364,6 +2393,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
     owner.observedPreclaim = prepared.observedBaseline; owner.observedPhase = "CANONICAL_CLAIM";
     if (fullWorkflow) {
       owner.fullWorkflow = true; owner.productionContinuation = continuation; owner.productionPrepared = prepared; prepared.ownerHandle = ownerHandle; prepared.environment = environment;
+      owner.workerAssociationRequested = associateWorker;
       prepared.evidenceRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-production-full-unqualified-")));
       const day = await runRecordedPilotDay({ config: stable, dayOwnership: ownerHandle, execute: async ({ recordProgress }) => {
         await refreshProductionK1Prepared(prepared);
