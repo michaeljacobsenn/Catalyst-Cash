@@ -35,6 +35,7 @@ import { stagedConfigFrom, workerArtifactContract } from "./release-artifact-con
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
 import { VERIFY_LANES, VERIFY_LANE_IDS } from "./verify-lanes.mjs";
+import { inspectWorker207Preparation, WORKER_207_PUBLICATION_HOLD } from "./worker-release-baseline-207.mjs";
 
 export { RELEASE_DESTINATIONS, computeDestinationContentHash };
 
@@ -856,7 +857,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const flags = args.filter((value) => value.startsWith("--"));
   const positional = args.filter((value) => !value.startsWith("--"));
-  const modes = ["check", "reserve", "confirm", "abandon"];
+  const modes = ["readiness", "check", "reserve", "confirm", "abandon"];
   const mode = modes.includes(positional[0]) ? positional[0] : "check";
   const destination = modes.includes(positional[0]) ? positional[1] : positional[0];
   const attemptFlag = flags.find((value) => value.startsWith("--attempt="));
@@ -864,6 +865,19 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!Object.hasOwn(RELEASE_DESTINATIONS, destination || "")) {
     console.error(`Usage: release-preflight.mjs [${modes.join("|")}] <${Object.keys(RELEASE_DESTINATIONS).join("|")}> [--attempt=<id>]`);
     process.exit(2);
+  }
+  if (mode === "readiness") {
+    if (destination !== "worker") {
+      console.error("The receipt-bound preparation check is available only for worker.");
+      process.exit(2);
+    }
+    const readiness = inspectWorker207Preparation(ROOT);
+    console.log(JSON.stringify(readiness));
+    process.exit(readiness.ok ? 0 : 1);
+  }
+  if (mode === "reserve" && destination === "worker") {
+    console.error(WORKER_207_PUBLICATION_HOLD);
+    process.exit(1);
   }
   // The attempt id is never read back from a shared file. It is returned by the
   // reservation on stdout and must be carried through the same shell invocation

@@ -38,6 +38,7 @@ import {
 import { resolveDeployableContent } from "./release-bundle.mjs";
 import { verifyLane } from "./verify-lanes.mjs";
 import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
+import { WORKER_207_PUBLICATION_HOLD } from "./worker-release-baseline-207.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -132,6 +133,11 @@ function main() {
   if (!RELEASE_DESTINATIONS[destination].authorizedActors.includes(actor)) {
     console.error(`${actor} is not authorized to publish ${destination}.`);
     process.exit(2);
+  }
+
+  if (destination === "worker") {
+    console.error(WORKER_207_PUBLICATION_HOLD);
+    process.exit(1);
   }
 
   const dirty = parsePorcelainZ(git(["status", "--porcelain", "-z"]));
