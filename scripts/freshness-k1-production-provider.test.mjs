@@ -22,6 +22,23 @@ afterEach(() => {
   delete globalThis[domain]; vi.restoreAllMocks();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
+function replaceSourceRegistry(text, name, value) {
+  // Registry literals contain only public JSON data and use one top-level declaration.
+  const declaration = new RegExp(`^const ${name} = Object\\.freeze\\([^;]*\\);$`, "gm");
+  const matches = [...text.matchAll(declaration)];
+  if (matches.length !== 1) throw Error("C208_EXACT_TEST_SOURCE_ANCHOR_REQUIRED");
+  return once(text, matches[0][0], `const ${name} = Object.freeze(${JSON.stringify(value)});`);
+}
+function testSource() {
+  return originalText.replace(/from "(\.\.?\/[^"]+)"/g,
+    (_all, relative) => "from " + JSON.stringify(new URL(relative, original).href));
+}
+async function loadTestProvider(root, text) {
+  scanGeneratedContent("C208-source-copy-TEST-only.mjs", text);
+  const moduleFile = path.join(root, "C208-source-copy-TEST-only.mjs");
+  fs.writeFileSync(moduleFile, text, { flag: "wx", mode: 0o600 });
+  return import(pathToFileURL(moduleFile).href);
+}
 async function fixture({ alter = () => {}, omitPin = false } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-provider-TEST-C208-"))); roots.push(root);
   const helper = path.join(root, "TEST-adopted-approval-image"), capability = path.join(root, "TEST-capability-image");
@@ -52,24 +69,18 @@ async function fixture({ alter = () => {}, omitPin = false } = {}) {
       independentReviewSha256: "5".repeat(64), humanAdoptionSha256: "6".repeat(64) },
     helper: { ...build }, capability: { ...build, canonicalPath: capability, binarySha256: sha(capabilityBytes) } };
   alter({ record, config, root, configFile, helper, capability });
-  let text = originalText.replace(/from "(\.\.?\/[^"]+)"/g, (_all, relative) => "from " + JSON.stringify(new URL(relative, original).href));
-  text = once(text, 'const PRODUCTION_HUMAN_KEYS = Object.freeze({});',
-    "const PRODUCTION_HUMAN_KEYS = Object.freeze(" + JSON.stringify(omitPin ? {} : { [K1_TOUCHID_KEY_ID]: pin }) + ");");
+  let text = replaceSourceRegistry(testSource(), "PRODUCTION_HUMAN_KEYS", omitPin ? {} : { [K1_TOUCHID_KEY_ID]: pin });
   text = once(text, 'sourceSha256: "a7644aad0f9102502d08e0992c5dd380bd132da41c311634d1b3632f429c2f07"',
     "sourceSha256: " + JSON.stringify(sourceSha));
   text = once(text, 'binarySha256: "7af4942b3bada15fc25f55124a69c576f368e17b84fd9ab81cf8fbe4f72a9eb0"',
     "binarySha256: " + JSON.stringify(sha(capabilityBytes)));
-  text = once(text, "const PROVIDER_ADOPTIONS = Object.freeze([]);",
-    "const PROVIDER_ADOPTIONS = Object.freeze(" + JSON.stringify([record]) + ");");
+  text = replaceSourceRegistry(text, "PROVIDER_ADOPTIONS", [record]);
   text = once(text, 'const result = await superviseFixedHelper(record.capability.canonicalPath, scriptBytes.toString("utf8"), null);',
     'const result = await globalThis[Symbol.for("CatalystCash.C208.TEST_ONLY_SUBSTITUTED_CAPABILITY")](root);');
   text = once(text, 'const { readProductionK1PresenceDispatch } = await import("./freshness-pilot-day-state.mjs");',
     'const { readProductionK1PresenceDispatch } = globalThis[Symbol.for("CatalystCash.C208.TEST_ONLY_SUBSTITUTED_CAPABILITY")];');
   text = once(text, 'const result = await superviseSourceAdoptedApprovalHelper(record.helper.canonicalPath, script.toString("utf8"), null,\n      context.canonicalChallengeBytes, record.approvalLaunch);',
     'const result = await globalThis[Symbol.for("CatalystCash.C208.TEST_ONLY_SUBSTITUTED_CAPABILITY")].approval(context);');
-  scanGeneratedContent("C208-source-copy-TEST-only.mjs", text);
-  const moduleFile = path.join(root, "C208-source-copy-TEST-only.mjs");
-  fs.writeFileSync(moduleFile, text, { flag: "wx", mode: 0o600 });
   const nativeDirectory = path.join(root, "native"); fs.mkdirSync(nativeDirectory, { mode: 0o700 });
   const script = fs.readFileSync(new URL("./native/freshness-k1-supervisor.jxa.js", import.meta.url), "utf8");
   scanGeneratedContent("freshness-k1-supervisor.jxa.js", script);
@@ -91,17 +102,24 @@ async function fixture({ alter = () => {}, omitPin = false } = {}) {
   globalThis[domain].readProductionK1PresenceDispatch = () => ({ root, providerRecordSha256: sha(JSON.stringify(record, (_key, item) => item && !Array.isArray(item) && typeof item === "object" ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item)), canonicalChallengeBytes: "{}" });
   globalThis[domain].approval = async () => { approvals++; await Promise.resolve(); approvalAfter();
     return { nativeStatus: 0, reaped: true, stderr: "", stdout: "{}\n" }; };
-  const module = await import(pathToFileURL(moduleFile).href);
+  const module = await loadTestProvider(root, text);
   return { module, root, record, config, configFile, helper, calls: () => calls,
     after: fn => { after = fn; }, capability: value => { capabilityOverride = value; },
     approvals: () => approvals, approvalAfter: fn => { approvalAfter = fn; } };
 }
 describe("C208 root-only fixed conditional provider observation", () => {
-  it("keeps actual empty source adoption zero-I/O and rejects all copied or declared origin objects", async () => {
+  it("keeps empty source adoption zero-I/O and rejects untrusted roots and declared origin objects", async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-provider-TEST-C208-")));
+    roots.push(root);
+    const unpinned = replaceSourceRegistry(testSource(), "PRODUCTION_HUMAN_KEYS", {});
+    const held = await loadTestProvider(root, replaceSourceRegistry(unpinned, "PROVIDER_ADOPTIONS", []));
     const open = vi.spyOn(fs, "openSync"), spawn = vi.spyOn(fs, "writeSync");
     let evaluated = 0;
     const hostile = new Proxy({}, { get() { evaluated++; throw Error("C208 must not evaluate"); } });
-    expect(await observeProductionK1Provider(hostile)).toMatchObject({ status: "HOLD", providerAdoptions: 0, nativeHelperInvoked: false });
+    expect(await held.observeProductionK1Provider(hostile))
+      .toMatchObject({ status: "HOLD", providerAdoptions: 0, nativeHelperInvoked: false });
+    await expect(observeProductionK1Provider(hostile)).rejects.toThrow(process.platform === "darwin"
+      ? "K1_PROVIDER_FIXED_ROOT_REQUIRED" : "K1_PROVIDER_MACOS_REQUIRED");
     expect(open).not.toHaveBeenCalled(); expect(spawn).not.toHaveBeenCalled(); expect(evaluated).toBe(0);
     for (const input of [{}, hostile, null]) expect(() => inspectProductionK1ProviderObservationOrigin(input))
       .toThrow("K1_PROVIDER_ORIGINAL_OBSERVATION_REQUIRED");

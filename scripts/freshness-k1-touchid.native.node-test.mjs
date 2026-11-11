@@ -171,7 +171,7 @@ test("provider observation discards caller environment and production ignores ov
     assert.equal(inspectK1ReadonlyProviderForTest(root).availabilityObserved, true);
     let reads = 0; const hostile = new Proxy({}, { get() { reads++; throw Error("override read"); }, ownKeys() { reads++; throw Error("override keys"); } });
     const result = inspectProductionK1Provider(hostile);
-    assert.equal(reads, 0); assert.equal(result.providerAdoptions, 0); assert.equal(result.availabilityObserved, false);
+    assert.equal(reads, 0); assert.equal(result.providerAdoptions, 1); assert.equal(result.availabilityObserved, false);
     assert.equal(result.nativeHelperInvoked, false); assert.equal(result.claimAllowed, false);
     assert.equal(result.providerAdopted, false); assert.equal(result.status, "HOLD");
   } finally {
