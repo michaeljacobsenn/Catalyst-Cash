@@ -28,7 +28,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-freshness-reservation.mjs": "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52",
   "scripts/acquisition-grant-ledger.mjs": "1813af85b326b97c622a6385ff52d6713fbba3fae6c400f3fee88c1dc639987b",
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
-  "scripts/acquisition-prospective-integration.mjs": "7bbfd458068ec6be1adb68667bdd0397739c1190c78fc9b5e2aa961957eb9c10",
+  "scripts/acquisition-prospective-integration.mjs": "632a39e7a916549c54b1761c3833920bd9bc02e276abd2297f424c74da1ff882",
   "scripts/acquisition-prospective-transport-policy.mjs": "4671307cb60531bb68b5daefa871674a61525923e5ef989f4d5840fae5cfdd8e",
   "scripts/acquisition-prospective-window.mjs": "90d42eeed8bd25b6d2873b5bfc0f72c4d260573ccc2fadb6af505a0779e46402",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
@@ -55,7 +55,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "bd2b786577388ab38e27b4443450e77631d905f13bde267e8a472f94f49eb3d2";
+const SELF_SHA256 = "ad02dc850d291b49ca31c1b658789e8fcbbe7930350f3f37372f280bf6ac8c8f";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

@@ -503,6 +503,39 @@ function pilotAfterRefresh() {
     operatingCeiling: count + 56, globalCeiling: 1500 });
 }
 describe("C249 inactive137target refresh and preserved finite56 programme", () => {
+  it("C250 resumes after a persisted redacted Max result without spending another Max START", { timeout: 120000 }, async () => {
+    await refreshWindow();
+    responses = [{ status: 302, location: "https://www.hbomax.com/TEST-private?TEST_QUERY=hidden" }, { status: 200 }];
+    const max = await (await refreshCapture(maxUrl)).run();
+    expect(max).toMatchObject({ method: "HEAD", status: 200, startsAdmitted: 2, finalUrl: null });
+    const artifact = JSON.parse(gunzipSync(fs.readFileSync(new URL("./test-fixtures/retained-evidence/prospective-transport-method-observations.json.gz", import.meta.url))));
+    artifact.generatedAt = new Date(time).toISOString(); artifact.policy.acquisitionMode = "TEST_NO_SOURCE_AUTHORITY";
+    artifact.observations = artifact.observations.map(observation => observation.url !== maxUrl ? observation : {
+      ...observation, observedAt: new Date(time).toISOString(), method: max.method,
+      reachability: classifyHttpStatus(max.status), cancellationFlowProof: "NOT_REVIEWED", httpStatus: max.status,
+      finalUrl: max.finalUrl, finalHost: max.finalHost, redirectCount: max.redirectCount,
+      redirectHosts: [...max.redirectHosts], privateProvenanceSha256: max.privateProvenanceSha256 });
+    artifact.summary = { reachability: Object.fromEntries([...new Set(artifact.observations.map(item => item.reachability))].map(value =>
+      [value, artifact.observations.filter(item => item.reachability === value).length])), cancellationFlowProof: { NOT_REVIEWED: 137 } };
+    const observationFile = path.join(root, "TEST-cancellation-observations.json");
+    fs.writeFileSync(observationFile, JSON.stringify(artifact), { mode: 0o600 });
+    fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+    fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
+    const prefix = fs.readFileSync(ledger), beforeJournal = fs.readFileSync(journal); seen = []; responses = [{ status: 429 }];
+    const result = await refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } });
+    expect(result).toMatchObject({ state: "STOPPED_WHOLE_WINDOW_429", attempted: 1, startsAdmitted: 1 });
+    expect(readAcquisitionLedger(ledger).starts).toBe(1127);
+    expect(fs.readFileSync(ledger).subarray(0, prefix.length)).toEqual(prefix);
+    expect(fs.readFileSync(journal).subarray(0, beforeJournal.length)).toEqual(beforeJournal);
+    const after = JSON.parse(fs.readFileSync(observationFile));
+    expect(after.observations.find(item => item.url === maxUrl)).toEqual(artifact.observations.find(item => item.url === maxUrl));
+    const sourceStarts = fs.readFileSync(ledger, "utf8").trimEnd().split("\n").map(JSON.parse)
+      .filter(row => row.acquisition?.windowId === records[5].windowId);
+    expect(sourceStarts.map(row => row.acquisition.initialUrl)).toEqual([maxUrl, maxUrl, "https://account.adobe.com/plans"]);
+    expect(fs.readFileSync(observationFile, "utf8")).not.toContain("TEST-private");
+    expect(fs.readFileSync(observationFile, "utf8")).not.toContain("TEST_QUERY");
+  });
+
   it("C249 future programme allocation rejects historicalcapacity and 21SCOPED over its exact1500 envelope", () => {
     const base = finitePilotWindowsForTest({ baselineLines: 1361, baselineStarts: 1361, baselineSha256: "f".repeat(64) })[0];
     const window = a6FinitePilotProgrammeWindows({ ...base, schemaVersion: 9, approvalDecision: A6_C249_PILOT_DECISION,

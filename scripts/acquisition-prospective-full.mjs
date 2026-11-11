@@ -27,8 +27,8 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-freshness-reservation.mjs": { algorithm: "sha256", encoding: "hex", digest: "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52" },
   "scripts/acquisition-grant-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "1813af85b326b97c622a6385ff52d6713fbba3fae6c400f3fee88c1dc639987b" },
   "scripts/acquisition-prospective-body.mjs": { algorithm: "sha256", encoding: "hex", digest: "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f" },
-  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "7bbfd458068ec6be1adb68667bdd0397739c1190c78fc9b5e2aa961957eb9c10" },
-  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "fbca8c96334856ee38aad465f48eea9787176a8ed29d989cb3b9fe8ba038a6f2" },
+  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "632a39e7a916549c54b1761c3833920bd9bc02e276abd2297f424c74da1ff882" },
+  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "c7443a2e0d2f983183f6942f7797974bfd4386e107f0e4bbdbc95f4d74137182" },
   "scripts/acquisition-prospective-transport-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "4671307cb60531bb68b5daefa871674a61525923e5ef989f4d5840fae5cfdd8e" },
   "scripts/acquisition-prospective-window.mjs": { algorithm: "sha256", encoding: "hex", digest: "90d42eeed8bd25b6d2873b5bfc0f72c4d260573ccc2fadb6af505a0779e46402" },
   "scripts/bounded-dispatch-proof.mjs": { algorithm: "sha256", encoding: "hex", digest: "e17cb50a35290cb9fc28ed2f25a817cd08c6be60313ab03fc10388fba7dbc319" },
@@ -210,7 +210,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "f866022fd13f2a9e38808008bf856cc48f7f3bcd8f89cd84ec694d918a166414";
+const SELF_SHA256 = "56f405619a5d39bb690df62f72a6d34cffbf418ea234ad7bb24c3da727a743ec";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

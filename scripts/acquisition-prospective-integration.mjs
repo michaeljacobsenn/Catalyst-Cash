@@ -676,7 +676,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
           && !(binding.window.schemaVersion === 5 && claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl
             && claim.windowId !== binding.window.windowId)).map(claim => Object.freeze({
           initialUrl: claim.initialUrl, status: claim.settlement.status, method: claim.settlement.method,
-          finalUrl: binding.window.schemaVersion === 5 && claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl ? null : claim.settlement.finalUrl, settledAt: claim.settlement.at })) : [];
+          finalUrl: [5, 8].includes(binding.window.schemaVersion) && claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl ? null : claim.settlement.finalUrl, settledAt: claim.settlement.at })) : [];
       return Object.freeze({ settledTargets: Object.freeze(settled) });
     }); }, async run() {
     if (invoked) refuse("one invocation per permit");
