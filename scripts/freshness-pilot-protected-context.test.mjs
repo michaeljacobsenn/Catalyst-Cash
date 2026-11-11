@@ -64,9 +64,9 @@ const run = (overrides = {}, input = f.input) => inspectProtectedPreclaimContext
 afterEach(() => { vi.restoreAllMocks(); for (const restore of restorations.splice(0).reverse()) restore(); });
 afterAll(() => { vi.useRealTimers(); f?.cleanupGenerated?.(); f?.native?.cleanup(); remove(f?.root); remove(f?.maintenanceRoot); });
 
-it("keeps root-only production inspection and empty independently recorded Worker anchors", async () => {
+it("keeps root-only production inspection with the one adopted dedicated Worker anchor", async () => {
   expect(inspectProtectedPreclaimContext.length).toBe(1);
-  expect(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS).toEqual({});
+  expect(Object.keys(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS)).toEqual(["catalystcash-worker-expected-adoption-v1"]);
   expect(Object.isFrozen(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS)).toBe(true);
   let calls = 0;
   const root = { get root() { calls++; throw Error("not data"); } };
