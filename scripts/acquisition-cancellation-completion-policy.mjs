@@ -89,14 +89,27 @@ export const C261_COMPLETION_CAPACITY = Object.freeze({
   integrationMaximum: 121, integrationMaximumFinalStarts: 1369, untouchedMaximum: 115, wixMaximum: 6,
 });
 export const C261_COMPLETION_CAPACITY_SHA256 = hashCatalogValueSync(C261_COMPLETION_CAPACITY);
+export const C263_COMPLETION_SCHEMA = 13;
+export const C263_COMPLETION_DECISION = "AUTHORIZE_EXACT_1251_CANCELLATION_COMPLETION_118";
+export const C263_SETTLED_429_URL = "https://www.beachbodyondemand.com/account";
+export const C263_EXCLUDED_429_HOSTS = Object.freeze(["www.beachbodyondemand.com", "shop.bodi.com", "www.bodi.com"]);
+export const C263_UNTOUCHED_URLS = Object.freeze(C260_UNTOUCHED_URLS.filter(url => url !== C263_SETTLED_429_URL));
+export const C263_COMPLETION_CAPACITY = Object.freeze({
+  ...C261_COMPLETION_CAPACITY, schemaVersion: 6, type: "a6-inactive-1508-post429-completion-policy",
+  baselineStarts: 1251, baselineLines: 1251, operatingCeilingBefore: 1425,
+  integrationMaximum: 118, untouchedMaximum: 112,
+});
+export const C263_COMPLETION_CAPACITY_SHA256 = hashCatalogValueSync(C263_COMPLETION_CAPACITY);
 export const C261_WIX_TERMINAL_POLICY = Object.freeze({
   type: "a6-c261-wix-terminal-location", initialUrl: C260_WIX_URL, maximumRetainedLocationBytes: 65536,
   rawLocationStorage: "PRIVATE_LOCAL_NO_GIT_NO_BACKUP_NO_CONSOLE",
 });
 export const C261_WIX_TERMINAL_POLICY_SHA256 = hashCatalogValueSync(C261_WIX_TERMINAL_POLICY);
-export const isCompletionSourceWindow = window => [C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA].includes(window?.schemaVersion);
-export const completionSourceCapacity = window => window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_COMPLETION_CAPACITY
+export const isCompletionSourceWindow = window => [C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA].includes(window?.schemaVersion);
+export const completionSourceCapacity = window => window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_CAPACITY
+  : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_COMPLETION_CAPACITY
   : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_COMPLETION_CAPACITY : null;
+export const completionOrdinaryUrls = window => window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_UNTOUCHED_URLS : C260_UNTOUCHED_URLS;
 const fail = () => { throw new TypeError("cancellation completion record binding refused"); };
 
 export function validateCancellationCompletionWindow(value) {
@@ -104,12 +117,15 @@ export function validateCancellationCompletionWindow(value) {
   const descriptors = Object.getOwnPropertyDescriptors(value);
   if (Reflect.ownKeys(descriptors).some(key => typeof key !== "string" || !descriptors[key].enumerable
     || !Object.hasOwn(descriptors[key], "value"))) fail();
-  const capacity = completionSourceCapacity(value), wixLast = value.schemaVersion === C261_COMPLETION_SCHEMA;
+  const capacity = completionSourceCapacity(value), wixLast = value.schemaVersion !== C260_COMPLETION_SCHEMA;
   if (!capacity) fail();
   const phaseMaxima = Object.freeze({ integration: capacity.integrationMaximum,
     registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: Object.freeze([0, 0]) });
-  if (value.approvalDecision !== (wixLast ? C261_COMPLETION_DECISION : C260_COMPLETION_DECISION)
-    || value.capacityPolicySha256 !== (wixLast ? C261_COMPLETION_CAPACITY_SHA256 : C260_COMPLETION_CAPACITY_SHA256)
+  const decision = value.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_DECISION
+    : wixLast ? C261_COMPLETION_DECISION : C260_COMPLETION_DECISION;
+  const capacityHash = value.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_CAPACITY_SHA256
+    : wixLast ? C261_COMPLETION_CAPACITY_SHA256 : C260_COMPLETION_CAPACITY_SHA256;
+  if (value.approvalDecision !== decision || value.capacityPolicySha256 !== capacityHash
     || value.baselineStarts !== capacity.baselineStarts || value.baselineLines !== capacity.baselineLines
     || value.operatingCeilingBefore !== capacity.operatingCeilingBefore
     || value.operatingCeiling !== capacity.operatingCeiling || value.globalCeiling !== capacity.globalCeiling

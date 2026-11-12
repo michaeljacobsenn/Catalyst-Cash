@@ -10,6 +10,7 @@ import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DI
 import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256,
   C260_UNTOUCHED_URLS, C260_UNTOUCHED_POLICY_SHA256, C260_WIX_URL,
   C261_COMPLETION_SCHEMA, C261_COMPLETION_CAPACITY, C261_COMPLETION_CAPACITY_SHA256, C261_WIX_TERMINAL_POLICY_SHA256,
+  C263_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS,
   isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 
 const freeze = value => {
@@ -278,7 +279,20 @@ export const C261_TRANSPORT_POLICY = freeze({ ...C260_TRANSPORT_POLICY, schemaVe
     ? { ...target, maximumStarts: C261_COMPLETION_CAPACITY.wixMaximum } : target),
 });
 export const C261_TRANSPORT_POLICY_SHA256 = digest(canonical(C261_TRANSPORT_POLICY));
+export const C263_TRANSPORT_POLICY = freeze({ ...C261_TRANSPORT_POLICY, schemaVersion: 6,
+  type: "one-1251-post429-cancellation-completion-policy", priorPolicySha256: C261_TRANSPORT_POLICY_SHA256,
+  capacityPolicySha256: C263_COMPLETION_CAPACITY_SHA256, sourceMaximumStarts: C263_COMPLETION_CAPACITY.integrationMaximum,
+  targets: C261_TRANSPORT_POLICY.targets.filter(target => target.initialUrl !== C263_SETTLED_429_URL),
+});
+if (C263_TRANSPORT_POLICY.targets.length !== 64
+  || C263_TRANSPORT_POLICY.targets.some(target => target.allowedRedirectHosts.some(host => C263_EXCLUDED_429_HOSTS.includes(host))))
+  fail("post429 target or excluded host set differs");
+export const C263_TRANSPORT_POLICY_SHA256 = digest(canonical(C263_TRANSPORT_POLICY));
+export const cancellationCompletionTransportPolicy = window => window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_TRANSPORT_POLICY
+  : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
+    : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C260_COMPLETION_SCHEMA) return C260_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) return BARKBOX_DIAGNOSTIC_POLICY_SHA256;
@@ -302,11 +316,9 @@ export function prospectiveWindowTransportTarget(window, input) {
     return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
       allowedRedirectHosts: ["www.alltrails.com"] });
   }
-  if (![5, 6, 8, 9, C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA].includes(window.schemaVersion)) return prospectiveTransportTarget(input);
+  if (![5, 6, 8, 9].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return prospectiveTransportTarget(input);
   const value = fields(input, ["phase", "initialUrl"]);
-  const policy = window.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
-    : window.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY
-      : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY;
+  const policy = cancellationCompletionTransportPolicy(window) ?? ([8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
   const target = policy.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
   if (!target || ([5, 8].includes(window.schemaVersion) && value.phase !== "integration")
     || ([6, 9].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
@@ -329,7 +341,7 @@ export function validateProspectiveWindowTransportHop(window, input) {
       fail("AllTrails diagnostic requires one fixed GET without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
   }
-  if (![5, 6, 8, 9, C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA].includes(window.schemaVersion)) return validateProspectiveTransportHop(input);
+  if (![5, 6, 8, 9].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return validateProspectiveTransportHop(input);
   const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
   const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
   if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1

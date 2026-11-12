@@ -20,8 +20,10 @@ import { BARKBOX_DIAGNOSTIC_DECISION, BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOS
   BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256, C260_COMPLETION_DECISION,
   C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_CAPACITY, C261_COMPLETION_CAPACITY_SHA256, C261_COMPLETION_DECISION,
-  C261_COMPLETION_SCHEMA } from "./acquisition-cancellation-completion-policy.mjs";
-import { C260_TRANSPORT_POLICY, C260_TRANSPORT_POLICY_SHA256, C261_TRANSPORT_POLICY, C261_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
+  C261_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_COMPLETION_DECISION,
+  C263_COMPLETION_SCHEMA, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS } from "./acquisition-cancellation-completion-policy.mjs";
+import { C260_TRANSPORT_POLICY, C260_TRANSPORT_POLICY_SHA256, C261_TRANSPORT_POLICY, C261_TRANSPORT_POLICY_SHA256,
+  C263_TRANSPORT_POLICY, C263_TRANSPORT_POLICY_SHA256, prospectiveWindowPolicySha256 } from "./acquisition-prospective-transport-policy.mjs";
 import { validateCompletionAdoptionMetadata } from "./acquisition-prospective-integration.mjs";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import { A6_INTEGRATION_SUCCESSOR_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
@@ -780,7 +782,7 @@ async function completionWindow() {
 
 function seedCompletionFirstHop(target, index, nextUrl = null, finishRedirect = false) {
   const window = records.at(-1), recordSha256 = hash(canonical(window));
-  const policySha256 = window.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY_SHA256 : C260_TRANSPORT_POLICY_SHA256;
+  const policySha256 = prospectiveWindowPolicySha256(window);
   const { initialUrl, method } = target, attemptId = (index + 1).toString(16).padStart(32, "f");
   const settle = (ordinal, url, next) => {
     const at = new Date(time += 5000).toISOString(), base = { at, windowId: window.windowId, recordSha256 };
@@ -1025,5 +1027,108 @@ describe("C261 exact Wix-last source successor", () => {
     expect(terminal[1]).toMatchObject({ nextUrl: null, receiptSha256: result.diagnostic.receiptSha256 });
     await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/whole window stopped/u);
     expect(readAcquisitionLedger(ledger).starts).toBe(1318);
+  });
+});
+
+let post429Fixture;
+async function post429Window() {
+  if (!post429Fixture) {
+    await wixLastWindow();
+    responses = [{ status: 301, location: "https://shop.bodi.com/TEST" },
+      { status: 301, location: "https://www.bodi.com/TEST" }, { status: 429 }];
+    expect(await (await refreshCapture(C263_SETTLED_429_URL)).run()).toMatchObject({ status: 429, startsAdmitted: 3, stopScope: "WINDOW" });
+    post429Fixture = { ledger: fs.readFileSync(ledger), journal: fs.readFileSync(journal),
+      records: structuredClone(records), time, receipts: wixLastFixture.receipts };
+  } else {
+    fs.writeFileSync(ledger, post429Fixture.ledger, { mode: 0o600 });
+    fs.writeFileSync(journal, post429Fixture.journal, { mode: 0o600 });
+    for (const [suffix, bytes] of post429Fixture.receipts) fs.writeFileSync(journal + suffix, bytes, { mode: 0o600 });
+    records = structuredClone(post429Fixture.records);
+  }
+  const prior = records[8], cap = C263_COMPLETION_CAPACITY;
+  time = post429Fixture.time + 5000;
+  const now = new Date(time).toISOString();
+  records.push({ ...prior, schemaVersion: C263_COMPLETION_SCHEMA,
+    windowId: "approved-prospective-freshness-window-C263-POST429-TEST", approvalDecision: C263_COMPLETION_DECISION,
+    baselineLines: cap.baselineLines, baselineStarts: cap.baselineStarts, baselineSha256: hash(post429Fixture.ledger),
+    operatingCeilingBefore: cap.operatingCeilingBefore, operatingCeiling: cap.operatingCeiling, globalCeiling: cap.globalCeiling,
+    capacityPolicySha256: C263_COMPLETION_CAPACITY_SHA256, transportPolicySha256: C263_TRANSPORT_POLICY_SHA256,
+    approvedAt: now, effectiveFrom: now, expiresAt: new Date(time + 7200000).toISOString(),
+    phaseMaxima: { ...prior.phaseMaxima, integration: cap.integrationMaximum },
+    refreshPredecessor: { windowId: prior.windowId, recordSha256: hash(canonical(prior)),
+      journalPrefixBytes: post429Fixture.journal.length, journalPrefixSha256: hash(post429Fixture.journal) } });
+  seen = []; responses = [];
+}
+
+describe("C263 exact successor after retained429 stop", () => {
+  it("excludes the settled429 target/hosts, preserves STOP, and requires63 completed targets before Wix", { timeout: 450000 }, async () => {
+    await post429Window();
+    expect(C263_TRANSPORT_POLICY.targets).toHaveLength(64);
+    expect(C263_TRANSPORT_POLICY.targets.slice(0, -1)).toEqual(C261_TRANSPORT_POLICY.targets.slice(0, -1)
+      .filter(target => target.initialUrl !== C263_SETTLED_429_URL));
+    expect(C263_TRANSPORT_POLICY.targets.some(target => target.allowedRedirectHosts.some(host => C263_EXCLUDED_429_HOSTS.includes(host)))).toBe(false);
+    expect(C263_COMPLETION_CAPACITY).toMatchObject({ baselineStarts: 1251, operatingCeiling: 1425, globalCeiling: 1508,
+      integrationMaximum: 118, untouchedMaximum: 112, wixMaximum: 6 });
+    await expect(refreshCapture(C263_SETTLED_429_URL).then(permit => permit.run())).rejects.toThrow();
+    await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/63 settled targets/u);
+    expect(seen).toEqual([]);
+    const target = C263_TRANSPORT_POLICY.targets[0];
+    const eligibility = (await refreshCapture(target.initialUrl)).eligibility();
+    expect(eligibility.completion.retained).toHaveLength(72);
+    expect(eligibility.completion.retained.find(item => item.initialUrl === C263_SETTLED_429_URL))
+      .toMatchObject({ status: 429, method: "HEAD", redirectCount: 2, redirectHosts: C263_EXCLUDED_429_HOSTS });
+    responses = [{ status: 429 }];
+    expect(await (await refreshCapture(target.initialUrl)).run()).toMatchObject({ status: 429, startsAdmitted: 1, stopScope: "WINDOW" });
+    await expect(refreshCapture(C263_TRANSPORT_POLICY.targets[1].initialUrl).then(permit => permit.run())).rejects.toThrow(/whole window stopped/u);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1252);
+    expect(fs.readFileSync(journal).subarray(0, post429Fixture.journal.length)).toEqual(post429Fixture.journal);
+  });
+
+  it("retains the original429 occurrence while finishing the exact137 observation union", { timeout: 450000 }, async () => {
+    await post429Window();
+    const targets = C263_TRANSPORT_POLICY.targets.slice(0, -1);
+    for (const [index, target] of targets.slice(0, -1).entries()) seedCompletionFirstHop(target, index);
+    const artifact = installCompletionArtifact((await refreshCapture(targets.at(-1).initialUrl)).eligibility());
+    const initial = JSON.parse(fs.readFileSync(artifact)).observations.find(item => item.url === C263_SETTLED_429_URL);
+    responses = [{ status: 200 }, { status: 403 }];
+    expect(await refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } }))
+      .toMatchObject({ state: "COMPLETE", attempted: 2, startsAdmitted: 2, acquisitionMode: "TEST_NO_SOURCE_AUTHORITY" });
+    expect(JSON.parse(fs.readFileSync(artifact)).observations.find(item => item.url === C263_SETTLED_429_URL)).toEqual(initial);
+    const proof = verifySettledCancellationUnion({ records, ledgerBytes: fs.readFileSync(ledger), journalPath: journal,
+      catalogBytes: fs.readFileSync(path.join(root, "TEST-catalog.json")), contractBytes: fs.readFileSync(path.join(root, "TEST-surface-contract.json")),
+      artifactBytes: fs.readFileSync(artifact), observedNow: time });
+    expect(proof).toMatchObject({ targetCount: 137, baselineStarts: 1315, sourceStarts: 64, executionAuthority: false });
+    expect(seen.filter(item => item.kind === "HTTPS").map(item => item.url.toString())).toEqual([targets.at(-1).initialUrl, C260_WIX_URL]);
+  });
+
+  it("refuses the113th ordinary START and protects the separate Wix-six allowance", { timeout: 450000 }, async () => {
+    await post429Window();
+    const targets = C263_TRANSPORT_POLICY.targets.slice(0, -1);
+    for (const [index, target] of targets.slice(0, -1).entries()) {
+      const redirect = index < 50 ? new URL(target.initialUrl) : null;
+      if (redirect) redirect.searchParams.set("C263_TEST_HOP", "2");
+      seedCompletionFirstHop(target, index, redirect?.toString() ?? null, Boolean(redirect));
+    }
+    expect(readAcquisitionLedger(ledger).starts).toBe(1363);
+    await expect(refreshCapture(targets.at(-1).initialUrl).then(permit => permit.run())).rejects.toThrow(/untouched aggregate ceiling/u);
+    await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/63 settled targets/u);
+    expect(seen).toEqual([]);expect(readAcquisitionLedger(ledger).starts).toBe(1363);
+  });
+
+  it("retains one Wix terminal Location privately while preserving prior429 and all112+6 limits", { timeout: 450000 }, async () => {
+    await post429Window();
+    for (const [index, target] of C263_TRANSPORT_POLICY.targets.slice(0, -1).entries()) seedCompletionFirstHop(target, index);
+    const privateLocation = "https://redirect.example.com/TEST_PRIVATE_C263?nonce=TEST_PRIVATE";
+    responses = Array.from({ length: 5 }, (_, i) => ({ status: 302, location: "https://users.wix.com/TEST_C263_" + (i + 1) }))
+      .concat({ status: 302, location: privateLocation });
+    const result = await (await refreshCapture(C260_WIX_URL)).run();
+    expect(result).toMatchObject({ startsAdmitted: 6, method: "GET", redirectCount: 5, stopScope: "WINDOW",
+      diagnostic: { followed: false, safeLocation: { host: "redirect.example.com", path: "/[REDACTED]" } } });
+    expect(JSON.stringify(result)).not.toContain("TEST_PRIVATE");
+    const file = journal + ".wix-terminal-location-private.json";
+    expect(hash(fs.readFileSync(file))).toBe(result.diagnostic.receiptSha256);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/whole window stopped/u);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1320);
   });
 });
