@@ -255,7 +255,7 @@ export async function refreshTestCancellationObservations(input) {
     } });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+async function main() {
   try {
     if (process.argv.length !== 2) refuse("no CLI overrides allowed");
     const result = await refreshRecordedCancellationObservations();
@@ -266,3 +266,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = 1;
   }
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
