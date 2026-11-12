@@ -115,6 +115,12 @@ function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY) {
       reason = "LOCATION_WITHOUT_REDIRECT_STATUS";
     else if (bytes.length > 8192) reason = "LOCATION_OVERSIZE";
     else if ([...raw].some(character => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127)) reason = "LOCATION_CONTROLS_OR_SPACE";
+    // WHATWG URL parsing can repair malformed HTTPS references into plausible destinations.
+    else if (policy === BARKBOX_DIAGNOSTIC_POLICY && (
+      /\\|%(?![0-9a-f]{2})/iu.test(raw)
+      || (/^https:/iu.test(raw) && !/^https:\/\/[^/?#]+/iu.test(raw))
+      || (raw.startsWith("//") && !/^\/\/[^/?#]+/u.test(raw))
+    )) reason = "INVALID_LOCATION";
     else {
       try {
         const url = new URL(raw, policy.initialUrl);

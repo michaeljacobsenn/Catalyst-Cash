@@ -703,7 +703,12 @@ describe("C259 inactive exact BarkBox diagnostic", () => {
     expect(history.windows.slice(-2).map(window => window.starts)).toEqual([121, 1]);
   });
 
-  it.each([[undefined, "MISSING_LOCATION"], ["", "EMPTY_LOCATION"], [" \t", "EMPTY_LOCATION"], ["http://login.example/", "NON_HTTPS_LOCATION"]])(
+  it.each([
+    [undefined, "MISSING_LOCATION"], ["", "EMPTY_LOCATION"], [" \t", "EMPTY_LOCATION"],
+    ["http://login.example/", "NON_HTTPS_LOCATION"], ["https:", "INVALID_LOCATION"],
+    ["///login.example/", "INVALID_LOCATION"], ["https:\\login.example/", "INVALID_LOCATION"],
+    ["/malformed%ZZ", "INVALID_LOCATION"],
+  ])(
     "holds an unusable Location without substituting the original route (%s)", { timeout: 450000 }, async (location, reason) => {
       await barkBoxWindow();
       responses = [{ status: 301, location }];
