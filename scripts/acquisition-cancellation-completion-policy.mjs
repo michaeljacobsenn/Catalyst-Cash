@@ -80,20 +80,36 @@ export const C260_COMPLETION_CAPACITY = Object.freeze({
   integrationMaximum: 117, integrationMaximumFinalStarts: 1363,
 });
 export const C260_COMPLETION_CAPACITY_SHA256 = hashCatalogValueSync(C260_COMPLETION_CAPACITY);
-const phaseMaxima = Object.freeze({
-  integration: C260_COMPLETION_CAPACITY.integrationMaximum,
-  registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: Object.freeze([0, 0]),
+export const C261_COMPLETION_SCHEMA = 12;
+export const C261_COMPLETION_DECISION = "AUTHORIZE_EXACT_1248_CANCELLATION_COMPLETION_121";
+export const C261_COMPLETION_CAPACITY = Object.freeze({
+  ...C260_COMPLETION_CAPACITY, schemaVersion: 5, type: "a6-inactive-1508-wix-last-capacity-policy",
+  baselineStarts: 1248, baselineLines: 1248, operatingCeilingBefore: 1419,
+  operatingCeiling: 1425, globalCeiling: 1508,
+  integrationMaximum: 121, integrationMaximumFinalStarts: 1369, untouchedMaximum: 115, wixMaximum: 6,
 });
+export const C261_COMPLETION_CAPACITY_SHA256 = hashCatalogValueSync(C261_COMPLETION_CAPACITY);
+export const C261_WIX_TERMINAL_POLICY = Object.freeze({
+  type: "a6-c261-wix-terminal-location", initialUrl: C260_WIX_URL, maximumRetainedLocationBytes: 65536,
+  rawLocationStorage: "PRIVATE_LOCAL_NO_GIT_NO_BACKUP_NO_CONSOLE",
+});
+export const C261_WIX_TERMINAL_POLICY_SHA256 = hashCatalogValueSync(C261_WIX_TERMINAL_POLICY);
+export const isCompletionSourceWindow = window => [C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA].includes(window?.schemaVersion);
+export const completionSourceCapacity = window => window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_COMPLETION_CAPACITY
+  : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_COMPLETION_CAPACITY : null;
 const fail = () => { throw new TypeError("cancellation completion record binding refused"); };
 
-export function validateC260CompletionWindow(value) {
+export function validateCancellationCompletionWindow(value) {
   if (!value || types.isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype) fail();
   const descriptors = Object.getOwnPropertyDescriptors(value);
   if (Reflect.ownKeys(descriptors).some(key => typeof key !== "string" || !descriptors[key].enumerable
     || !Object.hasOwn(descriptors[key], "value"))) fail();
-  const capacity = C260_COMPLETION_CAPACITY;
-  if (value.schemaVersion !== C260_COMPLETION_SCHEMA || value.approvalDecision !== C260_COMPLETION_DECISION
-    || value.capacityPolicySha256 !== C260_COMPLETION_CAPACITY_SHA256
+  const capacity = completionSourceCapacity(value), wixLast = value.schemaVersion === C261_COMPLETION_SCHEMA;
+  if (!capacity) fail();
+  const phaseMaxima = Object.freeze({ integration: capacity.integrationMaximum,
+    registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: Object.freeze([0, 0]) });
+  if (value.approvalDecision !== (wixLast ? C261_COMPLETION_DECISION : C260_COMPLETION_DECISION)
+    || value.capacityPolicySha256 !== (wixLast ? C261_COMPLETION_CAPACITY_SHA256 : C260_COMPLETION_CAPACITY_SHA256)
     || value.baselineStarts !== capacity.baselineStarts || value.baselineLines !== capacity.baselineLines
     || value.operatingCeilingBefore !== capacity.operatingCeilingBefore
     || value.operatingCeiling !== capacity.operatingCeiling || value.globalCeiling !== capacity.globalCeiling

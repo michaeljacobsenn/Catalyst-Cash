@@ -19,8 +19,9 @@ import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
 import { BARKBOX_DIAGNOSTIC_DECISION, BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256,
   BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256, C260_COMPLETION_DECISION,
-  C260_COMPLETION_SCHEMA, C260_WIX_URL } from "./acquisition-cancellation-completion-policy.mjs";
-import { C260_TRANSPORT_POLICY, C260_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
+  C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_CAPACITY, C261_COMPLETION_CAPACITY_SHA256, C261_COMPLETION_DECISION,
+  C261_COMPLETION_SCHEMA } from "./acquisition-cancellation-completion-policy.mjs";
+import { C260_TRANSPORT_POLICY, C260_TRANSPORT_POLICY_SHA256, C261_TRANSPORT_POLICY, C261_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
 import { validateCompletionAdoptionMetadata } from "./acquisition-prospective-integration.mjs";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import { A6_INTEGRATION_SUCCESSOR_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
@@ -777,19 +778,24 @@ async function completionWindow() {
   seen = []; responses = [];
 }
 
-function seedCompletionFirstHop(target, index, nextUrl = null) {
-  const window = records[7], recordSha256 = hash(canonical(window));
+function seedCompletionFirstHop(target, index, nextUrl = null, finishRedirect = false) {
+  const window = records.at(-1), recordSha256 = hash(canonical(window));
+  const policySha256 = window.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY_SHA256 : C260_TRANSPORT_POLICY_SHA256;
   const { initialUrl, method } = target, attemptId = (index + 1).toString(16).padStart(32, "f");
-  const at = new Date(time += 5000).toISOString(), base = { at, windowId: window.windowId, recordSha256 };
-  const row = { type: "START", at, host: new URL(initialUrl).hostname,
-    campaign: "prospective-integration/v1:" + window.windowId + ":" + hash(initialUrl), transport: "accounted:" + attemptId + ":1",
-    acquisition: { schemaVersion: 1, windowId: window.windowId, recordSha256, phase: "integration", initialUrl, url: initialUrl, method, attemptId,
-      ordinal: 1, policySha256: C260_TRANSPORT_POLICY_SHA256 } };
-  fs.appendFileSync(ledger, JSON.stringify(row) + "\n");
-  fs.appendFileSync(journal, [
-    { type: "CLAIM", ...base, attemptId, initialUrl }, { type: "REQUEST", ...base, record: row },
-    { type: "RESPONSE", ...base, attemptId, ordinal: 1, status: nextUrl === null ? 200 : 302, nextUrl },
-  ].map(item => JSON.stringify(item)).join("\n") + "\n");
+  const settle = (ordinal, url, next) => {
+    const at = new Date(time += 5000).toISOString(), base = { at, windowId: window.windowId, recordSha256 };
+    const row = { type: "START", at, host: new URL(url).hostname,
+      campaign: "prospective-integration/v1:" + window.windowId + ":" + hash(initialUrl), transport: "accounted:" + attemptId + ":" + ordinal,
+      acquisition: { schemaVersion: 1, windowId: window.windowId, recordSha256, phase: "integration", initialUrl, url, method, attemptId, ordinal, policySha256 } };
+    fs.appendFileSync(ledger, JSON.stringify(row) + "\n");
+    fs.appendFileSync(journal, [
+      ...(ordinal === 1 ? [{ type: "CLAIM", ...base, attemptId, initialUrl }] : []),
+      { type: "REQUEST", ...base, record: row },
+      { type: "RESPONSE", ...base, attemptId, ordinal, status: next === null ? 200 : 302, nextUrl: next },
+    ].map(item => JSON.stringify(item)).join("\n") + "\n");
+  };
+  settle(1, initialUrl, nextUrl);
+  if (finishRedirect) settle(2, nextUrl, null);
 }
 
 function seedCompletionSettlements() {
@@ -928,5 +934,96 @@ describe("C260 exact inactive source completion", () => {
       .rejects.toThrow(/input changed/u);
     expect(readAcquisitionLedger(ledger).starts).toBe(1247);
     expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1247]);
+  });
+});
+
+let wixLastFixture;
+async function wixLastWindow() {
+  if (!wixLastFixture) {
+    await completionWindow();
+    responses = [{ status: 302, location: "https://users.wix.com/TEST-FIRST" },
+      { status: 302, location: "https://users.wix.com/TEST-SECOND" }];
+    expect(await (await refreshCapture(C260_WIX_URL)).run()).toMatchObject({ startsAdmitted: 2, stopScope: "WINDOW" });
+    wixLastFixture = { ledger: fs.readFileSync(ledger), journal: fs.readFileSync(journal),
+      records: structuredClone(records), time, receipts: completionFixture.receipts };
+  } else {
+    fs.writeFileSync(ledger, wixLastFixture.ledger, { mode: 0o600 });
+    fs.writeFileSync(journal, wixLastFixture.journal, { mode: 0o600 });
+    for (const [suffix, bytes] of wixLastFixture.receipts) fs.writeFileSync(journal + suffix, bytes, { mode: 0o600 });
+    records = structuredClone(wixLastFixture.records);
+  }
+  const { ledger: lb, journal: jb } = wixLastFixture, prior = records[7], cap = C261_COMPLETION_CAPACITY;
+  time = wixLastFixture.time + 5000;
+  const now = new Date(time).toISOString();
+  records.push({ ...prior, schemaVersion: C261_COMPLETION_SCHEMA,
+    windowId: "approved-prospective-freshness-window-C261-WIX-LAST-TEST", approvalDecision: C261_COMPLETION_DECISION,
+    baselineLines: cap.baselineLines, baselineStarts: cap.baselineStarts, baselineSha256: hash(lb),
+    operatingCeilingBefore: cap.operatingCeilingBefore, operatingCeiling: cap.operatingCeiling, globalCeiling: cap.globalCeiling,
+    capacityPolicySha256: C261_COMPLETION_CAPACITY_SHA256, transportPolicySha256: C261_TRANSPORT_POLICY_SHA256,
+    approvedAt: now, effectiveFrom: now, expiresAt: new Date(time + 7200000).toISOString(),
+    phaseMaxima: { ...prior.phaseMaxima, integration: cap.integrationMaximum },
+    refreshPredecessor: { windowId: prior.windowId, recordSha256: hash(canonical(prior)),
+      journalPrefixBytes: jb.length, journalPrefixSha256: hash(jb) } });
+  seen = []; responses = [];
+}
+
+describe("C261 exact Wix-last source successor", () => {
+  it("defers Wix until the last untouched target is written, then proves all 137 exact observations", { timeout: 450000 }, async () => {
+    await wixLastWindow();
+    expect(C261_TRANSPORT_POLICY.targets.slice(0, 64)).toEqual(C260_TRANSPORT_POLICY.targets.slice(0, 64));
+    expect(C261_TRANSPORT_POLICY.targets.at(-1)).toMatchObject({ initialUrl: C260_WIX_URL,
+      method: "GET", maximumStarts: 6, allowedRedirectHosts: ["manage.wix.com", "users.wix.com"] });
+    await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/64 settled targets/u);
+    expect(seen).toEqual([]);
+    const targets = C261_TRANSPORT_POLICY.targets.slice(0, 64);
+    for (const [index, target] of targets.slice(0, -1).entries()) seedCompletionFirstHop(target, index);
+    const artifact = installCompletionArtifact((await refreshCapture(targets.at(-1).initialUrl)).eligibility());
+    responses = [{ status: 200 }, { status: 403 }];
+    expect(await refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } }))
+      .toMatchObject({ state: "COMPLETE", attempted: 2, startsAdmitted: 2, acquisitionMode: "TEST_NO_SOURCE_AUTHORITY" });
+    expect(seen.filter(item => item.kind === "HTTPS").map(item => item.url.toString())).toEqual([targets.at(-1).initialUrl, C260_WIX_URL]);
+    const proof = verifySettledCancellationUnion({ records, ledgerBytes: fs.readFileSync(ledger), journalPath: journal,
+      catalogBytes: fs.readFileSync(path.join(root, "TEST-catalog.json")), contractBytes: fs.readFileSync(path.join(root, "TEST-surface-contract.json")),
+      artifactBytes: fs.readFileSync(artifact), observedNow: time });
+    expect(proof).toMatchObject({ targetCount: 137, baselineStarts: 1313, sourceStarts: 65, executionAuthority: false });
+    expect(fs.readFileSync(journal).subarray(0, wixLastFixture.journal.length)).toEqual(wixLastFixture.journal);
+    expect(fs.readFileSync(ledger).subarray(0, wixLastFixture.ledger.length)).toEqual(wixLastFixture.ledger);
+  });
+
+  it("holds the 116th untouched START and keeps the Wix reservation unavailable to it", { timeout: 450000 }, async () => {
+    await wixLastWindow();
+    const targets = C261_TRANSPORT_POLICY.targets.slice(0, 64);
+    for (const [index, target] of targets.slice(0, -1).entries()) {
+      const redirect = index < 52 ? new URL(target.initialUrl) : null;
+      if (redirect) redirect.searchParams.set("C261_TEST_HOP", "2");
+      seedCompletionFirstHop(target, index, redirect?.toString() ?? null, Boolean(redirect));
+    }
+    expect(readAcquisitionLedger(ledger).starts).toBe(1363);
+    await expect(refreshCapture(targets.at(-1).initialUrl).then(permit => permit.run())).rejects.toThrow(/untouched aggregate ceiling/u);
+    await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/64 settled targets/u);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1363); expect(seen).toEqual([]);
+  });
+
+  it("binds one private terminal Wix Location to a durable stop at hop six", { timeout: 450000 }, async () => {
+    await wixLastWindow();
+    seedCompletionSettlements();
+    const privateLocation = "https://redirect.example.com/TEST_PRIVATE_PATH?nonce=TEST_PRIVATE_VALUE";
+    responses = Array.from({ length: 5 }, (_, i) => ({ status: 302, location: "https://users.wix.com/TEST_HOP_" + (i + 1) }))
+      .concat({ status: 302, location: privateLocation });
+    const result = await (await refreshCapture(C260_WIX_URL)).run();
+    expect(result).toMatchObject({ method: "GET", startsAdmitted: 6, redirectCount: 5, stopScope: "WINDOW",
+      diagnostic: { followed: false, safeLocation: { scheme: "https", host: "redirect.example.com", path: "/[REDACTED]" } } });
+    expect(JSON.stringify(result)).not.toContain("TEST_PRIVATE");
+    expect(seen.filter(item => item.kind === "HTTPS").every(item => item.method === "GET")).toBe(true);
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1313, 1314, 1315, 1316, 1317, 1318]);
+    const sidecar = journal + ".wix-terminal-location-private.json", sidecarBytes = fs.readFileSync(sidecar);
+    expect(fs.statSync(sidecar).mode & 0o777).toBe(0o600);
+    expect(hash(sidecarBytes)).toBe(result.diagnostic.receiptSha256);
+    expect(Buffer.from(JSON.parse(sidecarBytes).rawLocationBase64, "base64").toString()).toBe(privateLocation);
+    const terminal = fs.readFileSync(journal, "utf8").trimEnd().split("\n").slice(-2).map(JSON.parse);
+    expect(terminal.map(item => item.type)).toEqual(["STOP", "DIAGNOSTIC_RESPONSE"]);
+    expect(terminal[1]).toMatchObject({ nextUrl: null, receiptSha256: result.diagnostic.receiptSha256 });
+    await expect(refreshCapture(C260_WIX_URL).then(permit => permit.run())).rejects.toThrow(/whole window stopped/u);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1318);
   });
 });

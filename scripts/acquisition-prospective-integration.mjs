@@ -20,7 +20,8 @@ import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { classifyHttpStatus, requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from "./acquisition-alltrails-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
-import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL } from "./acquisition-cancellation-completion-policy.mjs";
+import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLETION_SCHEMA, C261_COMPLETION_CAPACITY,
+  C261_WIX_TERMINAL_POLICY, C261_WIX_TERMINAL_POLICY_SHA256, isCompletionSourceWindow } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
@@ -112,21 +113,22 @@ const malformedHttpsReference = raw => /\\|%(?![0-9a-f]{2})/iu.test(raw)
 const locationHasControlsOrSpace = raw => [...raw].some(character => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127);
 // Only Location is retained, in an owner-only local receipt outside all source artifacts.
 // Public output deliberately suppresses every path segment as well as query/userinfo/fragment.
-function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY) {
+function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY, baseUrl = policy.initialUrl) {
+  const strict = policy === BARKBOX_DIAGNOSTIC_POLICY || policy === C261_WIX_TERMINAL_POLICY;
   const bytes = raw === null ? null : Buffer.from(raw, "utf8"), hasLocation = raw !== null;
   let reason = status === 0 ? "TRANSPORT_OUTCOME_UNKNOWN" : "MISSING_LOCATION", safeLocation = null;
   if (hasLocation) {
     reason = "INVALID_LOCATION";
-    if (policy === BARKBOX_DIAGNOSTIC_POLICY && raw.trim().length === 0) reason = "EMPTY_LOCATION";
-    else if (policy === BARKBOX_DIAGNOSTIC_POLICY && ![301, 302, 303, 307, 308].includes(status))
+    if (strict && raw.trim().length === 0) reason = "EMPTY_LOCATION";
+    else if (strict && ![301, 302, 303, 307, 308].includes(status))
       reason = "LOCATION_WITHOUT_REDIRECT_STATUS";
     else if (bytes.length > 8192) reason = "LOCATION_OVERSIZE";
     else if (locationHasControlsOrSpace(raw)) reason = "LOCATION_CONTROLS_OR_SPACE";
     // WHATWG URL parsing can repair malformed HTTPS references into plausible destinations.
-    else if (policy === BARKBOX_DIAGNOSTIC_POLICY && malformedHttpsReference(raw)) reason = "INVALID_LOCATION";
+    else if (strict && malformedHttpsReference(raw)) reason = "INVALID_LOCATION";
     else {
       try {
-        const url = new URL(raw, policy.initialUrl);
+        const url = new URL(raw, baseUrl);
         if (url.protocol !== "https:") reason = "NON_HTTPS_LOCATION";
         else if (url.username || url.password) reason = "LOCATION_CREDENTIALS";
         else if (url.hash) reason = "LOCATION_FRAGMENT";
@@ -179,11 +181,18 @@ function writeDiagnosticReceipt(file, value) {
   return digest(bytes);
 }
 const isLocationDiagnostic = window => [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
-const supportsTargetStops = window => [3, 5, 8, C260_COMPLETION_SCHEMA].includes(window.schemaVersion);
+const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isCompletionSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
 const completionTargetUrls = Object.freeze([...C260_UNTOUCHED_URLS, C260_WIX_URL]);
-const diagnosticSpec = window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
+const wixLastReady = (state, window) => claimsFor(state, window)
+  .filter(claim => claim.done && C260_UNTOUCHED_URLS.includes(claim.initialUrl)).length === C260_UNTOUCHED_URLS.length;
+const wixTerminalDiagnostic = (window, initialUrl, status, nextUrl) => window.schemaVersion === C261_COMPLETION_SCHEMA
+  && initialUrl === C260_WIX_URL && [301, 302, 303, 307, 308].includes(status) && nextUrl === null;
+const diagnosticSpec = window => window.schemaVersion === C261_COMPLETION_SCHEMA
+  ? { policy: C261_WIX_TERMINAL_POLICY, hash: C261_WIX_TERMINAL_POLICY_SHA256,
+    suffix: ".wix-terminal-location-private.json", type: "WIX_TERMINAL_LOCATION_PRIVATE_RECEIPT" }
+  : window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
   ? { policy: BARKBOX_DIAGNOSTIC_POLICY, hash: BARKBOX_DIAGNOSTIC_POLICY_SHA256,
     suffix: ".barkbox-location-private.json", type: "BARKBOX_HEAD_DIAGNOSTIC_PRIVATE_RECEIPT" }
   : window.schemaVersion === 7
@@ -216,6 +225,21 @@ function journalState(file, binding, rows) {
   const refresh = windows.find(window => window.schemaVersion === 8);
   const barkBox = windows.find(window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA);
   const completion = windows.find(window => window.schemaVersion === C260_COMPLETION_SCHEMA);
+  const wixLast = windows.find(window => window.schemaVersion === C261_COMPLETION_SCHEMA);
+  if (wixLast) {
+    const prior = wixLast.refreshPredecessor, prefix = bytes?.subarray(0, prior.journalPrefixBytes);
+    if (!prefix || prefix.length !== prior.journalPrefixBytes || prefix.at(-1) !== 10
+      || digest(prefix) !== prior.journalPrefixSha256) refuse("Wix-last retained journal prefix changed");
+    const events = prefix.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+    const first = events.at(-4), stop = events.at(-2), response = events.at(-1);
+    if (events.filter(event => event.type === "REQUEST").length !== 364
+      || response?.type !== "RESPONSE" || response.windowId !== prior.windowId
+      || response.recordSha256 !== prior.recordSha256 || response.status !== 302 || response.ordinal !== 2 || response.nextUrl !== null
+      || first?.type !== "RESPONSE" || first.status !== 302 || first.ordinal !== 1 || first.attemptId !== response.attemptId
+      || stop?.type !== "STOP" || stop.status !== 302 || stop.attemptId !== response.attemptId
+      || Date.parse(response.at) >= Date.parse(wixLast.effectiveFrom))
+      refuse("Wix-last requires the exact C260 second-302 STOP");
+  }
   if (completion) {
     const prior = completion.refreshPredecessor;
     const prefix = bytes?.subarray(0, prior.journalPrefixBytes);
@@ -390,9 +414,11 @@ function journalState(file, binding, rows) {
       const owner = item.windowId + "\\n" + phase + "\\n" + item.initialUrl;
       if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(owner))
         refuse("duplicate claim");
-      if (eventBinding.window.schemaVersion === C260_COMPLETION_SCHEMA)
+      if (isCompletionSourceWindow(eventBinding.window))
         prospectiveWindowTransportTarget(eventBinding.window, { phase, initialUrl: item.initialUrl });
       else prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
+      if (eventBinding.window.schemaVersion === C261_COMPLETION_SCHEMA && item.initialUrl === C260_WIX_URL
+        && !wixLastReady(state, eventBinding.window)) refuse("Wix claimed before 64 settled targets");
       state.targets.add(owner);
       state.claims.set(item.attemptId, { windowId: item.windowId, recordSha256: item.recordSha256, phase, initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false,
         ...(["anchor", "scoped"].includes(phase) ? { sourceId: item.sourceId, runAttemptId: item.runAttemptId, pass: "FIRST_PASS", bodies: [] } : {}) });
@@ -433,7 +459,7 @@ function journalState(file, binding, rows) {
           && claim.stopStatus !== item.status) refuse("hard stop not durably recorded");
         if (item.nextUrl !== null) {
           if (state.stopped || claim.stopStatus !== undefined || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
-          if (eventBinding.window.schemaVersion === C260_COMPLETION_SCHEMA
+          if (isCompletionSourceWindow(eventBinding.window)
             && state.requests.some(row => row.acquisition.attemptId === item.attemptId && row.acquisition.url === item.nextUrl))
             refuse("repeated completion redirect");
           validateProspectiveWindowTransportHop(eventBinding.window, { phase: claim.phase, initialUrl: claim.initialUrl,
@@ -447,7 +473,8 @@ function journalState(file, binding, rows) {
             refuse("body settlement differs from observed headers");
           claim.body = item;
           if (["anchor", "scoped"].includes(claim.phase)) claim.bodies.push({ ...item, pass: claim.pass });
-        } else if (isLocationDiagnostic(eventBinding.window)) {
+        } else if (isLocationDiagnostic(eventBinding.window)
+          || wixTerminalDiagnostic(eventBinding.window, claim.initialUrl, item.status, item.nextUrl)) {
           if (eventKind !== "DIAGNOSTIC_RESPONSE" || item.nextUrl !== null || claim.stopStatus !== item.status)
             refuse("diagnostic response must be terminal");
           validateDiagnosticReceipt(file + diagnosticSpec(eventBinding.window).suffix, item, eventBinding.window);
@@ -512,6 +539,17 @@ function journalState(file, binding, rows) {
         || (![C260_WIX_URL, BARKBOX_DIAGNOSTIC_POLICY.initialUrl].includes(claim.initialUrl)
           && !healthAccepted(claim.settlement?.status))))
       refuse("completion predecessor target or health differs");
+  }
+  if (wixLast) {
+    const priorClaims = claimsFor(state, completion), wix = priorClaims[0];
+    const requests = state.requests.filter(row => row.acquisition.windowId === completion.windowId);
+    if (!isStopped(completion) || priorClaims.length !== 1 || !wix?.done || wix.initialUrl !== C260_WIX_URL
+      || wix.settlement?.status !== 302 || wix.settlement.method !== "GET" || requests.length !== 2
+      || requests[0].host !== "manage.wix.com" || requests[1].host !== "users.wix.com")
+      refuse("exact stopped C260 Wix chain required");
+    const receipt = readDiagnosticReceipt(file + diagnosticSpec(wixLast).suffix, true);
+    if (receipt && !claimsFor(state, wixLast).some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
+      refuse("orphan Wix terminal receipt");
   }
   if (refresh && [8, 9].includes(binding.window.schemaVersion)) {
     if (state.requests.filter(row => row.acquisition.windowId !== refresh.windowId
@@ -600,9 +638,14 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     target = prospectiveWindowTransportTarget(binding.window, { phase, initialUrl });
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
-    if (binding.window.schemaVersion === C260_COMPLETION_SCHEMA
+    if (isCompletionSourceWindow(binding.window)
       && [...state.claims].some(([owner, claim]) => owner !== attemptId && !claim.done))
       refuse("another completion attempt is unfinished");
+    if (binding.window.schemaVersion === C261_COMPLETION_SCHEMA) {
+      if (initialUrl === C260_WIX_URL && !wixLastReady(state, binding.window)) refuse("Wix requires 64 settled targets");
+      if (initialUrl !== C260_WIX_URL && history.starts >= C261_COMPLETION_CAPACITY.untouchedMaximum)
+        refuse("Wix-last untouched aggregate ceiling");
+    }
     if (isLocationDiagnostic(binding.window) && (phase !== "integration" || initialUrl !== diagnosticSpec(binding.window).policy.initialUrl
       || state.requests.some(row => row.acquisition.windowId === binding.window.windowId))) refuse("diagnostic exact one HEAD only");
     if (binding.window.schemaVersion === 3 && (phase !== "integration" || A6_INTEGRATION_SETTLED_TARGETS.includes(initialUrl)))
@@ -687,7 +730,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const status = response?.status || 0;
     if (!configuration.diagnostic && [301, 302, 303, 307, 308].includes(status)) {
       const location = response.headers.get("location");
-      const completion = binding.window.schemaVersion === C260_COMPLETION_SCHEMA;
+      const completion = isCompletionSourceWindow(binding.window);
       if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
           const candidate = new URL(location, meta.url).toString();
@@ -699,7 +742,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
         catch { nextUrl = null; }
       }
     }
-    if (binding.window.schemaVersion === C260_COMPLETION_SCHEMA && history.starts >= binding.window.phaseMaxima.integration)
+    const untouchedLimit = binding.window.schemaVersion === C261_COMPLETION_SCHEMA && initialUrl !== C260_WIX_URL
+      && history.starts >= C261_COMPLETION_CAPACITY.untouchedMaximum;
+    if (isCompletionSourceWindow(binding.window) && (untouchedLimit || history.starts >= binding.window.phaseMaxima.integration))
       nextUrl = null;
     const base = { at: new Date(observedAt).toISOString(), windowId: binding.window.windowId,
       recordSha256: binding.recordSha256, attemptId, ordinal: meta.ordinal, status };
@@ -712,8 +757,10 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     } finally { fs.closeSync(ownerFd); }
     const lockFd = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
     try { fs.fsyncSync(lockFd); } finally { fs.closeSync(lockFd); }
-    if (configuration.diagnostic) {
-      const spec = diagnosticSpec(binding.window), location = diagnosticLocation(response?.headers.get("location") ?? null, status, spec.policy);
+    const wixTerminal = wixTerminalDiagnostic(binding.window, initialUrl, status, nextUrl);
+    if (configuration.diagnostic || wixTerminal) {
+      const spec = diagnosticSpec(binding.window);
+      const location = diagnosticLocation(response?.headers.get("location") ?? null, status, spec.policy, wixTerminal ? meta.url : undefined);
       const receiptSha256 = writeDiagnosticReceipt(journalPath + spec.suffix, {
         type: spec.type, ...base,
         diagnosticPolicySha256: spec.hash,
@@ -782,12 +829,13 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     eligibility() { return inLock(() => {
       const { binding, state, history } = snapshot();
       if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
-      if (binding.window.schemaVersion === C260_COMPLETION_SCHEMA) {
+      if (isCompletionSourceWindow(binding.window)) {
         const result = completionResults(state, binding);
         return Object.freeze({ settledTargets: result.settled, completion: Object.freeze({
           retained: result.retained, barkBox: result.barkBox, targetUrls: completionTargetUrls,
           remainingStarts: binding.window.phaseMaxima.integration - history.starts,
           priorArtifactSha256: configuration.completionPriorArtifactSha256 ?? null,
+          wixLast: binding.window.schemaVersion === C261_COMPLETION_SCHEMA,
         }) });
       }
       if ([3, 5, 8].includes(binding.window.schemaVersion) && [...state.claims.values()].some(claim => !claim.done))
@@ -857,16 +905,16 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
 
 /** Fixed production registries only; an inactive metadata record never issues transport authority. */
 export function createRecordedIntegrationCapture(services, input) {
-  const windows = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS;
+  const windows = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, selected = windows.at(-1);
   const consumer = fileURLToPath(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
-  if (windows.length === 8 && windows[7].schemaVersion === C260_COMPLETION_SCHEMA) {
+  if (isCompletionSourceWindow(selected)) {
     const { initialUrl, completionContext } = fields(input, ["initialUrl", "completionContext"]);
     const checkBeforeStart = requireRecordedCompletionOperatorContext(completionContext);
     const operator = fileURLToPath(new URL("./prospective-cancellation-refresh.mjs", import.meta.url));
     const verify = () => validateCompletionAdoptionMetadata(windows, RECORDED_PROSPECTIVE_COMPLETION_ADOPTIONS,
       privateFile(consumer, false, false), privateFile(operator, false, false));
     const reviewed = verify();
-    prospectiveWindowTransportTarget(windows[7], { phase: "integration", initialUrl });
+    prospectiveWindowTransportTarget(selected, { phase: "integration", initialUrl });
     return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
       journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
       resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
@@ -909,8 +957,8 @@ export function validateIntegrationAdoptionMetadata(records, adoptions, consumer
 
 /** Separate fixed consumer and durable observation writer binding for the exact completion. */
 export function validateCompletionAdoptionMetadata(records, adoptions, consumerBytes, operatorBytes) {
-  const windows = validateProspectiveWindowRecords(records), record = windows[7];
-  if (windows.length !== 8 || record?.schemaVersion !== C260_COMPLETION_SCHEMA
+  const windows = validateProspectiveWindowRecords(records), record = windows.at(-1);
+  if (!isCompletionSourceWindow(record)
     || !Array.isArray(adoptions) || adoptions.length !== 1
     || !Buffer.isBuffer(consumerBytes) || !Buffer.isBuffer(operatorBytes))
     fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "exact completion adoption not recorded");
@@ -1072,8 +1120,8 @@ export function inspectSettledCapacitySourceHistory(records, ledgerBytes, journa
 
 /** Read-only union intake. A complete source closeout supplies no pilot authority. */
 export function inspectSettledCancellationCompletion(records, ledgerBytes, journalPath) {
-  const windows = validateProspectiveWindowRecords(records), window = windows[7];
-  if (windows.length !== 8 || window?.schemaVersion !== C260_COMPLETION_SCHEMA)
+  const windows = validateProspectiveWindowRecords(records), window = windows.at(-1);
+  if (!isCompletionSourceWindow(window))
     refuse("exact completion history required");
   const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
   const journal = privateFile(journalPath);

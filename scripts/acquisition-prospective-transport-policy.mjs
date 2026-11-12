@@ -9,7 +9,8 @@ import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DI
   validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256,
   C260_UNTOUCHED_URLS, C260_UNTOUCHED_POLICY_SHA256, C260_WIX_URL,
-  validateC260CompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
+  C261_COMPLETION_SCHEMA, C261_COMPLETION_CAPACITY, C261_COMPLETION_CAPACITY_SHA256, C261_WIX_TERMINAL_POLICY_SHA256,
+  isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 
 const freeze = value => {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -230,7 +231,7 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = input?.schemaVersion === C260_COMPLETION_SCHEMA ? validateC260CompletionWindow(input)
+  const window = isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
     : input?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? validateBarkBoxDiagnosticWindow(input)
       : input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
   if (window.transportPolicySha256 !== prospectiveWindowPolicySha256(window)) fail("reviewed transport policy hash differs");
@@ -268,7 +269,17 @@ export const C260_TRANSPORT_POLICY = freeze({ schemaVersion: 4, type: "one-1246-
   sourceMaximumStarts: C260_COMPLETION_CAPACITY.integrationMaximum,
   targets: [...completionUntouched, { ...wix, method: "GET", maximumStarts: 2 }] });
 export const C260_TRANSPORT_POLICY_SHA256 = digest(canonical(C260_TRANSPORT_POLICY));
+export const C261_TRANSPORT_POLICY = freeze({ ...C260_TRANSPORT_POLICY, schemaVersion: 5,
+  type: "one-1248-cancellation-completion-wix-last-policy",
+  priorPolicySha256: C260_TRANSPORT_POLICY_SHA256, capacityPolicySha256: C261_COMPLETION_CAPACITY_SHA256,
+  sourceMaximumStarts: C261_COMPLETION_CAPACITY.integrationMaximum, wixLast: true,
+  wixTerminalEvidenceSha256: C261_WIX_TERMINAL_POLICY_SHA256,
+  targets: C260_TRANSPORT_POLICY.targets.map(target => target.initialUrl === C260_WIX_URL
+    ? { ...target, maximumStarts: C261_COMPLETION_CAPACITY.wixMaximum } : target),
+});
+export const C261_TRANSPORT_POLICY_SHA256 = digest(canonical(C261_TRANSPORT_POLICY));
 export function prospectiveWindowPolicySha256(window) {
+  if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C260_COMPLETION_SCHEMA) return C260_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) return BARKBOX_DIAGNOSTIC_POLICY_SHA256;
   if ([8, 9].includes(window.schemaVersion)) return C249_TRANSPORT_POLICY_SHA256;
@@ -291,10 +302,11 @@ export function prospectiveWindowTransportTarget(window, input) {
     return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
       allowedRedirectHosts: ["www.alltrails.com"] });
   }
-  if (![5, 6, 8, 9, C260_COMPLETION_SCHEMA].includes(window.schemaVersion)) return prospectiveTransportTarget(input);
+  if (![5, 6, 8, 9, C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA].includes(window.schemaVersion)) return prospectiveTransportTarget(input);
   const value = fields(input, ["phase", "initialUrl"]);
-  const policy = window.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY
-    : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY;
+  const policy = window.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
+    : window.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY
+      : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY;
   const target = policy.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
   if (!target || ([5, 8].includes(window.schemaVersion) && value.phase !== "integration")
     || ([6, 9].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
@@ -317,7 +329,7 @@ export function validateProspectiveWindowTransportHop(window, input) {
       fail("AllTrails diagnostic requires one fixed GET without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
   }
-  if (![5, 6, 8, 9, C260_COMPLETION_SCHEMA].includes(window.schemaVersion)) return validateProspectiveTransportHop(input);
+  if (![5, 6, 8, 9, C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA].includes(window.schemaVersion)) return validateProspectiveTransportHop(input);
   const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
   const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
   if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1

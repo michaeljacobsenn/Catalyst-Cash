@@ -6,8 +6,8 @@ import path from "node:path";
 import { types } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createProspectiveIntegrationCapture, createProspectiveIntegrationCaptureUnder } from "./acquisition-grant-ledger.mjs";
-import { C260_TRANSPORT_POLICY, PROSPECTIVE_TRANSPORT_POLICY, prospectiveTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
-import { C260_COMPLETION_SCHEMA } from "./acquisition-cancellation-completion-policy.mjs";
+import { C260_TRANSPORT_POLICY, C261_TRANSPORT_POLICY, PROSPECTIVE_TRANSPORT_POLICY, prospectiveTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
+import { C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_SCHEMA, isCompletionSourceWindow } from "./acquisition-cancellation-completion-policy.mjs";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 import { inspectSettledCancellationCompletion } from "./acquisition-prospective-integration.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY } from "./acquisition-barkbox-diagnostic-policy.mjs";
@@ -20,6 +20,8 @@ const LINKS_HASH = "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56b
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = message => { throw new Error("prospective cancellation refresh: " + message); };
 const completionOperators = new WeakMap();
+const policyFor = window => window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
+  : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : PROSPECTIVE_TRANSPORT_POLICY;
 
 // Only the fixed operator creates a context. The issuer checks it under the ledger lock before each START.
 export function requireRecordedCompletionOperatorContext(context) {
@@ -159,14 +161,17 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
     completionOperators.get(completionContext).checkBeforeStart = checkBoundInputBytes;
   }
   let attempted = 0, startsAdmitted = 0, stopped = null;
-  for (const group of groups) {
+  const orderedGroups = completion?.wixLast
+    ? groups.filter(group => group.url !== C260_WIX_URL).concat(groups.filter(group => group.url === C260_WIX_URL)) : groups;
+  const completionPolicy = completion?.wixLast ? C261_TRANSPORT_POLICY : C260_TRANSPORT_POLICY;
+  for (const group of orderedGroups) {
     if (skipped.has(group.url) || (completion && !completion.targetUrls.includes(group.url))) continue;
     if (completion && startsAdmitted >= completion.remainingStarts) { stopped = "EXHAUSTED"; break; }
     checkIdentity();
     const permit = group.url === firstUrl ? firstCapture : await capture(group.url);
     if (completion) checkBoundInputBytes();
     const result = await permit.run(), observedAt = now();
-    const target = completion ? C260_TRANSPORT_POLICY.targets.find(row => row.initialUrl === group.url)
+    const target = completion ? completionPolicy.targets.find(row => row.initialUrl === group.url)
       : { method: permit.method, maximumStarts: prospectiveTransportTarget({ phase: "integration", initialUrl: group.url }).maximumStarts };
     if (result.actualSourceAuthority !== !qualification || result.method !== target.method
       || !Number.isInteger(result.status) || result.status < 100 || result.status > 599
@@ -209,8 +214,8 @@ export async function refreshRecordedCancellationObservations() {
   let completionContext;
   try {
     if (arguments.length) refuse("production accepts no overrides");
-    const completion = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1)?.schemaVersion === C260_COMPLETION_SCHEMA;
-    const policy = completion ? C260_TRANSPORT_POLICY : PROSPECTIVE_TRANSPORT_POLICY;
+    const selected = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1), completion = isCompletionSourceWindow(selected);
+    const policy = policyFor(selected);
     const first = policy.targets.find(target => target.phase === "integration").initialUrl;
     if (completion) {
       completionContext = Object.freeze({});
@@ -242,8 +247,7 @@ export async function refreshTestCancellationObservations(input) {
   const { root, clock, wait } = input, identity = testRoot(root);
   if (typeof clock !== "function" || typeof wait !== "function") refuse("TEST clock/wait required");
   const capture = initialUrl => createProspectiveIntegrationCaptureUnder({ root, [recordKey]: input[recordKey], initialUrl, clock, wait });
-  const completion = input.records?.at(-1)?.schemaVersion === C260_COMPLETION_SCHEMA;
-  const policy = completion ? C260_TRANSPORT_POLICY : PROSPECTIVE_TRANSPORT_POLICY;
+  const policy = policyFor(input.records?.at(-1));
   const first = policy.targets.find(target => target.phase === "integration").initialUrl;
   const firstCapture = await capture(first);
   return refresh({ catalogPath: path.join(root, "TEST-catalog.json"),
