@@ -21,6 +21,7 @@ import { classifyHttpStatus, requestProspectiveCancellationHop } from "./catalog
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from "./acquisition-alltrails-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL } from "./acquisition-cancellation-completion-policy.mjs";
+import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
@@ -599,6 +600,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     target = prospectiveWindowTransportTarget(binding.window, { phase, initialUrl });
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
+    if (binding.window.schemaVersion === C260_COMPLETION_SCHEMA
+      && [...state.claims].some(([owner, claim]) => owner !== attemptId && !claim.done))
+      refuse("another completion attempt is unfinished");
     if (isLocationDiagnostic(binding.window) && (phase !== "integration" || initialUrl !== diagnosticSpec(binding.window).policy.initialUrl
       || state.requests.some(row => row.acquisition.windowId === binding.window.windowId))) refuse("diagnostic exact one HEAD only");
     if (binding.window.schemaVersion === 3 && (phase !== "integration" || A6_INTEGRATION_SETTLED_TARGETS.includes(initialUrl)))
@@ -665,6 +669,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       acquisition: { schemaVersion: 1, windowId: binding.window.windowId, recordSha256: binding.recordSha256,
         policySha256: hop.policySha256, phase, initialUrl, url, method: target.method, attemptId, ordinal } };
     if (services.validateRecord(record) === null) refuse("invalid internally generated START");
+    configuration.checkBeforeStart?.();
     pendingAppend(ledgerPath, bytes, record);
     const base = { at, windowId: binding.window.windowId, recordSha256: binding.recordSha256 };
     if (!claim) appendEvent(journalPath, { type: registration?.scoped ? "SCOPED_CLAIM" : registration?.anchor ? "ANCHOR_CLAIM" : registration ? "REGISTRATION_CLAIM" : "CLAIM", ...base, attemptId, initialUrl,
@@ -852,10 +857,11 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
 
 /** Fixed production registries only; an inactive metadata record never issues transport authority. */
 export function createRecordedIntegrationCapture(services, input) {
-  const { initialUrl } = fields(input, ["initialUrl"]);
   const windows = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS;
   const consumer = fileURLToPath(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
   if (windows.length === 8 && windows[7].schemaVersion === C260_COMPLETION_SCHEMA) {
+    const { initialUrl, completionContext } = fields(input, ["initialUrl", "completionContext"]);
+    const checkBeforeStart = requireRecordedCompletionOperatorContext(completionContext);
     const operator = fileURLToPath(new URL("./prospective-cancellation-refresh.mjs", import.meta.url));
     const verify = () => validateCompletionAdoptionMetadata(windows, RECORDED_PROSPECTIVE_COMPLETION_ADOPTIONS,
       privateFile(consumer, false, false), privateFile(operator, false, false));
@@ -867,8 +873,9 @@ export function createRecordedIntegrationCapture(services, input) {
       checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); },
       verifyBinding(window) {
         if (digest(canonical(window)) !== verify().selectedRecordSha256) refuse("completion window not selected");
-      }, completionPriorArtifactSha256: reviewed.priorArtifactSha256, qualification: false }, initialUrl);
+      }, checkBeforeStart, completionPriorArtifactSha256: reviewed.priorArtifactSha256, qualification: false }, initialUrl);
   }
+  const { initialUrl } = fields(input, ["initialUrl"]);
   if (!windows.length || !RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS.length)
     fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "explicit authenticated adoption not recorded");
   validateIntegrationAdoptionMetadata(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,

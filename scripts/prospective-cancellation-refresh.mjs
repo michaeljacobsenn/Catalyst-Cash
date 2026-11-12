@@ -19,6 +19,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LINKS_HASH = "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56bcd7c";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = message => { throw new Error("prospective cancellation refresh: " + message); };
+const completionOperators = new WeakMap();
+
+// Only the fixed operator creates a context. The issuer checks it under the ledger lock before each START.
+export function requireRecordedCompletionOperatorContext(context) {
+  const operator = completionOperators.get(context);
+  if (!operator) refuse("recorded completion requires the fixed writer");
+  return () => {
+    if (completionOperators.get(context) !== operator || !operator.checkBeforeStart)
+      refuse("recorded completion writer is not bound to validated inputs");
+    operator.checkBeforeStart();
+  };
+}
 function readRegular(file) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   try {
@@ -95,11 +107,17 @@ export function verifySettledCancellationUnion({ records, ledgerBytes, journalPa
     executionAuthority: false });
 }
 
-async function refresh({ catalogPath, observationPath, contractPath, capture, firstCapture, firstUrl, now, qualification, checkIdentity }) {
+async function refresh({ catalogPath, observationPath, contractPath, capture, firstCapture, firstUrl, now, qualification, checkIdentity,
+  completionContext = null }) {
   checkIdentity();
   const catalogBytes = readRegular(catalogPath), contractBytes = readRegular(contractPath);
   const { links, groups, freshnessSlaDays } = readCancellationInputs(catalogBytes, contractBytes);
   let priorBytes = readRegular(observationPath), artifact = JSON.parse(priorBytes);
+  const checkBoundInputBytes = () => {
+    checkIdentity();
+    if (!readRegular(catalogPath).equals(catalogBytes) || !readRegular(contractPath).equals(contractBytes)
+      || !readRegular(observationPath).equals(priorBytes)) refuse("input changed; preserve settled response for reconciliation");
+  };
   const initial = validateObservationArtifact(artifact, links, groups, { requireComplete: true, freshnessSlaDays });
   if (initial.errors.length) refuse("existing observation artifact is not structurally valid");
   const previous = new Map(artifact.observations.map(observation => [observation.url, observation]));
@@ -136,12 +154,17 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
       refuse("settled response observation missing; reconciliation required before another request");
     skipped.add(settled.initialUrl);
   }
+  if (completionContext) {
+    if (!completion) refuse("recorded completion writer selected a different window");
+    completionOperators.get(completionContext).checkBeforeStart = checkBoundInputBytes;
+  }
   let attempted = 0, startsAdmitted = 0, stopped = null;
   for (const group of groups) {
     if (skipped.has(group.url) || (completion && !completion.targetUrls.includes(group.url))) continue;
     if (completion && startsAdmitted >= completion.remainingStarts) { stopped = "EXHAUSTED"; break; }
     checkIdentity();
     const permit = group.url === firstUrl ? firstCapture : await capture(group.url);
+    if (completion) checkBoundInputBytes();
     const result = await permit.run(), observedAt = now();
     const target = completion ? C260_TRANSPORT_POLICY.targets.find(row => row.initialUrl === group.url)
       : { method: permit.method, maximumStarts: prospectiveTransportTarget({ phase: "integration", initialUrl: group.url }).maximumStarts };
@@ -164,12 +187,11 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
       policy: { ...artifact.policy, acquisitionMode: qualification ? "TEST_NO_SOURCE_AUTHORITY" : "RECORDED_ACCOUNTED_SOURCE",
         concurrency: 1, timeoutMs: 20000, freshnessSlaDays, successPolicy: "HTTP status only; authenticated cancellation flow NOT_REVIEWED" },
       summary: { reachability, cancellationFlowProof: { NOT_REVIEWED: observations.length } }, observations };
-    checkIdentity();
-    if (hash(readRegular(catalogPath)) !== hash(catalogBytes) || hash(readRegular(contractPath)) !== hash(contractBytes)
-      || hash(readRegular(observationPath)) !== hash(priorBytes)) refuse("input changed; preserve settled response for reconciliation");
+    checkBoundInputBytes();
     // No next target after a failed durable write. The original journal retains the consumed claim.
     writeCancellationObservationArtifactAtomically(observationPath, artifact);
     priorBytes = readRegular(observationPath);
+    if (completion && !priorBytes.equals(Buffer.from(JSON.stringify(artifact, null, 2) + "\n"))) refuse("artifact readback changed");
     attempted += 1; startsAdmitted += result.startsAdmitted;
     if (result.stopScope === "WINDOW" || ([403, 429].includes(result.status) && result.stopScope !== "TARGET")) { stopped = result.status; break; }
   }
@@ -184,23 +206,28 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
 
 /** No paths, timestamps, authority records, response substitutes or transport overrides from a caller. */
 export async function refreshRecordedCancellationObservations() {
+  let completionContext;
   try {
     if (arguments.length) refuse("production accepts no overrides");
     const completion = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1)?.schemaVersion === C260_COMPLETION_SCHEMA;
     const policy = completion ? C260_TRANSPORT_POLICY : PROSPECTIVE_TRANSPORT_POLICY;
     const first = policy.targets.find(target => target.phase === "integration").initialUrl;
-    const firstCapture = await createProspectiveIntegrationCapture({ initialUrl: first });
+    if (completion) {
+      completionContext = Object.freeze({});
+      completionOperators.set(completionContext, { checkBeforeStart: null });
+    }
+    const capture = initialUrl => createProspectiveIntegrationCapture(completion ? { initialUrl, completionContext } : { initialUrl });
+    const firstCapture = await capture(first);
     return await refresh({ catalogPath: path.join(ROOT, "public/data/catalog.json"),
       observationPath: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"),
       contractPath: path.join(ROOT, "catalog/surface-contract.json"), firstCapture, firstUrl: first,
-      capture: initialUrl => createProspectiveIntegrationCapture({ initialUrl }), now: () => Date.now(),
-      qualification: false, checkIdentity() {} });
+      capture, now: () => Date.now(), completionContext, qualification: false, checkIdentity() {} });
   } catch {
     // Parser/network/filesystem errors can carry private URLs, headers or paths.
     // Do not attach the original cause; the issuer retains its durable pending state.
     throw Object.assign(new Error("prospective cancellation refresh: held; reconcile private accounting before another request"),
       { code: "ACQUISITION_REFRESH_HELD" });
-  }
+  } finally { if (completionContext) completionOperators.delete(completionContext); }
 }
 
 /** Existing accounted TEST issuer only; never supplies a production record or synthetic result. */

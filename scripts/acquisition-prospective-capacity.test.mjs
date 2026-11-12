@@ -1,7 +1,8 @@
 import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { gunzipSync } from "node:zlib";
-import { refreshTestCancellationObservations, verifySettledCancellationUnion } from "./prospective-cancellation-refresh.mjs";
+import { refreshTestCancellationObservations, requireRecordedCompletionOperatorContext, verifySettledCancellationUnion } from "./prospective-cancellation-refresh.mjs";
 import { validateObservationArtifact, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl } from "./catalog-cancellation-link-audit.mjs";
+import * as auditModule from "./catalog-cancellation-link-audit.mjs";
 import { A6_C249_SOURCE_DECISION, A6_C249_PILOT_DECISION, A6_C249_CAPACITY, A6_C249_CAPACITY_SHA256,
   validateA6RefreshSourceWindow, validateA6RefreshPilotWindow } from "../shared/a6FreshnessCapacity.js";
 import { C249_TRANSPORT_POLICY, C249_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
@@ -776,21 +777,24 @@ async function completionWindow() {
   seen = []; responses = [];
 }
 
-function seedCompletionSettlements() {
+function seedCompletionFirstHop(target, index, nextUrl = null) {
   const window = records[7], recordSha256 = hash(canonical(window));
-  for (const [index, target] of C260_TRANSPORT_POLICY.targets.slice(0, 64).entries()) {
-    const { initialUrl, method } = target, attemptId = (index + 1).toString(16).padStart(32, "f");
-    const at = new Date(time += 5000).toISOString(), base = { at, windowId: window.windowId, recordSha256 };
-    const row = { type: "START", at, host: new URL(initialUrl).hostname,
-      campaign: "prospective-integration/v1:" + window.windowId + ":" + hash(initialUrl), transport: "accounted:" + attemptId + ":1",
-      acquisition: { schemaVersion: 1, windowId: window.windowId, recordSha256, phase: "integration", initialUrl, url: initialUrl, method, attemptId,
-        ordinal: 1, policySha256: C260_TRANSPORT_POLICY_SHA256 } };
-    fs.appendFileSync(ledger, JSON.stringify(row) + "\n");
-    fs.appendFileSync(journal, [
-      { type: "CLAIM", ...base, attemptId, initialUrl }, { type: "REQUEST", ...base, record: row },
-      { type: "RESPONSE", ...base, attemptId, ordinal: 1, status: 200, nextUrl: null },
-    ].map(item => JSON.stringify(item)).join("\n") + "\n");
-  }
+  const { initialUrl, method } = target, attemptId = (index + 1).toString(16).padStart(32, "f");
+  const at = new Date(time += 5000).toISOString(), base = { at, windowId: window.windowId, recordSha256 };
+  const row = { type: "START", at, host: new URL(initialUrl).hostname,
+    campaign: "prospective-integration/v1:" + window.windowId + ":" + hash(initialUrl), transport: "accounted:" + attemptId + ":1",
+    acquisition: { schemaVersion: 1, windowId: window.windowId, recordSha256, phase: "integration", initialUrl, url: initialUrl, method, attemptId,
+      ordinal: 1, policySha256: C260_TRANSPORT_POLICY_SHA256 } };
+  fs.appendFileSync(ledger, JSON.stringify(row) + "\n");
+  fs.appendFileSync(journal, [
+    { type: "CLAIM", ...base, attemptId, initialUrl }, { type: "REQUEST", ...base, record: row },
+    { type: "RESPONSE", ...base, attemptId, ordinal: 1, status: nextUrl === null ? 200 : 302, nextUrl },
+  ].map(item => JSON.stringify(item)).join("\n") + "\n");
+}
+
+function seedCompletionSettlements() {
+  for (const [index, target] of C260_TRANSPORT_POLICY.targets.slice(0, 64).entries())
+    seedCompletionFirstHop(target, index);
 }
 
 function installCompletionArtifact(eligibility) {
@@ -824,6 +828,7 @@ describe("C260 exact inactive source completion", () => {
     const open = vi.spyOn(fs, "openSync");
     await expect(ledgerModule.createProspectiveIntegrationCapture({ initialUrl: C260_WIX_URL }))
       .rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+    expect(() => requireRecordedCompletionOperatorContext(Object.freeze({}))).toThrow(/fixed writer/u);
     expect(open).not.toHaveBeenCalled(); expect(seen).toEqual([]);
   });
 
@@ -835,6 +840,9 @@ describe("C260 exact inactive source completion", () => {
     expect(validateCompletionAdoptionMetadata(records, [adoption], consumer, operator)).toMatchObject({ executionAuthority: false });
     expect(() => validateCompletionAdoptionMetadata(records, [adoption], consumer, Buffer.from("changed"))).toThrow();
     expect(() => validateProspectiveWindowRecords([...records.slice(0, 7), { ...window, phaseMaxima: { ...window.phaseMaxima, integration: 118 } }])).toThrow();
+    const exactExpiry = Date.parse(window.effectiveFrom) + 7200000;
+    expect(validateProspectiveWindowRecords([...records.slice(0, 7), { ...window, expiresAt: new Date(exactExpiry).toISOString() }])).toHaveLength(8);
+    expect(() => validateProspectiveWindowRecords([...records.slice(0, 7), { ...window, expiresAt: new Date(exactExpiry + 1).toISOString() }])).toThrow();
     await expect(refreshCapture(barkBoxURL).then(permit => permit.run())).rejects.toThrow();
     expect(seen).toEqual([]);
     const wix = await refreshCapture(C260_WIX_URL);
@@ -884,6 +892,41 @@ describe("C260 exact inactive source completion", () => {
     const terminal = JSON.parse(fs.readFileSync(journal, "utf8").trimEnd().split("\n").at(-1));
     expect(terminal).toMatchObject({ type: "RESPONSE", status: 301, nextUrl: null });
     await expect(refreshCapture(C260_TRANSPORT_POLICY.targets[0].initialUrl).then(permit => permit.run())).rejects.toThrow();
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1247]);
+  });
+
+  it("refuses another target when a settled redirect still needs its original permit", { timeout: 450000 }, async () => {
+    await completionWindow();
+    const wix = C260_TRANSPORT_POLICY.targets.find(item => item.initialUrl === C260_WIX_URL);
+    seedCompletionFirstHop(wix, 0, "https://users.wix.com/TEST");
+    const other = C260_TRANSPORT_POLICY.targets[0].initialUrl;
+    await expect(refreshCapture(other).then(permit => permit.run())).rejects.toThrow(/another completion attempt is unfinished/u);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1247);
+    expect(seen).toEqual([]);
+  });
+
+  it("refuses the next START if input changes immediately after the preceding artifact readback", { timeout: 450000 }, async () => {
+    await completionWindow();
+    installCompletionArtifact((await refreshCapture(C260_WIX_URL)).eligibility());
+    const contract = path.join(root, "TEST-surface-contract.json");
+    const realWrite = auditModule.writeCancellationObservationArtifactAtomically, realRead = fs.readFileSync;
+    let afterWrite = false;
+    vi.spyOn(auditModule, "writeCancellationObservationArtifactAtomically").mockImplementation((...args) => {
+      realWrite(...args);
+      afterWrite = true;
+    });
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => {
+      const bytes = realRead(file, ...args);
+      if (afterWrite && typeof file === "number") {
+        afterWrite = false;
+        fs.appendFileSync(contract, "\n");
+      }
+      return bytes;
+    });
+    responses = [{ status: 200 }];
+    await expect(refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } }))
+      .rejects.toThrow(/input changed/u);
+    expect(readAcquisitionLedger(ledger).starts).toBe(1247);
     expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1247]);
   });
 });

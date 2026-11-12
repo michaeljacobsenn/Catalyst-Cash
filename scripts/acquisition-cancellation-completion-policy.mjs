@@ -101,5 +101,6 @@ export function validateC260CompletionWindow(value) {
   const checked = validateA6RefreshSourceWindow({ ...value, schemaVersion: 8, approvalDecision: A6_C249_SOURCE_DECISION,
     baselineStarts: 1124, baselineLines: 1124, operatingCeilingBefore: 1195, operatingCeiling: 1417, globalCeiling: 1500,
     capacityPolicySha256: A6_C249_CAPACITY_SHA256, phaseMaxima: { ...phaseMaxima, integration: 237 } });
+  if (Date.parse(value.expiresAt) - Date.parse(value.effectiveFrom) > 2 * 60 * 60 * 1000) fail();
   return Object.freeze({ ...value, phaseMaxima, refreshPredecessor: checked.refreshPredecessor });
 }
