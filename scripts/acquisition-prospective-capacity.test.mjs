@@ -15,6 +15,8 @@ import { validateIntegrationAdoptionMetadata } from "./acquisition-prospective-i
 import { validateAllTrailsDiagnosticAdoption } from "./acquisition-prospective-integration.mjs";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
   ALLTRAILS_DIAGNOSTIC_DECISION } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { BARKBOX_DIAGNOSTIC_DECISION, BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256,
+  BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import { A6_INTEGRATION_SUCCESSOR_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
   A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_DECISION, A6_MAX_DIAGNOSTIC_POLICY,
@@ -622,5 +624,105 @@ describe("C249 inactive137target refresh and preserved finite56 programme", () =
     expect(validateIntegrationAdoptionMetadata(records, [adoption], bytes).metadataMatches).toBe(true);
     expect(validateA6RefreshSourceWindow(source).schemaVersion).toBe(8);
     await expect(ledgerModule.createProspectiveIntegrationCapture({ initialUrl })).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+  });
+});
+
+// Disposable original transport history, built once and reused by the new refusal cases.
+let barkBoxFixture;
+const barkBoxURL = BARKBOX_DIAGNOSTIC_POLICY.initialUrl;
+const barkBoxReceiptSuffix = ".barkbox-location-private.json";
+async function barkBoxWindow() {
+  if (!barkBoxFixture) {
+    await refreshWindow();
+    let extra = 48;
+    const preceding = C249_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration" && target.initialUrl !== barkBoxURL).slice(0, 72);
+    for (const target of preceding) {
+      const redirect = target.maximumStarts > 1 && extra > 0;
+      if (redirect) extra -= 1;
+      responses = redirect ? [{ status: 302, location: target.initialUrl }, { status: 200 }] : [{ status: 200 }];
+      await (await refreshCapture(target.initialUrl)).run();
+    }
+    expect(extra).toBe(0);
+    responses = [{ status: 301, location: "https://new-host.example/TEST-only" }];
+    expect((await (await refreshCapture(barkBoxURL)).run()).stopScope).toBe("WINDOW");
+    expect(readAcquisitionLedger(ledger).starts).toBe(1245);
+    barkBoxFixture = { records: structuredClone(records), ledger: fs.readFileSync(ledger), journal: fs.readFileSync(journal),
+      maxReceipt: fs.readFileSync(journal + ".max-location-private.json"),
+      allTrailsReceipt: fs.readFileSync(journal + ".alltrails-get-location-private.json") };
+  } else {
+    fs.writeFileSync(ledger, barkBoxFixture.ledger, { mode: 0o600 });
+    fs.writeFileSync(journal, barkBoxFixture.journal, { mode: 0o600 });
+    fs.writeFileSync(journal + ".max-location-private.json", barkBoxFixture.maxReceipt, { mode: 0o600 });
+    fs.writeFileSync(journal + ".alltrails-get-location-private.json", barkBoxFixture.allTrailsReceipt, { mode: 0o600 });
+    records = structuredClone(barkBoxFixture.records);
+  }
+  const prior = records[5];
+  time = Date.parse(prior.expiresAt) + 5000;
+  records.push({ ...prior, schemaVersion: BARKBOX_DIAGNOSTIC_SCHEMA,
+    windowId: "approved-prospective-freshness-window-C259-HEAD-TEST",
+    approvalDecision: BARKBOX_DIAGNOSTIC_DECISION, baselineLines: 1245, baselineStarts: 1245,
+    baselineSha256: hash(barkBoxFixture.ledger), operatingCeilingBefore: 1417,
+    transportPolicySha256: BARKBOX_DIAGNOSTIC_POLICY_SHA256, diagnosticPolicySha256: BARKBOX_DIAGNOSTIC_POLICY_SHA256,
+    approvedAt: new Date(time).toISOString(), effectiveFrom: new Date(time).toISOString(),
+    expiresAt: new Date(time + 3600000).toISOString(),
+    phaseMaxima: { integration: 1, registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: [0, 0] },
+    refreshPredecessor: { windowId: prior.windowId, recordSha256: hash(canonical(prior)),
+      journalPrefixBytes: barkBoxFixture.journal.length, journalPrefixSha256: hash(barkBoxFixture.journal) } });
+  seen = []; responses = [];
+}
+const barkBoxCapture = (changes = {}) => ledgerModule.createProspectiveBarkBoxDiagnosticCaptureUnder({ root, records,
+  initialUrl: barkBoxURL, clock: () => time, wait: async ms => { time += ms; }, ...changes });
+
+describe("C259 inactive exact BarkBox diagnostic", () => {
+  it("refuses inactive production and caller overrides before the ledger or network", async () => {
+    const open = vi.spyOn(fs, "openSync");
+    await expect(ledgerModule.createProspectiveBarkBoxDiagnosticCapture()).rejects.toMatchObject({ code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+    await expect(ledgerModule.createProspectiveBarkBoxDiagnosticCapture({ root })).rejects.toThrow("no overrides");
+    expect(open).not.toHaveBeenCalled(); expect(seen).toEqual([]);
+  });
+
+  it("charges one HEAD before DNS, protects Location, retains history and refuses repetition", { timeout: 450000 }, async () => {
+    await barkBoxWindow();
+    responses = [{ status: 301, location: "https://login.example/TEST_PRIVATE?nonce=TEST_PRIVATE_QUERY" }];
+    const capture = await barkBoxCapture(), result = await capture.run();
+    expect(result).toMatchObject({ status: 301, method: "HEAD", startsAdmitted: 1, redirectCount: 0,
+      stopScope: "WINDOW", actualSourceAuthority: false, diagnostic: { followed: false,
+        safeLocation: { scheme: "https", host: "login.example", path: "/[REDACTED]" } } });
+    expect(JSON.stringify(result)).not.toContain("TEST_PRIVATE");
+    expect(seen.filter(item => item.kind === "DNS").map(item => item.starts)).toEqual([1246]);
+    expect(seen.filter(item => item.kind === "HTTPS").map(item => item.method)).toEqual(["HEAD"]);
+    const receipt = journal + barkBoxReceiptSuffix;
+    expect(fs.statSync(receipt).mode & 0o777).toBe(0o600);
+    expect(hash(fs.readFileSync(receipt))).toBe(result.diagnostic.receiptSha256);
+    expect(fs.readFileSync(ledger).subarray(0, barkBoxFixture.ledger.length)).toEqual(barkBoxFixture.ledger);
+    expect(fs.readFileSync(journal).subarray(0, barkBoxFixture.journal.length)).toEqual(barkBoxFixture.journal);
+    await expect(capture.run()).rejects.toThrow();
+    await expect(barkBoxCapture().then(next => next.run())).rejects.toThrow();
+    expect(readAcquisitionLedger(ledger).starts).toBe(1246);
+    const history = inspectProspectiveWindowStartHistory(records[6], fs.readFileSync(ledger), A6_FRESHNESS_CAPACITY.ledgerPath, records);
+    expect(history.windows.slice(-2).map(window => window.starts)).toEqual([121, 1]);
+  });
+
+  it.each([[undefined, "MISSING_LOCATION"], ["", "EMPTY_LOCATION"], [" \t", "EMPTY_LOCATION"], ["http://login.example/", "NON_HTTPS_LOCATION"]])(
+    "holds an unusable Location without substituting the original route (%s)", { timeout: 450000 }, async (location, reason) => {
+      await barkBoxWindow();
+      responses = [{ status: 301, location }];
+      const result = await (await barkBoxCapture()).run();
+      expect(result.diagnostic).toMatchObject({ reason, safeLocation: null, followed: false });
+      expect(seen.filter(item => item.kind === "HTTPS").length).toBe(1);
+      expect(readAcquisitionLedger(ledger).starts).toBe(1246);
+    });
+
+  it("rejects an expired window, wrong predecessor and drifted prefix before another START", { timeout: 450000 }, async () => {
+    await barkBoxWindow();
+    await expect(barkBoxCapture({ initialUrl })).rejects.toThrow();
+    const original = records[6];
+    records[6] = { ...original, refreshPredecessor: { ...original.refreshPredecessor, recordSha256: "0".repeat(64) } };
+    await expect(barkBoxCapture()).rejects.toThrow();
+    records[6] = { ...original, refreshPredecessor: { ...original.refreshPredecessor, journalPrefixSha256: "0".repeat(64) } };
+    await expect(barkBoxCapture().then(next => next.run())).rejects.toThrow();
+    records[6] = original; time = Date.parse(original.expiresAt);
+    await expect(barkBoxCapture().then(next => next.run())).rejects.toThrow();
+    expect(seen).toEqual([]); expect(fs.readFileSync(ledger)).toEqual(barkBoxFixture.ledger);
   });
 });

@@ -19,11 +19,13 @@ import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_ALLTRAILS_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_PROSPECTIVE_BARKBOX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item)
@@ -108,7 +110,10 @@ function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY) {
   let reason = status === 0 ? "TRANSPORT_OUTCOME_UNKNOWN" : "MISSING_LOCATION", safeLocation = null;
   if (hasLocation) {
     reason = "INVALID_LOCATION";
-    if (bytes.length > 8192) reason = "LOCATION_OVERSIZE";
+    if (policy === BARKBOX_DIAGNOSTIC_POLICY && raw.trim().length === 0) reason = "EMPTY_LOCATION";
+    else if (policy === BARKBOX_DIAGNOSTIC_POLICY && ![301, 302, 303, 307, 308].includes(status))
+      reason = "LOCATION_WITHOUT_REDIRECT_STATUS";
+    else if (bytes.length > 8192) reason = "LOCATION_OVERSIZE";
     else if ([...raw].some(character => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127)) reason = "LOCATION_CONTROLS_OR_SPACE";
     else {
       try {
@@ -164,7 +169,11 @@ function writeDiagnosticReceipt(file, value) {
   if (!readDiagnosticReceipt(file).equals(bytes)) refuse("diagnostic private receipt identity differs");
   return digest(bytes);
 }
-const diagnosticSpec = window => window.schemaVersion === 7
+const isLocationDiagnostic = window => [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
+const diagnosticSpec = window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
+  ? { policy: BARKBOX_DIAGNOSTIC_POLICY, hash: BARKBOX_DIAGNOSTIC_POLICY_SHA256,
+    suffix: ".barkbox-location-private.json", type: "BARKBOX_HEAD_DIAGNOSTIC_PRIVATE_RECEIPT" }
+  : window.schemaVersion === 7
   ? { policy: ALLTRAILS_DIAGNOSTIC_POLICY, hash: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
     suffix: ".alltrails-get-location-private.json", type: "ALLTRAILS_GET_DIAGNOSTIC_PRIVATE_RECEIPT" }
   : { policy: A6_MAX_DIAGNOSTIC_POLICY, hash: A6_MAX_DIAGNOSTIC_POLICY_SHA256,
@@ -192,6 +201,21 @@ function journalState(file, binding, rows) {
   const capacitySource = windows.find(window => window.schemaVersion === 5);
   const allTrails = windows.find(window => window.schemaVersion === 7);
   const refresh = windows.find(window => window.schemaVersion === 8);
+  const barkBox = windows.find(window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA);
+  if (barkBox) {
+    const prior = barkBox.refreshPredecessor;
+    if (!bytes || bytes.length < prior.journalPrefixBytes || bytes[prior.journalPrefixBytes - 1] !== 10
+      || digest(bytes.subarray(0, prior.journalPrefixBytes)) !== prior.journalPrefixSha256)
+      refuse("BarkBox diagnostic retained journal prefix changed");
+    const events = bytes.subarray(0, prior.journalPrefixBytes).toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    const response = events.at(-1), stop = events.at(-2);
+    const claim = events.find(event => event.type === "CLAIM" && event.attemptId === response?.attemptId);
+    if (stop?.type !== "STOP" || response?.type !== "RESPONSE" || response.windowId !== prior.windowId
+      || stop.windowId !== prior.windowId || stop.attemptId !== response.attemptId || stop.status !== 301
+      || response.status !== 301 || response.nextUrl !== null || claim?.initialUrl !== BARKBOX_DIAGNOSTIC_POLICY.initialUrl
+      || Date.parse(response.at) >= Date.parse(barkBox.effectiveFrom))
+      refuse("BarkBox diagnostic requires its exact predecessor terminal 301");
+  }
   if (successor) {
     const prior = successor.integrationPredecessor;
     if (!bytes || bytes.length < prior.journalPrefixBytes || bytes[prior.journalPrefixBytes - 1] !== 10
@@ -297,7 +321,7 @@ function journalState(file, binding, rows) {
       || !eventBinding || item.recordSha256 !== eventBinding.recordSha256
       || at < Date.parse(eventBinding.window.effectiveFrom)
       || (at >= Date.parse(eventBinding.window.expiresAt)
-        && !([4, 7].includes(eventBinding.window.schemaVersion) && ["STOP", "DIAGNOSTIC_RESPONSE"].includes(eventKind))))
+        && !(isLocationDiagnostic(eventBinding.window) && ["STOP", "DIAGNOSTIC_RESPONSE"].includes(eventKind))))
       refuse("foreign/rollback journal");
     state.stopped = isStopped(eventBinding.window);
     state.lastAt = at;
@@ -368,7 +392,7 @@ function journalState(file, binding, rows) {
         state.headers = item;
       } else if (eventKind === "STOP") {
         const targetStop = [3, 5, 8].includes(eventBinding.window.schemaVersion) && claim.phase === "integration" && item.status === 403;
-        if (([4, 7].includes(eventBinding.window.schemaVersion) ? false : [3, 5, 8].includes(eventBinding.window.schemaVersion) ? ![0, 301, 302, 303, 307, 308, 403, 429].includes(item.status)
+        if ((isLocationDiagnostic(eventBinding.window) ? false : [3, 5, 8].includes(eventBinding.window.schemaVersion) ? ![0, 301, 302, 303, 307, 308, 403, 429].includes(item.status)
           : ![403, 429].includes(item.status)) || state.stopped || claim.stopStatus !== undefined) refuse("invalid hard stop");
         claim.stopStatus = item.status;
         if (!targetStop) stoppedWindows.add(eventBinding.window.windowId);
@@ -390,7 +414,7 @@ function journalState(file, binding, rows) {
             refuse("body settlement differs from observed headers");
           claim.body = item;
           if (["anchor", "scoped"].includes(claim.phase)) claim.bodies.push({ ...item, pass: claim.pass });
-        } else if ([4, 7].includes(eventBinding.window.schemaVersion)) {
+        } else if (isLocationDiagnostic(eventBinding.window)) {
           if (eventKind !== "DIAGNOSTIC_RESPONSE" || item.nextUrl !== null || claim.stopStatus !== item.status)
             refuse("diagnostic response must be terminal");
           validateDiagnosticReceipt(file + diagnosticSpec(eventBinding.window).suffix, item, eventBinding.window);
@@ -430,6 +454,17 @@ function journalState(file, binding, rows) {
     const receiptPath = file + diagnosticSpec(allTrails).suffix, receipt = readDiagnosticReceipt(receiptPath, true);
     if (receipt && ![...state.claims.values()].some(claim => claim.windowId === allTrails.windowId
       && claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE")) refuse("orphan AllTrails diagnostic receipt");
+  }
+  if (barkBox) {
+    const prior = barkBox.refreshPredecessor;
+    const claims = [...state.claims.values()].filter(claim => claim.windowId === prior.windowId);
+    if (!refresh || !isStopped(refresh) || claims.length !== BARKBOX_DIAGNOSTIC_POLICY.predecessorClaims
+      || claims.some(claim => !claim.done || claim.phase !== "integration")
+      || starts.filter(row => row.acquisition.windowId === prior.windowId).length !== BARKBOX_DIAGNOSTIC_POLICY.predecessorStarts)
+      refuse("BarkBox diagnostic predecessor accounting unresolved");
+    const receipt = readDiagnosticReceipt(file + diagnosticSpec(barkBox).suffix, true);
+    if (receipt && ![...state.claims.values()].some(claim => claim.windowId === barkBox.windowId
+      && claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE")) refuse("orphan BarkBox diagnostic receipt");
   }
   if (refresh && [8, 9].includes(binding.window.schemaVersion)) {
     if (state.requests.filter(row => row.acquisition.windowId !== refresh.windowId
@@ -473,12 +508,12 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (!Number.isSafeInteger(observedAt)) refuse("unreadable clock");
     const binding = resolve(bytes, { ledgerPath: APPROVED_ACQUISITION_LEDGER, now: new Date(observedAt) });
     if (binding.status !== "RECORDED_WINDOW_BOUND_METADATA"
-      && !(settlingDiagnostic && configuration.diagnostic && [4, 7].includes(binding.window?.schemaVersion)
+      && !(settlingDiagnostic && configuration.diagnostic && isLocationDiagnostic(binding.window)
         && binding.status === "EXPIRED")) refuse("recorded window not open");
     if (issuedWindowId !== null && issuedWindowId !== binding.window.windowId) refuse("permit belongs to an old window");
     validateProspectiveWindowTransportBinding(binding.window);
     configuration.verifyBinding?.(binding.window);
-    if (Boolean(configuration.diagnostic) !== [4, 7].includes(binding.window.schemaVersion)) refuse("diagnostic and integration permissions are separate");
+    if (Boolean(configuration.diagnostic) !== isLocationDiagnostic(binding.window)) refuse("diagnostic and integration permissions are separate");
     const state = journalState(journalPath, binding, committed.records);
     if (observedAt < state.lastAt) refuse("clock rollback");
     const history = inspectProspectiveWindowStartHistory(binding.window, bytes, APPROVED_ACQUISITION_LEDGER,
@@ -496,7 +531,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     target = prospectiveWindowTransportTarget(binding.window, { phase, initialUrl });
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
-    if ([4, 7].includes(binding.window.schemaVersion) && (phase !== "integration" || initialUrl !== diagnosticSpec(binding.window).policy.initialUrl
+    if (isLocationDiagnostic(binding.window) && (phase !== "integration" || initialUrl !== diagnosticSpec(binding.window).policy.initialUrl
       || state.requests.some(row => row.acquisition.windowId === binding.window.windowId))) refuse("diagnostic exact one HEAD only");
     if (binding.window.schemaVersion === 3 && (phase !== "integration" || A6_INTEGRATION_SETTLED_TARGETS.includes(initialUrl)))
       refuse("target already settled or successor phase held");
@@ -855,6 +890,38 @@ export function validateAllTrailsDiagnosticAdoption(input, record, consumerBytes
 export function createTestAllTrailsDiagnosticCapture(services, input) {
   const { configuration, initialUrl } = testProspectiveConfiguration(input);
   if (initialUrl !== ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed AllTrails diagnostic URL required");
+  return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
+}
+
+/** Separate BarkBox issuer. Inactive registries fail before reading operational files. */
+export function createRecordedBarkBoxDiagnosticCapture(services, input) {
+  fields(input, []);
+  if (RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length !== 7 || RECORDED_PROSPECTIVE_BARKBOX_DIAGNOSTIC_ADOPTIONS.length !== 1)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "BarkBox diagnostic new approval/adoption not recorded");
+  const adoption = RECORDED_PROSPECTIVE_BARKBOX_DIAGNOSTIC_ADOPTIONS[0];
+  const consumer = fileURLToPath(new URL("./prospective-barkbox-head-diagnostic.mjs", import.meta.url));
+  const verifyBinding = window => validateBarkBoxDiagnosticAdoption(adoption, window, privateFile(consumer, false, false));
+  verifyBinding(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[6]);
+  return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+    journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, diagnostic: true, verifyBinding,
+    qualification: false }, BARKBOX_DIAGNOSTIC_POLICY.initialUrl);
+}
+
+export function validateBarkBoxDiagnosticAdoption(input, record, consumerBytes) {
+  const adoption = fields(input, ["recordSha256", "approvalReceiptSha256", "diagnosticPolicySha256", "consumerSha256"]);
+  validateProspectiveWindowTransportBinding(record);
+  if (record.schemaVersion !== BARKBOX_DIAGNOSTIC_SCHEMA || adoption.recordSha256 !== digest(canonical(record))
+    || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adoption.diagnosticPolicySha256 !== BARKBOX_DIAGNOSTIC_POLICY_SHA256 || !Buffer.isBuffer(consumerBytes)
+    || adoption.consumerSha256 !== digest(consumerBytes)) refuse("BarkBox diagnostic adoption binding changed");
+  return Object.freeze({ executionAuthority: false, metadataMatches: true });
+}
+
+export function createTestBarkBoxDiagnosticCapture(services, input) {
+  const { configuration, initialUrl } = testProspectiveConfiguration(input);
+  if (initialUrl !== BARKBOX_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed BarkBox diagnostic URL required");
   return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
 }
 

@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { validateAllTrailsDiagnosticWindow, allTrailsDiagnosticCapacity } from "./acquisition-alltrails-diagnostic-policy.mjs";
-import { A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_C249_CAPACITY, A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_SCHEMA, validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState, prospectiveReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -40,9 +41,15 @@ function ledgerRows(bytes) {
   });
 }
 
+function validateRecordedWindow(record) {
+  if (record?.schemaVersion === 7) return validateAllTrailsDiagnosticWindow(record);
+  if (record?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) return validateBarkBoxDiagnosticWindow(record);
+  return validateA6AcquisitionWindow(record);
+}
+
 /** Structural record + original historical/reservation prefixes. This authenticates no approval or transport. */
 export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
-  const window = record?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(record) : validateA6AcquisitionWindow(record);
+  const window = validateRecordedWindow(record);
   if (ledgerPath !== window.ledgerPath) invalid("foreign ledger");
   const snapshot = Buffer.from(bytes instanceof Uint8Array ? bytes : []);
   const rows = ledgerRows(snapshot);
@@ -67,7 +74,8 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
       || rows.slice(window.baselineLines, programme.baselineLines).some(row => instant(row.at) >= instant(window.approvedAt)))
       fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "programme baseline must match complete retained prior history");
   }
-  const capacity = window.schemaVersion === 7 ? allTrailsDiagnosticCapacity(window) : null;
+  const capacity = window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? A6_C249_CAPACITY
+    : window.schemaVersion === 7 ? allTrailsDiagnosticCapacity(window) : null;
   const reservation = capacity ? Object.freeze({ ...freshnessReservationState(snapshot, rows),
     globalCeiling: capacity.globalCeiling, generalCeiling: capacity.globalCeiling - capacity.reservationStarts })
     : prospectiveReservationState(snapshot, rows, window);
@@ -83,8 +91,20 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
  */
 export function validateProspectiveWindowRecords(records) {
   if (!Array.isArray(records)) invalid("record list required");
-  const windows = records.map(record => record?.schemaVersion === 7
-    ? validateAllTrailsDiagnosticWindow(record) : validateA6AcquisitionWindow(record));
+  const windows = records.map(validateRecordedWindow);
+  if (windows.some(window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA)) {
+    const diagnostic = windows[6];
+    if (windows.length !== 7 || diagnostic?.schemaVersion !== BARKBOX_DIAGNOSTIC_SCHEMA)
+      invalid("one exact BarkBox diagnostic after the refresh is required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 6));
+    const refresh = historical[5], predecessor = diagnostic.refreshPredecessor;
+    if (refresh.schemaVersion !== 8 || predecessor.windowId !== refresh.windowId
+      || predecessor.recordSha256 !== digest(canonicalJson(refresh))
+      || instant(diagnostic.effectiveFrom) < instant(refresh.expiresAt)
+      || historical.some(window => window.windowId === diagnostic.windowId))
+      invalid("BarkBox diagnostic predecessor or approval interval changed");
+    return Object.freeze(windows);
+  }
   const refresh = windows.find(window => window.schemaVersion === 8);
   if (refresh) {
     const historical = validateProspectiveWindowRecords(windows.slice(0, 5));
@@ -219,7 +239,9 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     state.starts += 1; state.phaseStarts[meta.phase] += 1;
     if (state.phaseStarts[meta.phase] > owner.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
     if (owner.schemaVersion === 3 && state.starts > 219) invalid("successor aggregate ceiling");
-    if (++observedStarts > (owner.schemaVersion === 8 ? 1361 : owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling)) invalid("historical START exceeds its own operating ceiling");
+    const diagnosticCeiling = owner.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
+      ? BARKBOX_DIAGNOSTIC_POLICY.baselineStarts + BARKBOX_DIAGNOSTIC_POLICY.maximumStarts : null;
+    if (++observedStarts > (diagnosticCeiling ?? (owner.schemaVersion === 8 ? 1361 : owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling))) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
   const capacityOwner = windows.find(candidate => [8, 9].includes(candidate.schemaVersion))
@@ -365,7 +387,9 @@ function windowState(windows, bytes, ledgerPath, now, file) {
   const refresh = bindings.find(item => item.window.schemaVersion === 8 && expiryClock >= instant(item.window.effectiveFrom));
   const capacitySource = bindings.find(item => item.window.schemaVersion === 5 && expiryClock >= instant(item.window.effectiveFrom));
   const allTrails = bindings.find(item => item.window.schemaVersion === 7 && expiryClock >= instant(item.window.effectiveFrom));
-  const eligible = finite ? bindings.filter(item => [2, 6, 9].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
+  const barkBox = bindings.find(item => item.window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
+    && expiryClock >= instant(item.window.effectiveFrom));
+  const eligible = barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;
   const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
   const clockRollback = now.getTime() < expiryClock;
