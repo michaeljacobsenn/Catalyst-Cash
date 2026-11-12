@@ -6,7 +6,11 @@ import path from "node:path";
 import { types } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createProspectiveIntegrationCapture, createProspectiveIntegrationCaptureUnder } from "./acquisition-grant-ledger.mjs";
-import { PROSPECTIVE_TRANSPORT_POLICY, prospectiveTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
+import { C260_TRANSPORT_POLICY, PROSPECTIVE_TRANSPORT_POLICY, prospectiveTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
+import { C260_COMPLETION_SCHEMA } from "./acquisition-cancellation-completion-policy.mjs";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { inspectSettledCancellationCompletion } from "./acquisition-prospective-integration.mjs";
+import { BARKBOX_DIAGNOSTIC_POLICY } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { cancellationLinksHash, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl,
   validateObservationArtifact, writeCancellationObservationArtifactAtomically } from "./catalog-cancellation-link-audit.mjs";
 
@@ -36,25 +40,97 @@ function testRoot(root) {
     refuse("private owned TEST root required");
   return { dev: stat.dev, ino: stat.ino };
 }
-async function refresh({ catalogPath, observationPath, contractPath, capture, firstCapture, now, qualification, checkIdentity }) {
-  checkIdentity();
-  const catalogBytes = readRegular(catalogPath), catalog = JSON.parse(catalogBytes), links = catalog.CANCELLATION_LINKS;
+function verifyCompletionObservation(observation, settled, observedNow) {
+  if (!observation || observation.httpStatus !== settled.status || observation.method !== settled.method
+    || observation.reachability !== classifyHttpStatus(settled.status) || observation.cancellationFlowProof !== "NOT_REVIEWED"
+    || observation.finalUrl !== (settled.finalUrl === null ? null : redactCancellationObservationUrl(settled.finalUrl))
+    || observation.finalHost !== settled.finalHost || observation.redirectCount !== settled.redirectCount
+    || observation.privateProvenanceSha256 !== settled.privateProvenanceSha256
+    || JSON.stringify(observation.redirectHosts) !== JSON.stringify(settled.redirectHosts))
+    refuse("completion observation differs from accounted settlement");
+  const at = Date.parse(observation.observedAt);
+  if (!Number.isFinite(at) || new Date(at).toISOString() !== observation.observedAt
+    || at < Date.parse(settled.settledAt) || at >= Date.parse(settled.windowExpiresAt) || at > observedNow)
+    refuse("completion observation clock differs from accounted settlement");
+}
+
+function projectBarkBoxObservation(group, settled) {
+  return { url: group.url, aliases: [...group.aliases], observedAt: settled.settledAt, method: settled.method,
+    reachability: classifyHttpStatus(settled.status), cancellationFlowProof: "NOT_REVIEWED", httpStatus: settled.status,
+    finalUrl: redactCancellationObservationUrl(settled.finalUrl), finalHost: settled.finalHost,
+    redirectCount: settled.redirectCount, redirectHosts: [...settled.redirectHosts] };
+}
+
+function readCancellationInputs(catalogBytes, contractBytes) {
+  const links = JSON.parse(catalogBytes).CANCELLATION_LINKS;
   const groups = groupCancellationLinks(links);
   if (cancellationLinksHash(links) !== LINKS_HASH
     || hash(JSON.stringify(groups.map(group => group.url).sort())) !== PROSPECTIVE_TRANSPORT_POLICY.cancellationUrlSetSha256)
     refuse("catalog target/alias binding changed");
-  const contractBytes = readRegular(contractPath), contract = JSON.parse(contractBytes);
+  const contract = JSON.parse(contractBytes);
   const freshnessSlaDays = contract.surfaces?.find(surface => surface.id === "CANCELLATION_LINKS")?.freshness?.tightDays;
   if (!Number.isFinite(freshnessSlaDays) || freshnessSlaDays <= 0) refuse("positive existing freshness SLA required");
+  return { links, groups, freshnessSlaDays };
+}
+
+/** Read-only verification of the complete ledger-bound artifact. Pilot adoption is separate. */
+export function verifySettledCancellationUnion({ records, ledgerBytes, journalPath, catalogBytes, contractBytes,
+  artifactBytes, observedNow = Date.now() }) {
+  const { links, groups, freshnessSlaDays } = readCancellationInputs(catalogBytes, contractBytes);
+  const artifact = JSON.parse(artifactBytes), observations = new Map(artifact.observations.map(item => [item.url, item]));
+  if (!Number.isSafeInteger(observedNow)) refuse("completion verification clock invalid");
+  const checked = validateObservationArtifact(artifact, links, groups, { requireComplete: true, enforceFreshness: true,
+    enforceHealth: true, freshnessSlaDays, now: new Date(observedNow) });
+  if (checked.errors.length) refuse("complete cancellation artifact is not current and healthy");
+  const proof = inspectSettledCancellationCompletion(records, ledgerBytes, journalPath);
+  for (const settled of proof.observations) {
+    const observation = observations.get(settled.initialUrl);
+    verifyCompletionObservation(observation, settled, observedNow);
+    if (settled.initialUrl === BARKBOX_DIAGNOSTIC_POLICY.initialUrl && observation.observedAt !== settled.settledAt)
+      refuse("diagnostic occurrence clock differs");
+  }
+  return Object.freeze({ type: "settled-cancellation-completion-union", artifactSha256: hash(artifactBytes),
+    recordSha256: proof.recordSha256, ledgerSha256: proof.ledgerSha256, journalSha256: proof.journalSha256,
+    baselineStarts: proof.baselineStarts, sourceStarts: proof.sourceStarts, targetCount: proof.observations.length,
+    executionAuthority: false });
+}
+
+async function refresh({ catalogPath, observationPath, contractPath, capture, firstCapture, firstUrl, now, qualification, checkIdentity }) {
+  checkIdentity();
+  const catalogBytes = readRegular(catalogPath), contractBytes = readRegular(contractPath);
+  const { links, groups, freshnessSlaDays } = readCancellationInputs(catalogBytes, contractBytes);
   let priorBytes = readRegular(observationPath), artifact = JSON.parse(priorBytes);
   const initial = validateObservationArtifact(artifact, links, groups, { requireComplete: true, freshnessSlaDays });
   if (initial.errors.length) refuse("existing observation artifact is not structurally valid");
   const previous = new Map(artifact.observations.map(observation => [observation.url, observation]));
   const eligibility = firstCapture.eligibility ? firstCapture.eligibility() : { settledTargets: [] };
+  const completion = eligibility.completion;
+  if (completion) {
+    if (!eligibility.settledTargets.length && !qualification && hash(priorBytes) !== completion.priorArtifactSha256)
+      refuse("approved original partial artifact differs");
+    const observedNow = now();
+    for (const retained of completion.retained) {
+      const observation = previous.get(retained.initialUrl);
+      verifyCompletionObservation(observation, retained, observedNow);
+      if (observedNow - Date.parse(observation.observedAt) > freshnessSlaDays * 86400000)
+        refuse("retained completion observation expired");
+    }
+    if (observedNow - Date.parse(completion.barkBox.settledAt) > freshnessSlaDays * 86400000)
+      refuse("BarkBox completion observation expired");
+    const barkBoxGroup = groups.find(group => group.url === completion.barkBox.initialUrl);
+    if (eligibility.settledTargets.length) {
+      const observation = previous.get(barkBoxGroup.url);
+      verifyCompletionObservation(observation, completion.barkBox, observedNow);
+      if (observation.observedAt !== completion.barkBox.settledAt) refuse("diagnostic occurrence clock differs");
+    } else {
+      previous.set(barkBoxGroup.url, projectBarkBoxObservation(barkBoxGroup, completion.barkBox));
+    }
+  }
   const skipped = new Set();
   for (const settled of eligibility.settledTargets) {
     const observation = previous.get(settled.initialUrl);
-    if (!observation || observation.httpStatus !== settled.status || observation.method !== settled.method
+    if (completion) verifyCompletionObservation(observation, settled, now());
+    else if (!observation || observation.httpStatus !== settled.status || observation.method !== settled.method
       || observation.finalUrl !== (settled.finalUrl === null ? null : redactCancellationObservationUrl(settled.finalUrl))
       || observation.cancellationFlowProof !== "NOT_REVIEWED" || Date.parse(observation.observedAt) < Date.parse(settled.settledAt))
       refuse("settled response observation missing; reconciliation required before another request");
@@ -62,11 +138,13 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
   }
   let attempted = 0, startsAdmitted = 0, stopped = null;
   for (const group of groups) {
-    if (skipped.has(group.url)) continue;
+    if (skipped.has(group.url) || (completion && !completion.targetUrls.includes(group.url))) continue;
+    if (completion && startsAdmitted >= completion.remainingStarts) { stopped = "EXHAUSTED"; break; }
     checkIdentity();
-    const permit = attempted === 0 && !skipped.size ? firstCapture : await capture(group.url);
+    const permit = group.url === firstUrl ? firstCapture : await capture(group.url);
     const result = await permit.run(), observedAt = now();
-    const target = { method: permit.method, maximumStarts: prospectiveTransportTarget({ phase: "integration", initialUrl: group.url }).maximumStarts };
+    const target = completion ? C260_TRANSPORT_POLICY.targets.find(row => row.initialUrl === group.url)
+      : { method: permit.method, maximumStarts: prospectiveTransportTarget({ phase: "integration", initialUrl: group.url }).maximumStarts };
     if (result.actualSourceAuthority !== !qualification || result.method !== target.method
       || !Number.isInteger(result.status) || result.status < 100 || result.status > 599
       || !Number.isSafeInteger(result.startsAdmitted) || result.startsAdmitted < 1
@@ -97,6 +175,8 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
   }
   const validation = validateObservationArtifact(artifact, links, groups,
     { requireComplete: true, enforceFreshness: true, enforceHealth: true, freshnessSlaDays, now: new Date(now()) });
+  if (completion && !stopped && attempted + skipped.size !== completion.targetUrls.length)
+    refuse("completion target coverage unresolved");
   return { state: stopped ? "STOPPED_WHOLE_WINDOW_" + stopped : validation.errors.length ? "INCOMPLETE" : "COMPLETE",
     acquisitionMode: qualification ? "TEST_NO_SOURCE_AUTHORITY" : "RECORDED_ACCOUNTED_SOURCE",
     attempted, startsAdmitted, validation };
@@ -106,11 +186,13 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
 export async function refreshRecordedCancellationObservations() {
   try {
     if (arguments.length) refuse("production accepts no overrides");
-    const first = PROSPECTIVE_TRANSPORT_POLICY.targets.find(target => target.phase === "integration").initialUrl;
+    const completion = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1)?.schemaVersion === C260_COMPLETION_SCHEMA;
+    const policy = completion ? C260_TRANSPORT_POLICY : PROSPECTIVE_TRANSPORT_POLICY;
+    const first = policy.targets.find(target => target.phase === "integration").initialUrl;
     const firstCapture = await createProspectiveIntegrationCapture({ initialUrl: first });
     return await refresh({ catalogPath: path.join(ROOT, "public/data/catalog.json"),
       observationPath: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"),
-      contractPath: path.join(ROOT, "catalog/surface-contract.json"), firstCapture,
+      contractPath: path.join(ROOT, "catalog/surface-contract.json"), firstCapture, firstUrl: first,
       capture: initialUrl => createProspectiveIntegrationCapture({ initialUrl }), now: () => Date.now(),
       qualification: false, checkIdentity() {} });
   } catch {
@@ -133,11 +215,13 @@ export async function refreshTestCancellationObservations(input) {
   const { root, clock, wait } = input, identity = testRoot(root);
   if (typeof clock !== "function" || typeof wait !== "function") refuse("TEST clock/wait required");
   const capture = initialUrl => createProspectiveIntegrationCaptureUnder({ root, [recordKey]: input[recordKey], initialUrl, clock, wait });
-  const first = PROSPECTIVE_TRANSPORT_POLICY.targets.find(target => target.phase === "integration").initialUrl;
+  const completion = input.records?.at(-1)?.schemaVersion === C260_COMPLETION_SCHEMA;
+  const policy = completion ? C260_TRANSPORT_POLICY : PROSPECTIVE_TRANSPORT_POLICY;
+  const first = policy.targets.find(target => target.phase === "integration").initialUrl;
   const firstCapture = await capture(first);
   return refresh({ catalogPath: path.join(root, "TEST-catalog.json"),
     observationPath: path.join(root, "TEST-cancellation-observations.json"),
-    contractPath: path.join(root, "TEST-surface-contract.json"), firstCapture, capture, now: clock,
+    contractPath: path.join(root, "TEST-surface-contract.json"), firstCapture, firstUrl: first, capture, now: clock,
     qualification: true, checkIdentity() {
       const current = testRoot(root);
       if (current.dev !== identity.dev || current.ino !== identity.ino) refuse("TEST root replaced");

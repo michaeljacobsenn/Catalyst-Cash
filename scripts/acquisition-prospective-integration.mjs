@@ -17,15 +17,17 @@ import net from "node:net";
 import { A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, A6_MAX_DIAGNOSTIC_POLICY_SHA256 } from "../shared/a6FreshnessCapacity.js";
 import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
-import { requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
+import { classifyHttpStatus, requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from "./acquisition-alltrails-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
+import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL } from "./acquisition-cancellation-completion-policy.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_ALLTRAILS_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_BARKBOX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_PROSPECTIVE_COMPLETION_ADOPTIONS = Object.freeze([]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && !Array.isArray(item)
@@ -103,6 +105,10 @@ function pendingAppend(ledgerPath, bytes, record) {
   const directory = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
   try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
 }
+const malformedHttpsReference = raw => /\\|%(?![0-9a-f]{2})/iu.test(raw)
+  || (/^https:/iu.test(raw) && !/^https:\/\/[^/?#]+/iu.test(raw))
+  || (raw.startsWith("//") && !/^\/\/[^/?#]+/u.test(raw));
+const locationHasControlsOrSpace = raw => [...raw].some(character => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127);
 // Only Location is retained, in an owner-only local receipt outside all source artifacts.
 // Public output deliberately suppresses every path segment as well as query/userinfo/fragment.
 function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY) {
@@ -114,13 +120,9 @@ function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY) {
     else if (policy === BARKBOX_DIAGNOSTIC_POLICY && ![301, 302, 303, 307, 308].includes(status))
       reason = "LOCATION_WITHOUT_REDIRECT_STATUS";
     else if (bytes.length > 8192) reason = "LOCATION_OVERSIZE";
-    else if ([...raw].some(character => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127)) reason = "LOCATION_CONTROLS_OR_SPACE";
+    else if (locationHasControlsOrSpace(raw)) reason = "LOCATION_CONTROLS_OR_SPACE";
     // WHATWG URL parsing can repair malformed HTTPS references into plausible destinations.
-    else if (policy === BARKBOX_DIAGNOSTIC_POLICY && (
-      /\\|%(?![0-9a-f]{2})/iu.test(raw)
-      || (/^https:/iu.test(raw) && !/^https:\/\/[^/?#]+/iu.test(raw))
-      || (raw.startsWith("//") && !/^\/\/[^/?#]+/u.test(raw))
-    )) reason = "INVALID_LOCATION";
+    else if (policy === BARKBOX_DIAGNOSTIC_POLICY && malformedHttpsReference(raw)) reason = "INVALID_LOCATION";
     else {
       try {
         const url = new URL(raw, policy.initialUrl);
@@ -176,6 +178,10 @@ function writeDiagnosticReceipt(file, value) {
   return digest(bytes);
 }
 const isLocationDiagnostic = window => [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
+const supportsTargetStops = window => [3, 5, 8, C260_COMPLETION_SCHEMA].includes(window.schemaVersion);
+const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
+const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
+const completionTargetUrls = Object.freeze([...C260_UNTOUCHED_URLS, C260_WIX_URL]);
 const diagnosticSpec = window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
   ? { policy: BARKBOX_DIAGNOSTIC_POLICY, hash: BARKBOX_DIAGNOSTIC_POLICY_SHA256,
     suffix: ".barkbox-location-private.json", type: "BARKBOX_HEAD_DIAGNOSTIC_PRIVATE_RECEIPT" }
@@ -208,6 +214,21 @@ function journalState(file, binding, rows) {
   const allTrails = windows.find(window => window.schemaVersion === 7);
   const refresh = windows.find(window => window.schemaVersion === 8);
   const barkBox = windows.find(window => window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA);
+  const completion = windows.find(window => window.schemaVersion === C260_COMPLETION_SCHEMA);
+  if (completion) {
+    const prior = completion.refreshPredecessor;
+    const prefix = bytes?.subarray(0, prior.journalPrefixBytes);
+    if (!prefix || prefix.length !== prior.journalPrefixBytes || prefix.at(-1) !== 10
+      || digest(prefix) !== prior.journalPrefixSha256) refuse("completion retained journal prefix changed");
+    const events = prefix.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+    const stop = events.at(-2), response = events.at(-1);
+    if (events.filter(event => event.type === "REQUEST").length !== 362
+      || response?.type !== "DIAGNOSTIC_RESPONSE" || response.windowId !== prior.windowId
+      || response.recordSha256 !== prior.recordSha256 || response.status !== 403 || response.nextUrl !== null
+      || stop?.type !== "STOP" || stop.status !== 403 || stop.attemptId !== response.attemptId
+      || Date.parse(response.at) >= Date.parse(completion.effectiveFrom))
+      refuse("completion requires exact consumed BarkBox HEAD403");
+  }
   if (barkBox) {
     const prior = barkBox.refreshPredecessor;
     if (!bytes || bytes.length < prior.journalPrefixBytes || bytes[prior.journalPrefixBytes - 1] !== 10
@@ -368,7 +389,9 @@ function journalState(file, binding, rows) {
       const owner = item.windowId + "\\n" + phase + "\\n" + item.initialUrl;
       if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(owner))
         refuse("duplicate claim");
-      prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
+      if (eventBinding.window.schemaVersion === C260_COMPLETION_SCHEMA)
+        prospectiveWindowTransportTarget(eventBinding.window, { phase, initialUrl: item.initialUrl });
+      else prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
       state.targets.add(owner);
       state.claims.set(item.attemptId, { windowId: item.windowId, recordSha256: item.recordSha256, phase, initialUrl: item.initialUrl, nextUrl: item.initialUrl, ordinal: 0, done: false,
         ...(["anchor", "scoped"].includes(phase) ? { sourceId: item.sourceId, runAttemptId: item.runAttemptId, pass: "FIRST_PASS", bodies: [] } : {}) });
@@ -397,8 +420,8 @@ function journalState(file, binding, rows) {
           refuse("invalid body headers");
         state.headers = item;
       } else if (eventKind === "STOP") {
-        const targetStop = [3, 5, 8].includes(eventBinding.window.schemaVersion) && claim.phase === "integration" && item.status === 403;
-        if ((isLocationDiagnostic(eventBinding.window) ? false : [3, 5, 8].includes(eventBinding.window.schemaVersion) ? ![0, 301, 302, 303, 307, 308, 403, 429].includes(item.status)
+        const targetStop = supportsTargetStops(eventBinding.window) && claim.phase === "integration" && item.status === 403;
+        if ((isLocationDiagnostic(eventBinding.window) ? false : supportsTargetStops(eventBinding.window) ? ![0, 301, 302, 303, 307, 308, 403, 429].includes(item.status)
           : ![403, 429].includes(item.status)) || state.stopped || claim.stopStatus !== undefined) refuse("invalid hard stop");
         claim.stopStatus = item.status;
         if (!targetStop) stoppedWindows.add(eventBinding.window.windowId);
@@ -409,6 +432,9 @@ function journalState(file, binding, rows) {
           && claim.stopStatus !== item.status) refuse("hard stop not durably recorded");
         if (item.nextUrl !== null) {
           if (state.stopped || claim.stopStatus !== undefined || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
+          if (eventBinding.window.schemaVersion === C260_COMPLETION_SCHEMA
+            && state.requests.some(row => row.acquisition.attemptId === item.attemptId && row.acquisition.url === item.nextUrl))
+            refuse("repeated completion redirect");
           validateProspectiveWindowTransportHop(eventBinding.window, { phase: claim.phase, initialUrl: claim.initialUrl,
             url: item.nextUrl, method: meta.method, ordinal: meta.ordinal + 1 });
         }
@@ -472,6 +498,20 @@ function journalState(file, binding, rows) {
     if (receipt && ![...state.claims.values()].some(claim => claim.windowId === barkBox.windowId
       && claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE")) refuse("orphan BarkBox diagnostic receipt");
   }
+  if (completion) {
+    const refreshClaims = claimsFor(state, refresh), diagnosticClaims = claimsFor(state, barkBox);
+    const diagnostic = diagnosticClaims[0];
+    const wix = refreshClaims.find(claim => claim.initialUrl === C260_WIX_URL);
+    if (diagnosticClaims.length !== 1 || !isStopped(barkBox) || !diagnostic?.done
+      || diagnostic.initialUrl !== BARKBOX_DIAGNOSTIC_POLICY.initialUrl || diagnostic.settlement?.method !== "HEAD"
+      || diagnostic.settlement?.status !== 403
+      || starts.filter(row => row.acquisition.windowId === barkBox.windowId).length !== 1
+      || wix?.settlement?.status !== 404 || wix.settlement.method !== "HEAD"
+      || refreshClaims.some(claim => C260_UNTOUCHED_URLS.includes(claim.initialUrl)
+        || (![C260_WIX_URL, BARKBOX_DIAGNOSTIC_POLICY.initialUrl].includes(claim.initialUrl)
+          && !healthAccepted(claim.settlement?.status))))
+      refuse("completion predecessor target or health differs");
+  }
   if (refresh && [8, 9].includes(binding.window.schemaVersion)) {
     if (state.requests.filter(row => row.acquisition.windowId !== refresh.windowId
       && row.acquisition.windowId !== binding.window.windowId).length < 240)
@@ -485,6 +525,28 @@ function journalState(file, binding, rows) {
   }
   state.stopped = isStopped(binding.window);
   return state;
+}
+function completionResults(state, binding) {
+  const current = binding.window, prior = binding.windows[5], diagnostic = binding.windows[6];
+  const project = claim => {
+    const { settlement } = claim;
+    const requests = state.requests.filter(row => row.acquisition.attemptId === settlement.attemptId);
+    const redirectHosts = requests.map(row => row.host), privateMax = claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl;
+    return Object.freeze({ initialUrl: claim.initialUrl, status: settlement.status, method: settlement.method,
+      finalUrl: privateMax ? null : settlement.finalUrl,
+      ...(privateMax ? { privateProvenanceSha256: digest(canonical(requests.at(-1))) } : {}),
+      finalHost: redirectHosts.at(-1), redirectCount: redirectHosts.length - 1, redirectHosts: Object.freeze(redirectHosts),
+      settledAt: settlement.at,
+      windowExpiresAt: binding.windows.find(window => window.windowId === claim.windowId).expiresAt });
+  };
+  if ([...state.claims.values()].some(claim => !claim.done)) refuse("completion attempt outcome unresolved");
+  const retained = claimsFor(state, prior).filter(claim =>
+    ![C260_WIX_URL, BARKBOX_DIAGNOSTIC_POLICY.initialUrl].includes(claim.initialUrl)).map(project);
+  const barkBox = project(claimsFor(state, diagnostic)[0]);
+  if (retained.length !== 71 || new Set([...retained.map(item => item.initialUrl), barkBox.initialUrl, ...completionTargetUrls]).size !== 137)
+    refuse("exact retained completion target union differs");
+  return Object.freeze({ retained: Object.freeze(retained), barkBox,
+    settled: Object.freeze(claimsFor(state, current).map(project)) });
 }
 const metaFields = meta => ({ phase: meta.phase, initialUrl: meta.initialUrl, url: meta.url, method: meta.method, ordinal: meta.ordinal });
 const campaignFor = (windowId, initialUrl, phase = "integration") => phase === "anchor" ? "pilot-record-anchor-capture" : phase === "integration"
@@ -614,20 +676,26 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       recordHash: digest(Buffer.from(JSON.stringify(record) + "\n")), request: structuredClone(scopedInput.request) } } : record;
   });
   const finishHop = (record, response) => inLock(() => {
-    const { binding, state, observedAt } = snapshot(Boolean(configuration.diagnostic)), meta = record.acquisition;
+    const { binding, state, observedAt, history } = snapshot(Boolean(configuration.diagnostic)), meta = record.acquisition;
     if (!state.pending || canonical(state.pending) !== canonical(record)) refuse("response ownership changed");
     let nextUrl = null;
     const status = response?.status || 0;
     if (!configuration.diagnostic && [301, 302, 303, 307, 308].includes(status)) {
       const location = response.headers.get("location");
-      if (location) {
+      const completion = binding.window.schemaVersion === C260_COMPLETION_SCHEMA;
+      if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
           const candidate = new URL(location, meta.url).toString();
           validateProspectiveWindowTransportHop(binding.window, { phase, initialUrl, url: candidate,
-            method: target.method, ordinal: meta.ordinal + 1 }); nextUrl = candidate; }
+            method: target.method, ordinal: meta.ordinal + 1 });
+          if (!completion || !state.requests.some(row => row.acquisition.attemptId === attemptId && row.acquisition.url === candidate))
+            nextUrl = candidate;
+        }
         catch { nextUrl = null; }
       }
     }
+    if (binding.window.schemaVersion === C260_COMPLETION_SCHEMA && history.starts >= binding.window.phaseMaxima.integration)
+      nextUrl = null;
     const base = { at: new Date(observedAt).toISOString(), windowId: binding.window.windowId,
       recordSha256: binding.recordSha256, attemptId, ordinal: meta.ordinal, status };
     const ownerPath = path.join(ledgerPath + ".lock", "owner.json");
@@ -649,13 +717,13 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       appendEvent(journalPath, { type: "DIAGNOSTIC_RESPONSE", ...base, nextUrl: null, receiptSha256 });
       return { status, nextUrl: null, stopScope: "WINDOW", diagnostic: Object.freeze({ ...location.summary, receiptSha256 }) };
     }
-    if ([403, 429].includes(status) || ([3, 5, 8].includes(binding.window.schemaVersion)
-      && (status === 0 || ([301, 302, 303, 307, 308].includes(status) && nextUrl === null))))
-      appendEvent(journalPath, { type: "STOP", ...base });
+    const targetStops = supportsTargetStops(binding.window);
+    const stopped = [403, 429].includes(status)
+      || (targetStops && (status === 0 || ([301, 302, 303, 307, 308].includes(status) && nextUrl === null)));
+    if (stopped) appendEvent(journalPath, { type: "STOP", ...base });
     appendEvent(journalPath, { type: "RESPONSE", ...base, nextUrl });
-    return { status, nextUrl, stopScope: [3, 5, 8].includes(binding.window.schemaVersion) && status === 403 ? "TARGET"
-      : state.stopped || [403, 429].includes(status) || ([3, 5, 8].includes(binding.window.schemaVersion)
-        && (status === 0 || ([301, 302, 303, 307, 308].includes(status) && nextUrl === null))) ? "WINDOW" : null };
+    return { status, nextUrl, stopScope: targetStops && status === 403 ? "TARGET"
+      : state.stopped || stopped ? "WINDOW" : null };
   });
   const journalUncertain = () => {
     const ownerPath = path.join(ledgerPath + ".lock", "owner.json");
@@ -707,8 +775,16 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
   if (configuration.finite) inLock(() => { issuedWindowId = snapshot().binding.window.windowId; });
   const capture = Object.freeze({ permitType: permit.type, get method() { return target.method; },
     eligibility() { return inLock(() => {
-      const { binding, state } = snapshot();
+      const { binding, state, history } = snapshot();
       if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
+      if (binding.window.schemaVersion === C260_COMPLETION_SCHEMA) {
+        const result = completionResults(state, binding);
+        return Object.freeze({ settledTargets: result.settled, completion: Object.freeze({
+          retained: result.retained, barkBox: result.barkBox, targetUrls: completionTargetUrls,
+          remainingStarts: binding.window.phaseMaxima.integration - history.starts,
+          priorArtifactSha256: configuration.completionPriorArtifactSha256 ?? null,
+        }) });
+      }
       if ([3, 5, 8].includes(binding.window.schemaVersion) && [...state.claims.values()].some(claim => !claim.done))
         refuse("attempt outcome unresolved");
       const settled = [3, 5, 8].includes(binding.window.schemaVersion)
@@ -777,9 +853,24 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
 /** Fixed production registries only; an inactive metadata record never issues transport authority. */
 export function createRecordedIntegrationCapture(services, input) {
   const { initialUrl } = fields(input, ["initialUrl"]);
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS.length)
-    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "explicit authenticated adoption not recorded");
+  const windows = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS;
   const consumer = fileURLToPath(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
+  if (windows.length === 8 && windows[7].schemaVersion === C260_COMPLETION_SCHEMA) {
+    const operator = fileURLToPath(new URL("./prospective-cancellation-refresh.mjs", import.meta.url));
+    const verify = () => validateCompletionAdoptionMetadata(windows, RECORDED_PROSPECTIVE_COMPLETION_ADOPTIONS,
+      privateFile(consumer, false, false), privateFile(operator, false, false));
+    const reviewed = verify();
+    prospectiveWindowTransportTarget(windows[7], { phase: "integration", initialUrl });
+    return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+      journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+      resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+      checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); },
+      verifyBinding(window) {
+        if (digest(canonical(window)) !== verify().selectedRecordSha256) refuse("completion window not selected");
+      }, completionPriorArtifactSha256: reviewed.priorArtifactSha256, qualification: false }, initialUrl);
+  }
+  if (!windows.length || !RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS.length)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "explicit authenticated adoption not recorded");
   validateIntegrationAdoptionMetadata(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
     RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS, privateFile(consumer, false, false));
   return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
@@ -807,6 +898,23 @@ export function validateIntegrationAdoptionMetadata(records, adoptions, consumer
   if (!adoption || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
     || adoption.consumerSha256 !== digest(consumerBytes)) refuse("consumer/adoption pin mismatch");
   return Object.freeze({ metadataMatches: true, executionAuthority: false, selectedRecordSha256: digest(canonical(record)) });
+}
+
+/** Separate fixed consumer and durable observation writer binding for the exact completion. */
+export function validateCompletionAdoptionMetadata(records, adoptions, consumerBytes, operatorBytes) {
+  const windows = validateProspectiveWindowRecords(records), record = windows[7];
+  if (windows.length !== 8 || record?.schemaVersion !== C260_COMPLETION_SCHEMA
+    || !Array.isArray(adoptions) || adoptions.length !== 1
+    || !Buffer.isBuffer(consumerBytes) || !Buffer.isBuffer(operatorBytes))
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "exact completion adoption not recorded");
+  const adoption = fields(adoptions[0], ["recordSha256", "approvalReceiptSha256", "consumerSha256",
+    "operatorSha256", "priorArtifactSha256"]);
+  validateProspectiveWindowTransportBinding(record);
+  if (adoption.recordSha256 !== digest(canonical(record)) || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adoption.consumerSha256 !== digest(consumerBytes) || adoption.operatorSha256 !== digest(operatorBytes)
+    || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)) refuse("completion adoption pin mismatch");
+  return Object.freeze({ selectedRecordSha256: adoption.recordSha256,
+    priorArtifactSha256: adoption.priorArtifactSha256, executionAuthority: false });
 }
 
 /** Isolated qualification only. No path, record, clock or substitute from here enters production issuance. */
@@ -953,4 +1061,23 @@ export function inspectSettledCapacitySourceHistory(records, ledgerBytes, journa
     settledTargets: state.claims.size, sourceSettledTargets: sourceClaims.length,
     closure: state.stopped ? "DURABLY_STOPPED" : "ALL_" + expectedTargets + "_TARGETS_SETTLED",
     programmeStarts: history.cumulativeScopedStarts, executionAuthority: false });
+}
+
+/** Read-only union intake. A complete source closeout supplies no pilot authority. */
+export function inspectSettledCancellationCompletion(records, ledgerBytes, journalPath) {
+  const windows = validateProspectiveWindowRecords(records), window = windows[7];
+  if (windows.length !== 8 || window?.schemaVersion !== C260_COMPLETION_SCHEMA)
+    refuse("exact completion history required");
+  const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
+  const journal = privateFile(journalPath);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+  const binding = { window, windows }, state = journalState(journalPath, binding, rows);
+  if (state.stopped || state.pending || !privateFile(journalPath).equals(journal)
+    || history.cumulativeScopedStarts !== 0) refuse("completion is stopped, changed or unsettled");
+  const { retained, barkBox, settled } = completionResults(state, binding);
+  if (settled.length !== completionTargetUrls.length || settled.some(item => !healthAccepted(item.status)))
+    refuse("completion union is incomplete or unhealthy");
+  return Object.freeze({ observations: Object.freeze([...retained, barkBox, ...settled]),
+    recordSha256: history.recordSha256, ledgerSha256: digest(ledgerBytes), journalSha256: digest(journal),
+    baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });
 }
