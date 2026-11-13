@@ -10,6 +10,7 @@ import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DI
 import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256,
   C260_UNTOUCHED_URLS, C260_UNTOUCHED_POLICY_SHA256, C260_WIX_URL,
   C261_COMPLETION_SCHEMA, C261_COMPLETION_CAPACITY, C261_COMPLETION_CAPACITY_SHA256, C261_WIX_TERMINAL_POLICY_SHA256,
+  C265_COMPLETION_SCHEMA, C265_COMPLETION_CAPACITY, C265_COMPLETION_CAPACITY_SHA256, C265_YMCA_URL,
   C263_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS,
   isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 
@@ -288,10 +289,18 @@ if (C263_TRANSPORT_POLICY.targets.length !== 64
   || C263_TRANSPORT_POLICY.targets.some(target => target.allowedRedirectHosts.some(host => C263_EXCLUDED_429_HOSTS.includes(host))))
   fail("post429 target or excluded host set differs");
 export const C263_TRANSPORT_POLICY_SHA256 = digest(canonical(C263_TRANSPORT_POLICY));
-export const cancellationCompletionTransportPolicy = window => window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_TRANSPORT_POLICY
+export const C265_TRANSPORT_POLICY = freeze({ ...C263_TRANSPORT_POLICY, schemaVersion: 7,
+  type: "one-1363-final-two-cancellation-completion-policy", priorPolicySha256: C263_TRANSPORT_POLICY_SHA256,
+  capacityPolicySha256: C265_COMPLETION_CAPACITY_SHA256, sourceMaximumStarts: C265_COMPLETION_CAPACITY.integrationMaximum,
+  targets: C263_TRANSPORT_POLICY.targets.filter(target => [C265_YMCA_URL, C260_WIX_URL].includes(target.initialUrl)),
+});
+export const C265_TRANSPORT_POLICY_SHA256 = digest(canonical(C265_TRANSPORT_POLICY));
+export const cancellationCompletionTransportPolicy = window => window?.schemaVersion === C265_COMPLETION_SCHEMA ? C265_TRANSPORT_POLICY
+  : window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_TRANSPORT_POLICY
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (window.schemaVersion === C265_COMPLETION_SCHEMA) return C265_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C260_COMPLETION_SCHEMA) return C260_TRANSPORT_POLICY_SHA256;

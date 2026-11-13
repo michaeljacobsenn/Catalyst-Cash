@@ -8,7 +8,7 @@ import { validateAllTrailsDiagnosticWindow, allTrailsDiagnosticCapacity } from "
 import { A6_C249_CAPACITY, A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_SCHEMA, validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_SCHEMA,
-  C263_COMPLETION_SCHEMA, completionSourceCapacity, isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
+  C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA, completionSourceCapacity, isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState, prospectiveReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -99,6 +99,18 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
 export function validateProspectiveWindowRecords(records) {
   if (!Array.isArray(records)) invalid("record list required");
   const windows = records.map(validateRecordedWindow);
+  const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
+  if (finalTwo) {
+    if (windows.length !== 11 || windows[10] !== finalTwo) invalid("one exact final-two completion successor required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 10));
+    const prior = historical[9], predecessor = finalTwo.refreshPredecessor;
+    if (prior?.schemaVersion !== C263_COMPLETION_SCHEMA || predecessor.windowId !== prior.windowId
+      || predecessor.recordSha256 !== digest(canonicalJson(prior))
+      || instant(finalTwo.approvedAt) <= instant(prior.effectiveFrom)
+      || historical.some(window => window.windowId === finalTwo.windowId))
+      invalid("final-two predecessor or approval interval changed");
+    return Object.freeze(windows);
+  }
   const post429 = windows.find(window => window.schemaVersion === C263_COMPLETION_SCHEMA);
   if (post429) {
     if (windows.length !== 10 || windows[9] !== post429) invalid("one exact post429 completion successor required");
@@ -280,7 +292,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
       invalid("historical attempt reused or hop sequence changed");
     state.attempts.set(meta.attemptId, { key, campaign: row.campaign, ordinal: meta.ordinal });
     state.starts += 1; state.phaseStarts[meta.phase] += 1;
-    if ([C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA].includes(owner.schemaVersion) && meta.initialUrl !== C260_WIX_URL
+    if ([C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA].includes(owner.schemaVersion) && meta.initialUrl !== C260_WIX_URL
       && ++state.untouchedStarts > completionSourceCapacity(owner).untouchedMaximum) invalid("historical Wix-last untouched ceiling");
     if (state.phaseStarts[meta.phase] > owner.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
     if (owner.schemaVersion === 3 && state.starts > 219) invalid("successor aggregate ceiling");

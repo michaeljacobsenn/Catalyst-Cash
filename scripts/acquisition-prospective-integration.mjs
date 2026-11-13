@@ -22,7 +22,7 @@ import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from 
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLETION_SCHEMA,
   C261_WIX_TERMINAL_POLICY, C261_WIX_TERMINAL_POLICY_SHA256, isCompletionSourceWindow, C263_COMPLETION_SCHEMA,
-  C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
+  C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
@@ -187,7 +187,7 @@ const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(cla
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
 const wixLastReady = (state, window) => claimsFor(state, window)
   .filter(claim => claim.done && completionOrdinaryUrls(window).includes(claim.initialUrl)).length === completionOrdinaryUrls(window).length;
-const requiresWixLast = window => [C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA].includes(window.schemaVersion);
+const requiresWixLast = window => [C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA].includes(window.schemaVersion);
 const wixTerminalDiagnostic = (window, initialUrl, status, nextUrl) => requiresWixLast(window)
   && initialUrl === C260_WIX_URL && [301, 302, 303, 307, 308].includes(status) && nextUrl === null;
 const diagnosticSpec = window => requiresWixLast(window)
@@ -228,6 +228,17 @@ function journalState(file, binding, rows) {
   const completion = windows.find(window => window.schemaVersion === C260_COMPLETION_SCHEMA);
   const wixLast = windows.find(window => window.schemaVersion === C261_COMPLETION_SCHEMA);
   const post429 = windows.find(window => window.schemaVersion === C263_COMPLETION_SCHEMA);
+  const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
+  if (finalTwo) {
+    const prior = finalTwo.refreshPredecessor, prefix = bytes?.subarray(0, prior.journalPrefixBytes);
+    if (!prefix || prefix.length !== prior.journalPrefixBytes || prefix.at(-1) !== 10
+      || digest(prefix) !== prior.journalPrefixSha256) refuse("final-two retained journal prefix changed");
+    const events = prefix.toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
+    if (events.filter(event => event.type === "REQUEST").length !== 479
+      || events.some(event => Date.parse(event.at) >= Date.parse(finalTwo.effectiveFrom)))
+      refuse("final-two requires exact479-request cap-HOLD prefix");
+  }
+
   if (post429) {
     const prior = post429.refreshPredecessor, prefix = bytes?.subarray(0, prior.journalPrefixBytes);
     if (!prefix || prefix.length !== prior.journalPrefixBytes || prefix.at(-1) !== 10
@@ -562,7 +573,7 @@ function journalState(file, binding, rows) {
       || wix.settlement?.status !== 302 || wix.settlement.method !== "GET" || requests.length !== 2
       || requests[0].host !== "manage.wix.com" || requests[1].host !== "users.wix.com")
       refuse("exact stopped C260 Wix chain required");
-    const terminalOwner = post429 ?? wixLast, receipt = readDiagnosticReceipt(file + diagnosticSpec(terminalOwner).suffix, true);
+    const terminalOwner = finalTwo ?? post429 ?? wixLast, receipt = readDiagnosticReceipt(file + diagnosticSpec(terminalOwner).suffix, true);
     if (receipt && !claimsFor(state, terminalOwner).some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
       refuse("orphan Wix terminal receipt");
   }
@@ -573,6 +584,14 @@ function journalState(file, binding, rows) {
       || target.settlement?.status !== 429 || target.settlement.method !== "HEAD" || requests.length !== 3
       || requests.some((row, i) => row.host !== C263_EXCLUDED_429_HOSTS[i]))
       refuse("post429 predecessor target or exact three-hop history differs");
+  }
+  if (finalTwo) {
+    const priorClaims = claimsFor(state, post429), requests = state.requests.filter(row => row.acquisition.windowId === post429.windowId);
+    const expected = completionOrdinaryUrls(post429).filter(url => url !== C265_YMCA_URL);
+    if (isStopped(post429) || priorClaims.length !== 62 || requests.length !== 112
+      || priorClaims.some(claim => !claim.done || claim.phase !== "integration" || !healthAccepted(claim.settlement?.status))
+      || canonical(priorClaims.map(claim => claim.initialUrl).sort()) !== canonical([...expected].sort()))
+      refuse("final-two predecessor requires exact62 settled healthy claims and112START cap-HOLD");
   }
   if (refresh && [8, 9].includes(binding.window.schemaVersion)) {
     if (state.requests.filter(row => row.acquisition.windowId !== refresh.windowId
@@ -605,9 +624,11 @@ function completionResults(state, binding) {
   if ([...state.claims.values()].some(claim => !claim.done)) refuse("completion attempt outcome unresolved");
   const retained = claimsFor(state, prior).filter(claim =>
     ![C260_WIX_URL, BARKBOX_DIAGNOSTIC_POLICY.initialUrl].includes(claim.initialUrl)).map(project);
-  if (current.schemaVersion === C263_COMPLETION_SCHEMA) retained.push(project(claimsFor(state, binding.windows[8])[0]));
+  if ([C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA].includes(current.schemaVersion))
+    retained.push(project(claimsFor(state, binding.windows[8])[0]));
+  if (current.schemaVersion === C265_COMPLETION_SCHEMA) retained.push(...claimsFor(state, binding.windows[9]).map(project));
   const barkBox = project(claimsFor(state, diagnostic)[0]);
-  const retainedExpected = current.schemaVersion === C263_COMPLETION_SCHEMA ? 72 : 71;
+  const retainedExpected = current.schemaVersion === C265_COMPLETION_SCHEMA ? 134 : current.schemaVersion === C263_COMPLETION_SCHEMA ? 72 : 71;
   if (retained.length !== retainedExpected || new Set([...retained.map(item => item.initialUrl), barkBox.initialUrl, ...targetUrls]).size !== 137)
     refuse("exact retained completion target union differs");
   return Object.freeze({ retained: Object.freeze(retained), barkBox, targetUrls,

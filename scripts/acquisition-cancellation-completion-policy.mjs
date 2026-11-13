@@ -100,16 +100,28 @@ export const C263_COMPLETION_CAPACITY = Object.freeze({
   integrationMaximum: 118, untouchedMaximum: 112,
 });
 export const C263_COMPLETION_CAPACITY_SHA256 = hashCatalogValueSync(C263_COMPLETION_CAPACITY);
+export const C265_COMPLETION_SCHEMA = 14;
+export const C265_COMPLETION_DECISION = "AUTHORIZE_EXACT_1363_CANCELLATION_FINAL_TWO_12";
+export const C265_YMCA_URL = "https://www.ymca.org/";
+export const C265_COMPLETION_CAPACITY = Object.freeze({
+  ...C263_COMPLETION_CAPACITY, schemaVersion: 7, type: "a6-inactive-1514-final-two-completion-policy",
+  baselineStarts: 1363, baselineLines: 1363, operatingCeilingBefore: 1425,
+  operatingCeiling: 1431, globalCeiling: 1514,
+  integrationMaximum: 12, integrationMaximumFinalStarts: 1375, untouchedMaximum: 6,
+});
+export const C265_COMPLETION_CAPACITY_SHA256 = hashCatalogValueSync(C265_COMPLETION_CAPACITY);
 export const C261_WIX_TERMINAL_POLICY = Object.freeze({
   type: "a6-c261-wix-terminal-location", initialUrl: C260_WIX_URL, maximumRetainedLocationBytes: 65536,
   rawLocationStorage: "PRIVATE_LOCAL_NO_GIT_NO_BACKUP_NO_CONSOLE",
 });
 export const C261_WIX_TERMINAL_POLICY_SHA256 = hashCatalogValueSync(C261_WIX_TERMINAL_POLICY);
-export const isCompletionSourceWindow = window => [C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA].includes(window?.schemaVersion);
-export const completionSourceCapacity = window => window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_CAPACITY
+export const isCompletionSourceWindow = window => [C260_COMPLETION_SCHEMA, C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA].includes(window?.schemaVersion);
+export const completionSourceCapacity = window => window?.schemaVersion === C265_COMPLETION_SCHEMA ? C265_COMPLETION_CAPACITY
+  : window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_CAPACITY
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_COMPLETION_CAPACITY
   : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_COMPLETION_CAPACITY : null;
-export const completionOrdinaryUrls = window => window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_UNTOUCHED_URLS : C260_UNTOUCHED_URLS;
+export const completionOrdinaryUrls = window => window?.schemaVersion === C265_COMPLETION_SCHEMA ? Object.freeze([C265_YMCA_URL])
+  : window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_UNTOUCHED_URLS : C260_UNTOUCHED_URLS;
 const fail = () => { throw new TypeError("cancellation completion record binding refused"); };
 
 export function validateCancellationCompletionWindow(value) {
@@ -121,9 +133,11 @@ export function validateCancellationCompletionWindow(value) {
   if (!capacity) fail();
   const phaseMaxima = Object.freeze({ integration: capacity.integrationMaximum,
     registrationOnePay: 0, registrationPayPal: 0, anchor: 0, scoped: 0, scopedGroups: Object.freeze([0, 0]) });
-  const decision = value.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_DECISION
+  const decision = value.schemaVersion === C265_COMPLETION_SCHEMA ? C265_COMPLETION_DECISION
+    : value.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_DECISION
     : wixLast ? C261_COMPLETION_DECISION : C260_COMPLETION_DECISION;
-  const capacityHash = value.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_CAPACITY_SHA256
+  const capacityHash = value.schemaVersion === C265_COMPLETION_SCHEMA ? C265_COMPLETION_CAPACITY_SHA256
+    : value.schemaVersion === C263_COMPLETION_SCHEMA ? C263_COMPLETION_CAPACITY_SHA256
     : wixLast ? C261_COMPLETION_CAPACITY_SHA256 : C260_COMPLETION_CAPACITY_SHA256;
   if (value.approvalDecision !== decision || value.capacityPolicySha256 !== capacityHash
     || value.baselineStarts !== capacity.baselineStarts || value.baselineLines !== capacity.baselineLines
