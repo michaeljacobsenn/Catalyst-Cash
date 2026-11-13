@@ -252,6 +252,17 @@
     },
     {
       "path": "shared/a6FreshnessCapacity.js",
+      "binding": "A6_C249_CAPACITY",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "coverageRole": "CANONICAL_DETERMINISTIC",
+      "reason": "AST-discovered semantic table is owned by APP_RUNTIME_CONFIG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-11-13"
+    },
+    {
+      "path": "shared/a6FreshnessCapacity.js",
       "binding": "A6_FINITE_PILOT_DESIGN",
       "kind": "table",
       "scope": "auto",
