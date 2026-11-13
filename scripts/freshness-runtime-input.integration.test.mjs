@@ -71,8 +71,9 @@ it("prepares through the real CLI without personal paths and exports identical i
     // the existing run-argument fixture correction and their package-manifest entries.
     // Current runtime layers match full-window-run.pins.json inputRootHash;
     // retain the exact exported inventory comparisons below.
-    // C239 accepted current input derives44af from the same immutable inventory; native transforms unchanged.
-    outputRootHash: "44af9cae37b602ded0f94204d31e2585e588e7c3304c9ee274634fd210a5aafd",
+    // C259 adds the held BarkBox diagnostic export to the accounted ledger module.
+    // The regenerated inactive input matches the independently verified FULL input pin.
+    outputRootHash: "f6b131bbe1ffcb8e1d9b86e6ea57374229f51216c9b93671a0d2c6b29a19c80e",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);
