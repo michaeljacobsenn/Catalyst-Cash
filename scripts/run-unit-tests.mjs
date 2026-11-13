@@ -11,6 +11,8 @@ export const ISOLATED_UNIT_FILES = Object.freeze([
   "scripts/catalog-picker-editorial-migration.test.mjs",
   // Run 38143460625 measured two 120-second timeouts under ordinary-worker contention.
   "scripts/catalog-census-role-migration-supersession.test.mjs",
+  // Historical v38 replay passed in isolation after exceeding its existing limit under contention.
+  "scripts/catalog-census-v38-capture-liveness.test.mjs",
   "scripts/rewards-evidence-audit-real-parent.integration.test.mjs",
   "scripts/source-group-release-integration.test.mjs",
   "src/modules/ota/optionBRecordConsumer.test.js",
