@@ -113,14 +113,14 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-scoped-authority-evidence.mjs": { algorithm: "sha256", encoding: "hex", digest: "ee6d7f6cfbd74d0349ac15d55c9d8d5412d66074d03dcb175e10527a45c446b2" },
   "scripts/freshness-scoped-occurrence.mjs": { algorithm: "sha256", encoding: "hex", digest: "ea23ef5670b085d45fd0bc808de454548bf28c40445d54639bd3ed49c0c73082" },
   "scripts/freshness-state-locks.mjs": { algorithm: "sha256", encoding: "hex", digest: "75bcbdb4fd928e053c2b603cd5f83c2b77abaddf6dcb9f4726fd458b23c05e56" },
-  "scripts/frozen-pilot-application.mjs": { algorithm: "sha256", encoding: "hex", digest: "f5bffcfb0620dd09864bccbaef3db9ff444a6dc88b3e4d356aac9b7e92a566ca" },
+  "scripts/frozen-pilot-application.mjs": { algorithm: "sha256", encoding: "hex", digest: "fa5ecaeaae57856184fd079effb3755f8aeeb5ee88490bea7977cd4009e0f595" },
   "scripts/generate-rewards-evidence-receipt.mjs": { algorithm: "sha256", encoding: "hex", digest: "111fc2f45916eed72fb79a5f7d611d4cfd12c88a6c31f9c9c9cb7374c18c6cbc" },
   "scripts/native-reviewed-candidate-custody.mjs": { algorithm: "sha256", encoding: "hex", digest: "5642889301e076513b20468de22113b8b6c4a1e987a00ceef150da9e2777b3bf" },
-  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "8c555702f0533ba39611be5f51185170c5c5d6cf4667c774f545baa1145b53d5" },
+  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "5d67c1c824bf316904399642e64a90161d9b0840a543a8b4ea07fd7108a5f93f" },
   "scripts/option-b-installation-contract.mjs": { algorithm: "sha256", encoding: "hex", digest: "931beb49cc73ab46ecad8d1259c25cae4d1227a08a8b5a99e03a2ac9e121300f" },
   "scripts/option-b-pilot-package-successor.mjs": { algorithm: "sha256", encoding: "hex", digest: "40b76915b838d37cec055b426f78cbe984ce3af01d2b865aad059699e003ea43" },
   "scripts/option-b-pilot-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ac63fb4223ace8a30a9d171e180044f33282feee5a3808f4f021a9e32ea70bb" },
-  "scripts/option-b-protected-selection.mjs": { algorithm: "sha256", encoding: "hex", digest: "ce8b64689b487556e59bbb3fbd7e7a655257920596d4e4e748f01c76bc9b68ca" },
+  "scripts/option-b-protected-selection.mjs": { algorithm: "sha256", encoding: "hex", digest: "018dc624e3c50ece64f95538fb64f54b371bbe1d43c58a39fcc2a15b52e2d140" },
   "scripts/prepare-freshness-runtime.mjs": { algorithm: "sha256", encoding: "hex", digest: "641a3c221aa7814d41e6260ac7d3ead105d48bfc8829504457a33a860105b169" },
   "scripts/record-proof-native-verifier.mjs": { algorithm: "sha256", encoding: "hex", digest: "14339db4d8e10d893accb78e5534d480353a04103b04dc73f060e309c58b2319" },
   "scripts/rewards-evidence-accounted-acquisition.mjs": { algorithm: "sha256", encoding: "hex", digest: "f979155d4adab0f7a58989c1c8b56ec8c599385fb155007dfb2db2aff79be06f" },
@@ -213,7 +213,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "c3bc4e86cefb692f06c90d3ae215f1c360923abb9cc38a61fb8be8afce261280";
+const SELF_SHA256 = "6d49919f5291f372cebbcf0d2695bb93d6adf218ef840cc42a9ac493decc2555";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
