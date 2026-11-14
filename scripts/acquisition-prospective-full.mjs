@@ -30,8 +30,8 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-freshness-reservation.mjs": { algorithm: "sha256", encoding: "hex", digest: "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52" },
   "scripts/acquisition-grant-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "07930dff147e87ba3f3025c2341890f0c8f7f7f08db0a0415a58a3ac09927483" },
   "scripts/acquisition-prospective-body.mjs": { algorithm: "sha256", encoding: "hex", digest: "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f" },
-  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "48de70ed354db7b96eaf189e647487d4f518fc39b8944a04be9c842fdaaa4740" },
-  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "7bec4cf20f12ba6507b998fcae8f5394ae64acbf65b239ab250731659c460c15" },
+  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "facf3f958eb9490af5ccb4efbec544db642b09c5b1a06af98cfafa1e410c1ce7" },
+  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "9a9b04f674474b1fc76c566348af7147de8d933888d66e8d3e2f7006ee69522e" },
   "scripts/acquisition-prospective-transport-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "4165fec519a611687e63ae8d731d32af70fe9f10f27641526d24324885298c0c" },
   "scripts/acquisition-prospective-window.mjs": { algorithm: "sha256", encoding: "hex", digest: "c671c5c3b7dc1b2b23495f5f9008284c3ddbf3b59a41301e442e752fd4a4adeb" },
   "scripts/bounded-dispatch-proof.mjs": { algorithm: "sha256", encoding: "hex", digest: "e17cb50a35290cb9fc28ed2f25a817cd08c6be60313ab03fc10388fba7dbc319" },
@@ -98,7 +98,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-anchor-renewal.mjs": { algorithm: "sha256", encoding: "hex", digest: "2b89d30aa544a225f2122cd6ad2f15db0452bfc68a65b1e831aeb2a0f31baa75" },
   "scripts/freshness-pilot-bootstrap.mjs": { algorithm: "sha256", encoding: "hex", digest: "21f864862e97dbd090d35b5c5323b178c8ee405f24a983ee32be3b223483ee1e" },
   "scripts/freshness-pilot-readonly-snapshot.mjs": { algorithm: "sha256", encoding: "hex", digest: "162a1cdd59b23f68e9a269bb9a7d4888d1f01d549f690e9bfd366c00c553e5bf" },
-  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "b5dd6fc06662ad4691b434e0d731c844cfba4ffdec5aafae1174d505d660fafd" },
+  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "26578a2b5ab8b175e5a22b9d99fc73f5aecd37be959e403b08f472399021f843" },
   "scripts/freshness-pilot-environment-loader.mjs": { algorithm: "sha256", encoding: "hex", digest: "0dc7ea9c10eef390706acbb727a1ca853073311b852c29cb0e0cffa62c96db98" },
   "scripts/freshness-pilot-environment.mjs": { algorithm: "sha256", encoding: "hex", digest: "fc98fc5324d56d2f22d793e246377efbdb17f3cdc7a74e69c2fce7a63757bea5" },
   "scripts/freshness-pilot-plan-projection.mjs": { algorithm: "sha256", encoding: "hex", digest: "61c68f8541065b5918c16848048664d7d77a3b5ddc4b7c401eb79886c7125dd0" },
@@ -213,7 +213,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "95eb40aa03838222c34a4459d83ae7cc100cb72278c138316afaadc534f10fdf";
+const SELF_SHA256 = "703610b934fb53b7d4ab52b213a38271f38fc9050f7e3ed528eefa3b5adc3316";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

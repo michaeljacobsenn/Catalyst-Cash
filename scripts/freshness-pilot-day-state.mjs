@@ -6,7 +6,7 @@ import os from "node:os";
 import { types } from "node:util";
 import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
-import { projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin, waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
+import { assertObservedFiniteJournalContinuation, projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin, waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest, dispatchProductionK1Presence } from "./freshness-k1-presence.mjs";
 import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
 import { A6_PILOT_SCOPES, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
@@ -829,7 +829,7 @@ export function assertPilotK1OriginalFullProductionLaunch(request) {
     probe.dispatched = true;
   } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
 }
-async function revalidateProductionFullPause(probe, ledger, files) {
+async function revalidateProductionFullPause(probe, ledger, files, frame) {
   const owner = probe.owner, prepared = owner.productionPrepared;
   const next = await collectProductionK1ExternalPreparation(prepared.root);
   originalFullDiagnosticProbe(probe.request); probe.checkEvidence(probe.fullEvidence);
@@ -845,6 +845,11 @@ async function revalidateProductionFullPause(probe, ledger, files) {
     || inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
     || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_PRODUCTION_FULL_CONTEXT_CHANGED");
   assertProductionK1ObservationCurrent(prepared, next);
+  assertObservedFiniteJournalContinuation(probe.launchObservation.observation, next.observation, {
+    phase: "anchor", windowId: next.observation.stableBindings.window.window.windowId, attemptId: frame.attemptId, pausedAt: frame.pausedAt,
+    sources: probe.sourceUrls,
+    starts: ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(JSON.parse),
+  });
   return next;
 }
 /** One synchronous ACK fence over the exact paused observation; data returned by collectors never grants ACK authority. */
@@ -893,7 +898,7 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
     assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attemptId,
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);
-    const externalObservation = probe.production ? await revalidateProductionFullPause(probe, ledger, files) : null;
+    const externalObservation = probe.production ? await revalidateProductionFullPause(probe, ledger, files, frame) : null;
     // The original reader's TEMP cleanup has finished before these whole-inventory checks.
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_PAUSE_STATE_CHANGED");
@@ -1023,6 +1028,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
         || !k1Ledger(owner.config).equals(ledger) || presenceRead(request.proofPath).identity !== proofAfter.identity)
         fail("DAY_K1_PRODUCTION_FULL_CONTEXT_CHANGED");
       inspectProtectedPreclaimObservationOrigin(next.observation);
+      assertObservedFiniteJournalContinuation(probe.pause.externalObservation.observation, next.observation);
       if (owner.productionContinuation) {
         owner.fullCompared = { binding, comparison, attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
           proofPath: request.proofPath, proofIdentity: proofAfter.identity, proofSha256: proofAfter.sha256,
@@ -1226,6 +1232,7 @@ export async function refreshOriginalProductionContinuation(handle) {
     || next.transitionIdentitySha256 !== prepared.transitionIdentitySha256
     || next.acquisitionLedgerSha256 !== owner.fullCompared.ledgerSha256
     || next.config.configSha256 !== owner.config.configSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
+  assertObservedFiniteJournalContinuation(owner.productionObservation.observation, next.observation);
   owner.productionObservation = next; assertProductionContinuationCurrent(owner);
 }
 function registeredWorkerTuple(registration) {
@@ -1274,6 +1281,7 @@ async function completeOriginalProductionWorkerAssociation(handle) {
       fail("DAY_K1_WORKER_ASSOCIATION_CONTEXT_CHANGED");
     assertPresenceAttempt(prepared.presenceAttempt);
     assertProductionK1ObservationCurrent(prepared,next);
+    assertObservedFiniteJournalContinuation(owner.productionObservation.observation, next.observation);
     const missing=next.missing.filter(code=>!["PILOT_DAY_ALREADY_OWNED","PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE"].includes(code));
     const registration=state.registered.registration;
     const exactTuple=registeredWorkerTuple(registration);
@@ -1301,7 +1309,7 @@ function scopedOperation(token,phases){
   validateK1PresenceChallenge(operation.owner.value.k1.challenge,new Date());
   return operation;
 }
-async function refreshOriginalScopedExternal(operation){
+async function refreshOriginalScopedExternal(operation, acquisition = null){
   const owner=liveOwner(operation.handle),prepared=owner.productionPrepared;
   const ledger=k1Ledger(owner.config),next=await collectProductionK1RegisteredAssociation(prepared.root);
   scopedOperation(operation.token,["PREPARING","DISPATCHING","PAUSED","ACKNOWLEDGED","SETTLED","COMPARED","CLEANED","REPORTED"]);
@@ -1314,7 +1322,13 @@ async function refreshOriginalScopedExternal(operation){
     ||next.adoptionPacketSha256!==owner.workerAssociation.adoptionPacketSha256
     ||canonicalCatalogJson(next.registeredNativeContext)!==canonicalCatalogJson(owner.testSigning.registered.registration))
     fail("DAY_K1_SCOPED_EXTERNAL_CONTEXT_CHANGED");
-  assertProductionK1ObservationCurrent(prepared,next);operation.externalObservation=next;
+  assertProductionK1ObservationCurrent(prepared,next);
+  const previous = operation.externalObservation ?? owner.workerAssociation.observation;
+  assertObservedFiniteJournalContinuation(previous.observation, next.observation, acquisition && {
+    phase: "scoped", windowId: next.observation.stableBindings.window.window.windowId,
+    sources: operation.request.sourceUrls, ...acquisition,
+  });
+  operation.externalObservation=next;
 }
 async function armOriginalProductionScopedConnection(handle){
   const owner=signingContext(handle),state=owner.testSigning;
@@ -1456,14 +1470,14 @@ export async function observePilotK1OriginalScopedProductionPause(token,frame,wr
   const witnesses=await verifyOriginalScopedObservedWitnesses({registration:operation.owner.testSigning.registered.reference,frame:value});
   const prefix=await model.deriveOriginalScopedPreRetentionReference({ticket:operation.reference,frame:value,witnesses});
   const ledger=k1Ledger(operation.owner.config),files=k1ManagedInventory(operation.owner.config.stateRoot);
-  originalScopedLedgerSuffix(operation,ledger,value,prefix.dispatchBindings);
+  const starts = originalScopedLedgerSuffix(operation,ledger,value,prefix.dispatchBindings);
   const logical=await inspectPilotReadonlyRetentionBoundary(operation.owner.config.stateRoot);
   model.compareOriginalScopedPreRetentionReference(prefix,logical.logicalState);
   model.compareOriginalScopedPreRetentionFiles({prefix,files:[...files]});
   if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
     fail("DAY_K1_SCOPED_PAUSE_CHANGED");
   operation.pause={frame:value,files,logical,ledger};operation.prefix=prefix;operation.witnesses=witnesses;
-  await refreshOriginalScopedExternal(operation);
+  await refreshOriginalScopedExternal(operation, { attemptId: value.attempt.attemptId, pausedAt: value.pausedAt, starts });
   if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
     fail("DAY_K1_SCOPED_PAUSE_CHANGED");
   operation.phase="ACKNOWLEDGED";
@@ -2312,6 +2326,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
         || initial.nativeLogicalStateSha256 !== before.nativeLogicalStateSha256
         || initial.config.configSha256 !== before.config.configSha256) fail("DAY_K1_PRODUCTION_CONTEXT_CHANGED");
       inspectProtectedPreclaimObservationOrigin(initial.observation);
+      assertObservedFiniteJournalContinuation(before.observation, initial.observation);
     }
     stable = Object.freeze(Object.fromEntries(ownerKeys.map(key => [key, initial.config[key]])));
     productionContexts.set(stable, { root });
