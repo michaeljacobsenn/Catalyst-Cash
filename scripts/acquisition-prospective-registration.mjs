@@ -26,11 +26,11 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-accounted-consumers.mjs": "8847573b8c354a4cce26d6317314c5d36509b5f413ceb7be95ddf856fe25bf34",
   "scripts/acquisition-approved-extension.mjs": "cc02e9c12d4b2a688408ecd930d3c2e6e545d1b81c17db7e41277d499696829f",
   "scripts/acquisition-freshness-reservation.mjs": "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52",
-  "scripts/acquisition-grant-ledger.mjs": "1813af85b326b97c622a6385ff52d6713fbba3fae6c400f3fee88c1dc639987b",
+  "scripts/acquisition-grant-ledger.mjs": "07930dff147e87ba3f3025c2341890f0c8f7f7f08db0a0415a58a3ac09927483",
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
-  "scripts/acquisition-prospective-integration.mjs": "632a39e7a916549c54b1761c3833920bd9bc02e276abd2297f424c74da1ff882",
-  "scripts/acquisition-prospective-transport-policy.mjs": "4671307cb60531bb68b5daefa871674a61525923e5ef989f4d5840fae5cfdd8e",
-  "scripts/acquisition-prospective-window.mjs": "90d42eeed8bd25b6d2873b5bfc0f72c4d260573ccc2fadb6af505a0779e46402",
+  "scripts/acquisition-prospective-integration.mjs": "9ab50211ac1a81facf5b2106aaece2911796bc00e113bd434fe4b904f0635aef",
+  "scripts/acquisition-prospective-transport-policy.mjs": "691b354fa8079576df60a4f535cbe9982fd849b86675cb8e4b6f929f48512de6",
+  "scripts/acquisition-prospective-window.mjs": "17f5af88403045b6e73f995034426afc66f02d308f10fceec524fa2263d98c9e",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
   "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
@@ -55,7 +55,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "ad02dc850d291b49ca31c1b658789e8fcbbe7930350f3f37372f280bf6ac8c8f";
+const SELF_SHA256 = "a83c1f0311ddd917e91aa4fa6fa2107693e68c3bc09d46fece9492d011637130";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

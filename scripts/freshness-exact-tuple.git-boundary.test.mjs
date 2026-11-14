@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, it } from "vitest";
 import { captureExactInputs } from "./freshness-exact-tuple.mjs";
 
@@ -33,7 +33,7 @@ function withEnvironment(values, action) {
 }
 it("retained old parent code executes the disposable fsmonitor; current capture never does", async () => {
   const f = fixture(), source = path.join(f.root, ".git/old-code"); fs.mkdirSync(source);
-  const here = path.dirname(new URL(import.meta.url).pathname);
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const old = execFileSync("git", ["show", "f023c754bcbc03f73306b54e832d816378ffba41:scripts/freshness-exact-tuple.mjs"],
     { cwd: path.resolve(here, "..") });
   fs.writeFileSync(path.join(source, "freshness-exact-tuple.mjs"), old);
@@ -84,7 +84,7 @@ it("inherited repository and worktree paths cannot redirect authenticated reads"
 
 it.each(["clean", "process"])("unsealed %s filter runs in the old parent but never current authentication", async kind => {
   const f = fixture(), source = path.join(f.root, ".git/old-filter-code"); fs.mkdirSync(source);
-  const here = path.dirname(new URL(import.meta.url).pathname);
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const old = execFileSync("git", ["show", "0e44185081881c94425b0f2a30c2ba94d06533e3:scripts/freshness-exact-tuple.mjs"],
     { cwd: path.resolve(here, "..") });
   fs.writeFileSync(path.join(source, "freshness-exact-tuple.mjs"), old);

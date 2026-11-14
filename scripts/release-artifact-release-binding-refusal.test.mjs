@@ -22,8 +22,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG = fs.readFileSync(path.join(ROOT, "worker/wrangler.release.toml"), "utf8");
 const ATTEMPT = "attempt-binding-refusal-01";
 const UNRESOLVED_PROBLEMS = [
-  "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",
-  "BASELINE_EXACT_MODULE_INVENTORY_UNRESOLVED",
+  "WORKER_207_SOURCE_DRIFT",
+  "WORKER_207_BUNDLE_DRIFT",
+  "WORKER_207_ARTIFACT_SOURCE_DRIFT",
+  "WORKER_207_ARTIFACT_BUNDLE_DRIFT",
 ];
 const STALE_FINGERPRINT = "0".repeat(64);
 
@@ -143,7 +145,7 @@ describe("Worker artifact release binding refusal", () => {
     seedAttempt();
 
     expect(() => stageWorkerArtifact({ root, attemptId: ATTEMPT })).toThrow(
-      /RELEASE_BINDING_INVALID: BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED/,
+      /RELEASE_BINDING_INVALID: WORKER_207_SOURCE_DRIFT/,
     );
     expect(fs.existsSync(stagingDirFor(root, ATTEMPT))).toBe(false);
   });
