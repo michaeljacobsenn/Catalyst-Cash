@@ -378,6 +378,12 @@ function journalState(file, binding, rows) {
   const isStopped = window => stoppedWindows.has(window.windowId)
     || ([2, 6, 9].includes(window.schemaVersion) && stoppedProgrammes.has(window.programme.programmeId));
   const starts = rows.filter(row => row.type === "START" && records.has(row.acquisition?.windowId));
+  // Match each committed START at most once while replaying the entire journal.
+  const unmatchedStarts = new Map();
+  for (const start of starts) {
+    const key = canonical(start);
+    unmatchedStarts.set(key, (unmatchedStarts.get(key) ?? 0) + 1);
+  }
   for (const line of bytes?.toString("utf8").split("\n").filter(Boolean) || []) {
     let event;
     try { event = JSON.parse(line); } catch { refuse("malformed journal"); }
@@ -460,7 +466,10 @@ function journalState(file, binding, rows) {
           : campaignFor(eventBinding.window.windowId, claim.initialUrl, claim.phase))
         || (claim.phase !== "scoped" && row.transport !== "accounted:" + meta.attemptId + ":" + meta.ordinal)) refuse("invalid request history");
       validateProspectiveWindowTransportHop(eventBinding.window, metaFields(meta));
-      if (!starts.some(start => canonical(start) === canonical(row))) refuse("ambiguous uncommitted START");
+      const startKey = canonical(row), remaining = unmatchedStarts.get(startKey);
+      if (!remaining) refuse("ambiguous uncommitted START");
+      if (remaining === 1) unmatchedStarts.delete(startKey);
+      else unmatchedStarts.set(startKey, remaining - 1);
       claim.ordinal = meta.ordinal; claim.nextUrl = null;
       state.pending = row; state.headers = null; state.requests.push(row);
     } else {
@@ -510,7 +519,7 @@ function journalState(file, binding, rows) {
       }
     }
   }
-  if (starts.length !== state.requests.length) refuse("START/journal disagreement");
+  if (unmatchedStarts.size) refuse("START/journal disagreement");
   if ([...state.claims.values()].some(claim => claim.windowId !== binding.window.windowId
     && (!claim.done || (claim.phase !== "integration" && !claim.outcome)))) refuse("prior window response/outcome unresolved");
   if (successor) {
