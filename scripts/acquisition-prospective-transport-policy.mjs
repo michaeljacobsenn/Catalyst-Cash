@@ -2,7 +2,7 @@
 // Production START admission must independently select a recorded timed window and authentic consumer context.
 import crypto from "node:crypto";
 import { types } from "node:util";
-import { A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_C265_FINITE_CAPACITY_SHA256, A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
   validateAllTrailsDiagnosticWindow } from "./acquisition-alltrails-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA,
@@ -300,6 +300,7 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (window.schemaVersion === 15) return C267_FINITE_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C265_COMPLETION_SCHEMA) return C265_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
@@ -325,12 +326,12 @@ export function prospectiveWindowTransportTarget(window, input) {
     return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
       allowedRedirectHosts: ["www.alltrails.com"] });
   }
-  if (![5, 6, 8, 9].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return prospectiveTransportTarget(input);
+  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return prospectiveTransportTarget(input);
   const value = fields(input, ["phase", "initialUrl"]);
-  const policy = cancellationCompletionTransportPolicy(window) ?? ([8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
+  const policy = cancellationCompletionTransportPolicy(window) ?? (window.schemaVersion === 15 ? C267_FINITE_TRANSPORT_POLICY : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
   const target = policy.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
   if (!target || ([5, 8].includes(window.schemaVersion) && value.phase !== "integration")
-    || ([6, 9].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
+    || ([6, 9, 15].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
   return target;
 }
 export function validateProspectiveWindowTransportHop(window, input) {
@@ -350,7 +351,7 @@ export function validateProspectiveWindowTransportHop(window, input) {
       fail("AllTrails diagnostic requires one fixed GET without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
   }
-  if (![5, 6, 8, 9].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return validateProspectiveTransportHop(input);
+  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return validateProspectiveTransportHop(input);
   const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
   const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
   if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1
@@ -359,3 +360,12 @@ export function validateProspectiveWindowTransportHop(window, input) {
   return freeze({ ...value, groupIndex: target.groupIndex, maximumStarts: target.maximumStarts,
     policySha256: prospectiveWindowPolicySha256(window), executionAuthority: false });
 }
+
+// Fixed pilot-only targets; no integration retries or completion source authority survive.
+export const C267_FINITE_TRANSPORT_POLICY = freeze({ ...PROSPECTIVE_TRANSPORT_POLICY,
+  schemaVersion: 8, type: "post-c265-finite-two-record-pilot-transport-policy",
+  capacityPolicySha256: A6_C265_FINITE_CAPACITY_SHA256,
+  phaseMaxima: { integration: 0, registrationOnePay: 2, registrationPayPal: 2, anchor: 4, scoped: 4, scopedGroups: [2, 2] },
+  targets: PROSPECTIVE_TRANSPORT_POLICY.targets.filter(target => target.phase !== "integration"),
+});
+export const C267_FINITE_TRANSPORT_POLICY_SHA256 = digest(canonical(C267_FINITE_TRANSPORT_POLICY));

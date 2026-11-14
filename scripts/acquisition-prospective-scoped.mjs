@@ -81,7 +81,7 @@ export async function createTestScopedCapture(services, input) {
             || input.groupIndex !== group.index || groupIndex !== group.index || input.qualification !== true
             || hashJson(input.allocation) !== hashJson(authenticated.allocation)
             || (authenticated.allocation.schemaVersion === 6
-              ? hashJson(binding.windows.filter(window => [2, 6, 9].includes(window.schemaVersion)))
+              ? hashJson(binding.windows.filter(window => [2, 6, 9, 15].includes(window.schemaVersion)))
                 !== hashJson(a6FinitePilotProgrammeWindows(authenticated.allocation.acquisitionWindow))
               : hashJson(binding.window) !== hashJson(authenticated.allocation.acquisitionWindow))
             || !request || Object.keys(request).join() !== "requestId,sourceId,url,attemptId,manifestDigest,appSnapshotCommit"
