@@ -15,6 +15,8 @@ import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX } from "./acquisition-prospective-window.mjs";
+import { inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
+import { A6_FINITE_PILOT_DESIGN, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
@@ -271,8 +273,8 @@ function protectedInputs() {
     walk(root); return digest(rows);
   };
   return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
-    externalIdentityDigest(managedRoot, acquisitionLedger = null, excludedFile = null) {
-      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && file !== acquisitionLedger && file !== excludedFile;
+    externalIdentityDigest(managedRoot, ...excludedFiles) {
+      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && !excludedFiles.includes(file);
       return digest({ files: [...files].filter(([file]) => external(file)).map(([file, row]) => [file, row.identity, row.sha256]),
         trees: [...trees].filter(([file]) => external(file)) });
     },
@@ -304,6 +306,19 @@ function localWorkerExpected(policy, local) {
       active: { authorityId: local.authority.id, authorityEpoch: local.authority.epoch, unsignedAuthorityHash: local.authorityHash } },
   };
 }
+// Compare a recorded window with the allocation from the already verified local authority.
+export function finiteProgrammeMatchesAllocation(window, allocation) {
+  if (window?.status !== "RECORDED_WINDOW_BOUND_METADATA" || window.window?.schemaVersion !== 15
+    || allocation?.schemaVersion !== 6 || allocation.acquisitionWindow?.schemaVersion !== 15) return false;
+  const recorded = window.windows?.filter(record => record.schemaVersion === 15);
+  try {
+    const signed = a6FinitePilotProgrammeWindows(allocation.acquisitionWindow);
+    return !!recorded && same(recorded, signed) && signed.some(record => same(record, window.window));
+  } catch {
+    return false;
+  }
+}
+
 async function inspect(input, dependencies, test, externalOnly = false) {
   input = snapshot(input);
   if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
@@ -430,6 +445,18 @@ async function inspect(input, dependencies, test, externalOnly = false) {
   const window = testWindow
     ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
     : inspectRecordedProspectiveWindow(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+  let finiteAccounting = null, finiteJournalPath = null;
+  if (!test && window.window?.schemaVersion === 15) {
+    finiteJournalPath = config.ledgerPath + ".prospective-integration-attempts.jsonl";
+    const journal = guard.watch(finiteJournalPath);
+    finiteAccounting = inspectC265FinitePilotAccounting(window.windows, ledgerBytes.bytes, finiteJournalPath);
+    if (finiteAccounting.journalSha256 !== journal.sha256 || finiteAccounting.ledgerSha256 !== ledgerBytes.sha256)
+      fail("FINITE_ACCOUNTING_CAPTURE_MISMATCH");
+    if (finiteAccounting.pending || finiteAccounting.stopped || finiteAccounting.unsettledClaims)
+      missing.add("FINITE_ACCOUNTING_REQUIRES_RECONCILIATION");
+    if (!finiteProgrammeMatchesAllocation(window, local?.authority.allocation))
+      missing.add("FINITE_SIGNED_ALLOCATION_MISMATCH");
+  }
   if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
   else if (!["RECORDED_WINDOW_BOUND_METADATA", "CONFINED_TEST_CURRENT_WINDOW_METADATA_ONLY"].includes(window.status))
     missing.add("SOURCE_WINDOW_NOT_CURRENT");
@@ -516,7 +543,8 @@ async function inspect(input, dependencies, test, externalOnly = false) {
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
-    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption,
+    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window,
+    ...(finiteAccounting === null ? {} : { finiteAccounting }), workerExpected: anchors, workerAdoption,
     provider: provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY" ? { providerRecordSha256: provider.providerRecordSha256,
       helperBinarySha256: provider.helperBinarySha256, capabilityBinarySha256: provider.capabilityBinarySha256,
       publicKeySpkiSha256: provider.publicKeySpkiSha256, approvalLaunchProfileSha256: provider.approvalLaunchProfileSha256,
@@ -532,7 +560,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
   const associationIdentity = { inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath,
-      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)), applicationIdentity, implementationIdentity,
+      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE), finiteJournalPath), applicationIdentity, implementationIdentity,
       rootEntries: associationRootEntries(root, config.stateRoot),
       // Independent adoption may replace its one packet. All other root identity and input bytes stay fixed.
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep))
@@ -542,7 +570,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
   observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
     associationIdentitySha256: digest(associationIdentity),
     associationIdentityParts: Object.fromEntries(Object.entries(associationIdentity).map(([key,value]) => [key,digest(value)])),
-    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath), applicationIdentity, implementationIdentity,
+    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath, finiteJournalPath), applicationIdentity, implementationIdentity,
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }),
     externalIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot), applicationIdentity, implementationIdentity,
@@ -624,10 +652,13 @@ function productionK1PreparationFacts(observation, externalOnly) {
     missing.add("PRODUCTION_PROVIDER_INCOMPLETE");
   if (b.window.status !== "RECORDED_WINDOW_BOUND_METADATA" || !b.window.window
     || b.window.lapseRecordingRequired || b.window.lapseWitnessed) missing.add("PRODUCTION_WINDOW_NOT_CURRENT");
+  if (b.window.window?.schemaVersion !== 15 || !b.finiteAccounting) missing.add("FINITE_PRODUCTION_ACCOUNTING_REQUIRED");
   const allowance = b.window.reservation, window = b.window.window, history = b.window.history;
   if (!allowance || !window || !history
     || allowance.totalStarts + config.maximumStarts > Math.min(window.operatingCeiling, window.globalCeiling)
     || allowance.nonProgrammeStarts + config.maximumStarts > allowance.generalCeiling
+    || !b.finiteAccounting
+    || b.finiteAccounting.programmeStarts - b.finiteAccounting.scopedStarts + config.maximumStarts > A6_FINITE_PILOT_DESIGN.generalMaximum
     || history.phaseStarts.anchor + config.maximumStarts > window.phaseMaxima.anchor)
     missing.add("PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE");
   const expiry = [b.local?.authority.validUntil, b.window.window?.expiresAt, provider?.expiresAt]
@@ -635,7 +666,8 @@ function productionK1PreparationFacts(observation, externalOnly) {
   const validExpiry = expiry.every(Number.isFinite) ? Math.min(...expiry) : null;
   if (validExpiry === null || validExpiry <= Date.now()) missing.add("PRODUCTION_CONTEXT_EXPIRED");
   const { dayState, ...externalBindings } = b;
-  const associationContinuity = { ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+  const { finiteAccounting: _finiteAccounting, ...stableTransitionBindings } = externalBindings;
+  const associationContinuity = { ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
     selected: b.selected ? { ...b.selected, registration: null } : null,
     workerExpected: b.workerExpected ? { ...b.workerExpected, recordControl: null } : null, workerAdoption: null,
     window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
@@ -647,7 +679,7 @@ function productionK1PreparationFacts(observation, externalOnly) {
       sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
       protectedContextDigest: observation.stableBindingDigest } : null,
     externalFactsSha256: digest(externalBindings), externalIdentitySha256: stored.externalIdentitySha256,
-    transitionFactsSha256: digest({ ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+    transitionFactsSha256: digest({ ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
       window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
         lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } }),
     transitionIdentitySha256: stored.transitionIdentitySha256,

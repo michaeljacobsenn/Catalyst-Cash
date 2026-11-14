@@ -19,6 +19,7 @@ import { C267_FINITE_TRANSPORT_POLICY, C267_FINITE_TRANSPORT_POLICY_SHA256 as po
 import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory,
   prospectiveWindowResolverUnder, resolveRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
 import { inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
+import { finiteProgrammeMatchesAllocation } from "./freshness-pilot-protected-context.mjs";
 import { createProspectiveRegistrationCaptureUnder, createProspectiveRegistrationCapture,
   createProspectiveFullCapture, createProspectiveScopedCapture } from "./acquisition-grant-ledger.mjs";
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -52,6 +53,17 @@ describe("C267 exact finite metadata remains inactive", () => {
     expect(C267_FINITE_TRANSPORT_POLICY.targets).toHaveLength(6);
     expect(() => prospectiveWindowTransportTarget(records[0], { phase: "integration", initialUrl: "https://www.ymca.org/" })).toThrow();
     expect(resolveRecordedProspectiveWindow(null).status).toBe("HELD_NOT_RECORDED");
+  });
+  it("binds the current recorded window to the exact signed allocation chain", () => {
+    const windows = programme(), allocation = { schemaVersion: 6, acquisitionWindow: windows[0] };
+    const observation = { status: "RECORDED_WINDOW_BOUND_METADATA", window: windows[4], windows };
+    expect(finiteProgrammeMatchesAllocation(observation, allocation)).toBe(true);
+    expect(finiteProgrammeMatchesAllocation({ ...observation, status: "EXPIRED" }, allocation)).toBe(false);
+    expect(finiteProgrammeMatchesAllocation({ ...observation, windows: windows.slice(1) }, allocation)).toBe(false);
+    expect(finiteProgrammeMatchesAllocation({ ...observation, window: { ...observation.window, windowId: "foreign" } }, allocation)).toBe(false);
+    const changed = { ...allocation, acquisitionWindow: { ...windows[0], approvalReference: windows[0].approvalReference + " changed" } };
+    expect(finiteProgrammeMatchesAllocation(observation, changed)).toBe(false);
+    expect(finiteProgrammeMatchesAllocation(observation, { ...allocation, schemaVersion: 5 })).toBe(false);
   });
   it.each(["baseline", "source", "capacity", "programme", "global", "phase"])("refuses %s metadata substitution", fault => {
     const record = structuredClone(programme()[0]);
