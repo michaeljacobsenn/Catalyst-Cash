@@ -44,7 +44,8 @@ function selectorProgram(dependencies) {
   return SELECTOR_MODULE;
 }
 const SUCCESSOR_BUILDER = 'option-b-pilot-manifest-successor/v1';
-const CURRENT341_ADMISSION_BUILDER = 'option-b-current-inventory-admission-preparation/v2';
+const current341AdmissionBuilder = builder => builder === 'option-b-current-inventory-admission-preparation/v2'
+  || builder === 'option-b-current-inventory-admission-preparation/v3';
 // Evidence a successor manifest may rest on in operation. TEST evidence (and any other label) never qualifies.
 const OPERATIONAL_EVIDENCE = new Set(['ACCOUNTED_V6', 'RETAINED_V5_BASIS', 'MIXED_ACCOUNTED_V6_AND_RETAINED_V5_BASIS']);
 export function requireReconciledOperationalPreparation(manifest) {
@@ -61,7 +62,7 @@ export function requireReconciledOperationalPreparation(manifest) {
   }
   // A current341 artifact remains inactive and grants zero STARTs. Its entire
   // fixed-foundation/current-source reconstruction is separately required by production staging.
-  if (preparation.builder === CURRENT341_ADMISSION_BUILDER) {
+  if (current341AdmissionBuilder(preparation.builder)) {
     if (manifest.schemaVersion !== 2 || manifest.deliveryTarget !== 'LOCAL_SUPERVISED_PILOT_ADMISSION'
       || manifest.authorityStatus !== 'INACTIVE_NO_EXECUTION_AUTHORITY' || manifest.operationallyReady !== false
       || manifest.evidenceAuthority !== 'RETAINED_V5_BASIS' || manifest.accounting?.grantedStarts !== 0
@@ -208,7 +209,7 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
       || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
   }
   let inactiveAdmission = null;
-  if (production && manifest.preparationQualification?.builder === CURRENT341_ADMISSION_BUILDER) {
+  if (production && current341AdmissionBuilder(manifest.preparationQualification?.builder)) {
     const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
     inactiveAdmission = await validateCurrent341AdmissionPreparation({ bytes: readRegular(manifestFile), applicationRoot: frozenApp, runtimeRoot: candidateRoot });
   } else if (manifest.preparationQualification?.builder !== undefined) {
@@ -313,7 +314,7 @@ export async function verifyExecutableSelection(directory) {
   let inactiveAdmission = null;
   if (productionPackage) {
     requireReconciledOperationalPreparation(manifest);
-    if (manifest.preparationQualification?.builder === CURRENT341_ADMISSION_BUILDER) {
+    if (current341AdmissionBuilder(manifest.preparationQualification?.builder)) {
       const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
       inactiveAdmission = await validateCurrent341AdmissionPreparation({ bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot });
     } else {
