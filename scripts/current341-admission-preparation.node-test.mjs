@@ -241,7 +241,10 @@ test("signed selected341 readback survives a settled finite START and rollback p
       fs.writeFileSync(pointerFile, JSON.stringify({ ...JSON.parse(pointerBytes), authorityHash: sha(content),
         authorityBase64: content.toString("base64") }));
     };
-    await replaceAuthority({ ...unsigned, allocation: { ...allocation, ledgerPrefixSha256: "e".repeat(64) } });
+    const badAllocation = { ...unsigned, allocation: { ...allocation, ledgerPrefixSha256: "e".repeat(64) } };
+    badAllocation.standingPolicy = await signTestStandingPolicy(badAllocation, { now: new Date(validFrom),
+      windowStart: validFrom, windowEnd: validUntil });
+    await replaceAuthority(badAllocation);
     await assert.rejects(readExecutableSelectionContext(selectionRoot), /prefix|allocation/i);
     fs.writeFileSync(authorityFile, authorityBytes); fs.writeFileSync(pointerFile, pointerBytes);
     const corrupted = Buffer.from(grownJournal); corrupted[100] ^= 1;
