@@ -245,7 +245,7 @@ test("signed selected341 readback survives a settled finite START and rollback p
     fs.writeFileSync(selectedJournal, corrupted);
     await assert.rejects(readExecutableSelectionContext(selectionRoot), /ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/);
     fs.writeFileSync(selectedJournal, grownJournal);
-    const forged = JSON.parse(authorityBytes); forged.signature.value = "A" + forged.signature.value.slice(1);
+    const forged = JSON.parse(authorityBytes); forged.signature.value = (forged.signature.value[0] === "A" ? "B" : "A") + forged.signature.value.slice(1);
     const forgedBytes = Buffer.from(JSON.stringify(forged));
     fs.writeFileSync(authorityFile, forgedBytes);
     fs.writeFileSync(pointerFile, JSON.stringify({ ...JSON.parse(pointerBytes), authorityHash: sha(forgedBytes),
