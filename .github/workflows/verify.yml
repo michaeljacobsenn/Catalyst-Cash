@@ -21,11 +21,11 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    # Hosted run 37142348854 at 9f4495e8 reached sixty minutes while the
-    # unchanged unit suite was still progressing. Keep a finite two-hour
-    # execution ceiling so every unit, browser and catalog gate can report.
-    timeout-minutes: 120
+    # Pinned Playwright 1.58.2 rejects ubuntu26.04 after the November latest-image migration.
+    runs-on: ubuntu-24.04
+    # Run 43614988732 reached 120 minutes during the unit suite. Allow a
+    # finite margin for unit completion and both browser suites.
+    timeout-minutes: 150
 
     steps:
       - name: Checkout

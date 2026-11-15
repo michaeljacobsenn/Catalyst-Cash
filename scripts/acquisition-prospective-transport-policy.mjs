@@ -2,9 +2,17 @@
 // Production START admission must independently select a recorded timed window and authentic consumer context.
 import crypto from "node:crypto";
 import { types } from "node:util";
-import { A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
   validateAllTrailsDiagnosticWindow } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA,
+  validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
+import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256,
+  C260_UNTOUCHED_URLS, C260_UNTOUCHED_POLICY_SHA256, C260_WIX_URL,
+  C261_COMPLETION_SCHEMA, C261_COMPLETION_CAPACITY, C261_COMPLETION_CAPACITY_SHA256, C261_WIX_TERMINAL_POLICY_SHA256,
+  C265_COMPLETION_SCHEMA, C265_COMPLETION_CAPACITY, C265_COMPLETION_CAPACITY_SHA256, C265_YMCA_URL,
+  C263_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS,
+  isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 
 const freeze = value => {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -225,7 +233,9 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
+  const window = isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
+    : input?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? validateBarkBoxDiagnosticWindow(input)
+      : input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
   if (window.transportPolicySha256 !== prospectiveWindowPolicySha256(window)) fail("reviewed transport policy hash differs");
   return freeze({ type: "prospective-window-transport-binding-metadata", windowId: window.windowId,
     policySha256: prospectiveWindowPolicySha256(window), executionAuthority: false });
@@ -240,11 +250,74 @@ export const C237_TRANSPORT_POLICY = freeze({ schemaVersion: 2, type: "one-913-s
     || !A6_C237_EXCLUDED_TARGETS.includes(target.initialUrl)).map(target => target.initialUrl === "https://auth.max.com/subscription"
       && target.phase === "integration" ? { ...target, allowedRedirectHosts: [...target.allowedRedirectHosts, "www.hbomax.com"] } : target) });
 export const C237_TRANSPORT_POLICY_SHA256 = digest(canonical(C237_TRANSPORT_POLICY));
+// All 137 existing targets are refreshed once. The two established exceptions stay exact.
+export const C249_TRANSPORT_POLICY = freeze({ schemaVersion: 3, type: "one-1124-refresh-and-finite-pilot-policy",
+  legacyPolicySha256: PROSPECTIVE_TRANSPORT_POLICY_SHA256, capacityPolicySha256: A6_C249_CAPACITY_SHA256,
+  integrationStopRuleSha256: A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+  sourceMaximumStarts: 237, sourceMaximumFinalStarts: 1361, maximumOperatingStarts: 1417,
+  targets: PROSPECTIVE_TRANSPORT_POLICY.targets.map(target => target.phase !== "integration" ? target
+    : target.initialUrl === "https://www.alltrails.com/account" ? { ...target, method: "GET", maximumStarts: 1 }
+    : target.initialUrl === "https://auth.max.com/subscription"
+      ? { ...target, allowedRedirectHosts: [...target.allowedRedirectHosts, "www.hbomax.com"] } : target) });
+export const C249_TRANSPORT_POLICY_SHA256 = digest(canonical(C249_TRANSPORT_POLICY));
+const completionUntouched = C249_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration"
+  && C260_UNTOUCHED_URLS.includes(target.initialUrl));
+const wix = C249_TRANSPORT_POLICY.targets.find(target => target.phase === "integration" && target.initialUrl === C260_WIX_URL);
+if (completionUntouched.length !== 64 || digest(canonical(completionUntouched)) !== C260_UNTOUCHED_POLICY_SHA256 || !wix)
+  fail("exact completion target set differs");
+export const C260_TRANSPORT_POLICY = freeze({ schemaVersion: 4, type: "one-1246-cancellation-completion-policy",
+  priorPolicySha256: C249_TRANSPORT_POLICY_SHA256, capacityPolicySha256: C260_COMPLETION_CAPACITY_SHA256,
+  integrationStopRuleSha256: A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+  sourceMaximumStarts: C260_COMPLETION_CAPACITY.integrationMaximum,
+  targets: [...completionUntouched, { ...wix, method: "GET", maximumStarts: 2 }] });
+export const C260_TRANSPORT_POLICY_SHA256 = digest(canonical(C260_TRANSPORT_POLICY));
+export const C261_TRANSPORT_POLICY = freeze({ ...C260_TRANSPORT_POLICY, schemaVersion: 5,
+  type: "one-1248-cancellation-completion-wix-last-policy",
+  priorPolicySha256: C260_TRANSPORT_POLICY_SHA256, capacityPolicySha256: C261_COMPLETION_CAPACITY_SHA256,
+  sourceMaximumStarts: C261_COMPLETION_CAPACITY.integrationMaximum, wixLast: true,
+  wixTerminalEvidenceSha256: C261_WIX_TERMINAL_POLICY_SHA256,
+  targets: C260_TRANSPORT_POLICY.targets.map(target => target.initialUrl === C260_WIX_URL
+    ? { ...target, maximumStarts: C261_COMPLETION_CAPACITY.wixMaximum } : target),
+});
+export const C261_TRANSPORT_POLICY_SHA256 = digest(canonical(C261_TRANSPORT_POLICY));
+export const C263_TRANSPORT_POLICY = freeze({ ...C261_TRANSPORT_POLICY, schemaVersion: 6,
+  type: "one-1251-post429-cancellation-completion-policy", priorPolicySha256: C261_TRANSPORT_POLICY_SHA256,
+  capacityPolicySha256: C263_COMPLETION_CAPACITY_SHA256, sourceMaximumStarts: C263_COMPLETION_CAPACITY.integrationMaximum,
+  targets: C261_TRANSPORT_POLICY.targets.filter(target => target.initialUrl !== C263_SETTLED_429_URL),
+});
+if (C263_TRANSPORT_POLICY.targets.length !== 64
+  || C263_TRANSPORT_POLICY.targets.some(target => target.allowedRedirectHosts.some(host => C263_EXCLUDED_429_HOSTS.includes(host))))
+  fail("post429 target or excluded host set differs");
+export const C263_TRANSPORT_POLICY_SHA256 = digest(canonical(C263_TRANSPORT_POLICY));
+export const C265_TRANSPORT_POLICY = freeze({ ...C263_TRANSPORT_POLICY, schemaVersion: 7,
+  type: "one-1363-final-two-cancellation-completion-policy", priorPolicySha256: C263_TRANSPORT_POLICY_SHA256,
+  capacityPolicySha256: C265_COMPLETION_CAPACITY_SHA256, sourceMaximumStarts: C265_COMPLETION_CAPACITY.integrationMaximum,
+  targets: C263_TRANSPORT_POLICY.targets.filter(target => [C265_YMCA_URL, C260_WIX_URL].includes(target.initialUrl)),
+});
+export const C265_TRANSPORT_POLICY_SHA256 = digest(canonical(C265_TRANSPORT_POLICY));
+export const cancellationCompletionTransportPolicy = window => window?.schemaVersion === C265_COMPLETION_SCHEMA ? C265_TRANSPORT_POLICY
+  : window?.schemaVersion === C263_COMPLETION_SCHEMA ? C263_TRANSPORT_POLICY
+  : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
+    : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (window.schemaVersion === C265_COMPLETION_SCHEMA) return C265_TRANSPORT_POLICY_SHA256;
+  if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
+  if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
+  if (window.schemaVersion === C260_COMPLETION_SCHEMA) return C260_TRANSPORT_POLICY_SHA256;
+  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) return BARKBOX_DIAGNOSTIC_POLICY_SHA256;
+  if ([8, 9].includes(window.schemaVersion)) return C249_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === 7) return ALLTRAILS_DIAGNOSTIC_POLICY_SHA256;
   return [5, 6].includes(window.schemaVersion) ? C237_TRANSPORT_POLICY_SHA256 : PROSPECTIVE_TRANSPORT_POLICY_SHA256;
 }
 export function prospectiveWindowTransportTarget(window, input) {
+  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+    const value = fields(input, ["phase", "initialUrl"]);
+    if (value.phase !== "integration" || value.initialUrl !== BARKBOX_DIAGNOSTIC_POLICY.initialUrl)
+      fail("only the fixed BarkBox diagnostic target is permitted");
+    return freeze({ ...value, method: BARKBOX_DIAGNOSTIC_POLICY.method,
+      maximumStarts: BARKBOX_DIAGNOSTIC_POLICY.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [new URL(BARKBOX_DIAGNOSTIC_POLICY.initialUrl).hostname] });
+  }
   if (window.schemaVersion === 7) {
     const value = fields(input, ["phase", "initialUrl"]);
     if (value.phase !== "integration" || value.initialUrl !== ALLTRAILS_DIAGNOSTIC_POLICY.initialUrl)
@@ -252,14 +325,23 @@ export function prospectiveWindowTransportTarget(window, input) {
     return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
       allowedRedirectHosts: ["www.alltrails.com"] });
   }
-  if (![5, 6].includes(window.schemaVersion)) return prospectiveTransportTarget(input);
+  if (![5, 6, 8, 9].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return prospectiveTransportTarget(input);
   const value = fields(input, ["phase", "initialUrl"]);
-  const target = C237_TRANSPORT_POLICY.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
-  if (!target || (window.schemaVersion === 5 && value.phase !== "integration")
-    || (window.schemaVersion === 6 && value.phase === "integration")) fail("target outside owning window");
+  const policy = cancellationCompletionTransportPolicy(window) ?? ([8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
+  const target = policy.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
+  if (!target || ([5, 8].includes(window.schemaVersion) && value.phase !== "integration")
+    || ([6, 9].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
   return target;
 }
 export function validateProspectiveWindowTransportHop(window, input) {
+  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+    const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+    const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
+    if (value.method !== target.method || value.ordinal !== 1 || value.url !== target.initialUrl)
+      fail("BarkBox diagnostic requires one fixed HEAD without a redirect");
+    return freeze({ ...value, groupIndex: null, maximumStarts: target.maximumStarts,
+      policySha256: BARKBOX_DIAGNOSTIC_POLICY_SHA256 });
+  }
   if (window.schemaVersion === 7) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
     prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
@@ -268,12 +350,12 @@ export function validateProspectiveWindowTransportHop(window, input) {
       fail("AllTrails diagnostic requires one fixed GET without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
   }
-  if (![5, 6].includes(window.schemaVersion)) return validateProspectiveTransportHop(input);
+  if (![5, 6, 8, 9].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return validateProspectiveTransportHop(input);
   const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
   const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
   if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1
     || value.ordinal > target.maximumStarts || !target.allowedRedirectHosts.includes(url.hostname)
     || (value.ordinal === 1 && value.url !== target.initialUrl)) fail("request differs from owning window");
   return freeze({ ...value, groupIndex: target.groupIndex, maximumStarts: target.maximumStarts,
-    policySha256: C237_TRANSPORT_POLICY_SHA256, executionAuthority: false });
+    policySha256: prospectiveWindowPolicySha256(window), executionAuthority: false });
 }

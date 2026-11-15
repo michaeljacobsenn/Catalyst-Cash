@@ -11,7 +11,9 @@ vi.mock("./worker-release-binding.mjs", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    validateWorkerReleaseBinding(input) {
+    // These synthetic fixtures test artifact mechanics. The real pinned 207
+    // validator has a separate configured exact-byte integration suite.
+    validateWorker207ReleaseBinding(input) {
       const result = actual.validateWorkerReleaseBinding(input);
       const unresolvedProblems = new Set([
         "BASELINE_ACTIVE_SOURCE_PROVENANCE_UNRESOLVED",

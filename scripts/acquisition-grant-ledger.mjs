@@ -1133,3 +1133,13 @@ export async function createProspectiveAllTrailsDiagnosticCaptureUnder(input) {
   const module = await import("./acquisition-prospective-integration.mjs");
   return module.createTestAllTrailsDiagnosticCapture(prospectiveIntegrationServices, input);
 }
+
+export async function createProspectiveBarkBoxDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("BarkBox diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedBarkBoxDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveBarkBoxDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestBarkBoxDiagnosticCapture(prospectiveIntegrationServices, input);
+}

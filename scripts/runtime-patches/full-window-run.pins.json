@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "type": "inactive-original-full-scoped-window-run",
-  "inputRootHash": "44af9cae37b602ded0f94204d31e2585e588e7c3304c9ee274634fd210a5aafd",
-  "outputRootHash": "9ebc9019ec62b312592de5eef170976571e91c16aa115e2cb630a3e155a91695",
+  "inputRootHash": "f6b131bbe1ffcb8e1d9b86e6ea57374229f51216c9b93671a0d2c6b29a19c80e",
+  "outputRootHash": "4ac8d134a4d07bc93eecbca6fec6e6aa1e381f1b25ec149153cbbcde894e299a",
   "nativeTransportLineage": {
     "before": "17f6117cbddcdfacaa3a6da918aca40fde2a01d2c0c153c968fc69d606b1f0fc",
     "after": "23e3ec357ae2f8c249c2947f5754c22438cbf45ff8f5c427cc620042e2fd9059"

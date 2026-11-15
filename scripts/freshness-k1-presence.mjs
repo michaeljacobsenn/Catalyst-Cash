@@ -9,7 +9,9 @@ import { readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal
 import { canonicalCatalogJson, catalogEnvelopeSignaturePayload, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 
 export const K1_TOUCHID_KEY_ID = "catalystcash-k1-touchid-v1";
-const PRODUCTION_HUMAN_KEYS = Object.freeze({});
+const PRODUCTION_HUMAN_KEYS = Object.freeze({
+  "catalystcash-k1-touchid-v1": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbRsHPlGNCR_C-Tzbpcom8liP_C1aJiW8LtO8zeG_XvFCt1K_W1NRkiwLkqy1MXh3SWbqMIsnxbg6f8DVEmvr2Q"
+});
 const PURPOSE = "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS";
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
 const HASH_FIELDS = Object.freeze(["configSha256", "stageDigest", "manifestDigest", "tupleDigest",
@@ -96,7 +98,71 @@ const READONLY_BUILD = Object.freeze({
   binarySha256: "7af4942b3bada15fc25f55124a69c576f368e17b84fd9ab81cf8fbe4f72a9eb0",
   recordSha256: "dcd5a49cbf76a8c79be38b8cf0cb9cf28d85aa60acc031499e797bff02f00742",
 });
-const PROVIDER_ADOPTIONS = Object.freeze([]);
+const PROVIDER_ADOPTIONS = Object.freeze([Object.freeze({
+  "schemaVersion": 2,
+  "type": "k1-public-provider-adoption",
+  "signingPath": "K1_SUPERVISED",
+  "launchProtocol": 2,
+  "ownerPrincipalId": "michaeljacobsen",
+  "ownerEpoch": 1,
+  "deviceBindingSha256": "14dffc13576abc412e333802fa3a1ec2adf96e0289507755de8c513a8d4f1ddd",
+  "accountBindingSha256": "1d3dc8f0b2e240e4f42396178e6b849eea44ced7ed556eea00bb78358e628586",
+  "adoptedAt": "2026-11-11T17:36:18.000Z",
+  "expiresAt": "2026-12-02T17:36:18.000Z",
+  "key": {
+    "keyId": "catalystcash-k1-touchid-v1",
+    "publicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbRsHPlGNCR_C-Tzbpcom8liP_C1aJiW8LtO8zeG_XvFCt1K_W1NRkiwLkqy1MXh3SWbqMIsnxbg6f8DVEmvr2Q",
+    "publicKeySpkiSha256": "30efcd7249112c4bbe502762c1894927333ea7f2e7203cb59c7fa1e409dd9f43",
+    "applicationTag": "com.catalystcash.freshness.k1.touchid.v1",
+    "tokenId": "SecureEnclave",
+    "accessControl": "biometryCurrentSet|privateKeyUsage",
+    "accessibility": "WhenUnlockedThisDeviceOnly",
+    "touchIDReuseSeconds": 0,
+    "algorithm": "ECDSA-P256-SHA256"
+  },
+  "ceremony": {
+    "requestSha256": "990a8a1ce4d7f32335453f6a9dd9d682715f6d6a70cbf299b137badb6efb0bf8",
+    "publicRecordSha256": "a86d9a3c886115d3fbab045b88547bcbdb49165bcafd635f149c50fe0b005b5e",
+    "independentReviewSha256": "6354131a509db8994b3508e2310a299847e1d8bf6d8d118d69b659edd703c5ca",
+    "humanAdoptionSha256": "3f71844c8f37428f2da3c02f6bea3004a260d5a1e481862fd99d6874f94b7498"
+  },
+  "helper": {
+    "canonicalPath": "/Users/michaeljacobsen/.codex/worktrees/freshness-live-preflight-c245/CatalystCash/tmp/C253-provider-adoption-candidate/CatalystCashK1Approval.app/Contents/MacOS/freshness-k1-touchid",
+    "binarySha256": "079a8a84e5c01cdde392b94907e0903e07ec3eef523a47defcd0c3b16998ecaf",
+    "sourceSha256": "08e81061ccc03eba9e07cdca08957c98203c10e66ad547bbb99ec648e951c770",
+    "sourceGitCommit": "4eaf89979214aa324bed39ccb5be959aac171a70",
+    "sourceGitTree": "507c308137aeabd0a50fe93caaa087fa97897ba5",
+    "architecture": "arm64",
+    "buildRecordSha256": "b4237263d8e323df99990895a3354ed57a4dff4180e2ef4bfc555a9532df835a",
+    "buildCommandSha256": "c1ff6ffdb6b795e0bb69723bbcca1515e57a8142d484dfcf3c430acd0052dedf",
+    "compilerVersion": "Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1) | Target: arm64-apple-macosx27.2.0",
+    "sdkVersion": "27.0",
+    "linkedFrameworksSha256": "94e781971efb2fe2e8e825445c9dd870207a32685290554dcdbd69007796864c",
+    "codeSigningIdentitySha256": "33f99aaa3f36ce1d6b119b5c369ad1646295a081a90b5a10c6963ac0757f17a8"
+  },
+  "capability": {
+    "canonicalPath": "/Users/michaeljacobsen/.codex/worktrees/freshness-live-preflight-c245/CatalystCash/tmp/C253-provider-adoption-candidate/k1-touchid-capability-c142",
+    "binarySha256": "7af4942b3bada15fc25f55124a69c576f368e17b84fd9ab81cf8fbe4f72a9eb0",
+    "sourceSha256": "a7644aad0f9102502d08e0992c5dd380bd132da41c311634d1b3632f429c2f07",
+    "sourceGitCommit": "c1b7551892e25f43cbb55792d4f087fa7cbfb12c",
+    "sourceGitTree": "399858642489bce8342924919f237e7fb1bab6a5",
+    "architecture": "arm64",
+    "buildRecordSha256": "dcd5a49cbf76a8c79be38b8cf0cb9cf28d85aa60acc031499e797bff02f00742",
+    "buildCommandSha256": "71dcd163bf2e0efc93e33115332d2f9a2af35c5fdc1afca09642942d919a741d",
+    "compilerVersion": "swift-driver1.168.6 AppleSwift6.4 swiftlang-6.4.0.34.1 clang-2100.3.34.1",
+    "sdkVersion": "27.0",
+    "linkedFrameworksSha256": "75237102642c20aae95cf97d4547130f957a9b91941cd9a1fe48880f66afe78f",
+    "codeSigningIdentitySha256": null
+  },
+  "approvalLaunch": {
+    "profile": "K1_SOURCE_ADOPTED_APPROVAL_V1",
+    "supervisorSourceSha256": "20c4369ab42b25e75c1d08ff73b88d37e82e5c481363dc0cfee5585ca0c99523",
+    "codeDirectoryHash": "de7433b22121ca8f63affb5c278db261f4821308",
+    "codeDirectoryHashKind": "APPLE_CDHASH_SHA256_TRUNCATED_20_BYTES",
+    "launchRequirementBase64": "cFACAQGwSzAJDARjY2F0AgEAMAkMBGNvbXACAQEwKAwEcmVxc7AgMB4MBmNkaGFzaAQU3nQzsiEhyo9jr/tcJ42yYfSCEwgwCQwEdmVycwIBAQ==",
+    "launchRequirementSha256": "9baba1624370e86b19bda7bc74b6459a675952aa229b153802c32dc08c02d4df"
+  }
+})]);
 
 const ADOPTION_FIELDS = Object.freeze(["schemaVersion", "type", "signingPath", "launchProtocol", "ownerPrincipalId",
   "ownerEpoch", "deviceBindingSha256", "accountBindingSha256", "adoptedAt", "expiresAt", "key", "ceremony", "helper", "capability"]);

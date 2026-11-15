@@ -194,7 +194,9 @@ function validateLegacyA6FinitePilotWindow(value) {
 
 /** Explicit version dispatch: v1 keeps its original strict validator and semantics. */
 export function validateA6AcquisitionWindow(value) {
-  return value?.schemaVersion === 5 ? validateA6CapacitySourceWindow(value)
+  return value?.schemaVersion === 8 ? validateA6RefreshSourceWindow(value)
+    : value?.schemaVersion === 9 ? validateA6RefreshPilotWindow(value)
+    : value?.schemaVersion === 5 ? validateA6CapacitySourceWindow(value)
     : value?.schemaVersion === 6 ? validateA6CapacityPilotWindow(value)
     : value?.schemaVersion === 4 ? validateA6MaxDiagnosticWindow(value)
     : value?.schemaVersion === 3 ? validateA6IntegrationSuccessorWindow(value)
@@ -329,14 +331,61 @@ export function validateA6CapacityPilotWindow(value) {
     windows: validated.programme.windows }) });
 }
 export function validateA6FinitePilotWindow(value) {
-  return value?.schemaVersion === 6 ? validateA6CapacityPilotWindow(value) : validateLegacyA6FinitePilotWindow(value);
+  return value?.schemaVersion === 9 ? validateA6RefreshPilotWindow(value)
+    : value?.schemaVersion === 6 ? validateA6CapacityPilotWindow(value) : validateLegacyA6FinitePilotWindow(value);
 }
 export function a6WindowCapacity(input) {
   const window = validateA6AcquisitionWindow(input);
-  return [5, 6].includes(window.schemaVersion) ? A6_C237_CAPACITY : A6_FRESHNESS_CAPACITY;
+  return [8, 9].includes(window.schemaVersion) ? A6_C249_CAPACITY
+    : [5, 6].includes(window.schemaVersion) ? A6_C237_CAPACITY : A6_FRESHNESS_CAPACITY;
 }
 export function validateA6WindowCapacity(value, window) {
   const expected = a6WindowCapacity(window);
   if (!exactData(value, expected)) fail("owning_capacity_invalid");
   return expected;
+}
+
+// Approved inactive refresh design. A recorded timed grant is a separate decision.
+export const A6_C249_CAPACITY = Object.freeze({ ...A6_C237_CAPACITY,
+  schemaVersion: 3, type: "a6-inactive-1500-refresh-capacity-policy", baselineLines: 1124, baselineStarts: 1124,
+  globalCeiling: 1500, operatingCeiling: 1417 });
+export const A6_C249_CAPACITY_SHA256 = hashCatalogValueSync(A6_C249_CAPACITY);
+export const A6_C249_SOURCE_DECISION = "AUTHORIZE_EXACT_1124_REFRESH_237_CAPACITY_1500";
+export const A6_C249_PILOT_DECISION = "AUTHORIZE_EXACT_FINITE_TWO_CARD_PROGRAMME_AFTER_1124_REFRESH";
+export function validateA6RefreshSourceWindow(value) {
+  dataObject(value, [...KEYS, "refreshPredecessor", "capacityPolicySha256", "stopRuleSha256"]);
+  const prior = value.refreshPredecessor;
+  dataObject(prior, ["windowId", "recordSha256", "journalPrefixBytes", "journalPrefixSha256"]);
+  if (value.schemaVersion !== 8 || value.approvalDecision !== A6_C249_SOURCE_DECISION
+    || value.capacityPolicySha256 !== A6_C249_CAPACITY_SHA256 || value.stopRuleSha256 !== A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256
+    || value.baselineLines !== 1124 || value.baselineStarts !== 1124 || !validHash(value.baselineSha256)
+    || value.operatingCeilingBefore !== 1195 || value.operatingCeiling !== 1417 || value.globalCeiling !== 1500
+    || !validWindowId(prior.windowId) || prior.windowId === value.windowId || !validHash(prior.recordSha256)
+    || !validHash(prior.journalPrefixSha256) || !Number.isSafeInteger(prior.journalPrefixBytes)
+    || prior.journalPrefixBytes < 1 || prior.journalPrefixBytes > 2 * 1024 * 1024
+    || !exactData(value.phaseMaxima, { integration: 237, registrationOnePay: 0, registrationPayPal: 0,
+      anchor: 0, scoped: 0, scopedGroups: [0, 0] })) fail("refresh_source_binding_invalid");
+  const { refreshPredecessor: _prior, capacityPolicySha256: _capacity, stopRuleSha256: _stop, ...legacy } = value;
+  validateA6ProspectiveAcquisitionWindow({ ...legacy, schemaVersion: 1, approvalDecision: A6_PROSPECTIVE_WINDOW_DECISION,
+    baselineLines: 884, baselineStarts: 884, baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256,
+    operatingCeilingBefore: 913, operatingCeiling: 1133, globalCeiling: 1250,
+    phaseMaxima: A6_PROSPECTIVE_WINDOW_DESIGN.phaseMaxima });
+  return Object.freeze({ ...value, phaseMaxima: Object.freeze({ ...value.phaseMaxima, scopedGroups: Object.freeze([0, 0]) }),
+    refreshPredecessor: Object.freeze({ ...prior }) });
+}
+export function validateA6RefreshPilotWindow(value) {
+  dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256", "sourceRecordSha256", "capacityPolicySha256"]);
+  if (value.schemaVersion !== 9 || value.approvalDecision !== A6_C249_PILOT_DECISION
+    || value.capacityPolicySha256 !== A6_C249_CAPACITY_SHA256 || !validHash(value.sourceRecordSha256)
+    || !Number.isSafeInteger(value.programme?.baselineStarts) || value.programme.baselineStarts < 1124
+    || value.programme.baselineStarts > 1361 || value.programme.baselineLines !== value.programme.baselineStarts
+    || value.operatingCeilingBefore !== 1195 || value.operatingCeiling !== value.programme.baselineStarts + 56
+    || value.globalCeiling !== 1500) fail("refresh_pilot_binding_invalid");
+  const validated = validateA6CapacityPilotWindow({ ...value, schemaVersion: 6, approvalDecision: A6_C237_PILOT_DECISION,
+    capacityPolicySha256: A6_C237_CAPACITY_SHA256, operatingCeilingBefore: 913,
+    operatingCeiling: Math.min(value.programme.baselineStarts, 1139) + 56, globalCeiling: 1278,
+    programme: { ...value.programme, baselineStarts: Math.min(value.programme.baselineStarts, 1139),
+      baselineLines: Math.min(value.programme.baselineLines, 1139) } });
+  return Object.freeze({ ...value, phaseMaxima: validated.phaseMaxima,
+    programme: Object.freeze({ ...value.programme, windows: validated.programme.windows }) });
 }

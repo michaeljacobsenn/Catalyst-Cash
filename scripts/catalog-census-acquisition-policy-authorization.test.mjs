@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { V50_AUTHORIZED_HASH, V50_CHAIN_POLICY, validateAcquisitionPolicyCensusAuthorization } from "./catalog-census-acquisition-policy-authorization.mjs";
+import { V50_AUTHORIZED_HASH, V50_CHAIN_POLICY, V51_AUTHORIZED_HASH, V51_CHAIN_POLICY, validateAcquisitionPolicyCensusAuthorization } from "./catalog-census-acquisition-policy-authorization.mjs";
 import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 
@@ -17,7 +17,6 @@ const rehash = artifact => { const { artifactCanonicalHash: _ignored, ...base } 
 
 describe("exact acquisition-policy deterministic-policy census successor", () => {
   it("retains v49 and admits only 46 deterministic additions and two DERIVED metadata mappings", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v50.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V50_AUTHORIZED_HASH);
     expect(validate(candidate)).toEqual([]);
     expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining([V50_CHAIN_POLICY.artifactPath]) });
@@ -53,5 +52,32 @@ describe("exact acquisition-policy deterministic-policy census successor", () =>
   it("refuses caller-substituted source policy before any replay", () => {
     expect(preflightExactCatalogCensusSourcePolicy({ artifact: candidate, chainPolicy: { ...V50_CHAIN_POLICY, sourceCommit: "0".repeat(40) } }))
       .toMatchObject({ ok: false, error: "chainPolicy:OVERRIDE_FORBIDDEN" });
+  });
+});
+
+
+describe("exact C249 capacity classification", () => {
+  it("adds seven deterministic units to retained v50 and conserves all fact units", () => {
+    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v51.1.json");
+    const { artifact } = read(DEFAULT_ARTIFACT_PATH);
+    const predecessor = read(V51_CHAIN_POLICY.artifactPath);
+    expect(artifact.artifactCanonicalHash).toBe(V51_AUTHORIZED_HASH);
+    expect(validateCatalogCensusRoleMigration({
+      artifact, predecessorArtifact: predecessor.artifact,
+      predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read,
+    })).toEqual([]);
+    expect(artifact.reconciliation).toMatchObject({
+      addedUnitCount: 7, removedUnitCount: 0, mappedUnitCount: 2,
+      identityMappedUnitCount: 0, collapsedSourceUnitCount: 0,
+    });
+    expect(artifact.targetSnapshot.factUnitCount).toBe(artifact.sourceSnapshot.factUnitCount);
+    expect(artifact.targetSnapshot.factUnitHash).toBe(artifact.sourceSnapshot.factUnitHash);
+    expect(artifact.additions.every(({ target }) => target.role === "CANONICAL_DETERMINISTIC"
+      && target.surfaceId === "APP_RUNTIME_CONFIG"
+      && target.signal === "table:shared/a6FreshnessCapacity.js#A6_C249_CAPACITY")).toBe(true);
+    const substituted = structuredClone(artifact);
+    substituted.additions[0].target.role = "CANONICAL_FACT";
+    expect(validateAcquisitionPolicyCensusAuthorization(rehash(substituted)))
+      .toEqual(["ACQUISITION_POLICY_CENSUS_EXACT_AUTHORIZATION_MISMATCH"]);
   });
 });

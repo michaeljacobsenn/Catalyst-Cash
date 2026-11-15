@@ -307,6 +307,8 @@ async function prepareRegistrationReference(comparison, data) {
   const compared = readOriginalFullComparedModel(comparison), original = compared.stateRoot;
   if (typeof data.directory !== "string" || !data.directory.startsWith(original + "/pilot-anchors/staging/")
     || path.dirname(data.directory) !== path.join(original,"pilot-anchors/staging") || !Array.isArray(data.beforeFiles)) fail();
+  const umask=process.umask();
+  if(![0o022,0o027,0o077].includes(umask))fail();
   const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),"original-registration-reference-"));
   fs.chmodSync(root,0o700);
   try {
@@ -324,14 +326,14 @@ async function prepareRegistrationReference(comparison, data) {
       files.push(mapped);
     }
     const ticket=Object.freeze({});
-    registrationReferences.set(ticket,{comparison,compared,root,original,directory:root+data.directory.slice(original.length),beforeFiles:data.beforeFiles,files,phase:"PREPARED"});
+    registrationReferences.set(ticket,{comparison,compared,root,original,directory:root+data.directory.slice(original.length),beforeFiles:data.beforeFiles,files,umask,phase:"PREPARED"});
     return ticket;
   } catch(error) {removeRegistrationReferenceRoot(root);throw error;}
 }
 /** Run the unchanged native registrar on the isolated before-state, never target post-state bytes. */
 export async function deriveOriginalFullRegistrationReference(options) {
   const { handle, data }=parameters(options,"ticket",["clocks"]), reference=registrationReferences.get(handle);
-  if(!reference||reference.phase!=="PREPARED") fail();
+  if(!reference||reference.phase!=="PREPARED"||reference.umask!==process.umask()) fail();
   clockVector(data.clocks,14);reference.phase="ATTEMPTED";
   const {compared,root,original}=reference;
   try {
@@ -382,7 +384,7 @@ export async function deriveOriginalFullRegistrationReference(options) {
         if(prior) {
           if((stat.mode&0o777)!==(Number(prior.identity[3])&0o777)||prior.kind==="file"&&(!stat.isFile()||hash(fs.readFileSync(file))!==prior.sha256))fail();
         } else {
-          if(stat.isDirectory()?(stat.mode&0o777)!==0o700:(stat.mode&0o777)!==0o440||stat.nlink!==1)fail();
+          if(stat.isDirectory()?(stat.mode&0o777)!==0o700:(stat.mode&0o777)!==(0o440&~reference.umask)||stat.nlink!==1)fail();
           added.push({name:original+file.slice(root.length),kind:stat.isDirectory()?"directory":"file",mode:stat.mode&0o777,
             ...(stat.isFile()?{sha256:hash(fs.readFileSync(file)),byteLength:stat.size}:{})});
         }
@@ -400,6 +402,7 @@ export async function deriveOriginalFullRegistrationReference(options) {
       return {type:"ORIGINAL_NATIVE_REGISTRATION_REFERENCE_TEST_ONLY",expectedSql:expected,expectedAddedFiles:added,summary,registration,
         translatedPacketPaths:paths.length,evaluationClockInputs:14,executionAuthority:false,counted:false};
     });
+    if(reference.umask!==process.umask())fail();
     registrationResults.set(result,reference);reference.phase="COMPLETE";return result;
   } finally {removeRegistrationReferenceRoot(root);}
 }

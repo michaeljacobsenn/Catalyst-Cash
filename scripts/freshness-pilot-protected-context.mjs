@@ -30,7 +30,9 @@ const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
 const observations = new WeakMap();
 // The signed packet is external to the exact source closure, avoiding a final-tuple hash cycle.
 // Dedicated adoption keys require a separate human decision; Worker signing keys are not adoption keys.
-export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({});
+export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({
+  "catalystcash-worker-expected-adoption-v1": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4AbuiQnDd-i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc_-KLJKxBSd25E2w",
+});
 export const PRECLAIM_WORKER_ADOPTION_FILE = "pilot-worker-expected-adoption.json";
 export const PRECLAIM_WORKER_ADOPTION_KEY_ID = "catalystcash-worker-expected-adoption-v1";
 const ADOPTION_BINDING_FIELDS = ["renewalRoot", "stateRoot", "selectionRoot", "ownerPrincipalId", "ownerEpoch", "scope",
@@ -57,14 +59,19 @@ function adoptionBindings(value) {
   return value;
 }
 function validateWorkerAdoption(packet, bindings, now) {
-  if (!exact(packet, ["schemaVersion", "type", "adoptedAt", "expiresAt", "bindings", "expected", "review", "signature"])
-    || packet.schemaVersion !== 1 || packet.type !== "pilot-worker-expected-adoption"
+  const fields = ["schemaVersion", "type", "adoptedAt", "expiresAt", "bindings", "expected", "review", "signature"];
+  const successor = packet?.schemaVersion === 2;
+  if (successor) fields.push("successorOf");
+  if (!exact(packet, fields) || ![1, 2].includes(packet.schemaVersion) || packet.type !== "pilot-worker-expected-adoption"
     || !same(adoptionBindings(packet.bindings), bindings) || !exact(packet.expected, WORKER_EXPECTED_FIELDS)
     || !exact(packet.review, ["independentReviewSha256", "humanDecisionSha256"])
     || Object.values(packet.review).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
     || !exact(packet.signature, ["algorithm", "keyId", "value"])
     || packet.signature.algorithm !== "ECDSA-P256-SHA256" || packet.signature.keyId !== PRECLAIM_WORKER_ADOPTION_KEY_ID)
     fail("WORKER_ADOPTION_PACKET_INVALID");
+  if (successor && (!exact(packet.successorOf, ["predecessorPacketSha256", "presenceAttemptSha256"])
+    || Object.values(packet.successorOf).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))))
+    fail("WORKER_ADOPTION_SUCCESSOR_INVALID");
   const from = adoptionTime(packet.adoptedAt), until = adoptionTime(packet.expiresAt);
   if (!(now instanceof Date) || !Number.isFinite(now.getTime()) || from > now.getTime()
     || until <= now.getTime() || until <= from) fail("WORKER_ADOPTION_NOT_CURRENT");
@@ -96,7 +103,8 @@ async function readWorkerAdoption(guard, root, bindings, pins) {
   guard.verify(); verifyCurrent();
   if (!verified.valid) fail("WORKER_ADOPTION_SIGNATURE_INVALID");
   return Object.freeze({ value: snapshot({ expected: packet.expected, packetSha256: stored.sha256, adoptedAt: packet.adoptedAt,
-    expiresAt: packet.expiresAt, keyId: packet.signature.keyId, review: packet.review }), verifyCurrent });
+    expiresAt: packet.expiresAt, keyId: packet.signature.keyId, review: packet.review,
+    ...(packet.schemaVersion === 2 ? { successorOf: packet.successorOf } : {}) }), verifyCurrent });
 }
 async function observeWithCurrentWorkerAdoption(adoption, observe) {
   adoption?.verifyCurrent(); // Before the fixed production observer can resolve a credential or dispatch.
@@ -186,6 +194,59 @@ function capture(file, privateMode = true) {
     return { sha256: hash(bytes), identity: identity(after), bytes };
   } finally { fs.closeSync(fd); }
 }
+// Wait for one replacement at the existing private adoption path. Only the
+// regular-file digest is returned; the observer must still authenticate it.
+export function waitForWorkerAdoptionReplacement(root, predecessorPacketSha256, expiresAt) {
+  const started = Date.now(), monotonic = process.hrtime.bigint();
+  const deadline = adoptionTime(expiresAt);
+  if (deadline <= started || deadline - started > 20 * 60_000
+    || typeof predecessorPacketSha256 !== "string" || !/^[a-f0-9]{64}$/.test(predecessorPacketSha256))
+    fail("WORKER_ADOPTION_HANDOFF_DEADLINE");
+  const before = directory(root), file = path.join(root, PRECLAIM_WORKER_ADOPTION_FILE);
+  return new Promise((resolve, reject) => {
+    const watcher = fs.watch(root, (_event, name) => {
+      if (name === PRECLAIM_WORKER_ADOPTION_FILE || name === null) check();
+    });
+    const timer = setTimeout(() => finish(null, "WORKER_ADOPTION_HANDOFF_TIMEOUT"), deadline - started);
+    function finish(sha256, code = null) {
+      clearTimeout(timer);
+      watcher.close();
+      if (code) reject(Object.assign(new Error(code), { code }));
+      else resolve(sha256);
+    }
+    function check() {
+      try {
+        const now = Date.now(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
+        if (now >= deadline || elapsed >= deadline - started) return finish(null, "WORKER_ADOPTION_HANDOFF_TIMEOUT");
+        const current = directory(root);
+        if (now < started || Math.abs(now - started - elapsed) > 1000
+          || current.dev !== before.dev || current.ino !== before.ino || current.mode !== before.mode)
+          return finish(null, "WORKER_ADOPTION_HANDOFF_INTERRUPTED");
+        const candidate = capture(file).sha256;
+        if (candidate !== predecessorPacketSha256) finish(candidate);
+      } catch (error) {
+        finish(null, error.code || "WORKER_ADOPTION_HANDOFF_INTERRUPTED");
+      }
+    }
+    watcher.once("error", () => finish(null, "WORKER_ADOPTION_HANDOFF_INTERRUPTED"));
+    check(); // The watch is installed first, so an atomic replacement cannot be missed.
+  });
+}
+
+/** Pure comparison; the day owner separately fences signed observations and custody. */
+export function workerSuccessorMatches(request, successorContinuitySha256, next, replacementSha256) {
+  const adopted = next.workerAdoption;
+  return !!adopted && next.associationSuccessorContinuitySha256 === successorContinuitySha256
+    && adopted.expected.runtimeVersion.id !== request.predecessorVersion.id
+    && Date.parse(adopted.expected.runtimeVersion.timestamp) > Date.parse(request.predecessorVersion.timestamp)
+    && same(adopted.expected.recordControl, request.recordControl)
+    && adopted.packetSha256 === replacementSha256
+    && adopted.successorOf?.predecessorPacketSha256 === request.predecessorPacketSha256
+    && adopted.successorOf.presenceAttemptSha256 === request.presenceAttemptSha256
+    && Date.parse(adopted.adoptedAt) >= Date.parse(request.requestedAt)
+    && Date.parse(adopted.adoptedAt) < Date.parse(request.expiresAt);
+}
+
 function protectedInputs() {
   const files = new Map(), trees = new Map();
   const watch = (file, privateMode = true) => {
@@ -574,6 +635,11 @@ function productionK1PreparationFacts(observation, externalOnly) {
   const validExpiry = expiry.every(Number.isFinite) ? Math.min(...expiry) : null;
   if (validExpiry === null || validExpiry <= Date.now()) missing.add("PRODUCTION_CONTEXT_EXPIRED");
   const { dayState, ...externalBindings } = b;
+  const associationContinuity = { ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+    selected: b.selected ? { ...b.selected, registration: null } : null,
+    workerExpected: b.workerExpected ? { ...b.workerExpected, recordControl: null } : null, workerAdoption: null,
+    window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
+      lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } };
   const facts = snapshot({ missing: [...missing].sort(), config, dayState,
     context: b.stage && b.local && b.workerExpected && b.window.recordSha256 ? {
       stageDigest: b.stage.selectionHash, manifestDigest: b.stage.manifestDigest, tupleDigest: b.stage.tupleDigest,
@@ -585,12 +651,11 @@ function productionK1PreparationFacts(observation, externalOnly) {
       window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
         lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } }),
     transitionIdentitySha256: stored.transitionIdentitySha256,
-    associationContinuitySha256: digest({ ...externalBindings, nativeLogicalStateSha256:null, ledger:null,
-      selected: b.selected ? {...b.selected,registration:null} : null,
-      workerExpected: b.workerExpected ? {...b.workerExpected,recordControl:null} : null, workerAdoption:null,
-      window:{status:b.window.status,window:b.window.window??null,recordSha256:b.window.recordSha256??null,
-        lapseWitnessed:b.window.lapseWitnessed??null,lapseRecordingRequired:b.window.lapseRecordingRequired??null} }),
+    associationContinuitySha256: digest(associationContinuity),
+    associationSuccessorContinuitySha256: digest({ ...associationContinuity,
+      workerExpected: associationContinuity.workerExpected ? { ...associationContinuity.workerExpected, runtimeVersion: null } : null }),
     associationIdentitySha256:stored.associationIdentitySha256,
+    workerAdoption: b.workerAdoption,
     registeredNativeContext:b.selected?.registration??null,
     adoptedWorkerRecordControl:b.workerExpected?.recordControl??null,
     adoptionPacketSha256:b.workerAdoption?.packetSha256??null,

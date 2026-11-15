@@ -11,6 +11,7 @@
 // through the resolver the admission paths use, and prints it with the source line a reviewed
 // commit would add. It reads the ledger and writes nothing; no ceiling changes until that commit.
 import crypto from "node:crypto";
+import { types } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,9 @@ import {
   resolveApprovedLedgerGrant, validateApprovedLedgerBaseline, validateSuccessorGrants,
 } from "./acquisition-approved-extension.mjs";
 
+import { inspectSettledCapacitySourceHistory } from "./acquisition-prospective-integration.mjs";
+import { C249_TRANSPORT_POLICY, C249_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
+import { A6_C249_CAPACITY } from "../shared/a6FreshnessCapacity.js";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN } from "../shared/a6FreshnessCapacity.js";
 import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
@@ -134,6 +138,36 @@ export function prepareInactiveFreshnessWindowDraft(input) {
       bootstrapFirstHopMinimum: 6, generalMinimum: 4, programmeMinimum: 2 }),
     next: "Qualify the distinct window resolver and original admission paths. Separate explicit current source approval must precede any timed record or START.",
   });
+}
+
+/** Read-only exact1124 closeout intake; carries no dates, registry adoption or source permission. */
+export function prepareInactiveCancellationRefreshDraft(input) {
+  if (!input || types.isProxy(input) || Object.getPrototypeOf(input) !== Object.prototype
+    || Reflect.ownKeys(input).sort().join("\n") !== "journalPath\nledgerBytes\nrecords"
+    || Reflect.ownKeys(input).some(key => !Object.hasOwn(Object.getOwnPropertyDescriptor(input, key), "value")))
+    fail("INACTIVE_REFRESH_INPUT_INVALID");
+  const { ledgerBytes, records, journalPath } = input;
+  if (!Buffer.isBuffer(ledgerBytes) || !Array.isArray(records) || records.length !== 5
+    || !path.isAbsolute(journalPath || "")) fail("INACTIVE_REFRESH_INPUT_INVALID");
+  const journal = fs.readFileSync(journalPath);
+  const settled = inspectSettledCapacitySourceHistory(records, ledgerBytes, journalPath);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n");
+  if (settled.starts !== 1124 || rows.length !== 1124 || settled.programmeStarts !== 0
+    || settled.requests !== 240 || settled.sourceSettledTargets !== 123
+    || !journal.length || journal.at(-1) !== 10 || !fs.readFileSync(journalPath).equals(journal))
+    fail("INACTIVE_REFRESH_CLOSEOUT_CHANGED");
+  const events = journal.toString("utf8").trimEnd().split("\n").map(JSON.parse), tail = events.at(-1);
+  if (tail.type !== "DIAGNOSTIC_RESPONSE" || tail.windowId !== records[4].windowId || tail.status !== 403
+    || tail.nextUrl !== null || events.at(-2)?.type !== "STOP") fail("INACTIVE_REFRESH_CLOSEOUT_CHANGED");
+  return Object.freeze({ type: "a6-inactive-cancellation-refresh-draft", state: "INACTIVE",
+    approvedAt: null, effectiveFrom: null, expiresAt: null, grant: null, executionAuthority: false,
+    baselineStarts: 1124, baselineLines: 1124, baselineSha256: crypto.createHash("sha256").update(ledgerBytes).digest("hex"),
+    journalPrefixBytes: journal.length, journalPrefixSha256: crypto.createHash("sha256").update(journal).digest("hex"),
+    retainedWindows: records.length, retainedRequests: settled.requests, sourceMaximumStarts: 237,
+    maximumPostRefresh: 1361, proposedCapacity: A6_C249_CAPACITY, pilotStartsPreserved: 56,
+    transportPolicySha256: C249_TRANSPORT_POLICY_SHA256,
+    targets: C249_TRANSPORT_POLICY.targets.filter(target => target.phase === "integration"),
+    activeOperatingCeiling: 1195, activeOverallCeiling: 1278, sourceAuthority: 0 });
 }
 
 async function main(argv) {

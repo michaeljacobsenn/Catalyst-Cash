@@ -30,6 +30,7 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_PROSPECTIVE_WINDOW_DESIGN", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_FINITE_PILOT_DESIGN", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_C237_CAPACITY", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/a6FreshnessCapacity.js", binding: "A6_C249_CAPACITY", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_C237_EXCLUDED_TARGETS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_INTEGRATION_SETTLED_TARGETS", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "shared/a6FreshnessCapacity.js", binding: "A6_INTEGRATION_SUCCESSOR_STOP_RULE", surface: "APP_RUNTIME_CONFIG", coverageRole: "CANONICAL_DETERMINISTIC" },

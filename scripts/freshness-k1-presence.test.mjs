@@ -116,8 +116,8 @@ describe("inactive K1 Touch ID challenge foundation", () => {
       .toMatchObject({ valid: true, claimAllowed: false, humanPresenceQualified: false });
     expect(reads).toBe(0);
   });
-  it("production empty pins HOLD without invoking native helper or claiming", () => {
-    expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", code: 78, pinnedHumanKeys: 0,
+  it("the supervised pin alone leaves inspection on HOLD without invoking a helper", () => {
+    expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", code: 78, pinnedHumanKeys: 1,
       executionAuthority: false, claimAllowed: false, nativeHelperInvoked: false });
   });
 
@@ -232,13 +232,13 @@ describe("untrusted K1 public adoption record contract", () => {
     const before = process.env.CATALYST_K1_PROVIDER_ADOPTION; process.env.CATALYST_K1_PROVIDER_ADOPTION = candidate.recordSha256;
     try {
       for (const argument of [candidate, candidate.record, candidate.recordSha256, supplied])
-        expect(inspectProductionK1Provider(argument)).toMatchObject({ status: "HOLD", providerAdoptions: 0,
+        expect(inspectProductionK1Provider(argument)).toMatchObject({ status: "HOLD", providerAdoptions: 1,
           nativeHelperInvoked: false, providerAdopted: false, executionAuthority: false, claimAllowed: false });
     } finally { if (before === undefined) delete process.env.CATALYST_K1_PROVIDER_ADOPTION; else process.env.CATALYST_K1_PROVIDER_ADOPTION = before; }
     expect(reads).toBe(0);
     expect(() => inspectK1ProviderAdoptionCandidate({ schemaVersion: 2, type: "k1-readonly-device-capability" }))
       .toThrow("K1_PROVIDER_ADOPTION_SHAPE");
-    expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", pinnedHumanKeys: 0, claimAllowed: false });
+    expect(inspectProductionK1Route()).toMatchObject({ status: "HOLD", pinnedHumanKeys: 1, claimAllowed: false });
   });
 });
 
