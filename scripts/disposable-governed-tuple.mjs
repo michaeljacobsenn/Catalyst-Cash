@@ -288,7 +288,7 @@ function specializeCurrent341TestStage(source, binding, scopedProfile) {
   // Default staging never opens an execution entry. Gate profile opens only private cutover;
   // supervised consumes its authenticated claim then stops at the unqualified child boundary.
   for (const name of ["cutoverExecutableSelection", "rollbackExecutableSelection", "recoverExecutableSelection",
-    "reconcileExecutableSelection", "supervisedExecutableSelection"]) {
+    "reconcileExecutableSelection", "supervisedExecutableSelection", "verifyRetainedExecutableSelection"]) {
     if (scopedProfile && ["cutoverExecutableSelection", "supervisedExecutableSelection"].includes(name)) continue;
     const pattern = new RegExp("export async function " + name + "\\([^\\n]+\\) \\{", "g");
     const matches = source.match(pattern);

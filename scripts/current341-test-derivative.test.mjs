@@ -162,7 +162,7 @@ mountedIt("all generated pointer/execution/recovery entrypoints refuse before op
   const { selector: module } = await verifiedScopedQualification(capability);
   await assert.rejects(module.stageK1ProductionExecutableSelection({}), /DISPOSABLE_PRODUCTION_STAGE_REFUSED/);
   for (const name of ["cutoverExecutableSelection", "rollbackExecutableSelection", "recoverExecutableSelection",
-    "reconcileExecutableSelection", "supervisedExecutableSelection"]) {
+    "reconcileExecutableSelection", "supervisedExecutableSelection", "verifyRetainedExecutableSelection"]) {
     await assert.rejects(module[name]("/never-open-this"), /CURRENT341_TEST_EXECUTION_NOT_QUALIFIED|SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED/);
   }
   await assert.rejects(stageScopedQualification(capability, { output: "/never-write-this/stage" }), /TEST_STAGE_PATH_REFUSED/);
