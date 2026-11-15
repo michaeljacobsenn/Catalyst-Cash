@@ -843,6 +843,7 @@ it("C214 rollback and crashed pointer recovery preserve pending341 report, notif
     (_all, start, _quote, relative) => start + JSON.stringify(new URL(relative, originalURL).href))
     .replaceAll("fileURLToPath(import.meta.url)", JSON.stringify(fileURLToPath(originalURL)))
     .replaceAll("await verifyExecutableSelection(", "await testStageBoundary(")
+    .replaceAll("await verifySelectedStage(", "await testStageBoundary(")
     .replaceAll("await authorization(", "await testAuthorityBoundary(");
   const floorImport = "const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);";
   expect(copied.split(floorImport)).toHaveLength(3);

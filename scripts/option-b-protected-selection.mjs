@@ -281,6 +281,12 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
   return verifyExecutableSelection(output);
 }
 export async function verifyExecutableSelection(directory) {
+  return verifySelectionStage(directory, null);
+}
+async function verifySelectedStage(directory, authorityFile, restoreOnly = false) {
+  return verifySelectionStage(directory, { authorityFile, restoreOnly });
+}
+async function verifySelectionStage(directory, continuation) {
   directory = rootPath(directory);
   const doc = JSON.parse(readRegular(path.join(directory, 'selection.json'))), { selectionHash, ...body } = doc;
   if (hash(Buffer.from(json(body))) !== selectionHash || body.type !== 'inactive-executable-bounded-selection'
@@ -315,8 +321,11 @@ export async function verifyExecutableSelection(directory) {
   if (productionPackage) {
     requireReconciledOperationalPreparation(manifest);
     if (current341AdmissionBuilder(manifest.preparationQualification?.builder)) {
-      const { validateCurrent341AdmissionPreparation } = await import('./option-b-current-inventory-operational.mjs');
-      inactiveAdmission = await validateCurrent341AdmissionPreparation({ bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot });
+      const admission = await import('./option-b-current-inventory-operational.mjs');
+      const input = { bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot };
+      inactiveAdmission = continuation && manifest.preparationQualification.builder === admission.CURRENT341_C265_ADMISSION_BUILDER
+        ? await admission.validateCurrent341AdmissionContinuation({ ...input, ...continuation })
+        : await admission.validateCurrent341AdmissionPreparation(input);
     } else {
       const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
       await validateSuccessorPilotManifest(manifest);
@@ -385,6 +394,15 @@ async function authorization(root, stage, file, { restoreOnly = false, authority
   }
   return { bytes, a, needsGenesis };
 }
+/** Read-only signed package verification for a preserved outbox, including after pointer rollback. */
+export async function verifyRetainedExecutableSelection(directory) {
+  if (arguments.length !== 1) fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+  const identities = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities');
+  const authorityFile = path.join(identities, 'bounded-pilot-authorization.json');
+  const stage = await verifySelectedStage(directory, authorityFile, true);
+  await authorization(path.join(identities, 'bounded-selection'), stage, authorityFile, { restoreOnly: true });
+  return stage;
+}
 // Read-only structural observation; signatures, floor, custody and execution remain separate gates.
 export function readExecutableSelectionContext(root) {
   return readSelectionContext(root, null);
@@ -430,7 +448,8 @@ async function readSelectionContext(root, testBinding) {
   } else if (authority.mode !== 'SUPERVISED' || root !== path.join(fixed, 'bounded-selection')
     || current.authorityFile !== path.join(fixed, 'bounded-pilot-authorization.json')) fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
   if (hash(capturedAuthority.bytes) !== current.authorityHash || capturedAuthority.bytes.toString('base64') !== current.authorityBase64) fail('AUTHORITY_CHANGED');
-  const stage = await verifyExecutableSelection(current.stageDirectory);
+  const stage = testBinding ? await verifyExecutableSelection(current.stageDirectory)
+    : await verifySelectedStage(current.stageDirectory, current.authorityFile);
   if (stage.selectionHash !== current.selectionHash || authority.selectionHash !== stage.selectionHash
     || authority.manifestDigest !== stage.manifestDigest || authority.runtimeRootHash !== stage.candidate.rootHash
     || authority.appSnapshotCommit !== stage.app.applicationSnapshotCommit) fail('SELECTION_CHANGED');
@@ -503,7 +522,7 @@ export async function cutoverExecutableSelection({ root, stageDirectory, authori
 export async function rollbackExecutableSelection({ root, authorityFile }) {
   root = rootPath(root); const held = lock(root);
   try {
-    const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+    const current = JSON.parse(pointer(root)), stage = await verifySelectedStage(current.stageDirectory, current.authorityFile, true);
     const authorityBytes = Buffer.from(current.authorityBase64 || '', 'base64');
     if (path.resolve(authorityFile) !== current.authorityFile
       || hash(authorityBytes) !== current.authorityHash) fail('ROLLBACK_AUTHORITY_MISMATCH');
@@ -535,7 +554,7 @@ export async function recoverExecutableSelection({ root, authorityFile, ownerTok
     fs.rmSync(directory, { recursive: true }); sync(root);
     return { state: 'RECOVERED_PREPARATION', ledgerRestored: false };
   }
-  const intent = JSON.parse(readRegular(transactionFile)), stage = await verifyExecutableSelection(intent.stageDirectory);
+  const intent = JSON.parse(readRegular(transactionFile)), stage = await verifySelectedStage(intent.stageDirectory, intent.authorityFile, true);
   const authorityBytes = Buffer.from(intent.authorityBase64 || '', 'base64');
   if (path.resolve(authorityFile) !== path.resolve(intent.authorityFile)
     || hash(authorityBytes) !== intent.authorityHash) fail('RECOVERY_AUTHORITY_MISMATCH');
@@ -557,12 +576,17 @@ export async function recoverExecutableSelection({ root, authorityFile, ownerTok
 async function productionScopedRun(root, stage, a, bytes, { claimNew, observedOwner=null }) {
   const bridge = await import(pathToFileURL(path.join(REPOSITORY, 'scripts/freshness-maintenance-bridge.mjs')).href);
   return bridge.productionScopedRunBridge({ root, stage: stage.directory, authority: a, authorityBytes: bytes, claimNew,
-    executeSelection: (selectedRoot,options)=>supervisedExecutableSelection(selectedRoot,{...options,observedOwner}), verifySelection: verifyExecutableSelection });
+    executeSelection: (selectedRoot,options)=>supervisedExecutableSelection(selectedRoot,{...options,observedOwner}), verifySelection: async directory => {
+      if (stage.directory !== directory) fail('SELECTION_CHANGED');
+      const current = JSON.parse(pointer(root));
+      if (current.stageDirectory !== directory || current.authorityHash !== hash(bytes)) fail('SELECTION_CHANGED');
+      return verifySelectedStage(directory, current.authorityFile, true);
+    } });
 }
 export async function reconcileExecutableSelection(root) {
   root = rootPath(root);
   if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
-  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  const current = JSON.parse(pointer(root)), stage = await verifySelectedStage(current.stageDirectory, current.authorityFile, true);
   requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
   const { bytes, a } = await authorization(root, stage, current.authorityFile, { restoreOnly: true });
   if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
@@ -572,7 +596,7 @@ export async function reconcileExecutableSelection(root) {
 export async function supervisedExecutableSelection(root, { claim = null, authorityHash = null, observedOwner = null } = {}) {
   root = rootPath(root);
   if (fs.existsSync(path.join(root, '.selection.lock'))) fail('PARTIAL_CUTOVER');
-  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);
+  const current = JSON.parse(pointer(root)), stage = await verifySelectedStage(current.stageDirectory, current.authorityFile);
   requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
   const { bytes, a } = await authorization(root, stage, current.authorityFile);
   if (hash(bytes) !== current.authorityHash || stage.selectionHash !== current.selectionHash) fail('SELECTION_CHANGED');
