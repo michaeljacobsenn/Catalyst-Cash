@@ -208,7 +208,7 @@ test("signed selected341 readback survives a settled finite START and rollback p
       globalConsumedStarts: 1367, pilotConsumedStarts: 0, groupConsumedStarts: [0, 0],
       futurePilotStarts: 20, futureGroupStarts: [10, 10], choiceARemainingStarts: 44, reserveStarts: 31,
       globalCeiling: 1514, capacity: A6_C265_FINITE_CAPACITY, acquisitionWindow: programme[0] };
-    const unsigned = { schemaVersion: 2, type: "governed-bounded-pilot-authorization", mode: "OFFLINE_QUALIFICATION",
+    const unsigned = { schemaVersion: 3, type: "governed-bounded-pilot-authorization", mode: "OFFLINE_QUALIFICATION",
       ...binding, supersedes: null, policyHash: "e".repeat(64), watcherTrustHash: "f".repeat(64),
       watcherPrincipalId: "test-C271-watcher", selectionAllowed: true, closedAggregates: true, revoked: false,
       ledgerPath: ledger, stateRoot, qualificationPublicKey: publicKey, allocation,
@@ -221,6 +221,9 @@ test("signed selected341 readback survives a settled finite START and rollback p
         CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: path.join(root, "unused-transport-trust"),
         CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: "f".repeat(64) },
       offlineTransport: { body: "TEST only", log: path.join(root, "unused-transport-log") } };
+    const { signTestStandingPolicy } = await import("./test-helpers/a6-standing-test-signer.mjs");
+    unsigned.standingPolicy = await signTestStandingPolicy(unsigned, { now: new Date(validFrom),
+      windowStart: validFrom, windowEnd: validUntil });
     const signed = await signCatalogEnvelope(unsigned, { keyId: "test-C271-signer", privateKeyPkcs8: privateKey });
     const authorityFile = path.join(root, "authority.json"), authorityBytes = Buffer.from(JSON.stringify(signed));
     fs.writeFileSync(authorityFile, authorityBytes, { flag: "wx", mode: 0o600 });
@@ -258,6 +261,12 @@ test("signed selected341 readback survives a settled finite START and rollback p
     // passes source freshness and the short authority and role validity windows.
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 6 * 86400000 });
     await assert.rejects(readExecutableSelectionContext(selectionRoot), /authority time invalid/);
+    const badStanding = structuredClone(unsigned);
+    const signature = badStanding.standingPolicy.reviewerAuthorization.signatureBase64;
+    badStanding.standingPolicy.reviewerAuthorization.signatureBase64 = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
+    await replaceAuthority(badStanding);
+    await assert.rejects(rollbackExecutableSelection({ root: selectionRoot, authorityFile }), /a6_standing_role_signature_invalid/);
+    fs.writeFileSync(authorityFile, authorityBytes); fs.writeFileSync(pointerFile, pointerBytes);
     const rolledBack = await rollbackExecutableSelection({ root: selectionRoot, authorityFile });
     assert.equal(rolledBack.state, "ROLLED_BACK");
     assert.deepEqual(fs.readFileSync(ledger), grownLedger);
@@ -267,6 +276,7 @@ test("signed selected341 readback survives a settled finite START and rollback p
     assert.deepEqual(fs.readFileSync(actualJournalPath), actualJournal);
     console.log("C271_SELECTED_CONTINUATION_TEST " + JSON.stringify({ actualStarts: 1367, disposableStarts: 1368,
       programmeSourceOutcomeDurable: true, signatureVerified: true, selectedReadback: true, retainedLockRefused: true,
-      restoreOnlySucceeded: true, sourceAndAuthorityExpiredForTest: true,
+      restoreOnlySucceeded: true, sourceAndAuthorityExpiredForTest: true, schema3StandingPolicyExpired: true,
+      expiredStandingTamperRefused: true,
       forgedSignatureAndCounterAndPrefixRefused: true, noAccountingRollback: true, counted: false, productionAuthority: false }));
   });
