@@ -230,8 +230,34 @@ test("signed selected341 readback survives a settled finite START and rollback p
     const selected = await readExecutableSelectionContext(selectionRoot);
     assert.equal(selected.stage.selectionHash, stage.selectionHash);
     assert.equal(selected.executionAuthority, false);
+    const pointerFile = path.join(selectionRoot, "current.json"), pointerBytes = fs.readFileSync(pointerFile);
+    const replaceAuthority = async value => {
+      const replacement = await signCatalogEnvelope(value, { keyId: "test-C271-signer", privateKeyPkcs8: privateKey });
+      const content = Buffer.from(JSON.stringify(replacement));
+      fs.writeFileSync(authorityFile, content);
+      fs.writeFileSync(pointerFile, JSON.stringify({ ...JSON.parse(pointerBytes), authorityHash: sha(content),
+        authorityBase64: content.toString("base64") }));
+    };
+    await replaceAuthority({ ...unsigned, allocation: { ...allocation, ledgerPrefixSha256: "e".repeat(64) } });
+    await assert.rejects(readExecutableSelectionContext(selectionRoot), /prefix|allocation/i);
+    fs.writeFileSync(authorityFile, authorityBytes); fs.writeFileSync(pointerFile, pointerBytes);
+    const corrupted = Buffer.from(grownJournal); corrupted[100] ^= 1;
+    fs.writeFileSync(selectedJournal, corrupted);
+    await assert.rejects(readExecutableSelectionContext(selectionRoot), /ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/);
+    fs.writeFileSync(selectedJournal, grownJournal);
+    const forged = JSON.parse(authorityBytes); forged.signature.value = "A" + forged.signature.value.slice(1);
+    const forgedBytes = Buffer.from(JSON.stringify(forged));
+    fs.writeFileSync(authorityFile, forgedBytes);
+    fs.writeFileSync(pointerFile, JSON.stringify({ ...JSON.parse(pointerBytes), authorityHash: sha(forgedBytes),
+      authorityBase64: forgedBytes.toString("base64") }));
+    await assert.rejects(readExecutableSelectionContext(selectionRoot), /signature invalid/);
+    fs.writeFileSync(authorityFile, authorityBytes); fs.writeFileSync(pointerFile, pointerBytes);
     fs.mkdirSync(ledger + ".lock", { mode: 0o700 });
     await assert.rejects(readExecutableSelectionContext(selectionRoot), /ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/);
+    // The original restore-only verifier retains its scope after this TEST clock
+    // passes source freshness and the short authority and role validity windows.
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 6 * 86400000 });
+    await assert.rejects(readExecutableSelectionContext(selectionRoot), /authority time invalid/);
     const rolledBack = await rollbackExecutableSelection({ root: selectionRoot, authorityFile });
     assert.equal(rolledBack.state, "ROLLED_BACK");
     assert.deepEqual(fs.readFileSync(ledger), grownLedger);
@@ -241,5 +267,6 @@ test("signed selected341 readback survives a settled finite START and rollback p
     assert.deepEqual(fs.readFileSync(actualJournalPath), actualJournal);
     console.log("C271_SELECTED_CONTINUATION_TEST " + JSON.stringify({ actualStarts: 1367, disposableStarts: 1368,
       programmeSourceOutcomeDurable: true, signatureVerified: true, selectedReadback: true, retainedLockRefused: true,
-      restoreOnlySucceeded: true, noAccountingRollback: true, counted: false, productionAuthority: false }));
+      restoreOnlySucceeded: true, sourceAndAuthorityExpiredForTest: true,
+      forgedSignatureAndCounterAndPrefixRefused: true, noAccountingRollback: true, counted: false, productionAuthority: false }));
   });
