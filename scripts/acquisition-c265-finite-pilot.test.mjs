@@ -5,6 +5,7 @@ import fs from "node:fs";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +23,10 @@ import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } fr
 import { assertFiniteAccountingObservation, assertFiniteJournalContinuation, finiteProgrammeMatchesAllocation } from "./freshness-pilot-protected-context.mjs";
 import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFiniteStart, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { createProspectiveRegistrationCaptureUnder, createProspectiveRegistrationCapture,
-  createProspectiveFullCapture, createProspectiveScopedCapture } from "./acquisition-grant-ledger.mjs";
+  createProspectiveFullCapture, createProspectiveFullCaptureUnder, createProspectiveScopedCapture } from "./acquisition-grant-ledger.mjs";
+import { createDisposableNativeRewards, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
+import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
+import { layGovernedRegistrationBase } from "./test-helpers/governed-pilot-release.mjs";
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
@@ -124,8 +128,9 @@ describe("the original FULL parent reconciles its finite ledger suffix", () => {
       expect(check(suffix, changes).starts).toThrow("K1_FULL_START_SUFFIX_REFUSED");
     });
 });
-const issuerBody = Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixtures/retained-evidence/paypal-cashback-diagnostic-v2-round-1-5.json", import.meta.url))).captures[0].bodyBase64, "base64");
-let root, historical, records, baseline, journalBytes, ledger, journal, time, seen, status;
+const retainedPage = name => Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixtures/retained-evidence/" + name, import.meta.url))).captures[0].bodyBase64, "base64");
+const issuerBody = retainedPage("paypal-cashback-diagnostic-v2-round-1-5.json");
+let root, historical, records, baseline, journalBytes, ledger, journal, time, seen, status, bodyForHost;
 const enabled = process.env.C267_FINITE_TEST_SOURCE === "1";
 describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suffix", () => {
   beforeEach(() => {
@@ -140,13 +145,13 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
     fs.writeFileSync(ledger, baseline, { mode: 0o600 }); fs.writeFileSync(journal, journalBytes, { mode: 0o600 });
     for (const suffix of [".max-location-private.json", ".alltrails-get-location-private.json", ".barkbox-location-private.json", ".wix-terminal-location-private.json"])
       if (fs.existsSync(actualJournal + suffix)) fs.writeFileSync(journal + suffix, fs.readFileSync(actualJournal + suffix), { mode: 0o600 });
-    time = Date.parse(records[11].effectiveFrom) + 60000; seen = []; status = 200;
+    time = Date.parse(records[11].effectiveFrom) + 60000; seen = []; status = 200; bodyForHost = () => issuerBody;
     vi.spyOn(dns.promises, "lookup").mockImplementation(async hostname => { seen.push({ hostname, starts: fs.readFileSync(ledger, "utf8").trimEnd().split("\n").length }); return [{ address: "8.8.8.8", family: 4 }]; });
-    vi.spyOn(https, "request").mockImplementation((_options, callback) => {
+    vi.spyOn(https, "request").mockImplementation((options, callback) => {
       const request = new EventEmitter(); request.destroy = error => queueMicrotask(() => request.emit("error", error));
       request.end = () => queueMicrotask(() => { const response = new PassThrough(); response.statusCode = status;
         response.headers = { "content-type": "text/html" }; response.setTimeout = () => {}; callback(response);
-        queueMicrotask(() => response.end(issuerBody)); });
+        queueMicrotask(() => response.end(bodyForHost(options.hostname))); });
       return request;
     });
   });
@@ -224,6 +229,60 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
       clock: () => time, wait: async ms => { time += ms; } });
     await capture.run(); expect(seen[0].starts).toBe(1368);
     expect(inspectC265FinitePilotAccounting(records, fs.readFileSync(ledger), journal)).toMatchObject({ programmeStarts: 1, pending: false, unsettledClaims: 0 });
+  });
+  it("one original FULL source writes a schema-15 START and settles its native body receipt", { timeout: 60000 }, async () => {
+    const ids = ["rewards-card:paypal-cashback-mastercard", "rewards-card:onepay-cashrewards-world-mastercard"];
+    const urls = [target("registrationPayPal").initialUrl, target("registrationOnePay").initialUrl];
+    const registered = [issuerBody, retainedPage("onepay-cashrewards-diagnostic-v2-round-1-3.json")];
+    const observed = [retainedPage("paypal-cashback-diagnostic-v2-round-2-5.json"), retainedPage("onepay-cashrewards-diagnostic-v2-round-2-3.json")];
+    const map = values => Object.fromEntries(ids.map((id, index) => [id, values[index]]));
+    const now = new Date(Date.now() - 15000).toISOString();
+    const pins = JSON.parse(fs.readFileSync(new URL("./runtime-patches/full-window-run.pins.json", import.meta.url)));
+    const native = await createDisposableNativeRewards({ now, selected: ids, sourceOverrides: map(urls), registrationPages: map(registered),
+      realPages: map(observed), parent: root, watcherRuntimePackageRootHash: pins.outputRootHash, testReplayVerifier: false,
+      planFactory: ({ hashJson }) => buildCurrentPilotTestPlan({ generatedAt: now, hashJson }),
+      proofSpecRecords: JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json")).records });
+    let prepared;
+    try {
+      const base = await layGovernedRegistrationBase(native, { snapshot: "a".repeat(40), now });
+      const candidate = await native.native("lib/candidate-capture.mjs");
+      bodyForHost = host => registered[urls.findIndex(url => new URL(url).hostname === host)];
+      await prepareDisposableNativeRegistry(native, now, { registrationIngress: ({ source, sourceUrl, registrationPolicyHash }) => {
+        const release = base.governance.readGovernedReleaseBundle({ bundleRoot: base.release.bundle,
+          bindingReceiptPath: base.release.binding, expectedAppCommit: "a".repeat(40), maxBundleAgeMs: 600000, trustedNow: new Date() });
+        base.governance.registerGovernedRelease(native.ledger, release);
+        return candidate.captureCandidateSource(native.ledger, source, { role: sourceUrl.role, url: sourceUrl.url,
+          registrationPolicyHash, requestScheduler: async (_host, operation) => operation() });
+      } });
+      bodyForHost = host => observed[urls.findIndex(url => new URL(url).hostname === host)];
+      seen.length = 0;
+      prepared = await createProspectiveFullCaptureUnder({ root, records, initialUrl: urls[0],
+        nativeRuntimeRoot: native.runtimeRoot, clock: () => time, wait: async ms => { time += ms; } });
+      const attempt = native.ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: native.sources.map(source => source.sourceId) });
+      const publisher = new native.control.AttemptPublisher(path.join(native.stateRoot, "artifacts"), native.ledger);
+      publisher.begin(attempt.attemptId);
+      const load = name => import(pathToFileURL(path.join(prepared.runtimeRoot, name)).href);
+      const { createRequestAdmissionControl } = await load("lib/request-admission.mjs");
+      const { createHostRequestScheduler } = await load("lib/secure-transport.mjs");
+      const admission = createRequestAdmissionControl(path.join(native.stateRoot, "artifacts", "inflight", attempt.attemptId),
+        { kind: "FULL", requestLimit: 4 });
+      const selected = native.sources[0];
+      const result = await admission.source(selected.sourceId, () => prepared.observeSource(native.ledger, attempt.attemptId,
+        attempt.registryHash, selected, createHostRequestScheduler(), null, native.transport.context));
+      expect(seen).toEqual([{ hostname: new URL(selected.urls[0].url).hostname, starts: 1368 }]);
+      const events = fs.readFileSync(journal).subarray(journalBytes.length).toString().trimEnd().split("\n").map(JSON.parse);
+      expect(events.map(event => event.type)).toEqual(["ANCHOR_CLAIM", "REQUEST", "HEADERS", "RESPONSE_BODY", "ANCHOR_OUTCOME"]);
+      expect(events[1].record.acquisition).toMatchObject({ windowId: records[11].windowId, phase: "anchor", ordinal: 1 });
+      expect(events.at(-1)).toMatchObject({ runAttemptId: attempt.attemptId, sourceId: selected.sourceId, error: null,
+        documents: result.provenanceDocuments.map(doc => ({ phase: doc.phase, bodySha256: doc.rawContentHash,
+          byteLength: doc.rawByteLength, receiptSha256: doc.receiptCanonicalHash })) });
+      expect(events.at(-1).documents).toHaveLength(1);
+      expect(inspectC265FinitePilotAccounting(records, fs.readFileSync(ledger), journal)).toMatchObject({
+        programmeStarts: 1, pending: false, unsettledClaims: 0 });
+    } finally {
+      prepared?.close();
+      native.cleanup();
+    }
   });
   it("pending finite START stays charged and prevents rollover admission before DNS", async () => {
     const row = start(records[11]), meta = row.acquisition;
