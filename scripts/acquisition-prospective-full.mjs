@@ -218,7 +218,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "56cd644d3dc4d30936d2b12c343191816fc34b6a9a77a08cd70878e107e174d7";
+const SELF_SHA256 = "756b98cdb7ab653dd6aa901feb97a898d3dd31f135d14b6f6be1ee9eca3e28fd";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -277,6 +277,9 @@ export async function createRecordedFullCapture(services, input) {
     || descriptor.runtime.root !== request.runtimeRoot || descriptor.runtime.rootHash !== request.runtimeRootHash
     || descriptor.stateRoot !== request.stateRoot || config.stateRoot !== request.stateRoot || config.ledgerPath !== request.ledgerPath
     || config.appSnapshotCommit !== authority.appSnapshotCommit || descriptor.appSnapshotCommit !== authority.appSnapshotCommit
+    || authority.releaseBinding !== descriptor.governedRelease.binding || authority.releaseBundle !== descriptor.governedRelease.bundle
+    || hashJsonValue(authority.watcherEnvironment) !== hashJsonValue(descriptor.watcherEnvironment)
+    || Object.entries(authority.watcherEnvironment).some(([name, value]) => process.env[name] !== value)
     || selection.mode !== "SUPERVISED" || authority.schemaVersion !== 3 || authority.allocation?.schemaVersion !== 6
     || authority.allocation.acquisitionWindow?.schemaVersion !== 15
     || authority.scope !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
@@ -304,6 +307,7 @@ export async function createRecordedFullCapture(services, input) {
   if (request.ledgerPath !== APPROVED_ACQUISITION_LEDGER) refuse("fixed cumulative ledger required");
   const { resolveRecordedProspectiveWindow } = await import("./acquisition-prospective-window.mjs");
   const { assertC265FiniteAllocationPrefix } = await import("./acquisition-prospective-integration.mjs");
+  const { finiteProgrammeMatchesAllocation } = await import("./freshness-pilot-protected-context.mjs");
   const { verifyA6RuntimeRevocationFloor, withA6ActiveAuthority } = await load("a6-authority-revocation-floor.mjs");
   const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
   const packaged = await readK1ProductionFullPackage(request.runtimeRoot);
@@ -350,12 +354,20 @@ export async function createRecordedFullCapture(services, input) {
     now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
     qualification: false, finite: true, checkIdentity: verify,
     verifyBinding(window) {
-      if (window.schemaVersion !== 15) refuse("current finite source window required");
+      if (!finiteProgrammeMatchesAllocation({ status: "RECORDED_WINDOW_BOUND_METADATA", window,
+        windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS }, authority.allocation))
+        refuse("signed and recorded finite programmes differ");
       assertC265FiniteAllocationPrefix(authority.allocation,
         { window, windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS }, original(request.ledgerPath));
     },
   };
   verify();
+  const initial = resolveRecordedProspectiveWindow(original(request.ledgerPath), {
+    ledgerPath: request.ledgerPath, now: new Date(),
+  });
+  if (!finiteProgrammeMatchesAllocation(initial, authority.allocation))
+    refuse("current recorded finite programme required");
+  configuration.verifyBinding(initial.window);
   if (services.readAcquisitionLedger(request.ledgerPath).starts !== request.openingStarts) refuse("original opening count changed");
   return installNativeFullCapture(guardedServices, { root: request.stateRoot, configuration,
     staged: { runtime: request.runtimeRoot, verify }, nativeVerify, CatalogLedger, hashJson,
