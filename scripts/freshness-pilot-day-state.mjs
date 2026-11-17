@@ -834,7 +834,7 @@ async function revalidateProductionFullPause(probe, ledger, files, frame) {
   const recordedWindow = probe.launchObservation.observation.stableBindings.window;
   const starts = assertK1OriginalFiniteFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger,
     attemptId: frame.attemptId, startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt,
-    expectedHosts: owner.config.expectedHosts, expectedSources: probe.sourceUrls, recordedWindow });
+    expectedHosts: prepared.ownedContext.metering.expectedHosts, expectedSources: probe.sourceUrls, recordedWindow });
   const observed = inspectOriginalFullHttpsInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace,
     attemptId: frame.attemptId, stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix,
     terminal: false, starts, bindings: probe.sourceUrls });
