@@ -15,6 +15,7 @@ import {currentPilotTestCohort} from "./test-helpers/current-pilot-test-cohort.m
 import {buildCatalogRecordWatchPlan} from "./catalog-record-watch-plan.mjs";
 import {buildPilotBootstrapRecordRelease} from "./freshness-pilot-bootstrap.mjs";
 import {writePilotScopedRecordRelease} from "./freshness-pilot-record-release.mjs";
+import {prepareScopedPilotStateRoot} from "./freshness-pilot-state-root.mjs";
 import {CURRENT_REWARDS_RECORD_INVENTORY} from "../shared/rewardsRecordInventoryContracts.js";
 import {sha256Canonical} from "./catalog-maintenance-adapter-contracts.mjs";
 import {finitePilotWindowsForTest} from "./test-helpers/finite-pilot-window-fixture.mjs";
@@ -94,16 +95,25 @@ async function fixture(){
       return candidate.captureCandidateSource(native.ledger,source,{role:sourceUrl.role,url:sourceUrl.url,registrationPolicyHash,
         requestScheduler:async(_host,operation)=>operation()});
     }});
-    // Proposal application changes the source registry on the final iteration as well.
-    // Bind the governed review policies to that registry before the independent registrar opens it.
-    base.governance.registerGovernedRelease(native.ledger,governedRelease);
-    for(const surface of bootstrap.plan.surfaceSummaries) assert.ok(native.ledger.surfaceReviewPolicy(surface.surfaceId));
-  }finally{restore();native.ledger.close();}
-  const bootstrapDirectory=writePilotScopedRecordRelease(path.join(root,"bootstrap-record-release"),bootstrap.release);
-  const registration=spawnSync(process.execPath,[path.join(packaged.runtimeRoot,"tools/sync-record-release.mjs"),"--release",bootstrapDirectory,
-    "--expected-app-commit",snapshot,"--max-age-seconds","600"],{cwd:packaged.runtimeRoot,env:fixtureRuntimeEnvironment(native),encoding:"utf8",timeout:30000});
-  fs.writeFileSync(path.join(root,"bootstrap-intake.log"),registration.stdout+"\n"+registration.stderr,{mode:0o600});
-  assert.equal(registration.status,0,registration.stderr);
+  }finally{restore();}
+  try{
+    const bootstrapDirectory=writePilotScopedRecordRelease(path.join(root,"bootstrap-record-release"),bootstrap.release);
+    const runtimeRoot=packaged.runtimeRoot;
+    const packagedModule=name=>import(pathToFileURL(path.join(runtimeRoot,"lib",name)).href);
+    const invoke=args=>{
+      const result=spawnSync(process.execPath,args,{cwd:runtimeRoot,env:fixtureRuntimeEnvironment(native),encoding:"utf8",timeout:30000});
+      fs.appendFileSync(path.join(root,"bootstrap-intake.log"),result.stdout+"\n"+result.stderr,{mode:0o600});
+      return result;
+    };
+    const sources=native.ledger.db.prepare("SELECT registry_json FROM sources WHERE active=1 ORDER BY source_id").all()
+      .map(row=>JSON.parse(row.registry_json));
+    await prepareScopedPilotStateRoot({stateRoot:native.stateRoot,runtimeRoot,ledger:native.ledger,invoke,
+      governance:await packagedModule("governed-release.mjs"),recordControl:await packagedModule("record-control.mjs"),
+      boundedCampaign:await packagedModule("bounded-campaign.mjs"),pilotCohort:await packagedModule("pilot-cohort-manifest.mjs"),
+      boundedPilot:pilot,releaseBundle:base.release.bundle,releaseBinding:base.release.binding,recordReleaseDirectory:bootstrapDirectory,
+      appSnapshotCommit:snapshot,fullCustody:path.join(root,"unused-full-custody"),sources,now:new Date(),
+      maxBundleAgeSeconds:600,maxRecordReleaseAgeSeconds:600});
+  }finally{native.ledger.close();}
   assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
   const proofs=path.join(native.stateRoot,"pilot-anchor-renewal","capture-proofs");fs.mkdirSync(proofs,{recursive:true,mode:0o700});
   const proofPath=path.join(proofs,"accounting-proof-"+crypto.randomBytes(8).toString("hex")+".json");
