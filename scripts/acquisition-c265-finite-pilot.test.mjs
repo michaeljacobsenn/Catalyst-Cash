@@ -8,6 +8,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
+import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { A6_C265_FINITE_SOURCE as source, A6_C265_FINITE_CAPACITY as capacity,
   A6_C265_FINITE_CAPACITY_SHA256, A6_C265_FINITE_PILOT_DECISION,
@@ -266,20 +267,50 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
       } });
       bodyForHost = host => observed[urls.findIndex(url => new URL(url).hostname === host)];
       seen.length = 0;
-      prepared = await createProspectiveFullCaptureUnder({ root, records, initialUrl: urls[0],
-        nativeRuntimeRoot: native.runtimeRoot, packagedRuntime, clock: () => time, wait: async ms => { time += ms; } });
-      expect(prepared.runtimeRootHash).toBe(producerHash);
       const attempt = native.ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: native.sources.map(source => source.sourceId) });
       const publisher = new native.control.AttemptPublisher(path.join(native.stateRoot, "artifacts"), native.ledger);
       publisher.begin(attempt.attemptId);
-      const load = name => import(pathToFileURL(path.join(prepared.runtimeRoot, name)).href);
-      const { createRequestAdmissionControl } = await load("lib/request-admission.mjs");
-      const { createHostRequestScheduler } = await load("lib/secure-transport.mjs");
-      const admission = createRequestAdmissionControl(path.join(native.stateRoot, "artifacts", "inflight", attempt.attemptId),
-        { kind: "FULL", requestLimit: 4 });
       const selected = native.sources[0];
-      const result = await admission.source(selected.sourceId, () => prepared.observeSource(native.ledger, attempt.attemptId,
-        attempt.registryHash, selected, createHostRequestScheduler(), null, native.transport.context));
+      const namespace = path.join(native.stateRoot, "artifacts", "inflight", attempt.attemptId);
+      let result;
+      if (packagedRuntime !== undefined) {
+        const profile = path.join(root, "full-window-TEST-profile.json"), descriptor = path.join(root, "child.json");
+        const proof = path.join(root, "child-accounting-proof.json");
+        const { signingCredential, trustStore } = native.transport.context;
+        fs.writeFileSync(profile, JSON.stringify({ root, records, packagedRuntime, nativeRuntimeRoot: native.runtimeRoot,
+          at: new Date(time).toISOString() }), { flag: "wx", mode: 0o600 });
+        fs.writeFileSync(descriptor, JSON.stringify({ nativeRoot: native.runtimeRoot, runtimeRoot: packagedRuntime,
+          producerRoot: producerHash, stateRoot: native.stateRoot, ledgerPath: ledger, namespace, attemptId: attempt.attemptId,
+          registryHash: attempt.registryHash, sourceIds: [selected.sourceId],
+          ledgerOptions: { officialHostTrustPolicy: native.trust.trustPolicy, ...native.transport.ledgerOptions },
+          environment: { CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: trustStore.trustStorePath,
+            CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: trustStore.canonicalHash,
+            CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: signingCredential.signingKeyPath } }), { flag: "wx", mode: 0o600 });
+        const helper = new URL("./test-helpers/prospective-full-child.mjs", import.meta.url);
+        const child = spawnSync(process.execPath, ["--import", helper.href, "--import",
+          new URL("./freshness-anchor-accounting-preload.mjs", import.meta.url).href, "--input-type=module", "--eval",
+          'import { runChild } from ' + JSON.stringify(helper.href) + '; await runChild();'], { encoding: "utf8", timeout: 40000,
+          env: { PATH: process.env.PATH, TMPDIR: path.dirname(root), CC_PROSPECTIVE_FULL_TEST_PROFILE: profile, C103_FULL_CHILD_DESCRIPTOR: descriptor,
+            CC_ACQUISITION_LEDGER: ledger, CATALYST_ANCHOR_ACCOUNTING_PROOF: proof, CATALYST_ANCHOR_MAXIMUM_STARTS: "4",
+            CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(packagedRuntime, "lib/acquisition-grant-ledger.mjs") } });
+        expect(child.status, child.stderr.slice(-3000)).toBe(0);
+        const summary = JSON.parse(child.stdout.split("\n").find(line => line.startsWith("C103_CHILD_FULL ")).slice("C103_CHILD_FULL ".length));
+        expect(summary.requests.map(row => [row.type, row.starts])).toEqual([["DNS", 1368], ["HTTPS", 1368]]);
+        expect(summary.scheduler.requests).toBe(1);
+        expect(JSON.parse(fs.readFileSync(proof))).toMatchObject({ prospectiveFullTest: true, openingStarts: 1367, producerRoot: producerHash });
+        seen = summary.requests.filter(row => row.type === "DNS").map(({ hostname, starts }) => ({ hostname, starts }));
+        [result] = summary.results;
+      } else {
+        prepared = await createProspectiveFullCaptureUnder({ root, records, initialUrl: urls[0],
+          nativeRuntimeRoot: native.runtimeRoot, clock: () => time, wait: async ms => { time += ms; } });
+        expect(prepared.runtimeRootHash).toBe(producerHash);
+        const load = name => import(pathToFileURL(path.join(prepared.runtimeRoot, name)).href);
+        const { createRequestAdmissionControl } = await load("lib/request-admission.mjs");
+        const { createHostRequestScheduler } = await load("lib/secure-transport.mjs");
+        const admission = createRequestAdmissionControl(namespace, { kind: "FULL", requestLimit: 4 });
+        result = await admission.source(selected.sourceId, () => prepared.observeSource(native.ledger, attempt.attemptId,
+          attempt.registryHash, selected, createHostRequestScheduler(), null, native.transport.context));
+      }
       expect(seen).toEqual([{ hostname: new URL(selected.urls[0].url).hostname, starts: 1368 }]);
       const events = fs.readFileSync(journal).subarray(journalBytes.length).toString().trimEnd().split("\n").map(JSON.parse);
       expect(events.map(event => event.type)).toEqual(["ANCHOR_CLAIM", "REQUEST", "HEADERS", "RESPONSE_BODY", "ANCHOR_OUTCOME"]);

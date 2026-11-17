@@ -64,13 +64,20 @@ if (fullTestProfile) {
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.uid !== process.getuid()
     || (stat.mode & 0o077) || fs.realpathSync(fullTestProfile) !== fullTestProfile) refuse("FULL_TEST_PROFILE_REFUSED");
   const profile = JSON.parse(fs.readFileSync(fullTestProfile, "utf8"));
-  if (Object.keys(profile).sort().join() !== "at,nativeRuntimeRoot,record,root"
+  const packaged = Object.hasOwn(profile, "packagedRuntime");
+  const expectedFields = packaged ? "at,nativeRuntimeRoot,packagedRuntime,records,root" : "at,nativeRuntimeRoot,record,root";
+  if (Object.keys(profile).sort().join() !== expectedFields
     || fullTestProfile !== path.join(profile.root, "full-window-TEST-profile.json")
     || process.env.CC_ACQUISITION_LEDGER !== path.join(profile.root, "TEST-acquisition-ledger.jsonl")
+    || (packaged && (fullProbe !== null || profile.packagedRuntime !== path.join(profile.root, "production-package", "runtime")
+      || proofPath !== path.join(profile.root, "child-accounting-proof.json")
+      || process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE !== path.join(profile.packagedRuntime, "lib/acquisition-grant-ledger.mjs")
+      || !Array.isArray(profile.records) || profile.records.at(-1)?.schemaVersion !== 15))
     || process.env[MAXIMUM_STARTS_VARIABLE] !== "4" || !isMainThread) refuse("FULL_TEST_PROFILE_REFUSED");
   let time = Date.parse(profile.at);
   if (!Number.isSafeInteger(time) || new Date(time).toISOString() !== profile.at) refuse("FULL_TEST_CLOCK_REFUSED");
-  const installation = await createProspectiveFullCaptureUnder({ root: profile.root, record: profile.record,
+  const installation = await createProspectiveFullCaptureUnder({ root: profile.root,
+    ...(packaged ? { records: profile.records, packagedRuntime: profile.packagedRuntime } : { record: profile.record }),
     initialUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
     nativeRuntimeRoot: profile.nativeRuntimeRoot, clock: () => time, wait: async ms => { time += ms; } });
   writeAccountingProof(proofPath, { ledgerPath: process.env.CC_ACQUISITION_LEDGER,
