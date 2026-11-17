@@ -96,7 +96,7 @@ describe("the scheduled notification path binds before it delivers", () => {
     const fetch = stubFetch([{ body: { id: "provider-1" } }]);
     const result = await run(wake(), fetch, binding);
 
-    expect(binding.verifySelection).toHaveBeenCalledWith(root);
+    expect(binding.verifySelection).toHaveBeenCalledWith(root, "wake");
     expect(binding.verifyTuple).toHaveBeenCalledOnce();
     expect(result.binding).toEqual({ digest: TUPLE.digest });
     expect(result).toMatchObject({ mode: "PRODUCTION_NOTIFICATION", authority: "NONE", enabled: false, operationalCredit: "NONE" });

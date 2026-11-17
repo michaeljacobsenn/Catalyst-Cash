@@ -214,6 +214,37 @@ function validateDiagnosticReceipt(file, item, window) {
     || receipt.status !== item.status || receipt.diagnosticPolicySha256 !== spec.hash
     || receipt.exclusion !== "PRIVATE_LOCAL_NO_GIT_NO_BACKUP_NO_CONSOLE") refuse("diagnostic receipt binding changed");
 }
+function allocationLedgerPrefix(allocation, bytes) {
+  let end = 0;
+  for (let index = 0; index < allocation.ledgerPrefixRecords; index++) {
+    const next = bytes.indexOf(10, end);
+    if (next < 0) refuse("allocation prefix missing");
+    end = next + 1;
+  }
+  return bytes.subarray(0, end);
+}
+
+function assertProspectiveAllocationPrefix(allocation, binding, prefix) {
+  const observed = inspectProspectiveWindowStartHistory(binding.window, prefix, APPROVED_ACQUISITION_LEDGER, binding.windows);
+  if (![5, 6].includes(allocation.schemaVersion) || allocation.ledgerPrefixSha256 !== digest(prefix)
+    || allocation.globalConsumedStarts !== prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse).filter(row => row.type === "START").length
+    || allocation.pilotConsumedStarts !== observed.cumulativeScopedStarts
+    || canonical(allocation.groupConsumedStarts) !== canonical(observed.cumulativeScopedGroups)
+    || (allocation.schemaVersion === 5 && (allocation.windowConsumedStarts !== observed.phaseStarts.scoped
+      || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups)))
+    || (allocation.schemaVersion === 6 && observed.windows.some(window =>
+      binding.windows.some(record => [2, 6, 9, 15].includes(record.schemaVersion) && record.windowId === window.windowId)
+      && window.phaseStarts.scoped !== 0)))
+    refuse("signed allocation prefix or consumed counters differ from observed history");
+}
+
+/** Read-only prefix fence shared with SCOPED charging. The caller verifies the signature and window chain. */
+export function assertC265FiniteAllocationPrefix(allocation, binding, bytes) {
+  if (allocation?.schemaVersion !== 6 || binding.window?.schemaVersion !== 15)
+    refuse("exact finite allocation and active window required");
+  assertProspectiveAllocationPrefix(allocation, binding, allocationLedgerPrefix(allocation, bytes));
+}
+
 function journalState(file, binding, rows) {
   const bytes = privateFile(file, true);
   const state = { claims: new Map(), targets: new Set(), requests: [], pending: null, stopped: false, lastAt: 0 };
@@ -762,29 +793,12 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
         || binding.reservation.programmeStarts >= (finite ? 20 : binding.window.programmeStarts)
         || (finite && history.cumulativeScopedGroups[target.groupIndex] >= 10)
         || committed.starts >= binding.window.globalCeiling - binding.window.reserveStarts) refuse("programme/group/reserve ceiling");
-      let end = 0;
-      for (let index = 0; index < scopedInput.allocation.ledgerPrefixRecords; index++) {
-        const next = bytes.indexOf(10, end);
-        if (next < 0) refuse("allocation prefix missing");
-        end = next + 1;
-      }
-      if (finite) {
-        const allocation = scopedInput.allocation, prefix = bytes.subarray(0, end);
-        const observed = inspectProspectiveWindowStartHistory(binding.window, prefix, APPROVED_ACQUISITION_LEDGER, binding.windows);
-        if (![5, 6].includes(allocation.schemaVersion) || allocation.globalConsumedStarts !== prefix.toString("utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.type === "START").length
-          || allocation.pilotConsumedStarts !== observed.cumulativeScopedStarts
-          || canonical(allocation.groupConsumedStarts) !== canonical(observed.cumulativeScopedGroups)
-          || (allocation.schemaVersion === 5 && (allocation.windowConsumedStarts !== observed.phaseStarts.scoped
-            || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups)))
-          || (allocation.schemaVersion === 6 && observed.windows.some(window =>
-            binding.windows.some(record => [2, 6, 9, 15].includes(record.schemaVersion) && record.windowId === window.windowId)
-              && window.phaseStarts.scoped !== 0)))
-          refuse("signed allocation consumed counters differ from observed history");
-      }
+      const prefix = allocationLedgerPrefix(scopedInput.allocation, bytes);
+      if (finite) assertProspectiveAllocationPrefix(scopedInput.allocation, binding, prefix);
       admitA6PilotStart(scopedInput.allocation, { globalStarts: committed.starts,
         pilotStarts: binding.reservation.programmeStarts, groupIndex: target.groupIndex,
         groupStarts: programme.filter(row => row.campaign === a6PilotScopeCampaign(binding.window.scope, target.groupIndex)).length,
-        ledgerPrefixSha256: digest(bytes.subarray(0, end)),
+        ledgerPrefixSha256: digest(prefix),
         ...(finite ? { windowId: binding.window.windowId, windowStarts: history.phaseStarts.scoped,
           windowGroupStarts: history.scopedGroups[target.groupIndex] } : {}) });
     }
@@ -1233,7 +1247,7 @@ export function inspectC265FinitePilotAccounting(records, ledgerBytes, journalPa
   return Object.freeze({ type: "c265-finite-pilot-accounting", sourceRecordSha256: A6_C265_FINITE_SOURCE.recordSha256,
     sourceStarts: 1367, sourceRequests: 483, programmeStarts: rows.length - 1367,
     scopedStarts: history.cumulativeScopedStarts, scopedGroups: history.cumulativeScopedGroups,
-    ledgerSha256: digest(ledgerBytes), journalSha256: digest(before),
+    ledgerSha256: digest(ledgerBytes), journalSha256: digest(before), lastEventAt: new Date(state.lastAt).toISOString(),
     pending: Boolean(state.pending), stopped: state.stopped,
     unsettledClaims: [...state.claims.values()].filter(claim => !claim.done || (claim.phase !== "integration" && !claim.outcome)).length,
     executionAuthority: false, approvalAuthenticated: false, signedProgrammeAuthorityVerified: false });

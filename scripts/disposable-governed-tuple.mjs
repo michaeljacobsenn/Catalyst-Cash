@@ -271,7 +271,7 @@ function specializeCurrent341TestStage(source, binding, scopedProfile) {
     replaceOne(supervised, "async function current341TestSupervisedBody(root, { claim = null, authorityHash = null, observedOwner = null } = {}) {");
     // Preserve the production body. Its manifest prerequisite becomes complete TEST reconstruction
     // only in this generated profile; the wrapper remains closed before any runtime child.
-    const gate = "  const current = JSON.parse(pointer(root)), stage = await verifyExecutableSelection(current.stageDirectory);\n"
+    const gate = "  const current = JSON.parse(pointer(root)), stage = await verifySelectedStage(current.stageDirectory, current.authorityFile);\n"
       + "  requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));\n"
       + "  const { bytes, a } = await authorization(root, stage, current.authorityFile);";
     replaceOne(gate, gate.replace("requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)))",
@@ -288,7 +288,7 @@ function specializeCurrent341TestStage(source, binding, scopedProfile) {
   // Default staging never opens an execution entry. Gate profile opens only private cutover;
   // supervised consumes its authenticated claim then stops at the unqualified child boundary.
   for (const name of ["cutoverExecutableSelection", "rollbackExecutableSelection", "recoverExecutableSelection",
-    "reconcileExecutableSelection", "supervisedExecutableSelection"]) {
+    "reconcileExecutableSelection", "supervisedExecutableSelection", "verifyRetainedExecutableSelection"]) {
     if (scopedProfile && ["cutoverExecutableSelection", "supervisedExecutableSelection"].includes(name)) continue;
     const pattern = new RegExp("export async function " + name + "\\([^\\n]+\\) \\{", "g");
     const matches = source.match(pattern);

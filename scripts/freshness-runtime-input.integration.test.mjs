@@ -10,6 +10,7 @@ import { exportRuntimeInput, prepareRuntimeInput } from "./freshness-runtime-inp
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const input = path.join(repo, "scripts/runtime-patches/base-runtime.json.gz");
+const reviewedFullInput = JSON.parse(fs.readFileSync(path.join(repo, "scripts/runtime-patches/full-window-run.pins.json")));
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 let root;
 beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "runtime-input-integration-"))); });
@@ -73,7 +74,7 @@ it("prepares through the real CLI without personal paths and exports identical i
     // retain the exact exported inventory comparisons below.
     // C259 adds the held BarkBox diagnostic export to the accounted ledger module.
     // The regenerated inactive input matches the independently verified FULL input pin.
-    outputRootHash: "f76e7ab64d97f713860783399f5bab971b0b0cf127f7ee336829078c1f1258e7",
+    outputRootHash: reviewedFullInput.inputRootHash,
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

@@ -15,6 +15,8 @@ import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX } from "./acquisition-prospective-window.mjs";
+import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
+import { A6_FINITE_PILOT_DESIGN, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
@@ -271,8 +273,8 @@ function protectedInputs() {
     walk(root); return digest(rows);
   };
   return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
-    externalIdentityDigest(managedRoot, acquisitionLedger = null, excludedFile = null) {
-      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && file !== acquisitionLedger && file !== excludedFile;
+    externalIdentityDigest(managedRoot, ...excludedFiles) {
+      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && !excludedFiles.includes(file);
       return digest({ files: [...files].filter(([file]) => external(file)).map(([file, row]) => [file, row.identity, row.sha256]),
         trees: [...trees].filter(([file]) => external(file)) });
     },
@@ -304,6 +306,19 @@ function localWorkerExpected(policy, local) {
       active: { authorityId: local.authority.id, authorityEpoch: local.authority.epoch, unsignedAuthorityHash: local.authorityHash } },
   };
 }
+// Compare a recorded window with the allocation from the already verified local authority.
+export function finiteProgrammeMatchesAllocation(window, allocation) {
+  if (window?.status !== "RECORDED_WINDOW_BOUND_METADATA" || window.window?.schemaVersion !== 15
+    || allocation?.schemaVersion !== 6 || allocation.acquisitionWindow?.schemaVersion !== 15) return false;
+  const recorded = window.windows?.filter(record => record.schemaVersion === 15);
+  try {
+    const signed = a6FinitePilotProgrammeWindows(allocation.acquisitionWindow);
+    return !!recorded && same(recorded, signed) && signed.some(record => same(record, window.window));
+  } catch {
+    return false;
+  }
+}
+
 async function inspect(input, dependencies, test, externalOnly = false) {
   input = snapshot(input);
   if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
@@ -430,6 +445,21 @@ async function inspect(input, dependencies, test, externalOnly = false) {
   const window = testWindow
     ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
     : inspectRecordedProspectiveWindow(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+  let finiteAccounting = null, finiteJournalPath = null, finiteJournal = null;
+  if (!test && window.window?.schemaVersion === 15) {
+    finiteJournalPath = config.ledgerPath + ".prospective-integration-attempts.jsonl";
+    assertFiniteLedgerUnlocked(config.ledgerPath);
+    finiteJournal = guard.watch(finiteJournalPath);
+    finiteAccounting = inspectC265FinitePilotAccounting(window.windows, ledgerBytes.bytes, finiteJournalPath);
+    if (finiteAccounting.journalSha256 !== finiteJournal.sha256 || finiteAccounting.ledgerSha256 !== ledgerBytes.sha256)
+      fail("FINITE_ACCOUNTING_CAPTURE_MISMATCH");
+    assertFiniteAccountingObservation(config.ledgerPath, finiteAccounting, observedAt);
+    if (finiteAccounting.pending || finiteAccounting.stopped || finiteAccounting.unsettledClaims)
+      missing.add("FINITE_ACCOUNTING_REQUIRES_RECONCILIATION");
+    if (!finiteProgrammeMatchesAllocation(window, local?.authority.allocation))
+      missing.add("FINITE_SIGNED_ALLOCATION_MISMATCH");
+    else assertC265FiniteAllocationPrefix(local.authority.allocation, window, ledgerBytes.bytes);
+  }
   if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
   else if (!["RECORDED_WINDOW_BOUND_METADATA", "CONFINED_TEST_CURRENT_WINDOW_METADATA_ONLY"].includes(window.status))
     missing.add("SOURCE_WINDOW_NOT_CURRENT");
@@ -474,6 +504,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
   } else missing.add("WORKER_WITNESS_UNAVAILABLE");
   const verifyObservation = () => {
     guard.verify();
+    if (finiteJournalPath) assertFiniteAccountingObservation(config.ledgerPath, finiteAccounting, observedAt);
     const current = new Date(), elapsed = Number(process.hrtime.bigint() - observationMonotonic) / 1e6;
     if (current < observedAt || elapsed > 300000 || Math.abs(current - observedAt - elapsed) > 1000)
       fail("OBSERVATION_EXPIRED_OR_INTERRUPTED");
@@ -516,7 +547,8 @@ async function inspect(input, dependencies, test, externalOnly = false) {
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
-    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption,
+    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window,
+    ...(finiteAccounting === null ? {} : { finiteAccounting }), workerExpected: anchors, workerAdoption,
     provider: provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY" ? { providerRecordSha256: provider.providerRecordSha256,
       helperBinarySha256: provider.helperBinarySha256, capabilityBinarySha256: provider.capabilityBinarySha256,
       publicKeySpkiSha256: provider.publicKeySpkiSha256, approvalLaunchProfileSha256: provider.approvalLaunchProfileSha256,
@@ -532,7 +564,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
   const associationIdentity = { inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath,
-      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)), applicationIdentity, implementationIdentity,
+      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE), finiteJournalPath), applicationIdentity, implementationIdentity,
       rootEntries: associationRootEntries(root, config.stateRoot),
       // Independent adoption may replace its one packet. All other root identity and input bytes stay fixed.
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep))
@@ -540,9 +572,10 @@ async function inspect(input, dependencies, test, externalOnly = false) {
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)
         && file !== path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)) };
   observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
+    finiteJournal: finiteJournalPath ? { ...finiteJournal, path: finiteJournalPath } : null,
     associationIdentitySha256: digest(associationIdentity),
     associationIdentityParts: Object.fromEntries(Object.entries(associationIdentity).map(([key,value]) => [key,digest(value)])),
-    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath), applicationIdentity, implementationIdentity,
+    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath, finiteJournalPath), applicationIdentity, implementationIdentity,
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }),
     externalIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot), applicationIdentity, implementationIdentity,
@@ -550,6 +583,52 @@ async function inspect(input, dependencies, test, externalOnly = false) {
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }) });
   return observation;
 }
+function assertFiniteLedgerUnlocked(ledgerPath) {
+  // lstat also refuses a dangling symlink at the lock path.
+  if (fs.lstatSync(ledgerPath + ".lock", { throwIfNoEntry: false })) fail("FINITE_ACCOUNTING_LOCK_HELD");
+}
+
+/** Read-only observation fence; a retained lock or future journal event requires reconciliation. */
+export function assertFiniteAccountingObservation(ledgerPath, accounting, observedAt) {
+  assertFiniteLedgerUnlocked(ledgerPath);
+  if (Date.parse(accounting.lastEventAt) > observedAt.getTime()) fail("FINITE_ACCOUNTING_CLOCK_ROLLBACK");
+}
+
+/** Comparison of independently captured journals. Only native-proven owned acquisitions can append. */
+export function assertFiniteJournalContinuation(before, after, expected = null) {
+  if (!before || !after || before.path !== after.path) fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+  if (!expected) {
+    if (before.identity !== after.identity || before.sha256 !== after.sha256) fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+    return;
+  }
+  // Appends can change size and times only. Replacing the inode, permission
+  // changes, or rewriting any existing bytes invalidates the original launch.
+  const inode = row => row.identity.split("|").filter((_value, index) => [0, 1, 5, 6, 7].includes(index)).join("|");
+  if (inode(before) !== inode(after) || !after.bytes.subarray(0, before.bytes.length).equals(before.bytes)
+    || after.bytes.length <= before.bytes.length) fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+  const events = after.bytes.subarray(before.bytes.length).toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const claimType = expected.phase === "anchor" ? "ANCHOR_CLAIM" : "SCOPED_CLAIM";
+  const outcomeType = expected.phase === "anchor" ? "ANCHOR_OUTCOME" : "SCOPED_OUTCOME";
+  const claims = events.filter(row => row.type === claimType);
+  const outcomes = events.filter(row => row.type === outcomeType);
+  const requests = events.filter(row => row.type === "REQUEST").map(row => row.record);
+  if (events.some(row => row.windowId !== expected.windowId || row.at > expected.pausedAt) || claims.length !== expected.sources.length
+    || outcomes.length !== claims.length || !same(requests, expected.starts)
+    || claims.some(claim => claim.runAttemptId !== expected.attemptId || !expected.sources.some(source =>
+      source.sourceId === claim.sourceId && source.url === claim.initialUrl)
+      || !outcomes.some(outcome => outcome.attemptId === claim.attemptId))
+    || events.some(row => !claims.some(claim => claim.attemptId === (row.type === "REQUEST" ? row.record.acquisition?.attemptId : row.attemptId))))
+    fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+}
+
+/** Read-only check over original collector observations; a proposed append has no transport authority. */
+export function assertObservedFiniteJournalContinuation(before, after, expected = null) {
+  const previous = observations.get(before), current = observations.get(after);
+  if (!previous || !current || previous.root !== current.root) fail("ORIGINAL_OBSERVATION_REQUIRED");
+  assertFiniteLedgerUnlocked(current.config.ledgerPath);
+  assertFiniteJournalContinuation(previous.finiteJournal, current.finiteJournal, expected);
+}
+
 /** Read-only origin/unchanged-input proof, never a freshness lease, provider approval or day-owner constructor. */
 export function inspectProtectedPreclaimObservationOrigin(observation) {
   const stored = observations.get(observation);
@@ -624,10 +703,13 @@ function productionK1PreparationFacts(observation, externalOnly) {
     missing.add("PRODUCTION_PROVIDER_INCOMPLETE");
   if (b.window.status !== "RECORDED_WINDOW_BOUND_METADATA" || !b.window.window
     || b.window.lapseRecordingRequired || b.window.lapseWitnessed) missing.add("PRODUCTION_WINDOW_NOT_CURRENT");
+  if (b.window.window?.schemaVersion !== 15 || !b.finiteAccounting) missing.add("FINITE_PRODUCTION_ACCOUNTING_REQUIRED");
   const allowance = b.window.reservation, window = b.window.window, history = b.window.history;
   if (!allowance || !window || !history
     || allowance.totalStarts + config.maximumStarts > Math.min(window.operatingCeiling, window.globalCeiling)
     || allowance.nonProgrammeStarts + config.maximumStarts > allowance.generalCeiling
+    || !b.finiteAccounting
+    || b.finiteAccounting.programmeStarts - b.finiteAccounting.scopedStarts + config.maximumStarts > A6_FINITE_PILOT_DESIGN.generalMaximum
     || history.phaseStarts.anchor + config.maximumStarts > window.phaseMaxima.anchor)
     missing.add("PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE");
   const expiry = [b.local?.authority.validUntil, b.window.window?.expiresAt, provider?.expiresAt]
@@ -635,7 +717,8 @@ function productionK1PreparationFacts(observation, externalOnly) {
   const validExpiry = expiry.every(Number.isFinite) ? Math.min(...expiry) : null;
   if (validExpiry === null || validExpiry <= Date.now()) missing.add("PRODUCTION_CONTEXT_EXPIRED");
   const { dayState, ...externalBindings } = b;
-  const associationContinuity = { ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+  const { finiteAccounting: _finiteAccounting, ...stableTransitionBindings } = externalBindings;
+  const associationContinuity = { ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
     selected: b.selected ? { ...b.selected, registration: null } : null,
     workerExpected: b.workerExpected ? { ...b.workerExpected, recordControl: null } : null, workerAdoption: null,
     window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
@@ -647,7 +730,7 @@ function productionK1PreparationFacts(observation, externalOnly) {
       sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
       protectedContextDigest: observation.stableBindingDigest } : null,
     externalFactsSha256: digest(externalBindings), externalIdentitySha256: stored.externalIdentitySha256,
-    transitionFactsSha256: digest({ ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+    transitionFactsSha256: digest({ ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
       window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
         lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } }),
     transitionIdentitySha256: stored.transitionIdentitySha256,

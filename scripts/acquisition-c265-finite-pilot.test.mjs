@@ -18,7 +18,8 @@ import { C267_FINITE_TRANSPORT_POLICY, C267_FINITE_TRANSPORT_POLICY_SHA256 as po
   prospectiveWindowTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
 import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory,
   prospectiveWindowResolverUnder, resolveRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
-import { inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
+import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
+import { assertFiniteAccountingObservation, assertFiniteJournalContinuation, finiteProgrammeMatchesAllocation } from "./freshness-pilot-protected-context.mjs";
 import { createProspectiveRegistrationCaptureUnder, createProspectiveRegistrationCapture,
   createProspectiveFullCapture, createProspectiveScopedCapture } from "./acquisition-grant-ledger.mjs";
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -52,6 +53,17 @@ describe("C267 exact finite metadata remains inactive", () => {
     expect(C267_FINITE_TRANSPORT_POLICY.targets).toHaveLength(6);
     expect(() => prospectiveWindowTransportTarget(records[0], { phase: "integration", initialUrl: "https://www.ymca.org/" })).toThrow();
     expect(resolveRecordedProspectiveWindow(null).status).toBe("HELD_NOT_RECORDED");
+  });
+  it("binds the current recorded window to the exact signed allocation chain", () => {
+    const windows = programme(), allocation = { schemaVersion: 6, acquisitionWindow: windows[0] };
+    const observation = { status: "RECORDED_WINDOW_BOUND_METADATA", window: windows[4], windows };
+    expect(finiteProgrammeMatchesAllocation(observation, allocation)).toBe(true);
+    expect(finiteProgrammeMatchesAllocation({ ...observation, status: "EXPIRED" }, allocation)).toBe(false);
+    expect(finiteProgrammeMatchesAllocation({ ...observation, windows: windows.slice(1) }, allocation)).toBe(false);
+    expect(finiteProgrammeMatchesAllocation({ ...observation, window: { ...observation.window, windowId: "foreign" } }, allocation)).toBe(false);
+    const changed = { ...allocation, acquisitionWindow: { ...windows[0], approvalReference: windows[0].approvalReference + " changed" } };
+    expect(finiteProgrammeMatchesAllocation(observation, changed)).toBe(false);
+    expect(finiteProgrammeMatchesAllocation(observation, { ...allocation, schemaVersion: 5 })).toBe(false);
   });
   it.each(["baseline", "source", "capacity", "programme", "global", "phase"])("refuses %s metadata substitution", fault => {
     const record = structuredClone(programme()[0]);
@@ -96,8 +108,15 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
   const inspect = bytes => inspectProspectiveWindowStartHistory(records.at(-1), bytes, ledgerPath, records);
   it("reconciles all eleven source records and exact zero finite usage", () => {
     expect(validateProspectiveWindowRecords(records)).toHaveLength(19);
-    expect(inspectC265FinitePilotAccounting(records, baseline, journal)).toMatchObject({ sourceStarts: 1367, sourceRequests: 483,
-      programmeStarts: 0, scopedStarts: 0, pending: false, stopped: false, executionAuthority: false });
+    const observation = inspectC265FinitePilotAccounting(records, baseline, journal);
+    expect(observation).toMatchObject({ sourceStarts: 1367, sourceRequests: 483,
+      programmeStarts: 0, scopedStarts: 0, pending: false, stopped: false, executionAuthority: false,
+      lastEventAt: JSON.parse(journalBytes.toString("utf8").trimEnd().split("\n").at(-1)).at });
+    expect(() => assertFiniteAccountingObservation(ledger, observation, new Date(observation.lastEventAt))).not.toThrow();
+    expect(() => assertFiniteAccountingObservation(ledger, observation, new Date(Date.parse(observation.lastEventAt) - 1)))
+      .toThrow("FINITE_ACCOUNTING_CLOCK_ROLLBACK");
+    fs.mkdirSync(ledger + ".lock");
+    expect(() => assertFiniteAccountingObservation(ledger, observation, new Date())).toThrow("FINITE_ACCOUNTING_LOCK_HELD");
   });
   it.each(["missing", "order", "source", "chain", "approval"])("refuses %s retained-chain drift", fault => {
     const value = structuredClone(records);
@@ -133,6 +152,15 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
       futureGroupStarts: [10, 10], choiceARemainingStarts: 44, reserveStarts: 31, globalCeiling: 1514,
       capacity, acquisitionWindow: records[11] };
     expect(validateA6PilotAllocation(value).globalCeiling).toBe(1514);
+    const binding = { window: records[12], windows: records };
+    expect(() => assertC265FiniteAllocationPrefix(value, binding, baseline)).not.toThrow();
+    for (const drift of [{ ledgerPrefixSha256: "e".repeat(64) }, { ledgerPrefixRecords: 1368 },
+      { globalConsumedStarts: 1368 }, { pilotConsumedStarts: 1 }, { groupConsumedStarts: [0, 1] }])
+      expect(() => assertC265FiniteAllocationPrefix({ ...value, ...drift }, binding, baseline)).toThrow();
+    const suffix = append([start(records[11])]);
+    const later = { ...value, globalConsumedStarts: 1368, ledgerPrefixRecords: 1368, ledgerPrefixStarts: 1368,
+      ledgerPrefixSha256: sha(suffix) };
+    expect(() => assertC265FiniteAllocationPrefix(later, binding, suffix)).not.toThrow();
     expect(() => validateA6PilotAllocation({ ...value, globalCeiling: 1500 })).toThrow();
   });
   it.each(["ledger", "journal", "unbacked-start", "source-suffix"])("refuses %s accounting substitution", fault => {
@@ -181,5 +209,38 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
     for (const factory of [createProspectiveRegistrationCapture, createProspectiveFullCapture, createProspectiveScopedCapture])
       await expect(factory({})).rejects.toThrow(/adoption not recorded/);
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("finite journal continuity across original owner handoffs", () => {
+  const initial = Buffer.from('{"prior":true}\n');
+  const observed = (bytes, identity = "1|2|3|4|5|6|7|8") => ({
+    path: "/fixture/attempts.jsonl", bytes, sha256: sha(bytes), identity,
+  });
+  const before = observed(initial);
+  const at = "2026-11-14T14:00:10.000Z";
+  const claim = { type: "ANCHOR_CLAIM", windowId: "daily", at, attemptId: "source-attempt",
+    sourceId: "source", initialUrl: "https://example.test/", runAttemptId: "owned-native-attempt" };
+  const start = { type: "START", at, acquisition: { attemptId: claim.attemptId } };
+  const request = { type: "REQUEST", windowId: claim.windowId, at, record: start };
+  const outcome = { type: "ANCHOR_OUTCOME", windowId: claim.windowId, at, attemptId: claim.attemptId };
+  const expected = { phase: "anchor", windowId: claim.windowId, pausedAt: at, attemptId: claim.runAttemptId,
+    sources: [{ sourceId: claim.sourceId, url: claim.initialUrl }], starts: [start] };
+  const appended = (...events) => Buffer.concat([initial, Buffer.from(events.map(event => JSON.stringify(event) + "\n").join(""))]);
+  const after = observed(appended(claim, request, outcome), "1|2|9|9|9|6|7|8");
+
+  it("requires exact bytes and file identity when no START is expected", () => {
+    expect(() => assertFiniteJournalContinuation(before, observed(initial))).not.toThrow();
+    expect(() => assertFiniteJournalContinuation(before, observed(initial, "1|9|3|4|5|6|7|8"))).toThrow();
+    expect(() => assertFiniteJournalContinuation(before, after)).toThrow();
+  });
+  it("allows only the original attempt's new starts and settled outcomes", () => {
+    expect(() => assertFiniteJournalContinuation(before, after, expected)).not.toThrow();
+    expect(() => assertFiniteJournalContinuation(before, after, { ...expected, starts: [] })).toThrow();
+    expect(() => assertFiniteJournalContinuation(before, after, { ...expected, attemptId: "different" })).toThrow();
+    expect(() => assertFiniteJournalContinuation(before, after, { ...expected, pausedAt: "2026-11-14T14:00:09.000Z" })).toThrow();
+    expect(() => assertFiniteJournalContinuation(before, observed(appended(claim, request)), expected)).toThrow();
+    expect(() => assertFiniteJournalContinuation(before, observed(after.bytes, "1|9|9|9|9|6|7|8"), expected)).toThrow();
+    expect(() => assertFiniteJournalContinuation(before, observed(Buffer.from(after.bytes.toString().replace("prior", "other"))), expected)).toThrow();
   });
 });
