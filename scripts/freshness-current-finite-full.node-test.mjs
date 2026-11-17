@@ -82,7 +82,7 @@ async function fixture(){
       return bootstrap.plan;
     },
     proofSpecRecords:JSON.parse(fs.readFileSync(path.join(ROOT,"catalog/pilot-record-proof-spec.json"))).records});
-  const base=await layGovernedRegistrationBase(native,{snapshot,now});
+  const base=await layGovernedRegistrationBase(native,{snapshot,now,lifecycle:"production"});
   const registrationLog=path.join(root,"registration-TEST-network.jsonl");
   const restore=installOfflinePages({ledgerPath,pages:Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,registered[index].toString("base64")])),log:registrationLog});
   try{
