@@ -10,6 +10,7 @@ import {test} from "node:test";
 import {createExactTuple} from "./freshness-exact-tuple.mjs";
 import {prepareK1ProductionFullPackage,readK1ProductionFullPackage} from "./freshness-k1-production-full-package.mjs";
 import {createDisposableNativeRewards,prepareDisposableNativeRegistry} from "./test-helpers/disposable-native-rewards.mjs";
+import {provisionedHostTrust} from "./test-helpers/provisioned-host-trust.mjs";
 import {layGovernedRegistrationBase,fixtureRuntimeEnvironment} from "./test-helpers/governed-pilot-release.mjs";
 import {currentPilotTestCohort} from "./test-helpers/current-pilot-test-cohort.mjs";
 import {buildCatalogRecordWatchPlan} from "./catalog-record-watch-plan.mjs";
@@ -102,6 +103,7 @@ async function fixture(){
   fs.writeFileSync(pilotFile,JSON.stringify(pilot)+"\n",{mode:0o600});
   let bootstrap;
   const native=await createDisposableNativeRewards({now,selected:ids,sourceOverrides:map(urls),registrationPages:map(registered),realPages:map(observed),
+    ...(process.env.C289_CANONICAL_FINITE === "1" ? { hostTrustFactory: provisionedHostTrust } : {}),
     parent:root,watcherRuntimePackageRootHash:packaged.runtimeRootHash,testReplayVerifier:false,
     planFactory:async({hashJson})=>{
       const {RECORD_DENOMINATOR_RECONCILIATION_VERSION:reconciliationVersion}=await import(pathToFileURL(path.join(packaged.runtimeRoot,"lib/record-denominator-reconciliation.mjs")).href);
