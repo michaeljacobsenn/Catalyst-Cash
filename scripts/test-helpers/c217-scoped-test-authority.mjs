@@ -70,7 +70,7 @@ export async function prepareC217SingleAuthorityTestData(c){
   if(c.currentFinite) fs.writeFileSync(path.join(root,"authority.json"),JSON.stringify(authority),{mode:0o600,flag:"wx"});
   // Admit the generated TEST stage before FULL appends its separately authenticated ledger suffix.
   // The default TEST reconstructor remains strict; dispatch rechecks these sealed inputs and both runtimes.
-  const selector=await import(pathToFileURL(path.join(c.implementationRoot,"scripts/disposable-option-b-protected-selection.mjs")).href);
+  const selector=c.currentFinite?null:await import(pathToFileURL(path.join(c.implementationRoot,"scripts/disposable-option-b-protected-selection.mjs")).href);
   const selectedStage=c.currentFinite?c.currentFinite.selectedStage:await selector.verifyExecutableSelection(a.stageDirectory);
   const stagePins=Object.fromEntries([selectedStage.manifestFile,...(c.currentFinite?[]:["selection.json","candidate-metadata.json","prior-full.plist","bounded-disabled.plist"]
     .map(name=>path.join(a.stageDirectory,name)))].map(file=>{
