@@ -23,9 +23,13 @@ export function installOfflinePages({ ledgerPath, pages, log }) {
     const request = new EventEmitter();
     request.destroy = error => queueMicrotask(()=>request.emit("error",error));
     request.end = () => queueMicrotask(()=>{
-      const response = new PassThrough();response.statusCode=200;
-      response.headers={"content-type":"text/html"};response.setTimeout=()=>{};
-      callback(response);queueMicrotask(()=>response.end(Buffer.from(pages[options.hostname],"base64")));
+      const bytes = Buffer.from(pages[options.hostname], "base64");
+      const response = new PassThrough();
+      response.statusCode = 200;
+      response.headers = { "content-type": "text/html; charset=utf-8", "content-length": String(bytes.length) };
+      response.setTimeout = () => response;
+      callback(response);
+      queueMicrotask(() => response.end(bytes));
     });
     return request;
   };
