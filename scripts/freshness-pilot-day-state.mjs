@@ -13,7 +13,7 @@ import { A6_PILOT_SCOPES, a6PilotScopeCampaign } from "../shared/a6PilotScopes.j
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
-import { assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
+import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, inspectOriginalScopedHttpsInputTrace, copyOriginalFullInputData, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { copyOriginalScopedCumulativeReceipt } from "./freshness-k1-full-artifact-bytes.mjs";
@@ -831,6 +831,10 @@ export function assertPilotK1OriginalFullProductionLaunch(request) {
 }
 async function revalidateProductionFullPause(probe, ledger, files, frame) {
   const owner = probe.owner, prepared = owner.productionPrepared;
+  const recordedWindow = probe.launchObservation.observation.stableBindings.window;
+  const starts = assertK1OriginalFiniteFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger,
+    attemptId: frame.attemptId, startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt,
+    expectedHosts: owner.config.expectedHosts, expectedSources: probe.sourceUrls, recordedWindow });
   const next = await collectProductionK1ExternalPreparation(prepared.root);
   originalFullDiagnosticProbe(probe.request); probe.checkEvidence(probe.fullEvidence);
   assertK1OwnedConfig(owner.config); assertPresenceAttempt(prepared.presenceAttempt);
@@ -842,13 +846,13 @@ async function revalidateProductionFullPause(probe, ledger, files, frame) {
     || next.transitionFactsSha256 !== prepared.transitionFactsSha256
     || next.transitionIdentitySha256 !== prepared.transitionIdentitySha256
     || next.acquisitionLedgerSha256 !== hash(ledger)
+    || next.observation.stableBindings.window.recordSha256 !== recordedWindow.recordSha256
     || inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
     || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_PRODUCTION_FULL_CONTEXT_CHANGED");
   assertProductionK1ObservationCurrent(prepared, next);
   assertObservedFiniteJournalContinuation(probe.launchObservation.observation, next.observation, {
-    phase: "anchor", windowId: next.observation.stableBindings.window.window.windowId, attemptId: frame.attemptId, pausedAt: frame.pausedAt,
-    sources: probe.sourceUrls,
-    starts: ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(JSON.parse),
+    phase: "anchor", windowId: recordedWindow.window.windowId, attemptId: frame.attemptId, pausedAt: frame.pausedAt,
+    sources: probe.sourceUrls, starts,
   });
   return next;
 }
@@ -895,7 +899,7 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
       || Date.parse(frame.pausedAt) < probe.wall || wall - Date.parse(frame.pausedAt) < 0
       || wall - Date.parse(frame.pausedAt) > 10000) fail("DAY_K1_FULL_PAUSE_REFUSED");
     const ledger = k1Ledger(owner.config), files = k1ManagedInventory(owner.config.stateRoot);
-    assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attemptId,
+    if (!probe.production) assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attemptId,
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);
     const externalObservation = probe.production ? await revalidateProductionFullPause(probe, ledger, files, frame) : null;
@@ -964,8 +968,14 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     if (observations.length !== 2 || new Set(observations.map(row => row.arguments?.[1]?.sourceId)).size !== 2
       || observations.some(row => !request.sourceIds.includes(row.arguments?.[1]?.sourceId))) fail("DAY_K1_FULL_TRACE_REFUSED");
     const ledger = k1Ledger(owner.config), files = k1ManagedInventory(owner.config.stateRoot);
-    assertK1OriginalFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attempt.attemptId,
-      startedAt: new Date(probe.wall).toISOString(), completedAt: frame.completedAt, expectedHosts: ["paypal.com", "onepay.com"] });
+    const ledgerInput = { beforeBytes: probe.prefix, afterBytes: ledger, attemptId: frame.attempt.attemptId,
+      startedAt: new Date(probe.wall).toISOString(), completedAt: frame.completedAt, expectedHosts: ["paypal.com", "onepay.com"] };
+    if (probe.production) {
+      assertK1OriginalFiniteFullStartSuffix({ ...ledgerInput, expectedSources: probe.sourceUrls,
+        recordedWindow: probe.pause.externalObservation.observation.stableBindings.window });
+    } else {
+      assertK1OriginalFullStartSuffix(ledgerInput);
+    }
     if (hash(ledger) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_AFTER_PAUSE_START_REFUSED");
     const starts = ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
     const inputObservation = (probe.production ? inspectOriginalFullHttpsInputTrace : inspectOriginalFullInputTrace)({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,

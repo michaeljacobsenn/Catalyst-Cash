@@ -20,6 +20,7 @@ import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory,
   prospectiveWindowResolverUnder, resolveRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
 import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
 import { assertFiniteAccountingObservation, assertFiniteJournalContinuation, finiteProgrammeMatchesAllocation } from "./freshness-pilot-protected-context.mjs";
+import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { createProspectiveRegistrationCaptureUnder, createProspectiveRegistrationCapture,
   createProspectiveFullCapture, createProspectiveScopedCapture } from "./acquisition-grant-ledger.mjs";
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -75,6 +76,44 @@ describe("C267 exact finite metadata remains inactive", () => {
     if (fault === "phase") record.phaseMaxima.scoped = 4;
     expect(() => validateA6AcquisitionWindow(record)).toThrow();
   });
+});
+
+describe("the original FULL parent reconciles its finite ledger suffix", () => {
+  const window = programme()[1], recordSha256 = sha(canonical(window));
+  const row = (group, ordinal = 1) => ({ ...start(window, "anchor", ordinal, group), campaign: "pilot-record-anchor-capture" });
+  const encode = rows => Buffer.from(rows.map(value => JSON.stringify(value) + "\n").join(""));
+  const check = (suffix, changes = {}) => {
+    const beforeBytes = encode([start(programme()[0])]);
+    const input = { beforeBytes, afterBytes: Buffer.concat([beforeBytes, encode(suffix)]),
+      attemptId: "full-00000000-0000-4000-8000-000000000001", startedAt: window.effectiveFrom,
+      completedAt: new Date(Date.parse(window.effectiveFrom) + 60000).toISOString(),
+      expectedHosts: ["onepay.com", "paypal.com"],
+      expectedSources: [0, 1].map(group => ({ sourceId: "source-" + group, url: row(group).acquisition.initialUrl })),
+      recordedWindow: { status: "RECORDED_WINDOW_BOUND_METADATA", window, recordSha256 }, ...changes };
+    return { input, starts: () => assertK1OriginalFiniteFullStartSuffix(input) };
+  };
+  it("preserves the exact two-source attribution, including native confirmation", () => {
+    const suffix = [row(0), row(0, 2), row(1), row(1, 2)];
+    const { input, starts } = check(suffix);
+    expect(starts()).toEqual(suffix);
+    expect(() => assertK1OriginalFullStartSuffix(input)).toThrow("K1_FULL_START_SUFFIX_REFUSED");
+  });
+  it.each(["record", "policy", "phase", "unrecorded", "mixed", "ordinal", "attribution", "missing-source", "host", "limit"])(
+    "refuses %s without accepting the suffix as native proof", fault => {
+      const suffix = [row(0), row(1)];
+      const second = suffix[1], changes = {};
+      if (fault === "record") second.acquisition.recordSha256 = "e".repeat(64);
+      if (fault === "policy") second.acquisition.policySha256 = "e".repeat(64);
+      if (fault === "phase") second.acquisition.phase = "scoped";
+      if (fault === "unrecorded") changes.recordedWindow = { status: "HELD_NOT_RECORDED" };
+      if (fault === "mixed") delete second.acquisition;
+      if (fault === "ordinal") suffix[1] = row(1, 2);
+      if (fault === "attribution") second.transport = suffix[0].transport;
+      if (fault === "missing-source") changes.expectedSources = [{ sourceId: "only-one", url: suffix[0].acquisition.initialUrl }];
+      if (fault === "host") second.host = "paypal.com";
+      if (fault === "limit") suffix.push(row(0, 2), row(1, 2), row(1, 3));
+      expect(check(suffix, changes).starts).toThrow("K1_FULL_START_SUFFIX_REFUSED");
+    });
 });
 const issuerBody = Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixtures/retained-evidence/paypal-cashback-diagnostic-v2-round-1-5.json", import.meta.url))).captures[0].bodyBase64, "base64");
 let root, historical, records, baseline, journalBytes, ledger, journal, time, seen, status;
