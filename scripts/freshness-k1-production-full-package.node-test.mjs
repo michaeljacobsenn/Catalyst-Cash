@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { prepareK1ProductionFullPackage as prepare, readK1ProductionFullPackage as read } from "./freshness-k1-production-full-package.mjs";
 import { originalFullTestInputOverlay, originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
 import { ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 import { createExactTuple, verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { observeK1ProductionOriginalFullInput as observe } from "./freshness-k1-production-full-observer.mjs";
@@ -33,8 +34,9 @@ before(async () => {
     const required = [...tupleSource.match(/const REQUIRED = (\[[\s\S]*?\]);/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
     const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs", "scripts/freshness-k1-production-registration-observer.mjs",
       "scripts/freshness-k1-production-scoped-observer.mjs", "scripts/freshness-k1-production-scoped-preload.mjs", "scripts/freshness-k1-production-observer-route.mjs",
-      "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"];
-    for (const relative of new Set([...required, ...closed])) {
+      "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs",
+      "scripts/freshness-k1-native-source-context.mjs"];
+    for (const relative of new Set([...required, ...closed, ...Object.values(EXECUTABLE_INPUTS)])) {
       const destination = path.join(implementationRoot, relative);
       fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
       fs.copyFileSync(path.join(root, relative), destination);
@@ -116,12 +118,18 @@ test("new inactive package binds fixed modules, hashes and syntax without native
   assert.deepEqual(await read(built.runtimeRoot), built);
   assert.notEqual(built.runtimeRootHash, built.sourceRootHash);
   assert.equal(built.active, false); assert.equal(built.executionAuthority, false); assert.equal(built.counted, false);
+  assert.deepEqual(fs.readFileSync(path.join(built.runtimeRoot, "lib/full-window-context.mjs")),
+    fs.readFileSync(new URL("./freshness-k1-native-source-context.mjs", import.meta.url)));
   for (const relative of Object.keys(ORIGINAL_FULL_MECHANICAL_PINS)) {
     const value = fs.readFileSync(path.join(built.runtimeRoot, relative)), text = value.toString();
     const checked = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: value, encoding: "utf8" });
     assert.equal(checked.status, 0, checked.stderr);
     assert.equal(text.includes('k1-production-observer-route.mjs"'), true);
     assert.equal(text.includes("file:///"), false);
+    if (relative === "run.mjs") {
+      assert.ok(text.includes("if (nativeCatalogLedger === null) return observeNativeSource(...args);"));
+      assert.ok(text.includes("fullWindowSource(args, scheduler => observeNativeSource"));
+    }
     if (relative === "lib/secure-transport.mjs") {
       assert.ok(text.indexOf('_k1FullInput("https-hop-input"') < text.indexOf("finally { clearTimeout(timer); slot?.finish"));
       assert.ok(text.indexOf('_k1FullInput("https-final-input"') > text.indexOf("const visitedHosts"));
@@ -167,7 +175,7 @@ test("fresh packaged installer latches refusal and preserves original release cl
   assert.equal(fs.existsSync(path.join(stateRoot, ".run-lock")), false);
   assert.equal(fs.readFileSync(ledgerPath, "utf8"), ""); assert.equal(fs.existsSync(request.proofPath), false);
 });
-test("final verified tuple replaces only the fixed provenance file", { skip: !source }, async () => {
+test("final verified tuple replaces only fixed provenance and exact executable inputs", { skip: !source }, async () => {
   const tuplePath = "lib/local-maintenance-inputs.json";
   const historical = fs.readFileSync(path.join(built.runtimeRoot, tuplePath));
   const replacement = fs.readFileSync(path.join(finalBuilt.runtimeRoot, tuplePath));
@@ -182,8 +190,16 @@ test("final verified tuple replaces only the fixed provenance file", { skip: !so
   assert.equal(check.implementationCommit, finalTuple.implementation.commit); assert.equal(check.authority, "NONE");
   const before = JSON.parse(fs.readFileSync(path.join(built.runtimeRoot, nativeVerifier.RUNTIME_PACKAGE_MANIFEST_NAME))).files;
   const after = JSON.parse(fs.readFileSync(path.join(finalBuilt.runtimeRoot, nativeVerifier.RUNTIME_PACKAGE_MANIFEST_NAME))).files;
-  const changed = after.filter((entry,index) => entry.sha256 !== before[index].sha256).map(entry=>entry.path);
-  assert.deepEqual(changed, ["k1-production-full-protocol.json", tuplePath]);
+  const expected = new Map(before.map(entry => [entry.path, entry.sha256]));
+  const protocolPath = "k1-production-full-protocol.json";
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const sourceBytes = fs.readFileSync(path.join(implementationRoot, sourceFile));
+    expected.set("lib/k1-current-executable-basis/" + sourceFile, sha(sourceBytes));
+    expected.set(runtimeFile, sha(executableInputSourceBytes(runtimeFile, sourceBytes)));
+  }
+  expected.set(tuplePath, sha(replacement));
+  expected.set(protocolPath, sha(fs.readFileSync(path.join(finalBuilt.runtimeRoot, protocolPath))));
+  assert.deepEqual(new Map(after.map(entry => [entry.path, entry.sha256])), expected);
   const protocol = JSON.parse(fs.readFileSync(path.join(finalBuilt.runtimeRoot, "k1-production-full-protocol.json")));
   assert.equal(protocol.localMaintenanceTuple.originalSha256, sha(historical));
   assert.equal(protocol.localMaintenanceTuple.replacementSha256, sha(replacement));

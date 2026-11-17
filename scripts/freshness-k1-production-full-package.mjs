@@ -24,6 +24,7 @@ const CLOSURE = Object.freeze({
   "freshness-k1-production-full-package.mjs": "freshness-k1-production-full-package.mjs",
   "freshness-k1-original-full-mechanics.mjs": "freshness-k1-original-full-mechanics.mjs",
   "freshness-k1-original-full-input-contract.mjs": "freshness-k1-original-full-input-contract.mjs",
+  "freshness-k1-native-source-context.mjs": "full-window-context.mjs",
   "freshness-exact-tuple.mjs": "freshness-exact-tuple.mjs",
   "executable-runtime-inputs.mjs": "executable-runtime-inputs.mjs",
   "catalog-maintenance-adapter-contracts.mjs": "catalog-maintenance-adapter-contracts.mjs",
@@ -72,7 +73,26 @@ function transform(relative, original) {
       + '  }'));
   }
   let text = originalFullMechanicalInput(relative, original);
+  if (relative === "run.mjs") {
+    text = replace(text, "export async function observeSource(", "async function observeNativeSource(");
+    text = replace(text, "      confirmationDocuments = await collectDocuments(source, requestScheduler, null);",
+      '      if (currentFullIdentity()) await fullWindowPass("CONFIRMATION_PASS");\n'
+      + "      confirmationDocuments = await collectDocuments(source, requestScheduler, null);");
+    text += '\nexport async function observeSource(...args) {\n'
+      + "  if (nativeCatalogLedger === null) return observeNativeSource(...args);\n"
+      + "  return fullWindowSource(args, scheduler => observeNativeSource(...args.slice(0, 4), scheduler, null, args[6]));\n}\n";
+  }
   if (relative === "lib/secure-transport.mjs") {
+    text = replace(text, "await requestScheduler(hostname, runAttempt, { deadlineAt })",
+      "await requestScheduler(hostname, runAttempt, { deadlineAt, registrationUrl: cacheKey })");
+    text = replace(text, '      protocol: "https:",',
+      '      ...(currentFullIdentity() ? { agent: false, rejectUnauthorized: true } : {}),\n      protocol: "https:",');
+    text = replace(text, '  if (redirectCount > MAX_REDIRECTS) throw new Error("FETCH_REDIRECT_LIMIT");',
+      '  if (currentFullIdentity()) {\n'
+      + '    if (redirectCount > 1 || conditionalCache !== null || maximumBytes !== MAX_RESPONSE_BYTES)\n'
+      + '      throw new Error("FULL_WINDOW_FIXED_PROFILE_REQUIRED");\n'
+      + '    retryOptions = { ...retryOptions, maximumAttempts: 1 };\n'
+      + '  }\n  if (redirectCount > MAX_REDIRECTS) throw new Error("FETCH_REDIRECT_LIMIT");');
     // Values are tapped before normalization or slot.finish; association comes from the observed journal.
     text = replace(text, "  const bytes = await readResponseBytes(response, maximumBytes);",
       '  const bytes = await readResponseBytes(response, maximumBytes);\n  _k1FullInput("https-hop-input", { hopUrl: parsed.href, status, headers: Object.fromEntries(["content-type", "content-length", "location", "etag", "last-modified", "retry-after"].map(key => [key, response.headers[key] ?? null])), rawBodyHash: createHash("sha256").update(bytes).digest("hex"), rawBodyByteLength: bytes.length });');
@@ -84,8 +104,13 @@ function transform(relative, original) {
     + ' } from "' + (relative === "run.mjs" ? "./lib/" : "./") + 'k1-production-observer-route.mjs";\n';
   if (relative === "run.mjs") {
     if (!text.startsWith("#!/usr/bin/env node\n")) refused();
-    text = "#!/usr/bin/env node\n" + imported + text.slice("#!/usr/bin/env node\n".length);
-  } else text = imported + text;
+    text = "#!/usr/bin/env node\n" + imported
+      + 'import { currentFullIdentity, fullWindowPass, fullWindowSource, nativeCatalogLedger } from "./lib/full-window-context.mjs";\n'
+      + text.slice("#!/usr/bin/env node\n".length);
+  } else {
+    text = imported + (relative === "lib/secure-transport.mjs"
+      ? 'import { currentFullIdentity } from "./full-window-context.mjs";\n' : "") + text;
+  }
   return Buffer.from(text);
 }
 function tupleInput(value) {
