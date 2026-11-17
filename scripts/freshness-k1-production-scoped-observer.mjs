@@ -127,6 +127,8 @@ export async function installK1ProductionOriginalScopedProbe() {
         stateRoot: request.stateRoot, prefix: state.inputPrefix, terminal: true, starts: null, bindings: request.sourceUrls }); }
       catch (error) { retainInputRefusalLocations(error); refusal("INPUT_TRACE_INCOMPLETE"); }
     }
+    try { state.accounting?.close(); }
+    catch { refusal("ACCOUNTING_CLOSE_REFUSED"); }
     state.released = true; state.phase = "TERMINAL";
     const frame = { schemaVersion: 1, type: "K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION", nonce: request.nonce, pid: process.pid,
       ppid: process.ppid, atRestRuntimeRootHash: request.runtimeRootHash, observationProtocolHash: request.observationProtocolHash,
@@ -216,7 +218,10 @@ export async function installK1ProductionOriginalScopedProbe() {
       return value;
     };
   }
-  return Object.freeze({ executionAuthority: false, captureAllowed: false });
+  return Object.freeze({ bindAccounting(installation) {
+    if (state.accounting || state.phase !== "INSTALLED" || typeof installation?.close !== "function") fail();
+    state.accounting = installation;
+  }, executionAuthority: false, captureAllowed: false });
 }
 /** Identity observer: invalid diagnostics latch refusal without changing native return/cleanup behavior. */
 export function observeK1ProductionOriginalScopedInput(kind, value) {

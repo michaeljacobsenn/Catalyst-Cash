@@ -15,8 +15,9 @@ const NATIVE_VERIFIER_SHA256 = "7332985025c7a528a2c1aa70cdc4927f10a7eabab6156081
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const refuse = message => { throw Object.assign(new Error("prospective FULL: " + message), { code: "ACQUISITION_WINDOW_REFUSED" }); };
 const IMPLEMENTATION_PINS = Object.freeze({
+  "scripts/freshness-scoped-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "fc4f4bdea33c90a2276b08b6aa0f43e007f24ef4222a9cc572061ef76e296cb6" },
   "scripts/catalog-census-acquisition-policy-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "94dab6f20567b1f1e8d6b2b47d7c772ed91556904486abe4857f2decb63b9b6d" },
-  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "72bf5790986c6dbcbf2f03e63c7d0154b6bce9fa066746f7db38459b8af03c56" },
+  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "2bd680fd78588ecfd1d6b224c951114b1ee80e5f890ce607de75184604ef821e" },
   "scripts/a6-authority-cli.mjs": { algorithm: "sha256", encoding: "hex", digest: "4d5d4c3577969b2043aba72faed697102799862c28296ea7e8ff9bcb9dab8ea1" },
   "scripts/a6-authority-issuance.mjs": { algorithm: "sha256", encoding: "hex", digest: "656f962d1fc83ce905aadcf40babea9de569958bbc547d6c59a2a9951a620b65" },
   "scripts/a6-authority-revocation-floor.mjs": { algorithm: "sha256", encoding: "hex", digest: "f3ec3faac6002384989c4520f9f4aaaae30954a8ac110bf01f6e7f2bb358845d" },
@@ -39,7 +40,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/bounded-dispatch-proof.mjs": { algorithm: "sha256", encoding: "hex", digest: "e17cb50a35290cb9fc28ed2f25a817cd08c6be60313ab03fc10388fba7dbc319" },
   "scripts/bounded-pilot-entry.mjs": { algorithm: "sha256", encoding: "hex", digest: "e016deda6d1eef5abd38589f151158919692dcc590e4ade9c8df45fc1b9ad263" },
   "scripts/bounded-scoped-provenance.mjs": { algorithm: "sha256", encoding: "hex", digest: "5f54ed91e027722277da27c4a8833009ed1748541e12a484a85ce18f5f9af0fd" },
-  "scripts/bounded-scoped-selector-execution.mjs": { algorithm: "sha256", encoding: "hex", digest: "b24e321f71d44c007ee807bea79272b785c1675ab402e0d39fe4d9e23066f16f" },
+  "scripts/bounded-scoped-selector-execution.mjs": { algorithm: "sha256", encoding: "hex", digest: "e87247fe2e4de40bcbe047db53b66c6f82d2bc19e359e285c1f32d15de55afbf" },
   "scripts/bounded-scoped-selector-result.mjs": { algorithm: "sha256", encoding: "hex", digest: "45c0b8a72fb32f1cd52f8b57d67037b297efe013decedf137d4b5650ad03f347" },
   "scripts/catalog-cancellation-link-audit.mjs": { algorithm: "sha256", encoding: "hex", digest: "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40" },
   "scripts/catalog-census-finite-pilot-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "4411b734b8ce0777a918246edc76fbe46f372b6172a2e57b7ddbf716cd5c6f03" },
@@ -218,7 +219,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "380f5ecde54bd6bea17cc7ad64e2284bed85f6a9d9e38675ff447425d87b4d99";
+const SELF_SHA256 = "09fb4690f15a4139edc58036531826ae75e23073d8a3526297719f6d165ffc40";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -243,24 +244,37 @@ function implementation() {
   if (hash(self) !== SELF_SHA256) refuse("FULL issuer drift");
 }
 export async function createRecordedFullCapture(services, input) {
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_FULL_ADOPTIONS.length)
+  const prepared = await prepareRecordedNativeCapture(services, input, "FULL");
+  return installNativeFullCapture(prepared.services, {
+    ...prepared, ownedFull: true, ownedSourceUrls: input.request.sourceUrls,
+  });
+}
+
+/** Shared held verifier for the fixed FULL and SCOPED consumers. Returned data cannot mint authority. */
+export async function prepareRecordedNativeCapture(services, input, domain) {
+  const full = domain === "FULL";
+  if (!full && domain !== "SCOPED") refuse("original native domain required");
+  const adoptions = full ? RECORDED_PROSPECTIVE_FULL_ADOPTIONS
+    : (await import("./acquisition-prospective-scoped.mjs")).RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS;
+  const consumer = full ? "scripts/freshness-anchor-accounting-preload.mjs" : "scripts/freshness-scoped-accounting-preload.mjs";
+  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !adoptions.length)
     throw Object.assign(new Error("prospective FULL: explicit authenticated adoption not recorded"), { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
   implementation();
   if (!input || Object.keys(input).join() !== "request" || !process.connected
     || process.env.NODE_OPTIONS || Object.keys(process.env).some(key => key.startsWith("CC_") && /TEST|PROFILE|OVERLAY/.test(key)))
     refuse("original production FULL private request required");
   const request = JSON.parse(JSON.stringify(input.request));
-  if (JSON.stringify(request) !== process.env.CC_K1_ORIGINAL_FULL_PRODUCTION
-    || request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1"
+  if (JSON.stringify(request) !== process.env[full ? "CC_K1_ORIGINAL_FULL_PRODUCTION" : "CC_K1_ORIGINAL_SCOPED_PRODUCTION"]
+    || request.domain !== (full ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_SCOPED_PRODUCTION_OBSERVATION_V1")
     || process.argv[1] !== path.join(request.runtimeRoot, "run.mjs"))
     refuse("original production FULL private request required");
-  const adoption = RECORDED_PROSPECTIVE_FULL_ADOPTIONS[0];
-  if (RECORDED_PROSPECTIVE_FULL_ADOPTIONS.length !== 1
+  const adoption = adoptions[0];
+  if (adoptions.length !== 1
     || Object.keys(adoption).sort().join() !== "approvalReceiptSha256,consumerSha256,programmeRootRecordSha256,renewalRoot,schemaVersion"
     || adoption.schemaVersion !== 1 || typeof adoption.renewalRoot !== "string"
     || !path.isAbsolute(adoption.renewalRoot) || fs.realpathSync(adoption.renewalRoot) !== adoption.renewalRoot
     || ["approvalReceiptSha256", "consumerSha256", "programmeRootRecordSha256"].some(key => !/^[a-f0-9]{64}$/.test(adoption[key]))
-    || adoption.consumerSha256 !== hash(original(path.join(ROOT, "scripts/freshness-anchor-accounting-preload.mjs")))
+    || adoption.consumerSha256 !== hash(original(path.join(ROOT, consumer)))
     || adoption.programmeRootRecordSha256 !== hashJsonValue(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[11])
     || adoption.approvalReceiptSha256 !== RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[11]?.approvalReceiptSha256)
     refuse("exact original finite programme and consumer adoption required");
@@ -361,6 +375,21 @@ export async function createRecordedFullCapture(services, input) {
         { window, windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS }, original(request.ledgerPath));
     },
   };
+  if (!full) {
+    const contextFile = process.env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
+    const occurrence = capturedPrivateInput(contextFile);
+    if (path.dirname(path.dirname(contextFile)) !== request.stateRoot
+      || !path.basename(path.dirname(contextFile)).startsWith(".scoped-context-")
+      || path.basename(contextFile) !== "context.json"
+      || hashJsonValue(JSON.parse(occurrence.bytes)) !== hashJsonValue(request.scopedOccurrence)
+      || request.scopedOccurrence.owner !== config.ownerPrincipalId
+      || request.scopedOccurrence.ownerEpoch !== config.ownerEpoch
+      || request.scopedOccurrence.authorityHash !== hash(authorityInput.bytes)
+      || request.scopedOccurrence.selectionHash !== authority.selectionHash
+      || request.scopedOccurrence.authorityEpoch !== authority.authorityEpoch)
+      refuse("original finite SCOPED occurrence differs");
+    fixedInputs.push(occurrence);
+  }
   verify();
   const initial = resolveRecordedProspectiveWindow(original(request.ledgerPath), {
     ledgerPath: request.ledgerPath, now: new Date(),
@@ -369,9 +398,10 @@ export async function createRecordedFullCapture(services, input) {
     refuse("current recorded finite programme required");
   configuration.verifyBinding(initial.window);
   if (services.readAcquisitionLedger(request.ledgerPath).starts !== request.openingStarts) refuse("original opening count changed");
-  return installNativeFullCapture(guardedServices, { root: request.stateRoot, configuration,
+  return { root: request.stateRoot, configuration,
     staged: { runtime: request.runtimeRoot, verify }, nativeVerify, CatalogLedger, hashJson,
-    ownedFull: true, ownedSourceUrls: request.sourceUrls });
+    authority, descriptor, request, services: guardedServices };
+
 }
 function hashJsonValue(value) {
   return hash(JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
@@ -459,7 +489,7 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
   };
   return installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson, prepareScoped, ownedFull });
 }
-async function installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson,
+export async function installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson,
   prepareScoped = null, ownedFull = false, ownedSourceUrls = null }) {
   const scoped = prepareScoped ? await prepareScoped({ root, configuration, runtimeRoot: staged.runtime,
     verifyPackage: staged.verify, nativeVerify, CatalogLedger, hashJson }) : null;
@@ -503,6 +533,7 @@ async function installNativeFullCapture(services, { root, configuration, staged,
         active = true;
         try { return await scoped.observe(args, operation, guard); } finally { active = false; }
       }
+      if (scoped) refuse("the installed SCOPED consumer cannot run FULL");
       if (closed || active || typeof runAttemptId !== "string" || !runAttemptId || typeof sourceRegistryHash !== "string"
         || sourceRegistryHash !== ledger.getMeta("registry_hash")
         || hashJson(ledger.sourceSnapshot(source.sourceId)?.registry) !== hashJson(source)

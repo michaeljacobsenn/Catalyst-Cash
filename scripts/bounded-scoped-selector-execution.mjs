@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
 import { verifyScopedSelectorResult, exactScopedAttemptFromOutput } from "./bounded-scoped-selector-result.mjs";
 
@@ -53,7 +54,9 @@ async function captureOriginalObserved(args,cwd,env,dispatch,owner){
   const request=dispatch.request;
   return new Promise((resolve,reject)=>{
     const child=spawn(process.execPath,args,{cwd,env:{...env,CC_K1_ORIGINAL_SCOPED_PRODUCTION:JSON.stringify(request),
-      CC_ACQUISITION_LEDGER:request.ledgerPath},stdio:["ignore","pipe","pipe","ipc"]});
+      CC_ACQUISITION_LEDGER:request.ledgerPath,
+      CATALYST_K1_SCOPED_ACCOUNTING_PRELOAD:fileURLToPath(new URL("./freshness-scoped-accounting-preload.mjs",import.meta.url))},
+      stdio:["ignore","pipe","pipe","ipc"]});
     let stdout="",stderr="",outputBytes=0,nativePid=null,lineage=false,pause=false,terminal=null,error=null,chain=Promise.resolve(),closed=false;
     const refuse=reason=>{error??=reason;child.kill("SIGTERM");};
     const timer=setTimeout(()=>refuse("SCOPED_ORIGINAL_CHILD_TIMEOUT"),90_000);

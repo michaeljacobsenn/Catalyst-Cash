@@ -2,18 +2,37 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createTestFullCapture } from "./acquisition-prospective-full.mjs";
+import { createTestFullCapture, prepareRecordedNativeCapture, installNativeFullCapture } from "./acquisition-prospective-full.mjs";
 import { bindProspectiveCapture } from "./acquisition-prospective-integration.mjs";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 import { a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 export const RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS = Object.freeze([]);
 const refuse = detail => { throw Object.assign(new Error("prospective SCOPED: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
-export function createRecordedScopedCapture() {
+export async function createRecordedScopedCapture(services, input) {
   if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS.length)
     throw Object.assign(new Error("prospective SCOPED: explicit authenticated adoption not recorded"),
       { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
-  refuse("production SCOPED adoption remains held");
+  const prepared = await prepareRecordedNativeCapture(services, input, "SCOPED");
+  let reserving = false;
+  const guarded = { ...prepared.services, withLedgerLock(file, operation, options) {
+    // The native campaign already holds its floor while consuming this exact reservation.
+    return (reserving ? services : prepared.services).withLedgerLock(file, operation, options);
+  } };
+  return installNativeFullCapture(guarded, { ...prepared, prepareScoped: async context => {
+    const runtimeRoot = prepared.staged.runtime;
+    const { admissionContext } = await import(pathToFileURL(path.join(runtimeRoot, "lib/request-admission.mjs")).href);
+    return prepareScopedCapture(guarded, { ...context, runtimeRoot, verifyPackage: prepared.staged.verify }, {
+      qualification: false, sourceCount: 2,
+      readCampaign: () => admissionContext()?.campaign,
+      expected: prepared,
+      reserve: operation => {
+        if (reserving) refuse("nested original floor reservation");
+        reserving = true;
+        try { return operation(); } finally { reserving = false; }
+      },
+    });
+  } });
 }
 export async function createTestScopedCapture(services, input) {
   const { scoped, ...fullInput } = input;
@@ -25,21 +44,56 @@ export async function createTestScopedCapture(services, input) {
     const campaign = await loadCampaignAuthority({ ...scoped, file: scoped.authorityFile,
       runtimeRootHash: verifyPackage() });
     if (!isCampaignAuthority(campaign)) refuse("original campaign identity required");
-    const authenticated = campaign.prospectiveWindowContext(), authenticatedHash = hashJson(authenticated);
-    if (!authenticated.qualification || authenticated.ledgerPath !== configuration.ledgerPath
-      || !authenticated.stateRoot.startsWith(root + path.sep)) refuse("original private TEST campaign required");
-    const ledgerIdentity = fs.lstatSync(authenticated.ledgerPath);
+    return prepareScopedCapture(services, { root, configuration, runtimeRoot, verifyPackage, nativeVerify, hashJson }, {
+      qualification: true, campaign, sourceCount: scoped.sources.length,
+    });
+  });
+}
+
+async function prepareScopedCapture(services, { configuration, runtimeRoot, verifyPackage, nativeVerify, hashJson }, options) {
+    const load = name => import(pathToFileURL(path.join(runtimeRoot, name)).href);
+    const { isCampaignAuthority } = await load("lib/bounded-campaign.mjs");
+    const { admissionContext } = await load("lib/request-admission.mjs");
+    let campaign = options.campaign ?? null, authenticated = null, authenticatedHash = null, ledgerIdentity = null;
+    const checkCampaign = args => {
+      const candidate = options.readCampaign ? options.readCampaign() : campaign;
+      if (!candidate || !isCampaignAuthority(candidate) || campaign && campaign !== candidate)
+        refuse("one original native campaign required");
+      campaign = candidate;
+      const data = campaign.prospectiveWindowContext();
+      if (data.qualification !== options.qualification || data.ledgerPath !== configuration.ledgerPath
+        || options.qualification && !data.stateRoot.startsWith(configuration.ledgerPath.slice(0, configuration.ledgerPath.lastIndexOf(path.sep)) + path.sep))
+        refuse("original campaign ledger and mode differ");
+      if (options.expected) {
+        const { request, authority } = options.expected;
+        if (!campaign.finiteWindow || hashJson(data.allocation) !== hashJson(authority.allocation)
+          || hashJson(data.scopedOccurrence) !== hashJson(request.scopedOccurrence)
+          || data.manifestDigest !== authority.manifestDigest || data.appSnapshotCommit !== authority.appSnapshotCommit
+          || data.scope !== authority.scope || data.stateRoot !== request.stateRoot
+          || campaign.attemptBinding?.attemptId !== args[1]
+          || admissionContext()?.campaign !== campaign || admissionContext()?.sourceId !== args[3].sourceId
+          || !request.sourceIds.includes(args[3].sourceId)
+          || !request.sourceUrls.some(row => row.sourceId === args[3].sourceId && row.url === args[3].urls[0]?.url))
+          refuse("original signed SCOPED campaign differs");
+      }
+      if (authenticatedHash && hashJson(data) !== authenticatedHash) refuse("original campaign changed");
+      if (!authenticatedHash) {
+        authenticated = data; authenticatedHash = hashJson(data);
+        ledgerIdentity = fs.lstatSync(authenticated.ledgerPath);
+      }
+    };
     const hook = await load("lib/full-window-context.mjs");
     let current = null, pendingAdmission = null, reservedRecord = null, token = null;
     hook.installScopedReservation((identity, candidate, originalInput) => {
       if (!current || identity !== current.identity || candidate !== campaign || !isCampaignAuthority(candidate)
         || !pendingAdmission || hashJson(campaign.prospectiveWindowContext()) !== authenticatedHash)
         refuse("unissued original campaign reservation");
-      const admitted = pendingAdmission(originalInput);
+      const admitted = options.reserve ? options.reserve(() => pendingAdmission(originalInput)) : pendingAdmission(originalInput);
       reservedRecord = admitted.record;
       return admitted.cumulative;
     });
-    return { campaign, async observe(args, operation, guard) {
+    return { ...(campaign ? { campaign } : {}), async observe(args, operation, guard) {
+      verifyPackage(); checkCampaign(args);
       const [ledger, attemptId, registryHash, source] = args;
       const sourceId = source.sourceId, sourceHash = hashJson(source);
       const verify = () => {
@@ -49,7 +103,7 @@ export async function createTestScopedCapture(services, input) {
           || hashJson(live.registry) !== sourceHash || hashJson(source) !== sourceHash
           || registryHash !== ledger.getMeta("registry_hash") || attempt?.registry_hash !== registryHash
           || attempt.run_kind !== "SCOPED" || attempt.state !== "RUNNING"
-          || attempt.scoped_source_count !== scoped.sources.length) refuse("current original SCOPED source/attempt required");
+          || attempt.scoped_source_count !== options.sourceCount) refuse("current original SCOPED source/attempt required");
       };
       verify();
       const group = campaign.groupForSource(sourceId);
@@ -78,7 +132,7 @@ export async function createTestScopedCapture(services, input) {
             || actualLedger.dev !== ledgerIdentity.dev || actualLedger.ino !== ledgerIdentity.ino
             || input.identity?.dev !== ledgerIdentity.dev || input.identity?.ino !== ledgerIdentity.ino
             || !actualLedger.isFile() || actualLedger.isSymbolicLink() || actualLedger.nlink !== 1
-            || input.groupIndex !== group.index || groupIndex !== group.index || input.qualification !== true
+            || input.groupIndex !== group.index || groupIndex !== group.index || input.qualification !== options.qualification
             || hashJson(input.allocation) !== hashJson(authenticated.allocation)
             || (authenticated.allocation.schemaVersion === 6
               ? hashJson(binding.windows.filter(window => [2, 6, 9, 15].includes(window.schemaVersion)))
@@ -96,5 +150,4 @@ export async function createTestScopedCapture(services, input) {
       try { return (await capture.run()).citation; }
       finally { current = null; pendingAdmission = null; token = null; }
     } };
-  });
 }

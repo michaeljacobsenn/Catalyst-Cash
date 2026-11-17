@@ -140,8 +140,9 @@ it("joins one atomic replacement signed by the disposable adoption identity to t
   successor.expected.runtimeVersion = { id: "5d65eef9-c088-4976-87b3-0de4d679200d", tag: "TEST-successor", timestamp: successor.adoptedAt };
   successor.expected.recordControl.manifestBytesHash = "f".repeat(64);
   request.recordControl = structuredClone(successor.expected.recordControl);
-  const waiting = waitForWorkerAdoptionReplacement(f.root, prior.packetSha256, request.expiresAt);
   await f.write(successor, KEY_ID, path.join(f.root, "replacement.json"));
+  // Prepare the signed bytes before opening the bounded filesystem-notification wait.
+  const waiting = waitForWorkerAdoptionReplacement(f.root, prior.packetSha256, request.expiresAt);
   fs.renameSync(path.join(f.root, "replacement.json"), f.file);
   const replacement = await waiting, adopted = (await inspect(f)).result;
   const continuity = "3".repeat(64);
