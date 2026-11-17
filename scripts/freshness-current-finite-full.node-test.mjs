@@ -56,7 +56,7 @@ function comparisonFiles(root) {
   return entries;
 }
 function programme(){
-  const firstDayOffset = process.env.C287_SCOPED_NATIVE === "1" ? 86400000 : 0;
+  const firstDayOffset = process.env.C287_SCOPED_NATIVE === "1" || process.env.C289_CANONICAL_FINITE === "1" ? 86400000 : 0;
   const starts=Array.from({length:8},(_v,index)=>new Date(Date.now()-firstDayOffset-60000+index*86400000).toISOString());
   const value=finitePilotWindowsForTest({starts,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256})[0];
   return a6FinitePilotProgrammeWindows({...value,schemaVersion:15,approvalDecision:A6_C265_FINITE_PILOT_DECISION,
@@ -64,7 +64,7 @@ function programme(){
     operatingCeilingBefore:1431,operatingCeiling:1423,globalCeiling:1514,sourceRecordSha256:SOURCE.recordSha256,capacityPolicySha256:A6_C265_FINITE_CAPACITY_SHA256});
 }
 async function fixture(){
-  const parent = process.env.C287_SCOPED_NATIVE === "1"
+  const parent = process.env.C287_SCOPED_NATIVE === "1" || process.env.C289_CANONICAL_FINITE === "1"
     ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-C287-"))) : os.tmpdir();
   const root=fs.realpathSync(fs.mkdtempSync(path.join(parent,"prospective-integration-TEST-C285-")));fs.chmodSync(root,0o700);
   console.log("C285_FRESH_FIXTURE "+JSON.stringify({root,head:execFileSync("git",["rev-parse","HEAD"],{cwd:ROOT,encoding:"utf8"}).trim(),at:new Date().toISOString()}));
@@ -91,7 +91,7 @@ async function fixture(){
   const registered=[page("paypal-cashback-capture-11.json"),page("onepay-cashrewards-diagnostic-v2-round-1-3.json")];
   const observed=[page("paypal-cashback-diagnostic-v2-round-2-5.json"),page("onepay-cashrewards-diagnostic-v2-round-2-3.json")];
   const map=values=>Object.fromEntries(ids.map((id,index)=>[id,values[index]]));
-  const now=new Date(Date.now()-15000).toISOString(),snapshot="a".repeat(40);
+  const now=new Date(Date.now()-15000).toISOString(),snapshot=process.env.C289_CANONICAL_FINITE === "1" ? tuple.application.commit : "a".repeat(40);
   const appPlan=await buildCatalogRecordWatchPlan({generatedAt:now});
   const selectedRecords=currentPilotTestCohort(appPlan).filter(row=>ids.includes(row.recordId)).map(row=>({...row,...row.pinned,sourceHost:new URL(row.sourceUrl).hostname}));
   const pilotBody={schemaVersion:2,type:"option-b-supervised-pilot-package",applicationSnapshotCommit:snapshot,operationallyReady:false,
@@ -142,6 +142,14 @@ async function fixture(){
       maxBundleAgeSeconds:600,maxRecordReleaseAgeSeconds:600});
   }finally{native.ledger.close();}
   assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
+  if (process.env.C289_CANONICAL_FINITE === "1") {
+    const { runCanonicalFiniteFixture } = await import("./test-helpers/c289-canonical-finite.mjs");
+    const result = await runCanonicalFiniteFixture({ root, native, packaged, pilot, pilotFile, records, tuple,
+      ledgerPath, release: base.release, applicationRoot: app,
+      observedPages: Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,observed[index].toString("base64")])) });
+    assert.equal(result.counted, false);
+    return;
+  }
   const proofs=path.join(native.stateRoot,"pilot-anchor-renewal","capture-proofs");fs.mkdirSync(proofs,{recursive:true,mode:0o700});
   const proofTime=new Date().toISOString().replaceAll(":","-");
   const proofPath=path.join(proofs,"accounting-proof-"+proofTime+"-"+crypto.randomBytes(4).toString("hex")+".json");

@@ -5,11 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
+import { assertFiniteJournalContinuation } from "../freshness-pilot-protected-context.mjs";
+import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
 const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 const symbol=Symbol.for("CatalystCash.C215.EXPLICIT_PRODUCTION_AUTH_TEST");
 export async function installC215TestData(file){
   const f=JSON.parse(fs.readFileSync(file)),c=f.context;
+  if (f.currentFinite) return f;
   const {sha256Canonical}=await import("../catalog-maintenance-adapter-contracts.mjs");
   const {verifyExactTuple}=await import("../freshness-exact-tuple.mjs");
   verifyExactTuple({tuple:c.tuple,applicationRoot:c.applicationRoot,implementationRoot:ROOT,runtimeRoot:f.packaged.runtimeRoot});
@@ -72,7 +75,7 @@ export async function runC215TestDriver(file){
   const pair=await crypto.webcrypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
   const privateKeyPkcs8=Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8",pair.privateKey)).toString("base64url");
   const publicKeySpki=Buffer.from(await crypto.webcrypto.subtle.exportKey("spki",pair.publicKey)).toString("base64url");
-  const seen=new WeakSet(),flags={collects:0,dispatches:0,spawns:0,acks:0,cryptoCalls:0,missing:[],drift:false,expired:false,token:null};
+  const seen=new WeakSet(),finiteObservations=new WeakMap(),flags={collects:0,dispatches:0,spawns:0,acks:0,cryptoCalls:0,missing:[],drift:false,expired:false,token:null};
   const external=hash(fs.readFileSync(c.anchor.descriptorFile)),config=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile));
   const renewalRoot = path.dirname(c.anchor.configFile);
   const adoptionPath = path.join(renewalRoot, "pilot-worker-expected-adoption.json");
@@ -95,7 +98,20 @@ export async function runC215TestDriver(file){
   const collector=async(externalOnly=false)=>{
     flags.collects++;
     const current=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile)),dayState=day.readPilotDayState(current);
-    const logical=externalOnly?null:await inspectPilotReadonlyLogicalState(current.stateRoot),observation=Object.freeze({testOnly:true});
+    const logical=externalOnly?null:await inspectPilotReadonlyLogicalState(current.stateRoot);
+    let observation=Object.freeze({testOnly:true});
+    if (f.currentFinite) {
+      const journal=path.join(c.root,"TEST-integration-attempts.jsonl");
+      const stat=fs.lstatSync(journal,{bigint:true}),bytes=fs.readFileSync(journal);
+      const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.now()&&Date.now()<Date.parse(row.expiresAt));
+      assert.ok(window);
+      observation=Object.freeze({testOnly:true,stableBindings:{
+        window:{status:"RECORDED_WINDOW_BOUND_METADATA",window,windows:f.currentFinite.records,
+          recordSha256:sha256Canonical(window)},
+      }});
+      finiteObservations.set(observation,{path:journal,bytes,sha256:hash(bytes),
+        identity:["dev","ino","size","mtimeNs","ctimeNs","mode","uid","nlink"].map(key=>String(stat[key])).join("|")});
+    }
     const signingFile=path.join(current.stateRoot,"pilot-anchor-renewal/record-judge-signing.jsonl");
     const signingRows=fs.existsSync(signingFile)?fs.readFileSync(signingFile,"utf8").trim().split("\n").filter(Boolean).map(JSON.parse):[];
     if(externalOnly&&(f.fault==="BEFORE_FIRST_SIGNATURE"&&signingRows.length===1
@@ -115,6 +131,11 @@ export async function runC215TestDriver(file){
   };
   globalThis[symbol]={
     collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
+    finiteJournal(before,after,expected){
+      assert.ok(f.currentFinite && seen.has(before) && seen.has(after));
+      const prior=finiteObservations.get(before),current=finiteObservations.get(after);
+      assertFiniteJournalContinuation(prior,current,expected);
+    },
     publishTestSuccessor(request) {
       assert.ok(predecessor && request && !flags.workerPublication);
       const cycles = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "cycle-days"), civilDate = civilDateOf(new Date());
@@ -210,7 +231,7 @@ export async function runC215TestDriver(file){
     assert.throws(()=>day.assertPilotK1OriginalFullLaunch(fake));
   }
   if(f.fault==="SCOPED_OBSERVATION"){
-    const helper=await import("./c217-scoped-test-authority.mjs");f.c217=await helper.prepareC217SingleAuthorityTestData(c);
+      const helper=await import("./c217-scoped-test-authority.mjs");f.c217=await helper.prepareC217SingleAuthorityTestData(c);
   }
   const workflow=f.fault==="SCOPED_OBSERVATION"?day.runProductionK1ObservedScopedDayWorkflow:
     f.fault.startsWith("ASSOCIATION_")?day.runProductionK1AssociatedDayWorkflow:day.runProductionK1DayWorkflow;

@@ -1,0 +1,130 @@
+// TEST authentication graph around the original canonical day owner. No live keys or grants.
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+const prefix = 'globalThis[Symbol.for("CatalystCash.C215.EXPLICIT_PRODUCTION_AUTH_TEST")]';
+
+export async function runCanonicalFiniteFixture(input) {
+  const { root, native, packaged, pilot, pilotFile, records, tuple, ledgerPath, release, applicationRoot, observedPages } = input;
+  const renewal = path.join(root, "canonical-renewal");
+  fs.mkdirSync(renewal, { mode: 0o700 });
+  const proofFile = path.join(renewal, "proof-spec.json");
+  fs.copyFileSync(path.join(ROOT, "catalog/pilot-record-proof-spec.json"), proofFile);
+  fs.chmodSync(proofFile, 0o600);
+  const watcherEnvironment = {
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: native.trust.trustPolicy.trustStorePath,
+    CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: native.trust.trustPolicy.expectedTrustStoreHash,
+    CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: native.transport.context.signingCredential.signingKeyPath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: native.transport.context.trustStore.trustStorePath,
+    CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: native.transport.context.trustStore.canonicalHash,
+  };
+  const descriptor = {
+    schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: tuple.application.commit,
+    runtime: { root: packaged.runtimeRoot, rootHash: packaged.runtimeRootHash, applicationCheckout: applicationRoot },
+    governedRelease: { bundle: release.bundle, binding: release.binding, maxBundleAgeSeconds: 600 },
+    watcherEnvironment,
+    cohort: { recordIds: pilot.selectedRecords.map(row => row.recordId).sort(),
+      hosts: pilot.sourceGroups.map(group => group.sourceHost.replace(/^www\./u, "")).sort() },
+    recordJudge: { credentialRef: "file:" + native.trust.provisioned.judgeSigningCredentialPath,
+      credentialId: native.trust.keys[1].credentialId, principalId: native.trust.keys[1].principalId },
+    anchors: { stagingDirectory: path.join(native.stateRoot, "pilot-anchors/staging"),
+      currentDirectory: path.join(native.stateRoot, "pilot-anchors/current"), maxRecordReleaseAgeSeconds: 600 },
+    guidance: pilotGuidance(native.control.hashJson),
+    proofSpec: { file: proofFile, sha256: hash(fs.readFileSync(proofFile)) },
+    capture: { timeoutMs: 60000, boundedPilotManifest: pilotFile, boundedPilotDigest: pilot.manifestDigest },
+    scopedRun: { selectionRoot: path.join(root, "TEST-protected-selection"),
+      selectorModule: path.join(ROOT, "scripts/option-b-protected-selection.mjs"), timeoutMs: 60000 },
+    acceptance: { anchorDayGrant: 4, scopedDayGrant: 20, eligibleRecordCoverageFloor: 2,
+      scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" },
+  };
+  const environmentModule = path.join(ROOT, "scripts/freshness-pilot-environment.mjs");
+  const config = {
+    schemaVersion: 2, type: "pilot-anchor-renewal", activation: "ACTIVE", signingPath: "K1_SUPERVISED",
+    stateRoot: native.stateRoot, ledgerPath, appSnapshotCommit: tuple.application.commit,
+    ownerPrincipalId: "TEST-C289-owner", ownerEpoch: 1,
+    expectedHosts: descriptor.cohort.hosts, expectedSourceCount: 2, maximumStarts: 4,
+    environmentModule, environmentModuleSha256: hash(fs.readFileSync(environmentModule)),
+    delegation: null, revocation: null, implementationCommit: tuple.implementation.commit,
+    implementationInputDigest: tuple.implementation.digest,
+  };
+  const configFile = path.join(renewal, "pilot-anchor-renewal.json");
+  const descriptorFile = path.join(renewal, "pilot-environment.json");
+  for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
+    fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  const context = { root, applicationRoot, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+    contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
+    data: { descriptor: { descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
+    anchor: { configFile, descriptorFile, runtimeRoot: packaged.runtimeRoot, stateRoot: native.stateRoot,
+      manifestFile: pilotFile, manifestDigest: pilot.manifestDigest, selectionHash: "e".repeat(64),
+      ledgerPath, watcherEnvironment, nativeTestVerifier: { root: packaged.runtimeRoot } } };
+  const transportDescriptor = path.join(root, "C289-TEST-transport.json");
+  fs.writeFileSync(transportDescriptor, JSON.stringify({
+    root, records, packaged, ledgerPath, pages: observedPages,
+    networkLog: path.join(root, "C289-canonical-network.jsonl"),
+    substitutionsFile: path.join(root, "C289-child-TEST-substitutions.json"),
+  }), { mode: 0o600, flag: "wx" });
+  const graph = path.join(root, "explicit-C289-TEST-auth-graph");
+  fs.mkdirSync(graph, { mode: 0o700 });
+  const fixtureFile = path.join(root, "C289-canonical-fixture.json");
+  const bootstrap = path.join(graph, "bootstrap.mjs");
+  const names = ["freshness-pilot-day-state.mjs", "freshness-pilot-environment.mjs", "freshness-anchor-launcher.mjs",
+    "freshness-anchor-accounting-preload.mjs", "freshness-pilot-anchor-renewal.mjs", "freshness-k1-full-native-views.mjs",
+    "freshness-pilot-anchor-build.mjs", "freshness-record-signing-reservation.mjs"];
+  const graphURLs = Object.fromEntries(names.map(name => [name, pathToFileURL(path.join(graph, name)).href]));
+  const substitutions = [];
+  for (const name of names) {
+    const originalURL = pathToFileURL(path.join(ROOT, "scripts", name));
+    const original = fs.readFileSync(originalURL, "utf8");
+    let copied = original.replace(/(from\s+|import\()(["'])(\.\.?\/[^"']+)\2/g, (_all, start, _quote, relative) => {
+      const resolved = new URL(relative, originalURL);
+      return start + JSON.stringify(graphURLs[path.basename(resolved.pathname)] ?? resolved.href);
+    });
+    if (name === "freshness-pilot-day-state.mjs") copied = copied
+      .replace('const fail = code => {', 'const fail = code => { console.error("C289_DAY_REFUSAL "+JSON.stringify({code,stack:new Error().stack}));')
+      .replaceAll("await collectProductionK1DayPreparation(", "await " + prefix + ".collect(")
+      .replaceAll("await collectProductionK1ExternalPreparation(", "await " + prefix + ".collectExternal(")
+      .replaceAll("await collectProductionK1RegisteredAssociation(", "await " + prefix + ".collectAssociation(")
+      .replaceAll("inspectProtectedPreclaimObservationOrigin(", prefix + ".origin(")
+      .replaceAll("assertObservedFiniteJournalContinuation(", prefix + ".finiteJournal(")
+      .replaceAll("await dispatchProductionK1Presence(", "await " + prefix + ".dispatch(")
+      .replaceAll("await loadVerifiedEnvironmentModule(", "await " + prefix + ".load(");
+    if (name === "freshness-anchor-accounting-preload.mjs") copied = copied.replace(
+      "createProspectiveFullCapture({ request: productionFullRequest })",
+      'globalThis[Symbol.for("CatalystCash.C285.EXPLICIT_TEST_ISSUER")](productionFullRequest)');
+    if (name === "freshness-anchor-launcher.mjs") copied = copied
+      .replace('["--import", ACCOUNTING_PRELOAD, entry, ...args]',
+        '["--import", ' + JSON.stringify(bootstrap) + ', "--import", ACCOUNTING_PRELOAD, entry, ...args]')
+      .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = " + prefix + ".spawn(execPath, nodeArgs,");
+    if (name === "freshness-pilot-environment.mjs") copied = copied
+      .replace("const signature = crypto.sign(null, signingBytes, context.privateKey);",
+        "const signature = " + prefix + ".sign(null, signingBytes, context.privateKey);")
+      .replace('["--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),',
+        '["--import",' + JSON.stringify(bootstrap) + ',"--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),');
+    fs.writeFileSync(path.join(graph, name), copied, { mode: 0o600, flag: "wx" });
+    substitutions.push({ file: name, atRestSourceSha256: hash(Buffer.from(original)),
+      executingTestSourceSha256: hash(Buffer.from(copied)), role: "EXPLICIT_TEST_AUTHENTICATION_AND_GRAPH_IMPORTS" });
+  }
+  fs.writeFileSync(bootstrap,
+    'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION){await import('
+      + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
+    { mode: 0o600, flag: "wx" });
+  fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "NONE", entry: null, bootstrap,
+    workerSuccessor: false, substitutions, currentFinite: { records } }), { mode: 0o600, flag: "wx" });
+  const log = path.join(root, "C289-canonical-driver.log");
+  const result = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)(deny network*)", process.execPath,
+    fileURLToPath(new URL("./c215-production-continuation-driver.mjs", import.meta.url)), fixtureFile], {
+    cwd: ROOT, env: { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
+      LANG: "C", LC_ALL: "C", C285_FINITE_FULL_DESCRIPTOR: transportDescriptor },
+    encoding: "utf8", timeout: 120000, maxBuffer: 4 * 1024 * 1024,
+  });
+  fs.writeFileSync(log, (result.stdout ?? "") + (result.stderr ?? ""), { mode: 0o600, flag: "wx" });
+  console.log("C289_CANONICAL_DRIVER " + JSON.stringify({ log, status: result.status, signal: result.signal }));
+  assert.equal(result.status, 0, result.stderr);
+  return { canonicalDayOwner: true, counted: false };
+}
