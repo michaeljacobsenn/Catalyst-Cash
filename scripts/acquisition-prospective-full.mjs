@@ -10,6 +10,7 @@ import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-con
 export const RECORDED_PROSPECTIVE_FULL_ADOPTIONS = Object.freeze([]);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
+const NATIVE_VERIFIER_SHA256 = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const refuse = message => { throw Object.assign(new Error("prospective FULL: " + message), { code: "ACQUISITION_WINDOW_REFUSED" }); };
 const IMPLEMENTATION_PINS = Object.freeze({
@@ -216,7 +217,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "75c8d56e605f8492dc39cf470833e57126031a65e01062d5f87999d1c6edd7e5";
+const SELF_SHA256 = "057ea4240d8057eb339b846726e766203fa5b149697530dfdecc95fa0dc97bcd";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -234,8 +235,29 @@ export function createRecordedFullCapture() {
     throw Object.assign(new Error("prospective FULL: explicit authenticated adoption not recorded"), { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
   refuse("production FULL adoption remains held");
 }
-async function stage(root, checkIdentity) {
+async function stage(root, checkIdentity, packagedRuntime) {
   implementation(); checkIdentity();
+  if (packagedRuntime !== undefined) {
+    if (packagedRuntime !== path.join(root, "production-package", "runtime"))
+      refuse("private TEST package required");
+    const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+    const packaged = await readK1ProductionFullPackage(packagedRuntime);
+    const identity = fs.lstatSync(packagedRuntime);
+    const verifierBytes = original(path.join(packagedRuntime, "lib/runtime-package-integrity.mjs"));
+    if (hash(verifierBytes) !== NATIVE_VERIFIER_SHA256) refuse("original verifier drift");
+    const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
+    const verify = () => {
+      implementation(); checkIdentity();
+      const current = fs.lstatSync(packagedRuntime);
+      if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino
+        || fs.realpathSync(packagedRuntime) !== packagedRuntime || (current.mode & 0o777) !== 0o700
+        || verifier.verifyRuntimePackageIntegrity({ root: packagedRuntime }).rootHash !== packaged.runtimeRootHash)
+        refuse("fixed TEST package inventory drift");
+      return packaged.runtimeRootHash;
+    };
+    verify();
+    return { runtime: packagedRuntime, verify };
+  }
   const pins = JSON.parse(original(path.join(ROOT, "scripts/runtime-patches/full-window-run.pins.json")));
   const archiveBytes = original(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"));
   if (hash(archiveBytes) !== "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988") refuse("original archive drift");
@@ -244,7 +266,7 @@ async function stage(root, checkIdentity) {
   const { fullWindowTransform, FULL_WINDOW_CONTEXT } = await import("./runtime-patches/full-window-run.mjs");
   const archive = JSON.parse(zlib.gunzipSync(archiveBytes));
   const verifierBytes = Buffer.from(archive.find(([name]) => name === "lib/runtime-package-integrity.mjs")[1], "base64");
-  if (hash(verifierBytes) !== "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd") refuse("original verifier drift");
+  if (hash(verifierBytes) !== NATIVE_VERIFIER_SHA256) refuse("original verifier drift");
   const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
   if (!fs.existsSync(runtime)) {
     if (fs.existsSync(base) || fs.existsSync(prepared)) refuse("partial FULL staging retained");
@@ -279,9 +301,9 @@ async function stage(root, checkIdentity) {
   return { runtime, verify };
 }
 export async function createTestFullCapture(services, input, prepareScoped = null) {
-  const { nativeRuntimeRoot, ...windowInput } = input;
+  const { nativeRuntimeRoot, packagedRuntime, ...windowInput } = input;
   const { configuration } = testProspectiveConfiguration(windowInput);
-  const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity);
+  const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity, packagedRuntime);
   // The path names an existing exact accepted verifier; no caller-selected code/root is trusted.
   const { verifyAcceptedNativeRuntimeRoot } = await import("./rewards-native-record-consumer-compiler.mjs");
   staged.verify(); const nativeRoot = verifyAcceptedNativeRuntimeRoot(nativeRuntimeRoot);

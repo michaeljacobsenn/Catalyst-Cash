@@ -27,6 +27,7 @@ import { createProspectiveRegistrationCaptureUnder, createProspectiveRegistratio
 import { createDisposableNativeRewards, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildCurrentPilotTestPlan } from "./test-helpers/current-pilot-test-cohort.mjs";
 import { layGovernedRegistrationBase } from "./test-helpers/governed-pilot-release.mjs";
+import { readK1ProductionFullPackage } from "./freshness-k1-production-full-package.mjs";
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
 const canonical = value => JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
@@ -238,8 +239,17 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
     const map = values => Object.fromEntries(ids.map((id, index) => [id, values[index]]));
     const now = new Date(Date.now() - 15000).toISOString();
     const pins = JSON.parse(fs.readFileSync(new URL("./runtime-patches/full-window-run.pins.json", import.meta.url)));
+    const retainedPackage = process.env.C282_TEST_PACKAGED_RUNTIME;
+    const packagedRuntime = retainedPackage === undefined ? undefined : path.join(root, "production-package", "runtime");
+    let producerHash = pins.outputRootHash;
+    if (packagedRuntime !== undefined) {
+      fs.mkdirSync(path.dirname(packagedRuntime), { mode: 0o700 });
+      fs.cpSync(retainedPackage, packagedRuntime, { recursive: true, errorOnExist: true, force: false });
+      fs.chmodSync(packagedRuntime, 0o700);
+      producerHash = (await readK1ProductionFullPackage(packagedRuntime)).runtimeRootHash;
+    }
     const native = await createDisposableNativeRewards({ now, selected: ids, sourceOverrides: map(urls), registrationPages: map(registered),
-      realPages: map(observed), parent: root, watcherRuntimePackageRootHash: pins.outputRootHash, testReplayVerifier: false,
+      realPages: map(observed), parent: root, watcherRuntimePackageRootHash: producerHash, testReplayVerifier: false,
       planFactory: ({ hashJson }) => buildCurrentPilotTestPlan({ generatedAt: now, hashJson }),
       proofSpecRecords: JSON.parse(fs.readFileSync("catalog/pilot-record-proof-spec.json")).records });
     let prepared;
@@ -257,7 +267,8 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
       bodyForHost = host => observed[urls.findIndex(url => new URL(url).hostname === host)];
       seen.length = 0;
       prepared = await createProspectiveFullCaptureUnder({ root, records, initialUrl: urls[0],
-        nativeRuntimeRoot: native.runtimeRoot, clock: () => time, wait: async ms => { time += ms; } });
+        nativeRuntimeRoot: native.runtimeRoot, packagedRuntime, clock: () => time, wait: async ms => { time += ms; } });
+      expect(prepared.runtimeRootHash).toBe(producerHash);
       const attempt = native.ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: native.sources.map(source => source.sourceId) });
       const publisher = new native.control.AttemptPublisher(path.join(native.stateRoot, "artifacts"), native.ledger);
       publisher.begin(attempt.attemptId);
