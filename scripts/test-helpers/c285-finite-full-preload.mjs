@@ -1,0 +1,69 @@
+// Explicit TEST edges only: kernel-denied DNS/HTTPS and held issuer substitution.
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import dns from "node:dns";
+import fs from "node:fs";
+import https from "node:https";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { registerHooks } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
+const hash = value => crypto.createHash("sha256").update(value).digest("hex");
+export function installOfflinePages({ ledgerPath, pages, log }) {
+  const priorLookup = dns.promises.lookup, priorRequest = https.request;
+  const record = (type, hostname) => {
+    const starts = fs.readFileSync(ledgerPath,"utf8").trimEnd().split("\n").filter(Boolean).length;
+    assert.ok(Object.hasOwn(pages,hostname),"fixed retained page required");
+    fs.appendFileSync(log,JSON.stringify({type,hostname,starts})+"\n",{mode:0o600});
+  };
+  dns.promises.lookup = async hostname => { record("DNS",hostname); return [{address:"8.8.8.8",family:4}]; };
+  https.request = (options, callback) => {
+    record("HTTPS",options.hostname);
+    const request = new EventEmitter();
+    request.destroy = error => queueMicrotask(()=>request.emit("error",error));
+    request.end = () => queueMicrotask(()=>{
+      const response = new PassThrough();response.statusCode=200;
+      response.headers={"content-type":"text/html"};response.setTimeout=()=>{};
+      callback(response);queueMicrotask(()=>response.end(Buffer.from(pages[options.hostname],"base64")));
+    });
+    return request;
+  };
+  return () => { dns.promises.lookup=priorLookup;https.request=priorRequest; };
+}
+if (process.env.C285_FINITE_FULL_DESCRIPTOR) {
+  const f=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
+  const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
+  const issuer=pathToFileURL(path.join(root,"scripts/acquisition-prospective-full.mjs")).href;
+  const preload=pathToFileURL(path.join(root,"scripts/freshness-anchor-accounting-preload.mjs")).href;
+  const originalIssuer=fs.readFileSync(fileURLToPath(issuer),"utf8");
+  const originalPreload=fs.readFileSync(fileURLToPath(preload),"utf8");
+  const replace=(text,before,after)=>{assert.equal(text.split(before).length,2);return text.replace(before,after);};
+  let copied=replace(originalIssuer,
+    "staged.verify(); const nativeRoot = verifyAcceptedNativeRuntimeRoot(nativeRuntimeRoot);",
+    "staged.verify(); const packagedNative = packagedRuntime !== undefined && nativeRuntimeRoot === packagedRuntime; const nativeRoot = packagedNative ? staged.runtime : verifyAcceptedNativeRuntimeRoot(nativeRuntimeRoot);");
+  copied=replace(copied,"staged.verify(); verifyAcceptedNativeRuntimeRoot(nativeRoot);",
+    "staged.verify(); if (!packagedNative) verifyAcceptedNativeRuntimeRoot(nativeRoot);");
+  copied=replace(copied,'const run = configuration.qualification ? await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href) : null;',
+    'const run = configuration.qualification && process.argv[1] !== path.join(staged.runtime, "run.mjs") ? await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href) : null;');
+  const copiedPreload=replace(originalPreload,
+    "createProspectiveFullCapture({ request: productionFullRequest })",
+    'globalThis[Symbol.for("CatalystCash.C285.EXPLICIT_TEST_ISSUER")](productionFullRequest)');
+  const substitutions=[{file:"acquisition-prospective-full.mjs",role:"TEST_PACKAGED_NATIVE_CLASS_AND_ENTRY_DEFERRAL",atRestSha256:hash(originalIssuer),executingTestSha256:hash(copied)},
+    {file:"freshness-anchor-accounting-preload.mjs",role:"TEST_HELD_FACTORY_ONLY",atRestSha256:hash(originalPreload),executingTestSha256:hash(copiedPreload)}];
+  fs.writeFileSync(f.substitutionsFile,JSON.stringify(substitutions,null,2)+"\n",{flag:"wx",mode:0o600});
+  registerHooks({load(url,context,next){
+    const loaded=next(url,context);
+    if(url!==issuer&&url!==preload)return loaded;
+    assert.equal(hash(Buffer.from(loaded.source)),hash(url===issuer?originalIssuer:originalPreload));
+    return {...loaded,source:url===issuer?copied:copiedPreload,shortCircuit:true};
+  }});
+  globalThis[Symbol.for("CatalystCash.C285.EXPLICIT_TEST_ISSUER")]=async request=>{
+    assert.equal(request.runtimeRoot,f.packaged.runtimeRoot);assert.equal(request.ledgerPath,f.ledgerPath);
+    const {createProspectiveFullCaptureUnder}=await import("../acquisition-grant-ledger.mjs");
+    return createProspectiveFullCaptureUnder({root:f.root,records:f.records,packagedRuntime:f.packaged.runtimeRoot,
+      nativeRuntimeRoot:f.packaged.runtimeRoot,ownedFull:true,initialUrl:request.sourceUrls[0].url,
+      clock:()=>Date.now(),wait:ms=>new Promise(resolve=>setTimeout(resolve,ms))});
+  };
+  installOfflinePages({ledgerPath:f.ledgerPath,pages:f.pages,log:f.networkLog});
+}
