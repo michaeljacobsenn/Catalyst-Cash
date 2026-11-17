@@ -75,6 +75,9 @@ function transform(relative, original) {
   let text = originalFullMechanicalInput(relative, original);
   if (relative === "run.mjs") {
     text = replace(text, "export async function observeSource(", "async function observeNativeSource(");
+    // The installed finite owner holds one source context through response and outcome settlement.
+    text = replace(text, "{ minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: 2 },",
+      "{ minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: nativeCatalogLedger === null ? 2 : 1 },");
     text = replace(text, "      confirmationDocuments = await collectDocuments(source, requestScheduler, null);",
       '      if (currentFullIdentity()) await fullWindowPass("CONFIRMATION_PASS");\n'
       + "      confirmationDocuments = await collectDocuments(source, requestScheduler, null);");
