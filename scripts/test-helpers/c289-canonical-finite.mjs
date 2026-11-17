@@ -101,6 +101,9 @@ export async function runCanonicalFiniteFixture(input) {
       .replace('["--import", ACCOUNTING_PRELOAD, entry, ...args]',
         '["--import", ' + JSON.stringify(bootstrap) + ', "--import", ACCOUNTING_PRELOAD, entry, ...args]')
       .replaceAll("const child = spawn(execPath, nodeArgs,", "const child = " + prefix + ".spawn(execPath, nodeArgs,");
+    if (name === "freshness-anchor-launcher.mjs") copied = copied.replace(
+      '.catch(() => { pauseFinished = true; stop("ORIGINAL_FULL_OBSERVATION_REFUSED"); });',
+      '.catch(error => { console.error("C289_PAUSE_REFUSAL "+JSON.stringify({message:error.message,stack:error.stack})); pauseFinished = true; stop("ORIGINAL_FULL_OBSERVATION_REFUSED"); });');
     if (name === "freshness-pilot-environment.mjs") copied = copied
       .replace("const signature = crypto.sign(null, signingBytes, context.privateKey);",
         "const signature = " + prefix + ".sign(null, signingBytes, context.privateKey);")
