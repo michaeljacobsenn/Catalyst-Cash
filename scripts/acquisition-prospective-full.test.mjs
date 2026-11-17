@@ -45,7 +45,7 @@ let root, ledgerPath, journal, time, f, prepared, authority, replies, seen, atte
 const events = () => fs.existsSync(journal) ? fs.readFileSync(journal, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
 const windowInput = () => ({ root, record: record(), initialUrl: paypal, clock: () => time, wait: async ms => { time += ms; } });
 const load = name => import(pathToFileURL(path.join(prepared.runtimeRoot, name)).href);
-async function setup({ child = false } = {}) {
+async function setup({ child = false, ownedFull = false } = {}) {
   now = new Date(Date.now() - 15000).toISOString();
   f = await createDisposableNativeRewards({ now, selected, realPages, registrationPages, parent: root,
     planFactory: ({ hashJson }) => buildCurrentPilotTestPlan({ generatedAt: now, hashJson }),
@@ -61,7 +61,7 @@ async function setup({ child = false } = {}) {
     return candidate.captureCandidateSource(f.ledger, source, { role: sourceUrl.role, url: sourceUrl.url, registrationPolicyHash,
       requestScheduler: async (_hostname, operation) => operation() }); } });
   registering = false; seen = [];
-  prepared = await createProspectiveFullCaptureUnder({ ...windowInput(), nativeRuntimeRoot: f.runtimeRoot });
+  prepared = await createProspectiveFullCaptureUnder({ ...windowInput(), nativeRuntimeRoot: f.runtimeRoot, ownedFull });
   attempt = f.ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: f.sources.map(source => source.sourceId) });
   publisher = new f.control.AttemptPublisher(path.join(f.stateRoot, "artifacts"), f.ledger);
   publisher.begin(attempt.attemptId);
@@ -113,6 +113,33 @@ beforeEach(() => {
 });
 afterEach(() => { prepared?.close(); prepared = null; f?.cleanup(); f = null; vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 describe("C103 original FULL anchor under held prospective window", () => {
+  it("finite owner requires one native attempt before DNS and closes the exact single writer", async () => {
+    await setup({ ownedFull: true });
+    await expect(observe()).rejects.toThrow("original owned FULL attempt required");
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(884);
+    expect(seen).toHaveLength(0);
+    prepared.bindOwnedFullAttempt(attempt.attemptId);
+    await observe();
+    expect(prepared.ownedFullState()).toMatchObject({ phase: "BOUND", fullAttemptId: attempt.attemptId, appendedStarts: 1 });
+    prepared.closeOwnedFullAttempt();
+    expect(prepared.ownedFullState().phase).toBe("CLOSED");
+    await expect(observe()).rejects.toThrow();
+    expect(seen.filter(row => row.kind === "DNS")).toHaveLength(1);
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(885);
+  }, 60000);
+  it("finite owner refuses an unrelated ledger append before DNS and preserves its bytes", async () => {
+    await setup({ ownedFull: true });
+    prepared.bindOwnedFullAttempt(attempt.attemptId);
+    const unrelated = JSON.stringify({ type: "START", at: new Date(time).toISOString(), campaign: "TEST-unrelated",
+      host: "www.onepay.com", transport: "TEST-unrelated" }) + "\n";
+    fs.appendFileSync(ledgerPath, unrelated);
+    const retained = fs.readFileSync(ledgerPath);
+    await expect(observe()).rejects.toThrow("owned FULL ledger changed");
+    expect(seen).toHaveLength(0);
+    expect(fs.readFileSync(ledgerPath)).toEqual(retained);
+    expect(() => prepared.closeOwnedFullAttempt()).toThrow("owned FULL ledger changed");
+    expect(prepared.ownedFullState().phase).toBe("CLOSED");
+  }, 60000);
   it("production HOLD precedes staging/import/state even with caller TEST fields", async () => {
     expect(RECORDED_PROSPECTIVE_FULL_ADOPTIONS).toEqual([]);
     const mkdir = vi.spyOn(fs, "mkdirSync"), open = vi.spyOn(fs, "openSync");

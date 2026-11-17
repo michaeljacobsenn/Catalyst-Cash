@@ -835,6 +835,21 @@ async function revalidateProductionFullPause(probe, ledger, files, frame) {
   const starts = assertK1OriginalFiniteFullStartSuffix({ beforeBytes: probe.prefix, afterBytes: ledger,
     attemptId: frame.attemptId, startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt,
     expectedHosts: owner.config.expectedHosts, expectedSources: probe.sourceUrls, recordedWindow });
+  const observed = inspectOriginalFullHttpsInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace,
+    attemptId: frame.attemptId, stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix,
+    terminal: false, starts, bindings: probe.sourceUrls });
+  const nativeDocuments = frame.trace.filter(row => row.method === "recordObservation").map(row => ({
+    sourceId: row.arguments?.[1]?.sourceId,
+    documents: row.arguments?.[1]?.evidence?.documents?.map(document => ({
+      phase: document.phase, bodySha256: document.rawContentHash, byteLength: document.rawByteLength,
+      receiptSha256: document.receiptCanonicalHash,
+    })),
+  }));
+  if (nativeDocuments.length !== 2 || nativeDocuments.some(source =>
+    source.documents?.length !== 1 || !observed.transportProfile.records.some(record =>
+      record.sourceId === source.sourceId && record.rawBodyHash === source.documents[0].bodySha256
+      && record.rawBodyByteLength === source.documents[0].byteLength)))
+    fail("DAY_K1_FULL_BODY_JOURNAL_ASSOCIATION_REFUSED");
   const next = await collectProductionK1ExternalPreparation(prepared.root);
   originalFullDiagnosticProbe(probe.request); probe.checkEvidence(probe.fullEvidence);
   assertK1OwnedConfig(owner.config); assertPresenceAttempt(prepared.presenceAttempt);
@@ -852,7 +867,7 @@ async function revalidateProductionFullPause(probe, ledger, files, frame) {
   assertProductionK1ObservationCurrent(prepared, next);
   assertObservedFiniteJournalContinuation(probe.launchObservation.observation, next.observation, {
     phase: "anchor", windowId: recordedWindow.window.windowId, attemptId: frame.attemptId, pausedAt: frame.pausedAt,
-    sources: probe.sourceUrls, starts,
+    sources: probe.sourceUrls, starts, nativeDocuments,
   });
   return next;
 }
@@ -885,7 +900,7 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
     if (probe.pause !== null) fail("DAY_K1_FULL_PAUSE_REUSED");
     probe.pause = { attempted: true };
     const frame = k1Data(message, ["schemaVersion", "type", "nonce", "pid", "ppid", "attemptId", "atRestRuntimeRootHash",
-      fullProtocolField(probe), "inputPrefix", "pausedAt", "executionAuthority"]);
+      fullProtocolField(probe), "inputPrefix", "pausedAt", "executionAuthority", ...(probe.production ? ["trace", "inputTrace"] : [])]);
     const inputPrefix = k1Data(frame.inputPrefix, ["count", "sha256"]);
     if (!Number.isSafeInteger(inputPrefix.count) || inputPrefix.count < 3 || inputPrefix.count > 512
       || !/^[a-f0-9]{64}$/.test(inputPrefix.sha256)) fail("DAY_K1_FULL_INPUT_PREFIX_REFUSED");
@@ -933,6 +948,9 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       || frame.diagnosticError !== null || frame.ledgerClosed !== true || frame.released !== true
       || frame.retentionAcknowledgments !== 1 || frame.executionAuthority !== false || frame.captureAllowed !== false || frame.counted !== false)
       fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
+    if (probe.production && (json(frame.trace.slice(0, probe.pause.frame.trace.length)) !== json(probe.pause.frame.trace)
+      || json(frame.inputTrace.slice(0, probe.pause.frame.inputTrace.length)) !== json(probe.pause.frame.inputTrace)))
+      fail("DAY_K1_FULL_PAUSE_PREFIX_CHANGED");
     const accounting = k1Data(frame.accounting, ["phase", "fullAttemptId", "attributionId", "appendedStarts", "executionAuthority"]);
     if (accounting.phase !== "CLOSED" || accounting.fullAttemptId !== frame.attempt.attemptId
       || accounting.attributionId !== frame.attempt.attemptId.slice(5).replaceAll("-", "")

@@ -619,6 +619,24 @@ export function assertFiniteJournalContinuation(before, after, expected = null) 
       || !outcomes.some(outcome => outcome.attemptId === claim.attemptId))
     || events.some(row => !claims.some(claim => claim.attemptId === (row.type === "REQUEST" ? row.record.acquisition?.attemptId : row.attemptId))))
     fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+  if (expected.nativeDocuments !== undefined) {
+    const native = expected.nativeDocuments;
+    if (!Array.isArray(native) || native.length !== claims.length
+      || new Set(native.map(row => row.sourceId)).size !== claims.length) fail("FINITE_JOURNAL_BODY_ASSOCIATION_REFUSED");
+    for (const claim of claims) {
+      const source = native.find(row => row.sourceId === claim.sourceId);
+      const outcome = outcomes.find(row => row.attemptId === claim.attemptId);
+      const bodies = events.filter(row => row.type === "RESPONSE_BODY" && row.attemptId === claim.attemptId);
+      if (!Array.isArray(source?.documents) || source.documents.length !== bodies.length
+        || !same(source.documents, outcome.documents) || bodies.some((body, index) => {
+          const document = source.documents[index];
+          return body.status !== 200 || body.complete !== true || body.nextUrl !== null
+            || document.phase !== (index === 0 ? "FIRST_PASS" : "CONFIRMATION_PASS")
+            || typeof document.receiptSha256 !== "string" || !/^[a-f0-9]{64}$/.test(document.receiptSha256)
+            || body.bytesSha256 !== document.bodySha256 || body.byteLength !== document.byteLength;
+        })) fail("FINITE_JOURNAL_BODY_ASSOCIATION_REFUSED");
+    }
+  }
 }
 
 /** Read-only check over original collector observations; a proposed append has no transport authority. */

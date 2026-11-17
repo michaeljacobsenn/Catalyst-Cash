@@ -231,7 +231,7 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
       }
       if (message?.type === pauseType) {
         pauseCount++;
-        if (phase !== "WAITING_PAUSE" || pauseCount !== 1 || bytes > 4096) { stop("ORIGINAL_FULL_PAUSE_REFUSED"); return; }
+        if (phase !== "WAITING_PAUSE" || pauseCount !== 1 || bytes > (production ? 2 * 1024 * 1024 : 4096)) { stop("ORIGINAL_FULL_PAUSE_REFUSED"); return; }
         phase = "OBSERVING";
         pauseTask = owner.observePilotK1OriginalFullRetention(request, message, child.pid).then(() => {
           pauseFinished = true;

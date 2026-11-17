@@ -80,7 +80,7 @@ function transform(relative, original) {
       + "      confirmationDocuments = await collectDocuments(source, requestScheduler, null);");
     text += '\nexport async function observeSource(...args) {\n'
       + "  if (nativeCatalogLedger === null) {\n"
-      + '    if (admissionContext()?.campaign?.finiteWindow === true) throw new Error("SCOPED_WINDOW_CONTEXT_REQUIRED");\n'
+      + '    if (admissionContext()?.campaign?.finiteWindow === true || process.env.CC_K1_ORIGINAL_FULL_PRODUCTION !== undefined) throw new Error("SCOPED_WINDOW_CONTEXT_REQUIRED");\n'
       + "    return observeNativeSource(...args);\n  }\n"
       + "  return fullWindowSource(args, scheduler => observeNativeSource(...args.slice(0, 4), scheduler, null, args[6]));\n}\n";
   }

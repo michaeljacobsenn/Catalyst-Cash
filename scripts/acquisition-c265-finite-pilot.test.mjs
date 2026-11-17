@@ -278,7 +278,7 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
         const proof = path.join(root, "child-accounting-proof.json");
         const { signingCredential, trustStore } = native.transport.context;
         fs.writeFileSync(profile, JSON.stringify({ root, records, packagedRuntime, nativeRuntimeRoot: native.runtimeRoot,
-          at: new Date(time).toISOString() }), { flag: "wx", mode: 0o600 });
+          attemptId: attempt.attemptId, at: new Date(time).toISOString() }), { flag: "wx", mode: 0o600 });
         fs.writeFileSync(descriptor, JSON.stringify({ nativeRoot: native.runtimeRoot, runtimeRoot: packagedRuntime,
           producerRoot: producerHash, stateRoot: native.stateRoot, ledgerPath: ledger, namespace, attemptId: attempt.attemptId,
           registryHash: attempt.registryHash, sourceIds: [selected.sourceId],
@@ -295,6 +295,9 @@ describe.skipIf(!enabled)("C267 pinned actual source with disposable finite suff
             CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(packagedRuntime, "lib/acquisition-grant-ledger.mjs") } });
         expect(child.status, child.stderr.slice(-3000)).toBe(0);
         const summary = JSON.parse(child.stdout.split("\n").find(line => line.startsWith("C103_CHILD_FULL ")).slice("C103_CHILD_FULL ".length));
+        const ownership = JSON.parse(child.stdout.split("\n").find(line => line.startsWith("C284_TEST_FULL_ACCOUNTING ")).slice("C284_TEST_FULL_ACCOUNTING ".length));
+        expect(ownership).toEqual({ phase: "CLOSED", fullAttemptId: attempt.attemptId, appendedStarts: 1,
+          attributionId: attempt.attemptId.slice(5).replaceAll("-", ""), executionAuthority: false });
         expect(summary.requests.map(row => [row.type, row.starts])).toEqual([["DNS", 1368], ["HTTPS", 1368]]);
         expect(summary.scheduler.requests).toBe(1);
         expect(JSON.parse(fs.readFileSync(proof))).toMatchObject({ prospectiveFullTest: true, openingStarts: 1367, producerRoot: producerHash });
@@ -391,5 +394,22 @@ describe("finite journal continuity across original owner handoffs", () => {
     expect(() => assertFiniteJournalContinuation(before, observed(appended(claim, request)), expected)).toThrow();
     expect(() => assertFiniteJournalContinuation(before, observed(after.bytes, "1|9|9|9|9|6|7|8"), expected)).toThrow();
     expect(() => assertFiniteJournalContinuation(before, observed(Buffer.from(after.bytes.toString().replace("prior", "other"))), expected)).toThrow();
+  });
+  it("requires the native body and receipt to match the durable journal before ACK", () => {
+    const document = { phase: "FIRST_PASS", bodySha256: "a".repeat(64), byteLength: 125, receiptSha256: "b".repeat(64) };
+    const body = { type: "RESPONSE_BODY", windowId: claim.windowId, at, attemptId: claim.attemptId,
+      status: 200, complete: true, nextUrl: null, bytesSha256: document.bodySha256, byteLength: document.byteLength };
+    const completed = { ...outcome, documents: [document] };
+    const journal = observed(appended(claim, request, body, completed), "1|2|9|9|9|6|7|8");
+    const input = { ...expected, nativeDocuments: [{ sourceId: claim.sourceId, documents: [document] }] };
+    expect(() => assertFiniteJournalContinuation(before, journal, input)).not.toThrow();
+    for (const change of [
+      { bodySha256: "c".repeat(64) }, { byteLength: 124 }, { receiptSha256: "c".repeat(64) }, { phase: "CONFIRMATION_PASS" },
+    ]) {
+      const changed = { ...input, nativeDocuments: [{ sourceId: claim.sourceId, documents: [{ ...document, ...change }] }] };
+      expect(() => assertFiniteJournalContinuation(before, journal, changed)).toThrow("FINITE_JOURNAL_BODY_ASSOCIATION_REFUSED");
+    }
+    const unmatched = observed(appended(claim, request, { ...body, complete: false }, completed), "1|2|9|9|9|6|7|8");
+    expect(() => assertFiniteJournalContinuation(before, unmatched, input)).toThrow("FINITE_JOURNAL_BODY_ASSOCIATION_REFUSED");
   });
 });

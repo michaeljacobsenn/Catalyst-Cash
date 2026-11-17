@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bindProspectiveCapture, testProspectiveConfiguration } from "./acquisition-prospective-integration.mjs";
@@ -83,7 +84,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/catalog-typed-record-adapters.mjs": { algorithm: "sha256", encoding: "hex", digest: "243a4fa744e290c769351562240ec2f5137763f065e6fa34c39cb800ff6e1fa2" },
   "scripts/executable-runtime-inputs.mjs": { algorithm: "sha256", encoding: "hex", digest: "16cb5e4c0e715a0942d5b49b606ac995c3bcd9a8f3d48a04e486e67f0beeb743" },
   "scripts/disposable-governed-tuple.mjs": { algorithm: "sha256", encoding: "hex", digest: "90e51a092874f73199092430febb7a6734946a2939820ed3aae397aed205b172" },
-  "scripts/freshness-anchor-launcher.mjs": { algorithm: "sha256", encoding: "hex", digest: "2982d62e064359101107d97ed25ec332050278afefea3d9273d78f2df1649839" },
+  "scripts/freshness-anchor-launcher.mjs": { algorithm: "sha256", encoding: "hex", digest: "d595f5a64931859592c3f73a9132b99796b74d9ac0ad923109b716033efd682f" },
   "scripts/freshness-budget-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "e82d92bef1685eea5a0f60c7a8ef60a7c03e7137b126326abec38e41f75f4d4a" },
   "scripts/freshness-calendar-owner.mjs": { algorithm: "sha256", encoding: "hex", digest: "e2659716735ec489bde2a589b8fe512167d9b0887f21b4daca8881ef740c1cf8" },
   "scripts/freshness-counted-inventory.mjs": { algorithm: "sha256", encoding: "hex", digest: "8b950fe9ee072d13bdfa81ba598c90bc951e069bce2e8b9122d9c324277f591a" },
@@ -100,7 +101,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-bootstrap.mjs": { algorithm: "sha256", encoding: "hex", digest: "21f864862e97dbd090d35b5c5323b178c8ee405f24a983ee32be3b223483ee1e" },
   "scripts/freshness-pilot-readonly-snapshot.mjs": { algorithm: "sha256", encoding: "hex", digest: "162a1cdd59b23f68e9a269bb9a7d4888d1f01d549f690e9bfd366c00c553e5bf" },
   "scripts/freshness-k1-full-starts.mjs": { algorithm: "sha256", encoding: "hex", digest: "2449145213438690256bd1231333441578efff3386cc2812a3139b104f788838" },
-  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "558b19b939f4389aa39a61d8d601a5383ae8b41b15abd22c2d257303406fb6c2" },
+  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "c7fcbb5ea4f14fcb3717dc0331c80d9f306c71c087c6111fe95cb5404a85cd4b" },
   "scripts/freshness-pilot-environment-loader.mjs": { algorithm: "sha256", encoding: "hex", digest: "0dc7ea9c10eef390706acbb727a1ca853073311b852c29cb0e0cffa62c96db98" },
   "scripts/freshness-pilot-environment.mjs": { algorithm: "sha256", encoding: "hex", digest: "fc98fc5324d56d2f22d793e246377efbdb17f3cdc7a74e69c2fce7a63757bea5" },
   "scripts/freshness-pilot-plan-projection.mjs": { algorithm: "sha256", encoding: "hex", digest: "61c68f8541065b5918c16848048664d7d77a3b5ddc4b7c401eb79886c7125dd0" },
@@ -146,7 +147,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/diagnostic-bounds.patch": { algorithm: "sha256", encoding: "hex", digest: "ddde408904b601fa767b48b32fa8391a3ab45d9c13347d0b6ef4b18b64ca8b5a" },
   "scripts/runtime-patches/diagnostic-bounds.pins.json": { algorithm: "sha256", encoding: "hex", digest: "09563a3ac4809af7edf25d2d7fd1b02b0dcf1c8a9442d43a36217b66cfe58560" },
   "scripts/freshness-k1-native-source-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "982b77692d27157b312995d8576d4063250fc13f0eb4c61274a5a40180d250b8" },
-  "scripts/freshness-k1-production-full-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "544527f1f2c3ffcc96787fee5d6f25b548990d9fdb18fc726e7e7d0d8a18992c" },
+  "scripts/freshness-k1-production-full-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "204f66fd8525c4c6ddee46a1e722049c7f525734e27c06012f7a2039e45d3ece" },
   "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "75d302c96830fe006075ec5ec8af67acf0f9af4e402e27b7dff8ff0c10ed688e" },
   "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "17e07da05bb163c3528ad3f50045c1894f4e159e62341b4106040402ee8e71a6" },
   "scripts/runtime-patches/pilot-anchor-capture.mjs": { algorithm: "sha256", encoding: "hex", digest: "f8abe30a79945af1289aecb773fcf7c8a3f960837fdee34e6bd3c8397cf5adef" },
@@ -212,17 +213,28 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceReceipt.js": { algorithm: "sha256", encoding: "hex", digest: "3d907647b79171e1e23bb3870b05e9895dddb42c3d10965c70dc04191b97a7a0" },
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" },
-  "scripts/freshness-anchor-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "dc53d262ed3c6a3eaef4225a320c78b9d20effaa33c892fb158f1af59bed5e1f" },
+  "scripts/freshness-anchor-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "353f897c2f3bcd7ae0158c727515fcf69312b6a9266cbce7586fe30ad0c43427" },
   "scripts/freshness-k1-original-startup-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "fd463e10a5ac9362569f12f30e789d1f044da8568aa0a9312ab2b24ec3d9a9c2" },
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "31dab8cb22898c7de17661fb1d364cfc6cb16c29a3df7e322a779f5ff8dfada2";
+const SELF_SHA256 = "56cd644d3dc4d30936d2b12c343191816fc34b6a9a77a08cd70878e107e174d7";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
   return fs.readFileSync(file);
 };
+function capturedPrivateInput(file) {
+  const identity = () => {
+    const stat = fs.lstatSync(file, { bigint: true });
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid())
+      || stat.mode & 0o022n) refuse("protected original FULL input required");
+    return ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])).join("|");
+  };
+  const before = identity(), bytes = original(file);
+  if (identity() !== before) refuse("original FULL input changed during read");
+  return { file, bytes, identity: before };
+}
 function implementation() {
   for (const [name, pin] of Object.entries(IMPLEMENTATION_PINS))
     if (hash(original(path.join(ROOT, name))) !== pin.digest) refuse("implementation closure drift: " + name);
@@ -230,10 +242,128 @@ function implementation() {
     () => 'const SELF_SHA256 = "' + 'SELF";').trimEnd() + "\n";
   if (hash(self) !== SELF_SHA256) refuse("FULL issuer drift");
 }
-export function createRecordedFullCapture() {
+export async function createRecordedFullCapture(services, input) {
   if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_FULL_ADOPTIONS.length)
     throw Object.assign(new Error("prospective FULL: explicit authenticated adoption not recorded"), { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
-  refuse("production FULL adoption remains held");
+  implementation();
+  if (!input || Object.keys(input).join() !== "request" || !process.connected
+    || process.env.NODE_OPTIONS || Object.keys(process.env).some(key => key.startsWith("CC_") && /TEST|PROFILE|OVERLAY/.test(key)))
+    refuse("original production FULL private request required");
+  const request = JSON.parse(JSON.stringify(input.request));
+  if (JSON.stringify(request) !== process.env.CC_K1_ORIGINAL_FULL_PRODUCTION
+    || request.domain !== "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1"
+    || process.argv[1] !== path.join(request.runtimeRoot, "run.mjs"))
+    refuse("original production FULL private request required");
+  const adoption = RECORDED_PROSPECTIVE_FULL_ADOPTIONS[0];
+  if (RECORDED_PROSPECTIVE_FULL_ADOPTIONS.length !== 1
+    || Object.keys(adoption).sort().join() !== "approvalReceiptSha256,consumerSha256,programmeRootRecordSha256,renewalRoot,schemaVersion"
+    || adoption.schemaVersion !== 1 || typeof adoption.renewalRoot !== "string"
+    || !path.isAbsolute(adoption.renewalRoot) || fs.realpathSync(adoption.renewalRoot) !== adoption.renewalRoot
+    || ["approvalReceiptSha256", "consumerSha256", "programmeRootRecordSha256"].some(key => !/^[a-f0-9]{64}$/.test(adoption[key]))
+    || adoption.consumerSha256 !== hash(original(path.join(ROOT, "scripts/freshness-anchor-accounting-preload.mjs")))
+    || adoption.programmeRootRecordSha256 !== hashJsonValue(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[11])
+    || adoption.approvalReceiptSha256 !== RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[11]?.approvalReceiptSha256)
+    refuse("exact original finite programme and consumer adoption required");
+  const { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE } = await import("./freshness-pilot-environment.mjs");
+  const config = readAnchorRenewalConfiguration(adoption.renewalRoot);
+  const descriptor = readPilotEnvironmentDescriptor(adoption.renewalRoot);
+  const identities = path.join(os.homedir(), ".config/catalystcash/catalog-control-v19-identities");
+  const selectionRoot = path.join(identities, "bounded-selection");
+  const { readExecutableSelectionContext } = await import("./option-b-protected-selection.mjs");
+  const selection = await readExecutableSelectionContext(selectionRoot), authority = selection.authority;
+  if (config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED" || config.expectedSourceCount !== 2
+    || config.maximumStarts !== 4 || descriptor.scopedRun.selectionRoot !== selectionRoot
+    || descriptor.runtime.root !== request.runtimeRoot || descriptor.runtime.rootHash !== request.runtimeRootHash
+    || descriptor.stateRoot !== request.stateRoot || config.stateRoot !== request.stateRoot || config.ledgerPath !== request.ledgerPath
+    || config.appSnapshotCommit !== authority.appSnapshotCommit || descriptor.appSnapshotCommit !== authority.appSnapshotCommit
+    || selection.mode !== "SUPERVISED" || authority.schemaVersion !== 3 || authority.allocation?.schemaVersion !== 6
+    || authority.allocation.acquisitionWindow?.schemaVersion !== 15
+    || authority.scope !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
+    || request.runtimeRoot !== path.join(selection.stage.directory, "runtime")
+    || request.runtimeRootHash !== selection.stage.candidate.rootHash
+    || request.stateRoot !== authority.stateRoot || request.ledgerPath !== authority.ledgerPath)
+    refuse("original finite protected selection differs");
+  const load = name => import(pathToFileURL(path.join(request.runtimeRoot, "lib", name)).href);
+  const { verifyBoundedPilotAuthorization } = await load("bounded-pilot-authorization.mjs");
+  await verifyBoundedPilotAuthorization(authority);
+  const { scopedRunConfiguration } = await import("./freshness-maintenance-bridge.mjs");
+  const scoped = scopedRunConfiguration(selectionRoot);
+  if (scoped.owner !== config.ownerPrincipalId || scoped.epoch !== config.ownerEpoch)
+    refuse("original finite owner and epoch differ");
+  const policyBytes = original(scoped.policyFile);
+  const { readAuthenticatedScopedContext } = await import("./freshness-scoped-admission.mjs");
+  const { PINNED_CATALOG_PUBLIC_KEYS } = await import("../shared/catalogSigningKeys.js");
+  await readAuthenticatedScopedContext({ assignment: { selectionHash: authority.selectionHash, cohort: descriptor.cohort.recordIds },
+    owner: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, now: new Date().toISOString(),
+    trusted: { authority, policy: JSON.parse(policyBytes), floorRoot: path.join(authority.stateRoot, "a6-authority-revocations"),
+      cohort: descriptor.cohort.recordIds, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS } });
+  const { validateA6PilotAllocation } = await import("../shared/a6PilotAllocation.js");
+  validateA6PilotAllocation(authority.allocation, authority);
+  const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+  if (request.ledgerPath !== APPROVED_ACQUISITION_LEDGER) refuse("fixed cumulative ledger required");
+  const { resolveRecordedProspectiveWindow } = await import("./acquisition-prospective-window.mjs");
+  const { assertC265FiniteAllocationPrefix } = await import("./acquisition-prospective-integration.mjs");
+  const { verifyA6RuntimeRevocationFloor, withA6ActiveAuthority } = await load("a6-authority-revocation-floor.mjs");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(request.runtimeRoot);
+  if (packaged.runtimeRootHash !== request.runtimeRootHash || packaged.observationProtocolHash !== request.observationProtocolHash)
+    refuse("original finite packaged runtime differs");
+  const pointer = capturedPrivateInput(path.join(selectionRoot, "current.json"));
+  const authorityInput = capturedPrivateInput(selection.pointer.authorityFile);
+  const fixedInputs = [path.join(adoption.renewalRoot, ANCHOR_RENEWAL_CONFIG), path.join(adoption.renewalRoot, PILOT_ENVIRONMENT_FILE),
+    path.join(selectionRoot, "scoped-run.json"), scoped.policyFile].map(capturedPrivateInput);
+  fixedInputs.push(pointer, authorityInput);
+  if (hash(fixedInputs[0].bytes) !== config.configSha256 || hash(fixedInputs[1].bytes) !== descriptor.descriptorSha256
+    || hash(pointer.bytes) !== selection.pointerSha256 || hash(authorityInput.bytes) !== selection.authorityBytesSha256
+    || hashJsonValue(scopedRunConfiguration(selectionRoot)) !== hashJsonValue(scoped) || !original(scoped.policyFile).equals(policyBytes))
+    refuse("original finite setup inputs changed");
+  const verifierBytes = original(path.join(request.runtimeRoot, "lib/runtime-package-integrity.mjs"));
+  if (hash(verifierBytes) !== NATIVE_VERIFIER_SHA256) refuse("original verifier drift");
+  const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
+  const floorRoot = path.join(authority.stateRoot, "a6-authority-revocations");
+  const verify = () => {
+    implementation();
+    if (fixedInputs.some(input => {
+      const current = capturedPrivateInput(input.file);
+      return current.identity !== input.identity || !current.bytes.equals(input.bytes);
+    })
+      || Date.now() < Date.parse(authority.validFrom) || Date.now() >= Date.parse(authority.validUntil)
+      || verifier.verifyRuntimePackageIntegrity({ root: request.runtimeRoot }).rootHash !== request.runtimeRootHash)
+      refuse("original finite selection or validity changed");
+    verifyA6RuntimeRevocationFloor({ root: floorRoot, authority });
+    return request.runtimeRootHash;
+  };
+  const { CatalogLedger, hashJson } = await load("control-plane.mjs");
+  const nativeVerify = ledger => {
+    verify();
+    if (!(ledger instanceof CatalogLedger) || ledger.stateRoot !== request.stateRoot
+      || ledger.watcherTransportRuntimePackageRootHash !== request.runtimeRootHash)
+      refuse("original private native ledger required");
+  };
+  const guardedServices = { ...services, withLedgerLock(file, operation, options) {
+    return withA6ActiveAuthority({ root: floorRoot, authority }, () => services.withLedgerLock(file, operation, options));
+  } };
+  const configuration = {
+    ledgerPath: request.ledgerPath, journalPath: request.ledgerPath + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow,
+    now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    qualification: false, finite: true, checkIdentity: verify,
+    verifyBinding(window) {
+      if (window.schemaVersion !== 15) refuse("current finite source window required");
+      assertC265FiniteAllocationPrefix(authority.allocation,
+        { window, windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS }, original(request.ledgerPath));
+    },
+  };
+  verify();
+  if (services.readAcquisitionLedger(request.ledgerPath).starts !== request.openingStarts) refuse("original opening count changed");
+  return installNativeFullCapture(guardedServices, { root: request.stateRoot, configuration,
+    staged: { runtime: request.runtimeRoot, verify }, nativeVerify, CatalogLedger, hashJson,
+    ownedFull: true, ownedSourceUrls: request.sourceUrls });
+}
+function hashJsonValue(value) {
+  return hash(JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item));
 }
 async function stage(root, checkIdentity, packagedRuntime) {
   implementation(); checkIdentity();
@@ -301,7 +431,8 @@ async function stage(root, checkIdentity, packagedRuntime) {
   return { runtime, verify };
 }
 export async function createTestFullCapture(services, input, prepareScoped = null) {
-  const { nativeRuntimeRoot, packagedRuntime, ...windowInput } = input;
+  const { nativeRuntimeRoot, packagedRuntime, ownedFull = false, ...windowInput } = input;
+  if (typeof ownedFull !== "boolean") refuse("boolean original FULL ownership required");
   const { configuration } = testProspectiveConfiguration(windowInput);
   const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity, packagedRuntime);
   // The path names an existing exact accepted verifier; no caller-selected code/root is trusted.
@@ -314,12 +445,40 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
       || fs.realpathSync(ledger.stateRoot) !== ledger.stateRoot || !ledger.stateRoot.startsWith(root + path.sep))
       refuse("original native ledger class, producer root and private state required");
   };
+  return installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson, prepareScoped, ownedFull });
+}
+async function installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson,
+  prepareScoped = null, ownedFull = false, ownedSourceUrls = null }) {
   const scoped = prepareScoped ? await prepareScoped({ root, configuration, runtimeRoot: staged.runtime,
     verifyPackage: staged.verify, nativeVerify, CatalogLedger, hashJson }) : null;
+  const openingBytes = ownedFull ? original(configuration.ledgerPath) : null;
+  let committedBytes = openingBytes;
+  const ledgerIdentity = ownedFull ? fs.lstatSync(configuration.ledgerPath) : null;
+  let phase = "UNBOUND", fullAttemptId = null, appendedStarts = 0;
+  const checkOwnedLedger = () => {
+    if (!ownedFull) return;
+    const named = fs.lstatSync(configuration.ledgerPath);
+    if (named.dev !== ledgerIdentity.dev || named.ino !== ledgerIdentity.ino || named.uid !== ledgerIdentity.uid
+      || named.mode !== ledgerIdentity.mode || named.nlink !== 1 || !original(configuration.ledgerPath).equals(committedBytes))
+      refuse("owned FULL ledger changed");
+  };
+  const captureServices = ownedFull ? { ...services, appendRecord(file, record) {
+    if (phase !== "BOUND" || appendedStarts >= 4 || file !== configuration.ledgerPath || record.acquisition?.phase !== "anchor")
+      refuse("original FULL owned allowance exhausted");
+    checkOwnedLedger();
+    services.appendRecord(file, record);
+    committedBytes = Buffer.concat([committedBytes, Buffer.from(JSON.stringify(record) + "\n")]);
+    appendedStarts++;
+    checkOwnedLedger();
+  } } : services;
+  const captureConfiguration = ownedFull ? { ...configuration, checkBeforeStart() {
+    if (phase !== "BOUND" || appendedStarts >= 4) refuse("original FULL owned allowance required before DNS");
+    checkOwnedLedger(); configuration.checkBeforeStart?.();
+  } } : configuration;
   const release = services.registerScheduler();
   const guard = installSharedAdmittedTransportGuard({ label: "prospective-full",
     codes: { unadmitted: "ACQUISITION_WINDOW_TRANSPORT_REFUSED", concurrent: "ACQUISITION_WINDOW_CONCURRENT" },
-    inProcessOnly: true, registrationServices: services });
+    inProcessOnly: configuration.qualification, registrationServices: services });
   let closed = false, active = false;
   try {
     staged.verify();
@@ -338,6 +497,11 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
         || source.fetchMode !== "HTTP" || source.urls?.length !== 1 || source.urls[0].role !== "PRIMARY") refuse("one original FULL source context required");
       const sourceId = source.sourceId, sourceIdentity = hashJson(source);
       const verifyAttempt = () => {
+        if (ownedFull && (phase !== "BOUND" || runAttemptId !== fullAttemptId)) refuse("original owned FULL attempt required");
+        if (ownedSourceUrls && (!ownedSourceUrls.some(row => row.sourceId === sourceId && row.url === source.urls[0].url)
+          || ownedSourceUrls.length !== 2 || new Set(ownedSourceUrls.map(row => row.sourceId)).size !== 2))
+          refuse("original owned FULL sources differ");
+        checkOwnedLedger();
         const current = ledger.getAttempt(runAttemptId), liveSource = ledger.sourceSnapshot(sourceId);
         if (sourceRegistryHash !== ledger.getMeta("registry_hash") || !liveSource?.active
           || hashJson(liveSource.registry) !== sourceIdentity || hashJson(source) !== sourceIdentity)
@@ -349,7 +513,7 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
       verifyAttempt();
       active = true;
       try {
-        const capture = bindProspectiveCapture(services, configuration, source.urls[0].url, {
+        const capture = bindProspectiveCapture(captureServices, captureConfiguration, source.urls[0].url, {
           phase: "anchor", anchor: true, sourceId: source.sourceId, runAttemptId, guard,
           verify: () => { nativeVerify(ledger); verifyAttempt(); }, contextMatches: identity => hook.currentFullIdentity() === identity,
           run: operation,
@@ -361,9 +525,34 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
       } finally { active = false; }
     } });
     staged.verify();
-    const run = await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href);
-    return Object.freeze({ runtimeRoot: staged.runtime, runtimeRootHash: staged.verify(), observeSource: run.observeSource,
+    // The actual entry is evaluated by Node after its accounting preload completes.
+    // Importing it here in production would run main before the observer can bind.
+    const run = configuration.qualification ? await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href) : null;
+    const close = () => {
+      if (active) refuse("source still active");
+      if (!closed) { closed = true; phase = "CLOSED"; guard.restore(); release(); }
+    };
+    return Object.freeze({ runtimeRoot: staged.runtime, runtimeRootHash: staged.verify(),
+      ...(run ? { observeSource: run.observeSource } : {}),
       ...(scoped ? { campaign: scoped.campaign } : {}),
-      close() { if (active) refuse("source still active"); if (!closed) { closed = true; guard.restore(); release(); } } });
+      ...(ownedFull ? {
+        bindOwnedFullAttempt(attemptId) {
+          try {
+            if (closed || phase !== "UNBOUND" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(attemptId))
+              refuse("one original FULL attempt required");
+            services.withLedgerLock(configuration.ledgerPath, () => { checkOwnedLedger(); fullAttemptId = attemptId; phase = "BOUND"; });
+          } catch (error) { phase = "REFUSED"; throw error; }
+        },
+        closeOwnedFullAttempt() {
+          try {
+            if (phase !== "BOUND" || active) refuse("bound settled original FULL required");
+            services.withLedgerLock(configuration.ledgerPath, checkOwnedLedger);
+          } finally { close(); }
+        },
+        ownedFullState: () => Object.freeze({ phase, fullAttemptId,
+          attributionId: fullAttemptId?.slice(5).replaceAll("-", "") ?? null, appendedStarts, executionAuthority: false }),
+        restore: close,
+      } : {}),
+      close });
   } catch (error) { guard.restore(); release(); throw error; }
 }

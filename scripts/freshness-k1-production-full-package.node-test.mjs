@@ -127,7 +127,7 @@ test("new inactive package binds fixed modules, hashes and syntax without native
     assert.equal(text.includes('k1-production-observer-route.mjs"'), true);
     assert.equal(text.includes("file:///"), false);
     if (relative === "run.mjs") {
-      assert.match(text, /campaign\?\.finiteWindow === true\) throw new Error\("SCOPED_WINDOW_CONTEXT_REQUIRED"\);\s+return observeNativeSource\(\.\.\.args\);/u);
+      assert.match(text, /campaign\?\.finiteWindow === true \|\| process\.env\.CC_K1_ORIGINAL_FULL_PRODUCTION !== undefined\) throw new Error\("SCOPED_WINDOW_CONTEXT_REQUIRED"\);\s+return observeNativeSource\(\.\.\.args\);/u);
       assert.ok(text.includes("fullWindowSource(args, scheduler => observeNativeSource"));
     }
     if (relative === "lib/request-admission.mjs") {

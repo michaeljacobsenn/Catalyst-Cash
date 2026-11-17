@@ -8,7 +8,7 @@
 import { isMainThread } from "node:worker_threads";
 import fs from "node:fs";
 import path from "node:path";
-import { createProspectiveFullCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { createProspectiveFullCapture, createProspectiveFullCaptureUnder, readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { installAnchorStartCap, installChildAcquisitionAccounting, writeAccountingProof, ACCOUNTING_PROOF_VARIABLE,
   MAXIMUM_STARTS_VARIABLE } from "./freshness-pilot-anchor-build.mjs";
 
@@ -34,7 +34,7 @@ if (process.env.CC_K1_ORIGINAL_STARTUP_TEST !== undefined) {
   await installK1TestOriginalStartupProbe();
 }
 
-let fullProbe = null;
+let fullProbe = null, productionFullRequest = null;
 if (productionFullEncoded !== undefined) {
   if (typeof productionFullEncoded !== "string" || Buffer.byteLength(productionFullEncoded) > 4096) refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
   const request = JSON.parse(productionFullEncoded);
@@ -49,6 +49,7 @@ if (productionFullEncoded !== undefined) {
   const { pathToFileURL } = await import("node:url");
   const { installK1ProductionOriginalFullProbe } = await import(pathToFileURL(path.join(request.runtimeRoot, "lib/k1-production-full-observer.mjs")).href);
   fullProbe = await installK1ProductionOriginalFullProbe();
+  productionFullRequest = request;
 }
 if (process.env.CC_K1_ORIGINAL_FULL_TEST !== undefined) {
   const { installK1TestOriginalFullProbe } = await import("./freshness-k1-original-full-preload.mjs");
@@ -65,7 +66,7 @@ if (fullTestProfile) {
     || (stat.mode & 0o077) || fs.realpathSync(fullTestProfile) !== fullTestProfile) refuse("FULL_TEST_PROFILE_REFUSED");
   const profile = JSON.parse(fs.readFileSync(fullTestProfile, "utf8"));
   const packaged = Object.hasOwn(profile, "packagedRuntime");
-  const expectedFields = packaged ? "at,nativeRuntimeRoot,packagedRuntime,records,root" : "at,nativeRuntimeRoot,record,root";
+  const expectedFields = packaged ? "at,attemptId,nativeRuntimeRoot,packagedRuntime,records,root" : "at,nativeRuntimeRoot,record,root";
   if (Object.keys(profile).sort().join() !== expectedFields
     || fullTestProfile !== path.join(profile.root, "full-window-TEST-profile.json")
     || process.env.CC_ACQUISITION_LEDGER !== path.join(profile.root, "TEST-acquisition-ledger.jsonl")
@@ -78,12 +79,33 @@ if (fullTestProfile) {
   if (!Number.isSafeInteger(time) || new Date(time).toISOString() !== profile.at) refuse("FULL_TEST_CLOCK_REFUSED");
   const installation = await createProspectiveFullCaptureUnder({ root: profile.root,
     ...(packaged ? { records: profile.records, packagedRuntime: profile.packagedRuntime } : { record: profile.record }),
+    ownedFull: packaged,
     initialUrl: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
     nativeRuntimeRoot: profile.nativeRuntimeRoot, clock: () => time, wait: async ms => { time += ms; } });
+  if (packaged) {
+    installation.bindOwnedFullAttempt(profile.attemptId);
+    process.once("beforeExit", () => {
+      installation.closeOwnedFullAttempt();
+      process.stdout.write("C284_TEST_FULL_ACCOUNTING " + JSON.stringify(installation.ownedFullState()) + "\n");
+    });
+  }
   writeAccountingProof(proofPath, { ledgerPath: process.env.CC_ACQUISITION_LEDGER,
     campaign: "pilot-record-anchor-capture", accountingModule: process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE,
     maximumStarts: 4, openingStarts: readAcquisitionLedger(process.env.CC_ACQUISITION_LEDGER).starts,
     prospectiveFullTest: true, producerRoot: installation.runtimeRootHash });
+} else if (productionFullRequest !== null) {
+  // The finite writer owns the durable START and body journal. No generic
+  // HTTP wrapper can append a second charge after this before-DNS admission.
+  const installation = await createProspectiveFullCapture({ request: productionFullRequest });
+  if (process.env[MAXIMUM_STARTS_VARIABLE] !== "4"
+    || readAcquisitionLedger(productionFullRequest.ledgerPath).starts !== productionFullRequest.openingStarts)
+    refuse("ORIGINAL_PRODUCTION_FULL_PRELOAD_REFUSED");
+  fullProbe.bindAccounting(installation);
+  writeAccountingProof(proofPath, {
+    ledgerPath: productionFullRequest.ledgerPath, campaign: "pilot-record-anchor-capture",
+    accountingModule: process.env.CATALYST_ANCHOR_ACCOUNTING_MODULE,
+    maximumStarts: 4, openingStarts: productionFullRequest.openingStarts,
+  });
 } else {
 const installation = await installChildAcquisitionAccounting(process.env, { requireOwnedFullAttempt: fullProbe !== null });
 // The start allowance (G3). The first process records the ledger's opening count in its proof; a
