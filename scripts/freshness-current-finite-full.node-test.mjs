@@ -134,7 +134,8 @@ async function fixture(){
   }finally{native.ledger.close();}
   assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
   const proofs=path.join(native.stateRoot,"pilot-anchor-renewal","capture-proofs");fs.mkdirSync(proofs,{recursive:true,mode:0o700});
-  const proofPath=path.join(proofs,"accounting-proof-"+crypto.randomBytes(8).toString("hex")+".json");
+  const proofTime=new Date().toISOString().replaceAll(":","-");
+  const proofPath=path.join(proofs,"accounting-proof-"+proofTime+"-"+crypto.randomBytes(4).toString("hex")+".json");
   const sourceUrls=native.sources.map(item=>({sourceId:item.sourceId,url:item.urls[0].url})).sort((a,b)=>a.sourceId.localeCompare(b.sourceId));
   const request={schemaVersion:1,domain:"ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1",runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,
     stateRoot:native.stateRoot,ledgerPath,proofPath,sourceIds:sourceUrls.map(row=>row.sourceId),sourceUrls,nonce:crypto.randomBytes(32).toString("hex"),
