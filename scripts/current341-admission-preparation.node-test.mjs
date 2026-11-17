@@ -47,12 +47,15 @@ test("current341 admission preparation reconstructs current source without renew
   const checked=await check(bytes);
   assert.equal(checked.operationalAuthorization,false);assert.equal(checked.executionAuthority,false);assert.equal(checked.authorizedStarts,0);
   assert.equal(manifest.accounting.baselineStarts,baseline.toString("utf8").trimEnd().split("\n").length);
-  assert.equal(manifest.accounting.operatingCeiling,1195);assert.equal(manifest.accounting.maximumPilotStarts,10);
+  assert.equal(manifest.accounting.operatingCeiling,1431);assert.equal(manifest.accounting.maximumPilotStarts,10);
   assert.deepEqual(manifest.accounting.inactiveFiniteProgrammeEnvelope,{
     schemaVersion:1,state:"INACTIVE_NO_APPROVAL_OR_WINDOW_DATES",windows:8,maximumStarts:56,maximumGeneralStarts:36,
     maximumScopedStarts:20,maximumScopedGroupStarts:[10,10],maximumPostProgrammeStarts:manifest.accounting.baselineStarts+56,
-    globalCeiling:1278,generalCeiling:1175,reservationStarts:103,programmeReservation:72,safetyReservation:31,authorizedStarts:0});
+    globalCeiling:1514,generalCeiling:1411,reservationStarts:103,programmeReservation:72,safetyReservation:31,authorizedStarts:0});
   assert.equal(manifest.testDerivation,undefined);assert.equal(manifest.sourceCloseout.ledgerSha256,sha(baseline));
+  assert.equal(manifest.sourceCloseout.settledTargets,137);
+  assert.equal(manifest.sourceCloseout.sourceHttpHealthIsPilotPublicationProof,false);
+  assert.equal(manifest.preparationQualification.builder,"option-b-current-inventory-admission-preparation/v3");
   assert.equal(manifest.accounting.capacityStatus,"EXPIRED");assert.equal(manifest.accounting.grantedStarts,0);
   assert.equal(manifest.recordInventory.recordDenominator,341);assert.equal(manifest.selectedRecords.length,2);
   requireReconciledOperationalPreparation(manifest);
@@ -67,7 +70,7 @@ test("genuine current-source package stages disabled341 selection with the canon
   assert.equal(readback.config.Disabled,true);assert.equal(readback.scheduled,false);
   assert.equal(fs.existsSync(path.join(root,"current.json")),false);
 });
-for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING_1133","INPUT_HASH_CHANGED","BASELINE_RESET","ENVELOPE_AS_GRANT","OCCURRENCE_56","SOURCE_PREFIX","FUTURE_APPROVAL"]){
+for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING_1133","INPUT_HASH_CHANGED","BASELINE_RESET","ENVELOPE_AS_GRANT","OCCURRENCE_56","SOURCE_PREFIX","ARTIFACT_HASH","FUTURE_APPROVAL"]){
   test("self-consistent "+fault+" cannot replace reconstructed inactive admission",{skip:!mounted,timeout:180000},async()=>{
     const corrupted=mutate(value=>{
       if(fault==="ACTIVE_LABEL")value.authorityStatus="ACTIVE";
@@ -79,6 +82,7 @@ for(const fault of ["ACTIVE_LABEL","TEST_DERIVATIVE","SOURCE_CHANGED","OPERATING
       if(fault==="ENVELOPE_AS_GRANT")value.accounting.inactiveFiniteProgrammeEnvelope.authorizedStarts=56;
       if(fault==="OCCURRENCE_56")value.accounting.maximumPilotStarts=56;
       if(fault==="SOURCE_PREFIX")value.sourceCloseout.journalSha256="0".repeat(64);
+      if(fault==="ARTIFACT_HASH")value.sourceCloseout.publicObservationSha256="0".repeat(64);
       if(fault==="FUTURE_APPROVAL")value.accounting.inactiveFiniteProgrammeEnvelope.approvedAt=new Date().toISOString();
     });
     await assert.rejects(check(corrupted),fault==="BASELINE_RESET"

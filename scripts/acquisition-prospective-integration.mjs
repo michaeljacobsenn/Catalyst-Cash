@@ -24,6 +24,7 @@ import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLET
   C261_WIX_TERMINAL_POLICY, C261_WIX_TERMINAL_POLICY_SHA256, isCompletionSourceWindow, C263_COMPLETION_SCHEMA,
   C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
+import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
@@ -229,6 +230,19 @@ function journalState(file, binding, rows) {
   const wixLast = windows.find(window => window.schemaVersion === C261_COMPLETION_SCHEMA);
   const post429 = windows.find(window => window.schemaVersion === C263_COMPLETION_SCHEMA);
   const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
+  const finite = windows.find(window => window.schemaVersion === 15);
+  if (finite) {
+    const source = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
+    if (!prefix || prefix.length !== source.journalBytes || prefix.at(-1) !== 10
+      || digest(prefix) !== source.journalSha256) refuse("C265 immutable source journal prefix changed");
+    const sourceEvents = prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    const suffixEvents = bytes.subarray(source.journalBytes).toString("utf8").trimEnd();
+    const finiteIds = new Set(windows.filter(window => window.schemaVersion === 15).map(window => window.windowId));
+    if (sourceEvents.filter(event => event.type === "REQUEST").length !== source.journalRequests
+      || sourceEvents.some(event => Date.parse(event.at) >= Date.parse(finite.approvedAt))
+      || (suffixEvents && suffixEvents.split("\n").map(JSON.parse).some(event => !finiteIds.has(event.windowId))))
+      refuse("C265 source journal boundary or finite-only suffix changed");
+  }
   if (finalTwo) {
     const prior = finalTwo.refreshPredecessor, prefix = bytes?.subarray(0, prior.journalPrefixBytes);
     if (!prefix || prefix.length !== prior.journalPrefixBytes || prefix.at(-1) !== 10
@@ -376,7 +390,7 @@ function journalState(file, binding, rows) {
   }
   const stoppedWindows = new Set(), stoppedProgrammes = new Set();
   const isStopped = window => stoppedWindows.has(window.windowId)
-    || ([2, 6, 9].includes(window.schemaVersion) && stoppedProgrammes.has(window.programme.programmeId));
+    || ([2, 6, 9, 15].includes(window.schemaVersion) && stoppedProgrammes.has(window.programme.programmeId));
   const starts = rows.filter(row => row.type === "START" && records.has(row.acquisition?.windowId));
   // Match each committed START at most once while replaying the entire journal.
   const unmatchedStarts = new Map();
@@ -487,7 +501,7 @@ function journalState(file, binding, rows) {
           : ![403, 429].includes(item.status)) || state.stopped || claim.stopStatus !== undefined) refuse("invalid hard stop");
         claim.stopStatus = item.status;
         if (!targetStop) stoppedWindows.add(eventBinding.window.windowId);
-        if ([2, 6, 9].includes(eventBinding.window.schemaVersion)) stoppedProgrammes.add(eventBinding.window.programme.programmeId);
+        if ([2, 6, 9, 15].includes(eventBinding.window.schemaVersion)) stoppedProgrammes.add(eventBinding.window.programme.programmeId);
         state.stopped = isStopped(eventBinding.window);
       } else {
         if (([403, 429].includes(item.status) || claim.stopStatus !== undefined)
@@ -613,6 +627,16 @@ function journalState(file, binding, rows) {
         refuse("finite programme requires complete settled refresh without global STOP");
     }
   }
+  if (finite) {
+    const sourceClaims = new Map([...state.claims].filter(([, claim]) => !windows.some(window =>
+      window.schemaVersion === 15 && window.windowId === claim.windowId)));
+    const sourceState = { ...state, claims: sourceClaims };
+    const sourceResults = completionResults(sourceState, { window: finalTwo, windows });
+    if (isStopped(finalTwo) || sourceResults.settled.length !== 2
+      || sourceResults.settled.some(item => !healthAccepted(item.status))
+      || sourceResults.retained.length + 1 + sourceResults.settled.length !== 137)
+      refuse("C265 source union must remain complete and settled before finite programme");
+  }
   state.stopped = isStopped(binding.window);
   return state;
 }
@@ -715,8 +739,8 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const hop = validateProspectiveWindowTransportHop(binding.window, { phase, initialUrl, url, method: target.method, ordinal });
     const allRows = committed.records.slice(binding.window.baselineLines).filter(row => row.type === "START" && row.acquisition);
     const rows = allRows.filter(row => row.acquisition.windowId === binding.window.windowId);
-    const finite = [2, 6, 9].includes(binding.window.schemaVersion);
-    const programmeWindows = new Set((binding.windows || [binding.window]).filter(window => [2, 6, 9].includes(window.schemaVersion)).map(window => window.windowId));
+    const finite = [2, 6, 9, 15].includes(binding.window.schemaVersion);
+    const programmeWindows = new Set((binding.windows || [binding.window]).filter(window => [2, 6, 9, 15].includes(window.schemaVersion)).map(window => window.windowId));
     const programmeRows = allRows.filter(row => programmeWindows.has(row.acquisition.windowId));
     if (committed.starts >= binding.window.operatingCeiling
       || (finite ? programmeRows.length >= 56
@@ -753,7 +777,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
           || (allocation.schemaVersion === 5 && (allocation.windowConsumedStarts !== observed.phaseStarts.scoped
             || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups)))
           || (allocation.schemaVersion === 6 && observed.windows.some(window =>
-            binding.windows.some(record => [2, 6, 9].includes(record.schemaVersion) && record.windowId === window.windowId)
+            binding.windows.some(record => [2, 6, 9, 15].includes(record.schemaVersion) && record.windowId === window.windowId)
               && window.phaseStarts.scoped !== 0)))
           refuse("signed allocation consumed counters differ from observed history");
       }
@@ -1193,4 +1217,24 @@ export function inspectSettledCancellationCompletion(records, ledgerBytes, journ
   return Object.freeze({ observations: Object.freeze([...retained, barkBox, ...settled]),
     recordSha256: history.recordSha256, ledgerSha256: digest(ledgerBytes), journalSha256: digest(journal),
     baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });
+}
+
+/** Read-only reconciliation after any finite START; immutable source and authenticated event chains remain distinct. */
+export function inspectC265FinitePilotAccounting(records, ledgerBytes, journalPath) {
+  const windows = validateProspectiveWindowRecords(records);
+  if (windows.length !== 19 || windows.at(-1).schemaVersion !== 15) refuse("exact C265 finite history required");
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const selectedId = rows.at(-1).acquisition?.windowId;
+  const window = windows.find(candidate => candidate.schemaVersion === 15 && candidate.windowId === selectedId) || windows[11];
+  const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
+  const before = privateFile(journalPath);
+  const state = journalState(journalPath, { window, windows }, rows);
+  if (!privateFile(journalPath).equals(before)) refuse("finite journal changed during inspection");
+  return Object.freeze({ type: "c265-finite-pilot-accounting", sourceRecordSha256: A6_C265_FINITE_SOURCE.recordSha256,
+    sourceStarts: 1367, sourceRequests: 483, programmeStarts: rows.length - 1367,
+    scopedStarts: history.cumulativeScopedStarts, scopedGroups: history.cumulativeScopedGroups,
+    ledgerSha256: digest(ledgerBytes), journalSha256: digest(before),
+    pending: Boolean(state.pending), stopped: state.stopped,
+    unsettledClaims: [...state.claims.values()].filter(claim => !claim.done || (claim.phase !== "integration" && !claim.outcome)).length,
+    executionAuthority: false, approvalAuthenticated: false, signedProgrammeAuthorityVerified: false });
 }

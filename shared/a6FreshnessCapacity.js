@@ -194,7 +194,8 @@ function validateLegacyA6FinitePilotWindow(value) {
 
 /** Explicit version dispatch: v1 keeps its original strict validator and semantics. */
 export function validateA6AcquisitionWindow(value) {
-  return value?.schemaVersion === 8 ? validateA6RefreshSourceWindow(value)
+  return value?.schemaVersion === 15 ? validateA6C265FinitePilotWindow(value)
+    : value?.schemaVersion === 8 ? validateA6RefreshSourceWindow(value)
     : value?.schemaVersion === 9 ? validateA6RefreshPilotWindow(value)
     : value?.schemaVersion === 5 ? validateA6CapacitySourceWindow(value)
     : value?.schemaVersion === 6 ? validateA6CapacityPilotWindow(value)
@@ -331,12 +332,14 @@ export function validateA6CapacityPilotWindow(value) {
     windows: validated.programme.windows }) });
 }
 export function validateA6FinitePilotWindow(value) {
-  return value?.schemaVersion === 9 ? validateA6RefreshPilotWindow(value)
+  return value?.schemaVersion === 15 ? validateA6C265FinitePilotWindow(value)
+    : value?.schemaVersion === 9 ? validateA6RefreshPilotWindow(value)
     : value?.schemaVersion === 6 ? validateA6CapacityPilotWindow(value) : validateLegacyA6FinitePilotWindow(value);
 }
 export function a6WindowCapacity(input) {
   const window = validateA6AcquisitionWindow(input);
-  return [8, 9].includes(window.schemaVersion) ? A6_C249_CAPACITY
+  return window.schemaVersion === 15 ? A6_C265_FINITE_CAPACITY
+    : [8, 9].includes(window.schemaVersion) ? A6_C249_CAPACITY
     : [5, 6].includes(window.schemaVersion) ? A6_C237_CAPACITY : A6_FRESHNESS_CAPACITY;
 }
 export function validateA6WindowCapacity(value, window) {
@@ -386,6 +389,42 @@ export function validateA6RefreshPilotWindow(value) {
     operatingCeiling: Math.min(value.programme.baselineStarts, 1139) + 56, globalCeiling: 1278,
     programme: { ...value.programme, baselineStarts: Math.min(value.programme.baselineStarts, 1139),
       baselineLines: Math.min(value.programme.baselineLines, 1139) } });
+  return Object.freeze({ ...value, phaseMaxima: validated.phaseMaxima,
+    programme: Object.freeze({ ...value.programme, windows: validated.programme.windows }) });
+}
+
+// Exact accepted source identity. These facts grant no approval, dates or transport authority.
+export const A6_C265_FINITE_SOURCE = Object.freeze({
+  recordSha256: "886b4218b64b474421d0f99bb00706175ca4bf692140af60f895ea5d93f44ebc",
+  ledgerBytes: 541154, ledgerSha256: "f42996828d42d659b2b17fa0e8f4a1f74bacacdb77c906169f1489de63ccaa24",
+  journalBytes: 783954, journalSha256: "5a03db2e9d1133db835e39d62a4100a312e6845c6b3d4232adb77a71d0c6a35d",
+  starts: 1367, journalRequests: 483,
+  artifactSha256: "61985650a9fb846f89858c68da0c388758f3a972deea32705395b570f01644f5",
+  closeoutSha256: "52875b56e0511aea07057ab2a9d8fe0ee3ba4556a107ad951972c25ef6491ac1",
+  adoptionSha256: "84cdef2c4d80ed786fa6047d4415fe2b803da302716f08599d8b9114d9245f58",
+});
+export const A6_C265_FINITE_CAPACITY = Object.freeze({ ...A6_C237_CAPACITY,
+  schemaVersion: 8, type: "a6-inactive-1514-post-c265-finite-pilot-capacity-policy",
+  baselineLines: 1367, baselineStarts: 1367, globalCeiling: 1514, operatingCeiling: 1431 });
+export const A6_C265_FINITE_CAPACITY_SHA256 = hashCatalogValueSync(A6_C265_FINITE_CAPACITY);
+export const A6_C265_FINITE_PILOT_DECISION = "AUTHORIZE_EXACT_FINITE_TWO_CARD_PROGRAMME_AFTER_C265_1367";
+/** Exact successor metadata only. Populated production adoption and original signed intake remain separate. */
+export function validateA6C265FinitePilotWindow(value) {
+  dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256", "sourceRecordSha256", "capacityPolicySha256"]);
+  const source = A6_C265_FINITE_SOURCE;
+  if (value.schemaVersion !== 15 || value.approvalDecision !== A6_C265_FINITE_PILOT_DECISION
+    || value.capacityPolicySha256 !== A6_C265_FINITE_CAPACITY_SHA256 || value.sourceRecordSha256 !== source.recordSha256
+    || value.baselineLines !== source.starts || value.baselineStarts !== source.starts || value.baselineSha256 !== source.ledgerSha256
+    || value.programme?.baselineLines !== source.starts || value.programme?.baselineStarts !== source.starts
+    || value.programme?.baselineSha256 !== source.ledgerSha256 || value.operatingCeilingBefore !== 1431
+    || value.operatingCeiling !== 1423 || value.globalCeiling !== 1514)
+    fail("c265_finite_pilot_binding_invalid");
+  const { sourceRecordSha256: _source, capacityPolicySha256: _capacity, ...legacy } = value;
+  const validated = validateLegacyA6FinitePilotWindow({ ...legacy, schemaVersion: 2,
+    approvalDecision: A6_FINITE_PILOT_DECISION, baselineLines: 884, baselineStarts: 884,
+    baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256, operatingCeilingBefore: 913,
+    operatingCeiling: 1133, globalCeiling: 1250,
+    programme: { ...value.programme, baselineLines: 1077, baselineStarts: 1077 } });
   return Object.freeze({ ...value, phaseMaxima: validated.phaseMaxima,
     programme: Object.freeze({ ...value.programme, windows: validated.programme.windows }) });
 }

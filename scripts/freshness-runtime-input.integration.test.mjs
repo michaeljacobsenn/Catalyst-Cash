@@ -73,7 +73,7 @@ it("prepares through the real CLI without personal paths and exports identical i
     // retain the exact exported inventory comparisons below.
     // C259 adds the held BarkBox diagnostic export to the accounted ledger module.
     // The regenerated inactive input matches the independently verified FULL input pin.
-    outputRootHash: "f6b131bbe1ffcb8e1d9b86e6ea57374229f51216c9b93671a0d2c6b29a19c80e",
+    outputRootHash: "f76e7ab64d97f713860783399f5bab971b0b0cf127f7ee336829078c1f1258e7",
   });
   const archived = fs.readFileSync(input);
   const before = hash(archived);

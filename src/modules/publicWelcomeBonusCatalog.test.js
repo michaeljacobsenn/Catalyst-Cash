@@ -81,7 +81,11 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
 
   it("round-trips its bundled envelope through validation", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
-    expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
+    const generatedAt = Date.parse(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT);
+    const lastFreshTime = generatedAt + 65 * 24 * 60 * 60 * 1000;
+    expect(validatePublicWelcomeBonusesOtaEnvelope(envelope, { now: new Date(lastFreshTime) }).valid).toBe(true);
+    expect(validatePublicWelcomeBonusesOtaEnvelope(envelope, { now: new Date(lastFreshTime + 1) }))
+      .toEqual({ valid: false, reason: "generated_at_stale" });
     expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-09-11.2");
     expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-09-11T13:57:26.000Z");
   });
