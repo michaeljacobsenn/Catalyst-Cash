@@ -69,8 +69,8 @@ async function setup({ child = false } = {}) {
   const gate = await load("lib/request-admission.mjs");
   if (!child) admission = gate.createRequestAdmissionControl(namespace, { kind: "FULL", requestLimit: 4 });
 }
-const observe = (source = f.sources[0]) => admission.source(source.sourceId, () => prepared.observeSource(
-  f.ledger, attempt.attemptId, attempt.registryHash, source, null, { get() { throw new Error("TEST cache must never be read"); } }, f.transport.context));
+const observe = (source = f.sources[0], scheduler = null) => admission.source(source.sourceId, () => prepared.observeSource(
+  f.ledger, attempt.attemptId, attempt.registryHash, source, scheduler, { get() { throw new Error("TEST cache must never be read"); } }, f.transport.context));
 async function publish() {
   for (const surface of f.manifest.surfaces) f.ledger.recordSurfaceCheckpoint(attempt.attemptId, { surfaceId: surface.surfaceId,
     inventoryHash: surface.inventoryHash, adapterVersion: surface.maintenanceAdapter, status: "PASS", completedAt: now,
@@ -173,7 +173,18 @@ describe("C103 original FULL anchor under held prospective window", () => {
   it("original CHANGED source uses same-attempt ordinal two as explicit CONFIRMATION_PASS", async () => {
     await setup();
     f.ledger.db.prepare("UPDATE sources SET accepted_hash=? WHERE source_id=?").run("b".repeat(64), f.sources[0].sourceId);
-    const result = await observe();
+    const { createHostRequestScheduler } = await load("lib/secure-transport.mjs");
+    let elapsed = 0;
+    const waits = [];
+    const scheduler = createHostRequestScheduler({ minimumDelayMs: 0, maximumDelayMs: 0,
+      random: () => 0, monotonicClock: () => elapsed, wait: async ms => {
+        waits.push({ ms, starts: readAcquisitionLedger(ledgerPath).starts });
+        elapsed += ms;
+      } });
+    const result = await observe(f.sources[0], scheduler);
+    expect(scheduler.stats()).toMatchObject({ requests: 2, waitCount: 1 });
+    expect(waits).toEqual([{ ms: 500, starts: 885 }]);
+    expect(seen.filter(row => row.kind === "DNS").map(row => row.starts)).toEqual([885, 886]);
     expect(result.status).toBe("CHANGED");
     expect(events().filter(row => row.type === "ANCHOR_CONFIRMATION").length).toBe(1);
     const outcome = events().find(row => row.type === "ANCHOR_OUTCOME");
@@ -249,6 +260,7 @@ describe("C103 original FULL anchor under held prospective window", () => {
     const line = child.stdout.split("\n").find(value => value.startsWith("C103_CHILD_FULL "));
     const result = JSON.parse(line.slice("C103_CHILD_FULL ".length));
     expect(result.starts).toBe(886);
+    expect(result.scheduler).toMatchObject({ requests: 2 });
     expect(result.requests.map(request => request.starts)).toEqual([885, 885, 886, 886]);
     expect(JSON.parse(fs.readFileSync(proof))).toMatchObject({ prospectiveFullTest: true, producerRoot: pins.outputRootHash, openingStarts: 884 });
     expect(readAcquisitionLedger(ledgerPath).records.slice(884).every(row => row.acquisition.phase === "anchor")).toBe(true);

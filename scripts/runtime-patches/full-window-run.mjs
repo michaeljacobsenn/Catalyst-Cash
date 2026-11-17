@@ -44,7 +44,15 @@ export function installFullWindow({ CatalogLedger, source }) {
 }
 export function fullWindowSource(args, operation) {
   if (!sourceEntry || context.getStore()) throw new Error("FULL_WINDOW_CONTEXT_REQUIRED");
-  return sourceEntry(args, (identity, scheduler, confirm) => context.run({ identity, confirm }, () => operation(scheduler)));
+  const nativeScheduler = args[4];
+  if (nativeScheduler != null && typeof nativeScheduler !== "function") throw new Error("FULL_WINDOW_NATIVE_SCHEDULER_REFUSED");
+  return sourceEntry(args, (identity, scheduler, confirm) => {
+    // Preserve the original host queue and its clock observations. The finite
+    // writer charges inside that queue before the original operation can resolve DNS.
+    const dispatch = nativeScheduler == null ? scheduler : (hostname, request, metadata) =>
+      nativeScheduler(hostname, () => scheduler(hostname, request, metadata), metadata);
+    return context.run({ identity, confirm }, () => operation(dispatch));
+  });
 }
 export function currentFullIdentity() { return context.getStore()?.identity || null; }
 export function fullWindowPass(pass) {
