@@ -72,7 +72,7 @@ async function fixture(){
       rotatingDemonstration:"WITHHELD",selectedTargetCount:2,expectedEligibleAfterCompleteAuthority:2,aggregateComparisons:"CLOSED_UNLESS_THE_DECLARED_COMPARISON_UNIVERSE_IS_COMPLETE"},
     selectedRecords,sourceGroups:selectedRecords.map((row,index)=>({index,recordIds:[row.recordId],sourceUrl:row.sourceUrl,sourceHost:row.sourceHost,nominalStarts:1,maximumStarts:2}))};
   const pilot={...pilotBody,manifestDigest:sha256Canonical(pilotBody)},pilotFile=path.join(root,"bounded-pilot-TEST.json");
-  fs.writeFileSync(pilotFile,JSON.stringify(pilot)+"\\n",{mode:0o600});
+  fs.writeFileSync(pilotFile,JSON.stringify(pilot)+"\n",{mode:0o600});
   let bootstrap;
   const native=await createDisposableNativeRewards({now,selected:ids,sourceOverrides:map(urls),registrationPages:map(registered),realPages:map(observed),
     parent:root,watcherRuntimePackageRootHash:packaged.runtimeRootHash,testReplayVerifier:false,
@@ -83,22 +83,26 @@ async function fixture(){
     },
     proofSpecRecords:JSON.parse(fs.readFileSync(path.join(ROOT,"catalog/pilot-record-proof-spec.json"))).records});
   const base=await layGovernedRegistrationBase(native,{snapshot,now,lifecycle:"production"});
+  const governedRelease=base.governance.readGovernedReleaseBundle({bundleRoot:base.release.bundle,bindingReceiptPath:base.release.binding,
+    expectedAppCommit:snapshot,maxBundleAgeMs:600000,trustedNow:new Date()});
   const registrationLog=path.join(root,"registration-TEST-network.jsonl");
   const restore=installOfflinePages({ledgerPath,pages:Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,registered[index].toString("base64")])),log:registrationLog});
   try{
     const candidate=await native.native("lib/candidate-capture.mjs");
     await prepareDisposableNativeRegistry(native,now,{registrationIngress:({source,sourceUrl,registrationPolicyHash})=>{
-      const release=base.governance.readGovernedReleaseBundle({bundleRoot:base.release.bundle,bindingReceiptPath:base.release.binding,
-        expectedAppCommit:snapshot,maxBundleAgeMs:600000,trustedNow:new Date()});
-      base.governance.registerGovernedRelease(native.ledger,release);
+      base.governance.registerGovernedRelease(native.ledger,governedRelease);
       return candidate.captureCandidateSource(native.ledger,source,{role:sourceUrl.role,url:sourceUrl.url,registrationPolicyHash,
         requestScheduler:async(_host,operation)=>operation()});
     }});
+    // Proposal application changes the source registry on the final iteration as well.
+    // Bind the governed review policies to that registry before the independent registrar opens it.
+    base.governance.registerGovernedRelease(native.ledger,governedRelease);
+    for(const surface of bootstrap.plan.surfaceSummaries) assert.ok(native.ledger.surfaceReviewPolicy(surface.surfaceId));
   }finally{restore();native.ledger.close();}
   const bootstrapDirectory=writePilotScopedRecordRelease(path.join(root,"bootstrap-record-release"),bootstrap.release);
   const registration=spawnSync(process.execPath,[path.join(packaged.runtimeRoot,"tools/sync-record-release.mjs"),"--release",bootstrapDirectory,
     "--expected-app-commit",snapshot,"--max-age-seconds","600"],{cwd:packaged.runtimeRoot,env:fixtureRuntimeEnvironment(native),encoding:"utf8",timeout:30000});
-  fs.writeFileSync(path.join(root,"bootstrap-intake.log"),registration.stdout+"\\n"+registration.stderr,{mode:0o600});
+  fs.writeFileSync(path.join(root,"bootstrap-intake.log"),registration.stdout+"\n"+registration.stderr,{mode:0o600});
   assert.equal(registration.status,0,registration.stderr);
   assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
   const proofs=path.join(native.stateRoot,"pilot-anchor-renewal","capture-proofs");fs.mkdirSync(proofs,{recursive:true,mode:0o700});
