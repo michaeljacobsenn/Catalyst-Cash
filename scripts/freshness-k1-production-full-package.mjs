@@ -79,8 +79,17 @@ function transform(relative, original) {
       '      if (currentFullIdentity()) await fullWindowPass("CONFIRMATION_PASS");\n'
       + "      confirmationDocuments = await collectDocuments(source, requestScheduler, null);");
     text += '\nexport async function observeSource(...args) {\n'
-      + "  if (nativeCatalogLedger === null) return observeNativeSource(...args);\n"
+      + "  if (nativeCatalogLedger === null) {\n"
+      + '    if (admissionContext()?.campaign?.finiteWindow === true) throw new Error("SCOPED_WINDOW_CONTEXT_REQUIRED");\n'
+      + "    return observeNativeSource(...args);\n  }\n"
       + "  return fullWindowSource(args, scheduler => observeNativeSource(...args.slice(0, 4), scheduler, null, args[6]));\n}\n";
+  }
+  if (relative === "lib/request-admission.mjs") {
+    text = replace(text, 'import { isCampaignAuthority } from "./bounded-campaign.mjs";',
+      'import { isCampaignAuthority } from "./bounded-campaign.mjs";\n'
+      + 'import { consumeScopedReservation } from "./full-window-context.mjs";');
+    text = replace(text, "campaign.admit({ sourceId, url, attemptId })",
+      "(campaign.finiteWindow ? consumeScopedReservation(url, sourceId, attemptId) : campaign.admit({ sourceId, url, attemptId }))");
   }
   if (relative === "lib/secure-transport.mjs") {
     text = replace(text, "await requestScheduler(hostname, runAttempt, { deadlineAt })",
@@ -163,7 +172,18 @@ function currentExecutableModules(tuple, runtimeRoot = null) {
     const value = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, sourceFile)) : bytes(runtimeRoot, basisPath);
     const sourceTuple = JSON.parse(tuple.bytes);
     if (HASH(value) !== sourceTuple.implementation.files[sourceFile]?.sha256) refused();
-    modules.push({ path: basisPath, bytes: value }, { path: runtimeFile, bytes: executableInputSourceBytes(runtimeFile, value) });
+    let executable = executableInputSourceBytes(runtimeFile, value);
+    if (runtimeFile === "lib/bounded-campaign.mjs") {
+      let text = replace(executable.toString("utf8"), "import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';",
+        "import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';\n"
+        + "import { reserveScopedWindowStart } from './full-window-context.mjs';");
+      text = replace(text, "    prospectiveWindowContext() {",
+        "    get finiteWindow() { return authority.allocation?.schemaVersion === 6; },\n    prospectiveWindowContext() {");
+      text = replace(text, "        admitBoundedWatcherStart({ ledgerPath:",
+        "        (campaign.finiteWindow ? reserveScopedWindowStart.bind(null, campaign) : admitBoundedWatcherStart)({ ledgerPath:");
+      executable = Buffer.from(text);
+    }
+    modules.push({ path: basisPath, bytes: value }, { path: runtimeFile, bytes: executable });
   }
   return modules;
 }
