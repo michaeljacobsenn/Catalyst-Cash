@@ -28,6 +28,7 @@ import {assertFiniteJournalContinuation} from "./freshness-pilot-protected-conte
 import {assertK1OriginalFiniteFullStartSuffix} from "./freshness-k1-full-starts.mjs";
 import {inspectOriginalFullHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
 import {inspectPilotReadonlyRetentionBoundary,inspectPilotReadonlyLogicalState} from "./freshness-pilot-readonly-snapshot.mjs";
+import {assertOriginalFullPredictionConnection} from "./freshness-k1-full-prediction-connection.mjs";
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const Q="/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011";
 const source=process.env.C214_READONLY_NATIVE_SOURCE,app=process.env.CURRENT341_TEST_APPLICATION_ROOT;
@@ -36,6 +37,23 @@ const page=name=>Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixtures
 function journalSnapshot(file){
   const st=fs.lstatSync(file,{bigint:true}),bytes=fs.readFileSync(file);
   return {path:file,bytes,sha256:sha(bytes),identity:["dev","ino","size","mtimeNs","ctimeNs","mode","uid","nlink"].map(key=>String(st[key])).join("|")};
+}
+function comparisonFiles(root) {
+  const entries = [];
+  const visit = file => {
+    const stat = fs.lstatSync(file, { bigint: true });
+    assert.equal(fs.realpathSync(file), file);
+    assert.ok(stat.isDirectory() || stat.isFile() && stat.nlink === 1n);
+    const identity = ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
+    if (stat.isDirectory()) {
+      entries.push([file, { kind: "directory", identity }]);
+      for (const name of fs.readdirSync(file).sort()) visit(path.join(file, name));
+    } else {
+      entries.push([file, { kind: "file", identity, sha256: sha(fs.readFileSync(file)) }]);
+    }
+  };
+  visit(root);
+  return entries;
 }
 function programme(){
   const starts=Array.from({length:8},(_v,index)=>new Date(Date.now()-60000+index*86400000).toISOString());
@@ -132,8 +150,10 @@ async function fixture(){
     fileURLToPath(new URL("./freshness-anchor-accounting-preload.mjs",import.meta.url)),path.join(packaged.runtimeRoot,"run.mjs"),
     "--release-bundle",base.release.bundle,"--release-binding",base.release.binding,"--expected-app-commit",snapshot,"--max-bundle-age-seconds","600",
     "--pilot-anchor-manifest",pilotFile,"--pilot-anchor-digest",pilot.manifestDigest,"--maximum-starts","4"];
+  const logicalBefore=await inspectPilotReadonlyLogicalState(native.stateRoot);
+  const filesBefore=comparisonFiles(native.stateRoot);
   const launchAt=new Date().toISOString(),beforeJournal=journalSnapshot(journal);
-  let pause=null,terminal=null,protocolError=null,ackCount=0,pauseLogical=null;
+  let pause=null,terminal=null,protocolError=null,ackCount=0,pauseLogical=null,filesAtRetention=null;
   const child=spawn(process.execPath,args,{cwd:packaged.runtimeRoot,env,stdio:["ignore","pipe","pipe","ipc"]});
   const output=fs.createWriteStream(path.join(root,"native-child.log"),{flags:"wx",mode:0o600});child.stdout.pipe(output,{end:false});child.stderr.pipe(output,{end:false});
   const timer=setTimeout(()=>{protocolError??=new Error("C285_CHILD_TIMEOUT");child.kill("SIGTERM");},45000);
@@ -160,6 +180,7 @@ async function fixture(){
         const wrong=structuredClone(expected);wrong.nativeDocuments[0].documents[0].bodySha256="0".repeat(64);
         assert.throws(()=>assertFiniteJournalContinuation(beforeJournal,journalSnapshot(journal),wrong));
         pauseLogical=await inspectPilotReadonlyRetentionBoundary(native.stateRoot);
+        filesAtRetention=comparisonFiles(native.stateRoot);
         assert.deepEqual(fs.readFileSync(ledgerPath),bytes);
         assert.equal(fs.existsSync(ledgerPath+".lock"),false);
         assert.equal((await readK1ProductionFullPackage(packaged.runtimeRoot)).runtimeRootHash,packaged.runtimeRootHash);
@@ -178,18 +199,41 @@ async function fixture(){
   assert.equal(terminal.accounting.appendedStarts,2);assert.equal(terminal.accounting.fullAttemptId,pause.attemptId);
   assert.deepEqual(terminal.trace.slice(0,pause.trace.length),pause.trace);assert.deepEqual(terminal.inputTrace.slice(0,pause.inputPrefix.count),pause.inputTrace);
   assert.equal(terminal.trace.filter(row=>row.method==="recordObservation").length,2);
-  inspectOriginalFullHttpsInputTrace({inputTrace:terminal.inputTrace,trace:terminal.trace,attemptId:pause.attemptId,stateRoot:native.stateRoot,
+  const terminalInput=inspectOriginalFullHttpsInputTrace({inputTrace:terminal.inputTrace,trace:terminal.trace,attemptId:pause.attemptId,stateRoot:native.stateRoot,
     prefix:terminal.inputPrefix,terminal:true,starts:null,bindings:sourceUrls});
   const accounting=inspectC265FinitePilotAccounting(records,fs.readFileSync(ledgerPath),journal);
   assert.equal(accounting.programmeStarts,2);assert.equal(accounting.pending,false);assert.equal(accounting.unsettledClaims,0);
   const network=fs.readFileSync(networkLog,"utf8").trimEnd().split("\n").map(JSON.parse);
   assert.deepEqual(network.map(row=>[row.type,row.starts]),[["DNS",1368],["HTTPS",1368],["DNS",1369],["HTTPS",1369]]);
-  assert.equal(fs.existsSync(path.join(native.stateRoot,".run-lock")),false);await inspectPilotReadonlyLogicalState(native.stateRoot);
+  assert.equal(fs.existsSync(path.join(native.stateRoot,".run-lock")),false);
+  const logicalAfter=await inspectPilotReadonlyLogicalState(native.stateRoot);
+  const filesAfter=comparisonFiles(native.stateRoot);
   assert.deepEqual(fs.readFileSync(CAPACITY.ledgerPath),baseline);assert.deepEqual(fs.readFileSync(actualJournal),priorJournal);
+  const policies={
+    officialHostTrustPolicy:{trustStorePath:env.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,expectedTrustStoreHash:env.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256},
+    watcherTransportTrustPolicy:{trustStorePath:env.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH,expectedTrustStoreHash:env.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256},
+  };
+  const comparisonInput={
+    witnessInput:{attemptId:pause.attemptId,before:logicalBefore.logicalState,trace:terminal.trace,completedAt:terminal.completedAt,
+      stateRoot:native.stateRoot,witnessRoot:native.stateRoot,gatewayWitnessRoot:native.stateRoot,
+      runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,...policies,expectedAppCommit:snapshot,
+      provider:{kind:"ORIGINAL_HTTPS_PREWRITE_INPUTS",inputTrace:terminal.inputTrace,prefix:terminal.inputPrefix},
+      governedBundleRoot:base.release.bundle,governedReceiptPath:base.release.binding},
+    originalInputs:terminalInput.originalInputs,policies,logicalAtRetention:pauseLogical.logicalState,logicalAfter:logicalAfter.logicalState,
+    filesBefore,filesAtRetention,filesAfter,proofPath,proofBytes:fs.readFileSync(proofPath,"utf8"),
+  };
+  fs.writeFileSync(path.join(root,"original-full-TEST-comparison-inputs.json"),JSON.stringify({
+    qualification:"UNQUALIFIED_OWNER_OBSERVATIONS_NOT_EXECUTION_PROOF",comparisonInput,
+  })+"\n",{mode:0o600,flag:"wx"});
+  const comparison=await assertOriginalFullPredictionConnection(comparisonInput);
+  assert.equal(comparison.comparedTables,23);assert.equal(comparison.artifactCount,8);
+  assert.equal(comparison.ownerContinuationAllowed,false);assert.equal(comparison.executionAuthority,false);
+  assert.deepEqual(comparisonFiles(native.stateRoot),filesAfter);
   const result={root,kind:"CURRENT_FINITE_NATIVE_FULL_PARENT_CHILD_TEST",runtimeRootHash:packaged.runtimeRootHash,nonceFresh:true,
     nativeAttemptId:pause.attemptId,nativePid:child.pid,sourceResults:2,starts:2,retentionAcknowledgments:ackCount,bodyJournalComparedBeforeAck:true,
-    terminalPrefixPreserved:true,actualStarts:1367,actualSourceRequests:483,actualNetworkCalls:0,humanPresenceQualified:false,counted:false,
-    limit:"Private observer IPC parent only; original canonical day owner and SQL/files transition comparison remain separate qualification."};
+    terminalPrefixPreserved:true,comparedTables:comparison.comparedTables,comparedArtifacts:comparison.artifactCount,
+    actualStarts:1367,actualSourceRequests:483,actualNetworkCalls:0,humanPresenceQualified:false,counted:false,
+    limit:"TEST parent and conditional SQL/files comparison. Original canonical day owner remains separate qualification."};
   fs.writeFileSync(path.join(root,"result.json"),JSON.stringify(result,null,2)+"\n",{mode:0o600});console.log("C285_CONNECTED_FINITE_RESULT "+JSON.stringify(result));
 }
 if(process.argv[2]==="--fixture")await fixture();
