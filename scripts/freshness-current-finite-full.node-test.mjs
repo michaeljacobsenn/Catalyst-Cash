@@ -11,7 +11,12 @@ import {createExactTuple} from "./freshness-exact-tuple.mjs";
 import {prepareK1ProductionFullPackage,readK1ProductionFullPackage} from "./freshness-k1-production-full-package.mjs";
 import {createDisposableNativeRewards,prepareDisposableNativeRegistry} from "./test-helpers/disposable-native-rewards.mjs";
 import {layGovernedRegistrationBase,fixtureRuntimeEnvironment} from "./test-helpers/governed-pilot-release.mjs";
-import {buildCurrentPilotTestPlan} from "./test-helpers/current-pilot-test-cohort.mjs";
+import {currentPilotTestCohort} from "./test-helpers/current-pilot-test-cohort.mjs";
+import {buildCatalogRecordWatchPlan} from "./catalog-record-watch-plan.mjs";
+import {buildPilotBootstrapRecordRelease} from "./freshness-pilot-bootstrap.mjs";
+import {writePilotScopedRecordRelease} from "./freshness-pilot-record-release.mjs";
+import {CURRENT_REWARDS_RECORD_INVENTORY} from "../shared/rewardsRecordInventoryContracts.js";
+import {sha256Canonical} from "./catalog-maintenance-adapter-contracts.mjs";
 import {finitePilotWindowsForTest} from "./test-helpers/finite-pilot-window-fixture.mjs";
 import {installOfflinePages} from "./test-helpers/c285-finite-full-preload.mjs";
 import {A6_C265_FINITE_SOURCE as SOURCE,A6_C265_FINITE_CAPACITY as CAPACITY,A6_C265_FINITE_CAPACITY_SHA256,
@@ -60,9 +65,22 @@ async function fixture(){
   const observed=[page("paypal-cashback-diagnostic-v2-round-2-5.json"),page("onepay-cashrewards-diagnostic-v2-round-2-3.json")];
   const map=values=>Object.fromEntries(ids.map((id,index)=>[id,values[index]]));
   const now=new Date(Date.now()-15000).toISOString(),snapshot="a".repeat(40);
+  const appPlan=await buildCatalogRecordWatchPlan({generatedAt:now});
+  const selectedRecords=currentPilotTestCohort(appPlan).filter(row=>ids.includes(row.recordId)).map(row=>({...row,...row.pinned,sourceHost:new URL(row.sourceUrl).hostname}));
+  const pilotBody={schemaVersion:2,type:"option-b-supervised-pilot-package",applicationSnapshotCommit:snapshot,operationallyReady:false,
+    recordInventory:CURRENT_REWARDS_RECORD_INVENTORY,policy:{globalRecordDenominator:341,currentEligibleRecordCount:0,currentUnavailableRecordCount:341,
+      rotatingDemonstration:"WITHHELD",selectedTargetCount:2,expectedEligibleAfterCompleteAuthority:2,aggregateComparisons:"CLOSED_UNLESS_THE_DECLARED_COMPARISON_UNIVERSE_IS_COMPLETE"},
+    selectedRecords,sourceGroups:selectedRecords.map((row,index)=>({index,recordIds:[row.recordId],sourceUrl:row.sourceUrl,sourceHost:row.sourceHost,nominalStarts:1,maximumStarts:2}))};
+  const pilot={...pilotBody,manifestDigest:sha256Canonical(pilotBody)},pilotFile=path.join(root,"bounded-pilot-TEST.json");
+  fs.writeFileSync(pilotFile,JSON.stringify(pilot)+"\\n",{mode:0o600});
+  let bootstrap;
   const native=await createDisposableNativeRewards({now,selected:ids,sourceOverrides:map(urls),registrationPages:map(registered),realPages:map(observed),
     parent:root,watcherRuntimePackageRootHash:packaged.runtimeRootHash,testReplayVerifier:false,
-    planFactory:({hashJson})=>buildCurrentPilotTestPlan({generatedAt:now,hashJson}),
+    planFactory:async({hashJson})=>{
+      const {RECORD_DENOMINATOR_RECONCILIATION_VERSION:reconciliationVersion}=await import(pathToFileURL(path.join(packaged.runtimeRoot,"lib/record-denominator-reconciliation.mjs")).href);
+      bootstrap=buildPilotBootstrapRecordRelease({appPlan,manifest:pilot,appSnapshotCommit:snapshot,generatedAt:now,hashJson,reconciliationVersion});
+      return bootstrap.plan;
+    },
     proofSpecRecords:JSON.parse(fs.readFileSync(path.join(ROOT,"catalog/pilot-record-proof-spec.json"))).records});
   const base=await layGovernedRegistrationBase(native,{snapshot,now});
   const registrationLog=path.join(root,"registration-TEST-network.jsonl");
@@ -77,6 +95,11 @@ async function fixture(){
         requestScheduler:async(_host,operation)=>operation()});
     }});
   }finally{restore();native.ledger.close();}
+  const bootstrapDirectory=writePilotScopedRecordRelease(path.join(root,"bootstrap-record-release"),bootstrap.release);
+  const registration=spawnSync(process.execPath,[path.join(packaged.runtimeRoot,"tools/sync-record-release.mjs"),"--release",bootstrapDirectory,
+    "--expected-app-commit",snapshot,"--max-age-seconds","600"],{cwd:packaged.runtimeRoot,env:fixtureRuntimeEnvironment(native),encoding:"utf8",timeout:30000});
+  fs.writeFileSync(path.join(root,"bootstrap-intake.log"),registration.stdout+"\\n"+registration.stderr,{mode:0o600});
+  assert.equal(registration.status,0,registration.stderr);
   assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
   const proofs=path.join(native.stateRoot,"pilot-anchor-renewal","capture-proofs");fs.mkdirSync(proofs,{recursive:true,mode:0o700});
   const proofPath=path.join(proofs,"accounting-proof-"+crypto.randomBytes(8).toString("hex")+".json");
@@ -93,7 +116,8 @@ async function fixture(){
   for(const key of Object.keys(env))if(key==="NODE_OPTIONS"||key==="NODE_TEST_CONTEXT"||key.startsWith("CC_")&&/TEST|PROFILE|OVERLAY/.test(key))delete env[key];
   const args=["--import",fileURLToPath(new URL("./test-helpers/c285-finite-full-preload.mjs",import.meta.url)),"--import",
     fileURLToPath(new URL("./freshness-anchor-accounting-preload.mjs",import.meta.url)),path.join(packaged.runtimeRoot,"run.mjs"),
-    "--release-bundle",base.release.bundle,"--release-binding",base.release.binding,"--expected-app-commit",snapshot,"--max-bundle-age-seconds","600"];
+    "--release-bundle",base.release.bundle,"--release-binding",base.release.binding,"--expected-app-commit",snapshot,"--max-bundle-age-seconds","600",
+    "--pilot-anchor-manifest",pilotFile,"--pilot-anchor-digest",pilot.manifestDigest,"--maximum-starts","4"];
   const launchAt=new Date().toISOString(),beforeJournal=journalSnapshot(journal);
   let pause=null,terminal=null,protocolError=null,ackCount=0,pauseLogical=null;
   const child=spawn(process.execPath,args,{cwd:packaged.runtimeRoot,env,stdio:["ignore","pipe","pipe","ipc"]});
