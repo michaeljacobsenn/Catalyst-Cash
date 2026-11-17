@@ -18,6 +18,10 @@ export async function runCanonicalFiniteFixture(input) {
   fs.writeFileSync(path.join(root, "scoped-admission-test-key.der"), key.privateKey.export({type:"pkcs8",format:"der"}), { mode:0o600,flag:"wx" });
   const nativeVerifier = path.join(path.dirname(packaged.runtimeRoot), "native-verifier");
   fs.cpSync(native.runtimeRoot, nativeVerifier, { recursive:true, errorOnExist:true });
+  const seal = directory => { for(const entry of fs.readdirSync(directory,{withFileTypes:true})) {
+    const file=path.join(directory,entry.name); if(entry.isDirectory()) seal(file); else fs.chmodSync(file,0o400);
+  } };
+  seal(nativeVerifier);
   const nativeProof = await verifyRecordProofNativeVerifier(nativeVerifier);
   const selectedStage = { directory:path.dirname(packaged.runtimeRoot), manifestFile:pilotFile,
     candidate:{rootHash:packaged.runtimeRootHash}, nativeVerifier:nativeProof, dependencies:{},
