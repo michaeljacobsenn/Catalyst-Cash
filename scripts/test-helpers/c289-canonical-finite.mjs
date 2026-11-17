@@ -79,7 +79,7 @@ export async function runCanonicalFiniteFixture(input) {
     anchor: { configFile, descriptorFile, runtimeRoot: packaged.runtimeRoot, stateRoot: native.stateRoot,
       manifestFile: pilotFile, manifestDigest: pilot.manifestDigest, selectionHash: "e".repeat(64),
       ledgerPath, watcherEnvironment, stageDirectory:selectedStage.directory, trustDirectory:native.trust.provisioned.directoryPath,
-      scopedOwner:{admissionKeys:{"catalog-p256-2026-07-30":publicPin}}, nativeTestVerifier: { root: packaged.runtimeRoot } } };
+      scopedOwner:{admissionKeys:{"catalog-p256-2026-07-30":publicPin}}, nativeTestVerifier: { root: nativeVerifier } } };
   const transportDescriptor = path.join(root, "C289-TEST-transport.json");
   fs.writeFileSync(transportDescriptor, JSON.stringify({
     root, records, packaged, ledgerPath, pages: observedPages,
@@ -106,6 +106,7 @@ export async function runCanonicalFiniteFixture(input) {
     if (name === "freshness-pilot-day-state.mjs") copied = copied
       .replace('const fail = code => {', 'const fail = code => { console.error("C289_DAY_REFUSAL "+JSON.stringify({code,stack:new Error().stack}));')
       .replaceAll("} catch (error) {", ' } catch (error) { console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
+      .replaceAll("} catch(error) {",' } catch(error) { console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
       .replaceAll("await collectProductionK1DayPreparation(", "await " + prefix + ".collect(")
       .replaceAll("await collectProductionK1ExternalPreparation(", "await " + prefix + ".collectExternal(")
       .replaceAll("await collectProductionK1RegisteredAssociation(", "await " + prefix + ".collectAssociation(")
