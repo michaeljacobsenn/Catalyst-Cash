@@ -166,6 +166,9 @@ export async function completeFiniteNativeScoped(input) {
       ...process.env, HOME: root, WATCHER_STATE_DIR: native.stateRoot,
       CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: native.trust.trustPolicy.trustStorePath,
       CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: native.trust.trustPolicy.expectedTrustStoreHash,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: native.transport.context.trustStore.trustStorePath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: native.transport.context.trustStore.canonicalHash,
+      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: native.transport.context.signingCredential.signingKeyPath,
     };
     const registration = spawnSync(process.execPath, [
       path.join(packaged.runtimeRoot, "tools/sync-record-release.mjs"), "--release", anchor.directory,
