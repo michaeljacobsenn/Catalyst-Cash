@@ -54,4 +54,3 @@ export async function createLocalRoleAuthority(runtimeRoot, root, binding, { hos
       appSnapshotCommit: binding.appSnapshotCommit, releaseBindingHash: binding.releaseBindingHash,
       releaseBundle: binding.releaseBundle, releaseBinding: binding.releaseBinding } };
 }
-

@@ -116,7 +116,7 @@ export async function prepareFiniteScopedFixture({ root, native, packaged, pilot
     claimToken: "test-C287-claim",
     owner: "test-C287-owner",
     ownerEpoch: 1,
-    authorityHash: hash(Buffer.from(JSON.stringify(authority))),
+    authorityHash: hash(authorityBytes),
     authorityEpoch: 1,
     cohortHash: hash(Buffer.from(JSON.stringify(pilot.selectedRecords.map(row => row.recordId).sort()))),
     selectionHash: authority.selectionHash,
