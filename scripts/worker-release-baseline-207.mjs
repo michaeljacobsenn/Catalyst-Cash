@@ -26,9 +26,9 @@ export const WORKER_207_BASELINE = Object.freeze({
 });
 
 export const WORKER_207_SUCCESSOR = Object.freeze({
-  sourceSha256: "7cca30745b7225cb6debb287a9380050c846a95f37cad7017d4876c7106d9297",
-  bundleSha256: "98a5a78ce1bec8b2347e8508018aa8902350a9606dcee103e8e6a68737a24cc7",
-  moduleSha256: "27224aba30018c21e5bc5458a31864f4354a54b4518e3860d73bc11b8e7331b6",
+  sourceSha256: "5de4d1b4dfae3032ad1a7cf9a93c740c0d8b05adab1717580cebf1d1ee8237e2",
+  bundleSha256: "f74c2ca69d4d4e83e0758c44d9a6492f067b89e3ed157e832b406ea3fddebda6",
+  moduleSha256: "9c93051cfe09ec5e1facc63c6d7a5055d8c703755c428d9873751c1913e3281c",
   sourceConfigSha256: "c372e8c1605af7bdcdd208a34c0ce65cf2b277fa1b36a4d416b957ef3ca8f6a8",
   stagedConfigSha256: "8699cdd423cd6077ce6b33160c82f6738e5f0b6843ca4c93a15b8f4c41095ba8",
 });
