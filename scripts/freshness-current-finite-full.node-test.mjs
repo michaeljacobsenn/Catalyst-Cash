@@ -217,7 +217,7 @@ async function fixture(){
     witnessInput:{attemptId:pause.attemptId,before:logicalBefore.logicalState,trace:terminal.trace,completedAt:terminal.completedAt,
       stateRoot:native.stateRoot,witnessRoot:native.stateRoot,gatewayWitnessRoot:native.stateRoot,
       runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,...policies,expectedAppCommit:snapshot,
-      provider:{kind:"ORIGINAL_HTTPS_PREWRITE_INPUTS",inputTrace:terminal.inputTrace,prefix:terminal.inputPrefix},
+      provider:{kind:"ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS",inputTrace:terminal.inputTrace,prefix:terminal.inputPrefix},
       governedBundleRoot:base.release.bundle,governedReceiptPath:base.release.binding},
     originalInputs:terminalInput.originalInputs,policies,logicalAtRetention:pauseLogical.logicalState,logicalAfter:logicalAfter.logicalState,
     filesBefore,filesAtRetention,filesAfter,proofPath,proofBytes:fs.readFileSync(proofPath,"utf8"),

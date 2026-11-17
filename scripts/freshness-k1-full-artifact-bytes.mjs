@@ -50,7 +50,9 @@ export function copyOriginalScopedCumulativeReceipt(value, expected) {
 /** Inputs must be independently verified by the private caller. This source only predicts exact bytes for one closed profile. */
 export function predictOriginalFullArtifactBytes(options) {
   if (arguments.length !== 1) fail();
-  return predictArtifactBytes(options, "FULL", null);
+  const { finiteHttps = false, ...body } = copy(options);
+  if (typeof finiteHttps !== "boolean") fail();
+  return predictArtifactBytes(body, "FULL", null, null, finiteHttps);
 }
 /** Closed SCOPED prediction only. Its input provenance and private owner remain separate requirements. */
 export function predictOriginalScopedArtifactBytes(options) {
@@ -61,7 +63,7 @@ export function predictOriginalScopedArtifactBytes(options) {
   if (cumulativeReceipts !== null && (!Array.isArray(cumulativeReceipts) || cumulativeReceipts.length !== 2)) fail();
   return predictArtifactBytes(body, "SCOPED", priorCacheText, cumulativeReceipts);
 }
-function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts = null) {
+function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts = null, finiteHttps = false) {
   const input = copy(options), full = kind === "FULL";
   if (!exact(input, ["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"])) fail();
   const { attempt: a, observations, receipts, preArtifacts, workPlan, retention, clocks, schedulerStats, stateRoot, completedAt, publishedAt, providerProfile } = input;
@@ -92,7 +94,7 @@ function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts 
   // The private caller must authenticate this code pin, exact file-only URL entries and sole response header before using the model.
   const httpsProfile = providerProfile?.profile === ORIGINAL_FULL_HTTPS_PROFILE
     ? (full ? parseOriginalFullHttpsTransportProfile(providerProfile) : parseOriginalScopedHttpsTransportProfile(providerProfile)) : null;
-  if (!full && !httpsProfile) fail();
+  if ((!full || finiteHttps) && !httpsProfile) fail();
   if (httpsProfile) {
     if (httpsProfile.attemptId !== a.attemptId || !equal(httpsProfile.records.map(record => record.requestedUrl).sort(), receipts.map(receipt => receipt.requestedUrl).sort())) fail();
   } else if (!exact(providerProfile, ["sourceSha256", "headers", "fileOnlyUrls"])
@@ -116,7 +118,9 @@ function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts 
   }
   const payload = { schemaVersion: 2, runtimeVersion: "19.1.0", cacheFormat: "sha256-url-keyed-body-v2", storedAt: new Date(clocks.cachePersistMs).toISOString(), entries: [] };
   const payloadHash = hash(JSON.stringify(payload)), cacheText = JSON.stringify({ ...payload, payloadHash }) + "\n";
-  const activity = { lookups: 2, hits: 0, misses: 2, writes: 0, rejections: 2, evictions: 0, deletes: 0, restoredEntries: 0, revalidationNotModified: 0, revalidationModified: 0 };
+  const cacheOutcome = finiteHttps ? "MISS_UNCACHEABLE" : "MISS_UNSTORED";
+  const cacheAttempts = finiteHttps ? 0 : 2;
+  const activity = { lookups: cacheAttempts, hits: 0, misses: cacheAttempts, writes: 0, rejections: cacheAttempts, evictions: 0, deletes: 0, restoredEntries: 0, revalidationNotModified: 0, revalidationModified: 0 };
   const conditionalCache = { schemaVersion: 1, storage: { ...loaded, loadErrorCode: null, loadedEntries: 0, maximumAgeMs: 604800000, persisted: true, persistedEntries: 0, persistedPayloadHash: payloadHash,
     persistedAt: payload.storedAt, persistedBytes: Buffer.byteLength(cacheText) }, state: { entries: 0, totalBytes: 0 }, activity };
   const transport = { schemaVersion: 1, runtimeVersion: "19.1.0", conditionalCache, hostScheduler: schedulerStats };
@@ -130,7 +134,7 @@ function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts 
       || r.capture.objectHash !== v.raw.objectHash || r.capture.contentHash !== v.raw.contentHash || r.capture.byteLength !== v.raw.byteLength
       || r.httpStatus !== 200 || r.requestedUrl !== r.finalUrl || new URL(r.requestedUrl).protocol !== "https:"
       || r.mediaType !== "text/html; charset=utf-8" || r.mediaTypeEssence !== "text/html"
-      || !equal(r.transportMetadata, { attempts: 1, cacheOutcome: "MISS_UNSTORED", conditionalRequest: false, retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
+      || !equal(r.transportMetadata, { attempts: 1, cacheOutcome, conditionalRequest: false, retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
       || sourceIds.has(o.sourceId) || urls.has(r.requestedUrl) || o.evidence.bindings[0].ok !== false
       || v.metadataRelativePath !== "untrusted/attempts/" + a.attemptId + "/" + o.sourceId + "." + v.metadataHash + ".json" || typeof v.metadataHash !== "string" || !/^[a-f0-9]{64}$/.test(v.metadataHash)) fail();
     if (httpsProfile) {
@@ -152,7 +156,7 @@ function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts 
     results.push({ sourceId: o.sourceId, status: o.status, observedHash: o.observedHash, bindingMisses: 1, evidenceHash: hash(canonical(o.evidence)),
       captureMetadataHash: v.metadataHash, captureMetadataPath: path.join(stateRoot, v.metadataRelativePath),
       provenanceDocuments: o.evidence.documents, transport: { schemaVersion: 1, documentCount: 1, documentsWithTransport: 1, networkAttempts: 1,
-        retryCount: 0, retryDelayMs: 0, conditionalRequests: 0, revalidation304: 0, cacheOutcomes: { MISS_UNSTORED: 1 }, retryReasons: {} } });
+        retryCount: 0, retryDelayMs: 0, conditionalRequests: 0, revalidation304: 0, cacheOutcomes: { [cacheOutcome]: 1 }, retryReasons: {} } });
   }
   const totals = Object.fromEntries(TOTALS.map(k => [k, 0])); totals.NEW_BASELINE = 2; totals.BINDING_MISS = 2;
   const summary = { durationMs: clocks.summaryMs - clocks.runStartedMs, totals, fullCurrent: false, backlogCount: workPlan.events.length, transport };

@@ -38,7 +38,8 @@ export async function assertOriginalFullPredictionConnection(options){
   if(!equal(views.scheduled,tail[0].returned)||!equal(views.preview,tail[1].returned))fail();
   const artifactModel=predictOriginalFullArtifactBytes({attempt:witnesses.verified.attempt,observations:witnesses.verified.observations,receipts:witnesses.receipts,preArtifacts:pre.artifacts,
     workPlan:views.workPlan,retention:retention.expected,clocks:{runStartedMs:o.runStartedMs,summaryMs:o.summaryMs,cachePersistMs:o.cachePersistMs,healthCheckedAt:o.healthCheckedAt,journalTimes:o.journalTimes},
-    schedulerStats:o.schedulerStats,stateRoot:root,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],providerProfile:witnesses.providerProfile});
+    schedulerStats:o.schedulerStats,stateRoot:root,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],providerProfile:witnesses.providerProfile,
+    ...(w.provider.kind==="ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS"?{finiteHttps:true}:{})});
   const artifactTexts=artifactModel.artifacts.slice(3);
   const sqlModel=predictOriginalFullSqlTail({preRetention:pre.expected,stateRoot:root,attemptId:id,trace:tail,artifactTexts,startedMs:o.runStartedMs,summaryMs:o.summaryMs,retryClockMs:o.remoteRetryMs});
   const commitView=await deriveOriginalFullPredictedCommitPreview({tailModel:sqlModel,...context});

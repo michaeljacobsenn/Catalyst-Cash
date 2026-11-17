@@ -91,7 +91,9 @@ export async function verifyOriginalFullObservedWitnesses(options){
   const runtimeRoot=canonicalRoot(input.runtimeRoot),stateRoot=canonicalRoot(input.witnessRoot),packetRoot=canonicalRoot(input.gatewayWitnessRoot);
   if(typeof input.stateRoot!=="string"||!path.isAbsolute(input.stateRoot)||path.resolve(input.stateRoot)!==input.stateRoot)refuse();
   const frame={trace:input.trace,completedAt:input.completedAt};instant(frame.completedAt);
-  const httpsProvider = input.provider?.kind === "ORIGINAL_HTTPS_PREWRITE_INPUTS";
+  const finiteHttpsProvider = input.provider?.kind === "ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS";
+  const httpsProvider = finiteHttpsProvider || input.provider?.kind === "ORIGINAL_HTTPS_PREWRITE_INPUTS";
+  const expectedCacheOutcome = finiteHttpsProvider ? "MISS_UNCACHEABLE" : "MISS_UNSTORED";
   let pageTable = null, httpsProfile = null;
   if (httpsProvider) {
     if (Object.keys(input.provider).sort().join() !== "inputTrace,kind,prefix") refuse();
@@ -165,7 +167,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
       const response = httpsProfile.records.find(record => record.sourceId === row.source_id);
       if (!response || response.requestedUrl !== url || response.rawFinalUrl !== receipt.finalUrl
         || receipt.requestedUrl !== url || receipt.httpStatus !== 200
-        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: "MISS_UNSTORED", conditionalRequest: false,
+        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: expectedCacheOutcome, conditionalRequest: false,
           retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
         || response.rawBodyHash !== verified.raw.contentHash || response.rawBodyByteLength !== verified.raw.byteLength
         || response.headers["content-type"] !== receipt.mediaType
