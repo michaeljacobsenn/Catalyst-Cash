@@ -67,8 +67,10 @@ if (process.env.C285_FINITE_FULL_DESCRIPTOR) {
     const consumerCopy = replace(consumerBytes,
       "await createProspectiveScopedCapture({ request: JSON.parse(encoded) })",
       'await globalThis[Symbol.for("CatalystCash.C287.EXPLICIT_SCOPED_TEST_ISSUER")](JSON.parse(encoded))');
-    const campaignCopy = replace(campaignBytes, "    installOfflineTransport(authority.offlineTransport);",
+    let campaignCopy = replace(campaignBytes, "    installOfflineTransport(authority.offlineTransport);",
       "    // Explicit C287 TEST already installed the retained transport before its metering guard.");
+    campaignCopy = replace(campaignCopy, "validateA6PilotAllocation(authority.allocation, authority);",
+      "validateA6PilotAllocation(authority.allocation, { ...authority, ledgerPath: authority.allocation.ledgerPath });");
     overlays.set(consumer, { original: consumerBytes, replacement: consumerCopy });
     overlays.set(nativeCampaign, { original: campaignBytes, replacement: campaignCopy });
     const wrapper = pathToFileURL(path.join(f.packaged.runtimeRoot, "tools/run-bounded-pilot.mjs")).href;
