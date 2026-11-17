@@ -7,7 +7,7 @@ import path from "node:path";
 import {spawn,spawnSync,execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {test} from "node:test";
-import {createExactTuple} from "./freshness-exact-tuple.mjs";
+import {createExactTuple,exactTupleReference} from "./freshness-exact-tuple.mjs";
 import {prepareK1ProductionFullPackage,readK1ProductionFullPackage} from "./freshness-k1-production-full-package.mjs";
 import {createDisposableNativeRewards,prepareDisposableNativeRegistry} from "./test-helpers/disposable-native-rewards.mjs";
 import {provisionedHostTrust} from "./test-helpers/provisioned-host-trust.mjs";
@@ -101,7 +101,7 @@ async function fixture(){
     selectedRecords,sourceGroups:selectedRecords.map((row,index)=>({index,recordIds:[row.recordId],sourceUrl:row.sourceUrl,sourceHost:row.sourceHost,nominalStarts:1,maximumStarts:2}))};
   if (process.env.C289_CANONICAL_FINITE === "1") Object.assign(pilotBody, {
     preparationQualification: { pilotScope: CAPACITY.scope },
-    localMaintenanceTuple: tuple, accounting: { ledgerPath },
+    localMaintenanceTuple: exactTupleReference(tuple), accounting: { ledgerPath },
   });
   const pilot={...pilotBody,manifestDigest:sha256Canonical(pilotBody)},pilotFile=path.join(root,"bounded-pilot-TEST.json");
   fs.writeFileSync(pilotFile,JSON.stringify(pilot)+"\n",{mode:0o600});
