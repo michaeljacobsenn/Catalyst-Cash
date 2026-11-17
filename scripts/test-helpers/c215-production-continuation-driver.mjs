@@ -195,7 +195,8 @@ export async function runC215TestDriver(file){
       return child;
     },
     spawnScoped(exec,args,options){
-      flags.spawns++;const child=spawn(exec,["--import",f.bootstrap,...args],options),send=child.send;
+      flags.spawns++;const child=spawn(exec,["--import",f.bootstrap,...args],{...options,env:{...options.env,
+        ...(f.currentFinite?{C285_FINITE_FULL_DESCRIPTOR:f.scopedTransportDescriptor}:{} )}}),send=child.send;
       const diagnostic=path.join(c.root,"c217-scoped-child.stderr.log");fs.writeFileSync(diagnostic,"",{flag:"wx",mode:0o600});
       child.stderr.on("data",bytes=>fs.appendFileSync(diagnostic,bytes));
       let frameIndex=0;child.on("message",message=>{

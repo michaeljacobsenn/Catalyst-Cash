@@ -99,6 +99,10 @@ async function fixture(){
     recordInventory:CURRENT_REWARDS_RECORD_INVENTORY,policy:{globalRecordDenominator:341,currentEligibleRecordCount:0,currentUnavailableRecordCount:341,
       rotatingDemonstration:"WITHHELD",selectedTargetCount:2,expectedEligibleAfterCompleteAuthority:2,aggregateComparisons:"CLOSED_UNLESS_THE_DECLARED_COMPARISON_UNIVERSE_IS_COMPLETE"},
     selectedRecords,sourceGroups:selectedRecords.map((row,index)=>({index,recordIds:[row.recordId],sourceUrl:row.sourceUrl,sourceHost:row.sourceHost,nominalStarts:1,maximumStarts:2}))};
+  if (process.env.C289_CANONICAL_FINITE === "1") Object.assign(pilotBody, {
+    preparationQualification: { pilotScope: CAPACITY.scope },
+    localMaintenanceTuple: tuple, accounting: { ledgerPath },
+  });
   const pilot={...pilotBody,manifestDigest:sha256Canonical(pilotBody)},pilotFile=path.join(root,"bounded-pilot-TEST.json");
   fs.writeFileSync(pilotFile,JSON.stringify(pilot)+"\n",{mode:0o600});
   let bootstrap;

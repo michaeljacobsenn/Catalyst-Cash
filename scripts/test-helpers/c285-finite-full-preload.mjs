@@ -80,6 +80,16 @@ if (process.env.C285_FINITE_FULL_DESCRIPTOR) {
       '...(observed ? ["--import", ' + JSON.stringify(fileURLToPath(import.meta.url))
         + ', "--import", path.join(HERE, "..", "lib/k1-production-scoped-preload.mjs")] : [])');
     overlays.set(wrapper, { original: wrapperBytes, replacement: wrapperCopy });
+    if (f.scoped.publicPin) {
+      const keys = pathToFileURL(path.join(f.packaged.runtimeRoot, "lib/catalog-signing-keys.mjs")).href;
+      const original = fs.readFileSync(fileURLToPath(keys), "utf8");
+      const replacement = 'export const ACTIVE_CATALOG_SIGNING_KEY_ID="catalog-p256-2026-07-30";\n'
+        + 'export const PINNED_CATALOG_PUBLIC_KEYS=Object.freeze({[ACTIVE_CATALOG_SIGNING_KEY_ID]:'
+        + JSON.stringify(f.scoped.publicPin) + '});\n';
+      overlays.set(keys, { original, replacement });
+      substitutions.push({ file: "packaged-catalog-signing-keys.mjs", role: "DISPOSABLE_TEST_SIGNER",
+        atRestSha256: hash(original), executingTestSha256: hash(replacement) });
+    }
     for (const [file, original, replacement] of [
       ["freshness-scoped-accounting-preload.mjs", consumerBytes, consumerCopy],
       ["packaged-bounded-campaign.mjs", campaignBytes, campaignCopy],

@@ -12,7 +12,7 @@ export async function prepareC217SingleAuthorityTestData(c){
   const {signTestStandingPolicy}=await import("./a6-standing-test-signer.mjs");
   const {signCatalogEnvelope}=await import("../../shared/catalogEnvelopeSignature.js");
   const root=c.root,a=c.anchor,pilot=JSON.parse(fs.readFileSync(a.manifestFile));
-  if(!path.basename(root).startsWith("bounded-offline-current884-")||fs.realpathSync(process.env.HOME)!==root||c.operationalAuthorization!==false
+  if(!(c.currentFinite ? root.split(path.sep).some(x=>x.startsWith("bounded-offline-")) : path.basename(root).startsWith("bounded-offline-current884-"))||fs.realpathSync(process.env.HOME)!==root||c.operationalAuthorization!==false
     ||c.authorizedStarts!==0||c.counted!==false||!a.scopedOwner)throw Error("C217_TEST_SCOPE_REQUIRED");
   const native=await import(pathToFileURL(path.join(a.runtimeRoot,"lib/authenticated-role-tooling.mjs")).href);
   const trustPolicy={trustStorePath:a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
@@ -23,14 +23,16 @@ export async function prepareC217SingleAuthorityTestData(c){
   const roles={appSignerKeyId:"catalog-p256-2026-07-30",reviewerPrincipalId:contexts.reviewer.trustedKey.principalId,
     judgePrincipalId:contexts.judge.trustedKey.principalId,revocationAuthorityId:"test-c217-revocation",watcherPrincipalId:transport.principalId};
   const prefix=fs.readFileSync(a.ledgerPath),starts=prefix.toString("utf8").trim().split("\n").length;
-  const capacity=c.data.descriptor.testCapacity,releaseBindingHash=sha(fs.readFileSync(JSON.parse(fs.readFileSync(a.descriptorFile)).governedRelease.binding));
+  const capacity=c.currentFinite ? (await import("../../shared/a6FreshnessCapacity.js")).A6_C265_FINITE_CAPACITY : c.data.descriptor.testCapacity,releaseBindingHash=sha(fs.readFileSync(JSON.parse(fs.readFileSync(a.descriptorFile)).governedRelease.binding));
   const descriptor=JSON.parse(fs.readFileSync(a.descriptorFile)),config=JSON.parse(fs.readFileSync(a.configFile));
-  const allocation={schemaVersion:3,type:"a6-pilot-start-allocation",allocationId:"test-c217-single-authority",
+  const allocation={schemaVersion:c.currentFinite?6:3,type:"a6-pilot-start-allocation",allocationId:"test-c217-single-authority",
     appSnapshotCommit:c.tuple.application.commit,manifestDigest:a.manifestDigest,runtimeRootHash:c.productionRuntimeRootHash,
     selectionHash:a.selectionHash,sourceGroupsHash:sha256Canonical(pilot.sourceGroups),releaseBindingHash,
-    ledgerPath:a.ledgerPath,ledgerPrefixSha256:sha(prefix),ledgerPrefixRecords:starts,ledgerPrefixStarts:starts,
+    ledgerPath:c.currentFinite?capacity.ledgerPath:a.ledgerPath,ledgerPrefixSha256:sha(prefix),ledgerPrefixRecords:starts,ledgerPrefixStarts:starts,
     globalConsumedStarts:starts,pilotConsumedStarts:0,groupConsumedStarts:[0,0],futurePilotStarts:4,futureGroupStarts:[2,2],
     choiceARemainingStarts:1250-starts-103,reserveStarts:31,globalCeiling:1250,capacity};
+  if(c.currentFinite) Object.assign(allocation, {futurePilotStarts:20,futureGroupStarts:[10,10],
+    choiceARemainingStarts:44,globalCeiling:1514,acquisitionWindow:c.currentFinite.records[11]});
   const policy={schemaVersion:2,type:"a6-bounded-pilot-issuance-policy",scope:pilot.preparationQualification.pilotScope,
     appSnapshotCommit:c.tuple.application.commit,manifestDigest:a.manifestDigest,runtimeRootHash:c.productionRuntimeRootHash,
     selectionHash:a.selectionHash,sourceGroupsHash:allocation.sourceGroupsHash,releaseBindingHash,
@@ -46,9 +48,11 @@ export async function prepareC217SingleAuthorityTestData(c){
     standingPolicy:{pending:true},budget:{baselineStarts:starts,choiceARemainingStarts:1250-starts-103,
       globalCeiling:1250,pilotMaxStarts:4,sourceGroupMaxStarts:2,reserveStarts:31},
     validity:{authorityMaxSeconds:3600,clockSkewSeconds:300,judgeMaxSeconds:1800,reviewerMaxSeconds:3600}};
+  if(c.currentFinite) Object.assign(policy.budget, {choiceARemainingStarts:44,globalCeiling:1514,pilotMaxStarts:20,sourceGroupMaxStarts:10});
   const now=new Date();
   policy.standingPolicy=await signTestStandingPolicy(policy,{now,owner:config.ownerPrincipalId,
-    windowStart:capacity.effectiveFrom,windowEnd:capacity.expiresAt,maxRenewals:1});
+    windowStart:c.currentFinite?new Date(Date.now()-60000).toISOString():capacity.effectiveFrom,
+    windowEnd:c.currentFinite?new Date(Date.now()+3600000).toISOString():capacity.expiresAt,maxRenewals:1});
   const core=buildA6AuthorityCore(policy,{now});
   const reviewerPacket=await createA6RolePacket({policy,authorityCore:core,role:"reviewer",context:contexts.reviewer,now});
   const judgePacket=await createA6RolePacket({policy,authorityCore:core,role:"judge",context:contexts.judge,reviewerPacket,now});
@@ -63,12 +67,13 @@ export async function prepareC217SingleAuthorityTestData(c){
   fs.mkdirSync(authorityDirectory,{recursive:true,mode:0o700});
   const files={authorityFile:path.join(authorityDirectory,"bounded-pilot-authorization.json"),policyFile:path.join(root,"c217-single-policy.json")};
   for(const[file,value]of[[files.authorityFile,authority],[files.policyFile,policy]])fs.writeFileSync(file,JSON.stringify(value),{flag:"wx",mode:0o600});
+  if(c.currentFinite) fs.writeFileSync(path.join(root,"authority.json"),JSON.stringify(authority),{mode:0o600,flag:"wx"});
   // Admit the generated TEST stage before FULL appends its separately authenticated ledger suffix.
   // The default TEST reconstructor remains strict; dispatch rechecks these sealed inputs and both runtimes.
   const selector=await import(pathToFileURL(path.join(c.implementationRoot,"scripts/disposable-option-b-protected-selection.mjs")).href);
-  const selectedStage=await selector.verifyExecutableSelection(a.stageDirectory);
-  const stagePins=Object.fromEntries([selectedStage.manifestFile,...["selection.json","candidate-metadata.json","prior-full.plist","bounded-disabled.plist"]
-    .map(name=>path.join(a.stageDirectory,name))].map(file=>{
+  const selectedStage=c.currentFinite?c.currentFinite.selectedStage:await selector.verifyExecutableSelection(a.stageDirectory);
+  const stagePins=Object.fromEntries([selectedStage.manifestFile,...(c.currentFinite?[]:["selection.json","candidate-metadata.json","prior-full.plist","bounded-disabled.plist"]
+    .map(name=>path.join(a.stageDirectory,name)))].map(file=>{
       const stat=fs.lstatSync(file);
       if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.uid!==process.getuid()||fs.realpathSync(file)!==file)
         throw Error("C217_TEST_STAGE_FILE_REQUIRED");
@@ -171,13 +176,25 @@ export async function runC217SingleAuthorityScopedTest(f,options){
     controlContractHash:"CATALOG_RECORD_CONTROL_CONTRACT_HASH",enforcementBundleHash:"CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH"};
   for(const[key,environment]of Object.entries(fields))pipeline.env[environment]=native.registration[key];
   const ledgerBytes=fs.readFileSync(a.ledgerPath),ledgerRows=ledgerBytes.toString("utf8").trim().split("\n").map(JSON.parse);
+  if(c.currentFinite){
+    const {inspectC265FinitePilotAccounting}=await import("../acquisition-prospective-integration.mjs");
+    const accounting=inspectC265FinitePilotAccounting(c.currentFinite.records,ledgerBytes,path.join(c.root,"TEST-integration-attempts.jsonl"));
+    if(accounting.programmeStarts!==2||accounting.pending||ledgerRows.length!==data.openingStarts+2)throw Error("C289_EXACT_FULL_PREFIX_REQUIRED");
+    const base=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
+    const scopedFile=path.join(c.root,"C289-scoped-transport.json");
+    fs.writeFileSync(scopedFile,JSON.stringify({...base,substitutionsFile:path.join(c.root,"C289-scoped-TEST-substitutions.json"),
+      scoped:{nativeCampaign:true,supervisedTest:true,authorityFile:path.join(c.root,"authority.json"),publicPin:data.publicPin,sources:pilot.sourceGroups}}),{mode:0o600,flag:"wx"});
+    f.scopedTransportDescriptor=scopedFile;
+  }
   const marker=/^accounted:([a-f0-9]{32}):1$/.exec(ledgerRows[data.openingStarts]?.transport??"");
-  if(!marker||ledgerRows.length!==data.openingStarts+2)throw Error("C217_TEST_FULL_PREFIX_REQUIRED");
+  if(!c.currentFinite&&(!marker||ledgerRows.length!==data.openingStarts+2))throw Error("C217_TEST_FULL_PREFIX_REQUIRED");
+  if(!c.currentFinite){
   const boundary={root:c.root,fixtureAt:c.data.descriptor.fixtureAt,contextDigest:c.contextDigest,
     sourceCommit:c.tuple.implementation.commit,dataSha256:data.dataSha256,openingStarts:data.openingStarts,
     fullClosingStarts:ledgerRows.length,fullPrefixSha256:sha(ledgerBytes),fullAttemptMarker:marker[1]};
   fs.writeFileSync(path.join(c.root,"c217-test-full-ledger-boundary.json"),JSON.stringify(boundary),{flag:"wx",mode:0o600});
   await readC217RetainedScopedTestData(f);
+  }
   const {productionScopedRunBridge}=await import("../freshness-maintenance-bridge.mjs");
   const {handleCatalogControlRoute}=await import("../../worker/src/routes/catalogControlRoutes.js");
   const execute=await import(pathToFileURL(path.join(f.graph,"bounded-scoped-selector-execution.mjs")).href);

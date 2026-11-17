@@ -45,7 +45,7 @@ export async function createTestScopedCapture(services, input) {
       const request = JSON.parse(process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION);
       const authority = JSON.parse(fs.readFileSync(scoped.authorityFile));
       return prepareScopedCapture(services, { root, configuration, runtimeRoot, verifyPackage, nativeVerify, hashJson }, {
-        qualification: true, sourceCount: scoped.sources.length,
+        qualification: scoped.supervisedTest === true ? false : true, sourceCount: scoped.sources.length,
         readCampaign: () => admissionContext()?.campaign, expected: { request, authority },
       });
     }

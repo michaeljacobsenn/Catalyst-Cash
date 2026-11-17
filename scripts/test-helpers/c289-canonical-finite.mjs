@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verifyRecordProofNativeVerifier } from "../record-proof-native-verifier.mjs";
 import { pilotGuidance } from "../freshness-pilot-bootstrap.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -12,6 +13,16 @@ const prefix = 'globalThis[Symbol.for("CatalystCash.C215.EXPLICIT_PRODUCTION_AUT
 
 export async function runCanonicalFiniteFixture(input) {
   const { root, native, packaged, pilot, pilotFile, records, tuple, ledgerPath, release, applicationRoot, observedPages } = input;
+  const key = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicPin = key.publicKey.export({ type: "spki", format: "der" }).toString("base64url");
+  fs.writeFileSync(path.join(root, "scoped-admission-test-key.der"), key.privateKey.export({type:"pkcs8",format:"der"}), { mode:0o600,flag:"wx" });
+  const nativeVerifier = path.join(path.dirname(packaged.runtimeRoot), "native-verifier");
+  fs.cpSync(native.runtimeRoot, nativeVerifier, { recursive:true, errorOnExist:true });
+  const nativeProof = await verifyRecordProofNativeVerifier(nativeVerifier);
+  const selectedStage = { directory:path.dirname(packaged.runtimeRoot), manifestFile:pilotFile,
+    candidate:{rootHash:packaged.runtimeRootHash}, nativeVerifier:nativeProof, dependencies:{},
+    selectionHash:"e".repeat(64), manifestDigest:pilot.manifestDigest,
+    app:{checkout:applicationRoot,applicationSnapshotCommit:tuple.application.commit} };
   const renewal = path.join(root, "canonical-renewal");
   fs.mkdirSync(renewal, { mode: 0o700 });
   const proofFile = path.join(renewal, "proof-spec.json");
@@ -57,12 +68,14 @@ export async function runCanonicalFiniteFixture(input) {
   const descriptorFile = path.join(renewal, "pilot-environment.json");
   for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-  const context = { root, applicationRoot, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+  const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
+    currentFinite:{ records, publicPin, selectedStage }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
-    data: { descriptor: { descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
+    data: { descriptor: { fixtureAt:new Date().toISOString(), descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
     anchor: { configFile, descriptorFile, runtimeRoot: packaged.runtimeRoot, stateRoot: native.stateRoot,
       manifestFile: pilotFile, manifestDigest: pilot.manifestDigest, selectionHash: "e".repeat(64),
-      ledgerPath, watcherEnvironment, nativeTestVerifier: { root: packaged.runtimeRoot } } };
+      ledgerPath, watcherEnvironment, stageDirectory:selectedStage.directory, trustDirectory:native.trust.provisioned.directoryPath,
+      scopedOwner:{admissionKeys:{"catalog-p256-2026-07-30":publicPin}}, nativeTestVerifier: { root: packaged.runtimeRoot } } };
   const transportDescriptor = path.join(root, "C289-TEST-transport.json");
   fs.writeFileSync(transportDescriptor, JSON.stringify({
     root, records, packaged, ledgerPath, pages: observedPages,
@@ -75,7 +88,8 @@ export async function runCanonicalFiniteFixture(input) {
   const bootstrap = path.join(graph, "bootstrap.mjs");
   const names = ["freshness-pilot-day-state.mjs", "freshness-pilot-environment.mjs", "freshness-anchor-launcher.mjs",
     "freshness-anchor-accounting-preload.mjs", "freshness-pilot-anchor-renewal.mjs", "freshness-k1-full-native-views.mjs",
-    "freshness-pilot-anchor-build.mjs", "freshness-record-signing-reservation.mjs"];
+    "freshness-pilot-anchor-build.mjs", "freshness-record-signing-reservation.mjs",
+    "freshness-k1-scoped-native-reference.mjs", "freshness-k1-scoped-witness-inputs.mjs", "bounded-scoped-selector-execution.mjs"];
   const graphURLs = Object.fromEntries(names.map(name => [name, pathToFileURL(path.join(graph, name)).href]));
   const substitutions = [];
   for (const name of names) {
@@ -94,6 +108,10 @@ export async function runCanonicalFiniteFixture(input) {
       .replaceAll("assertObservedFiniteJournalContinuation(", prefix + ".finiteJournal(")
       .replaceAll("await dispatchProductionK1Presence(", "await " + prefix + ".dispatch(")
       .replaceAll("await loadVerifiedEnvironmentModule(", "await " + prefix + ".load(");
+    if (name === "bounded-scoped-selector-execution.mjs") copied = copied
+      .replaceAll("const child=spawn(process.execPath,args,", "const child="+prefix+".spawnScoped(process.execPath,args,")
+      .replace('fileURLToPath(new URL("./freshness-scoped-accounting-preload.mjs",import.meta.url))',
+        JSON.stringify(path.join(ROOT,"scripts/freshness-scoped-accounting-preload.mjs")));
     if (name === "freshness-anchor-accounting-preload.mjs") copied = copied.replace(
       "createProspectiveFullCapture({ request: productionFullRequest })",
       'globalThis[Symbol.for("CatalystCash.C285.EXPLICIT_TEST_ISSUER")](productionFullRequest)');
@@ -105,6 +123,7 @@ export async function runCanonicalFiniteFixture(input) {
       '.catch(() => { pauseFinished = true; stop("ORIGINAL_FULL_OBSERVATION_REFUSED"); });',
       '.catch(error => { console.error("C289_PAUSE_REFUSAL "+JSON.stringify({message:error.message,stack:error.stack})); pauseFinished = true; stop("ORIGINAL_FULL_OBSERVATION_REFUSED"); });');
     if (name === "freshness-pilot-environment.mjs") copied = copied
+      .replace("return selector.supervisedExecutableSelection(descriptor.scopedRun.selectionRoot,", "return "+prefix+".runScoped(descriptor.scopedRun.selectionRoot,")
       .replace("const signature = crypto.sign(null, signingBytes, context.privateKey);",
         "const signature = " + prefix + ".sign(null, signingBytes, context.privateKey);")
       .replace('["--import",path.join(descriptor.runtime.root,"lib/k1-production-registration-observer.mjs"),',
@@ -114,16 +133,17 @@ export async function runCanonicalFiniteFixture(input) {
       executingTestSourceSha256: hash(Buffer.from(copied)), role: "EXPLICIT_TEST_AUTHENTICATION_AND_GRAPH_IMPORTS" });
   }
   fs.writeFileSync(bootstrap,
-    'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION){await import('
+    'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION||process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION){await import('
       + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
     { mode: 0o600, flag: "wx" });
-  fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "NONE", entry: null, bootstrap,
+  fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: null, bootstrap,
     workerSuccessor: false, substitutions, currentFinite: { records } }), { mode: 0o600, flag: "wx" });
   const log = path.join(root, "C289-canonical-driver.log");
-  const result = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)(deny network*)", process.execPath,
+  const testPreload = fileURLToPath(new URL("./c289-root-authority-preload.mjs", import.meta.url));
+  const result = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)(deny network*)", process.execPath,"--import",testPreload,
     fileURLToPath(new URL("./c215-production-continuation-driver.mjs", import.meta.url)), fixtureFile], {
     cwd: ROOT, env: { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
-      LANG: "C", LC_ALL: "C", C285_FINITE_FULL_DESCRIPTOR: transportDescriptor },
+      LANG: "C", LC_ALL: "C", C285_FINITE_FULL_DESCRIPTOR: transportDescriptor, C289_FINITE_FIXTURE:fixtureFile },
     encoding: "utf8", timeout: 120000, maxBuffer: 4 * 1024 * 1024,
   });
   fs.writeFileSync(log, (result.stdout ?? "") + (result.stderr ?? ""), { mode: 0o600, flag: "wx" });
