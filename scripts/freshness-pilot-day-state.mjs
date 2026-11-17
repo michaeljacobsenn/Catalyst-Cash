@@ -13,7 +13,7 @@ import { A6_PILOT_SCOPES, a6PilotScopeCampaign } from "../shared/a6PilotScopes.j
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFailedStartupFiles } from "./freshness-k1-startup-files.mjs";
 import { inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
-import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
+import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFiniteStart, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { inspectOriginalFullInputTrace, inspectOriginalFullHttpsInputTrace, inspectOriginalScopedHttpsInputTrace, copyOriginalFullInputData, assertOriginalFullJournalSources } from "./freshness-k1-original-full-input-contract.mjs";
 import { loadVerifiedEnvironmentModule } from "./freshness-pilot-environment-loader.mjs";
 import { copyOriginalScopedCumulativeReceipt } from "./freshness-k1-full-artifact-bytes.mjs";
@@ -1441,6 +1441,7 @@ function scopedFrame(operation,frame,wrapperPid,nativePid){
 // to the branded reference; this proves its exact native receipts against the original ledger prefix.
 function originalScopedLedgerSuffix(operation,after,frame,bindings){
   const before=operation.beforeLedger,end=frame.pausedAt??frame.completedAt;
+  const recordedWindow = operation.externalObservation?.observation.stableBindings.window;
   if(!Buffer.isBuffer(after)||!after.subarray(0,before.length).equals(before)||after.at(-1)!==10
     ||!Array.isArray(bindings)||bindings.length!==2||typeof end!=="string"
     ||!Number.isFinite(Date.parse(end))||new Date(end).toISOString()!==end)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
@@ -1457,13 +1458,14 @@ function originalScopedLedgerSuffix(operation,after,frame,bindings){
     if(!binding||!d||!source||used.has(source.sourceId)||binding.dispatches.length!==1)fail("DAY_K1_SCOPED_LEDGER_REFUSED");
     const receipt=copyOriginalScopedCumulativeReceipt({ledgerPath:d.ledgerPath,offset:d.offset,recordHash:d.recordHash,request:d.request},
       {attemptId:frame.attempt.attemptId,sourceId:source.sourceId,url:source.url});
-    if(Object.keys(row).sort().join()!=="at,campaign,host,transport,type"||row.type!=="START"
+    const acquisition = assertK1OriginalFiniteStart(row, { recordedWindow, phase: "scoped", initialUrl: source.url });
+    if(row.type!=="START" || acquisition.ordinal !== 1 || acquisition.url !== source.url
       ||row.host!==new URL(source.url).hostname||row.transport!=="watcher-pinned-https:"+hash(JSON.stringify(receipt.request))
       ||receipt.ledgerPath!==operation.owner.config.ledgerPath||receipt.offset!==offset||receipt.recordHash!==hash(bytes)
       ||receipt.request.manifestDigest!==operation.authority.manifestDigest||receipt.request.appSnapshotCommit!==operation.owner.config.appSnapshotCommit
       ||typeof row.at!=="string"||!Number.isFinite(Date.parse(row.at))||new Date(row.at).toISOString()!==row.at
       ||row.at<frame.attempt.startedAt||row.at>end
-      ||line!==JSON.stringify({type:"START",at:row.at,campaign:row.campaign,host:row.host,transport:row.transport}))
+      ||line!==JSON.stringify({type:"START",at:row.at,campaign:row.campaign,host:row.host,transport:row.transport,acquisition}))
       fail("DAY_K1_SCOPED_LEDGER_REFUSED");
     used.add(source.sourceId);suffix.push(row);offset+=bytes.length;
   }

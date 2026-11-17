@@ -20,7 +20,7 @@ import { validateProspectiveWindowRecords, inspectProspectiveWindowStartHistory,
   prospectiveWindowResolverUnder, resolveRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
 import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
 import { assertFiniteAccountingObservation, assertFiniteJournalContinuation, finiteProgrammeMatchesAllocation } from "./freshness-pilot-protected-context.mjs";
-import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
+import { assertK1OriginalFiniteFullStartSuffix, assertK1OriginalFiniteStart, assertK1OriginalFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { createProspectiveRegistrationCaptureUnder, createProspectiveRegistrationCapture,
   createProspectiveFullCapture, createProspectiveScopedCapture } from "./acquisition-grant-ledger.mjs";
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -97,6 +97,15 @@ describe("the original FULL parent reconciles its finite ledger suffix", () => {
     const { input, starts } = check(suffix);
     expect(starts()).toEqual(suffix);
     expect(() => assertK1OriginalFullStartSuffix(input)).toThrow("K1_FULL_START_SUFFIX_REFUSED");
+  });
+  it("recognizes the SCOPED record without treating another phase or window as an owned dispatch", () => {
+    const recordedWindow = { status: "RECORDED_WINDOW_BOUND_METADATA", window, recordSha256 };
+    const scoped = start(window, "scoped"), initialUrl = scoped.acquisition.initialUrl;
+    const options = { recordedWindow, phase: "scoped", initialUrl };
+    expect(assertK1OriginalFiniteStart(scoped, options)).toEqual(scoped.acquisition);
+    expect(() => assertK1OriginalFiniteStart(scoped, { ...options, phase: "anchor" })).toThrow("K1_FULL_START_SUFFIX_REFUSED");
+    expect(() => assertK1OriginalFiniteStart(scoped, { ...options, recordedWindow: { ...recordedWindow, window: programme()[2] } }))
+      .toThrow("K1_FULL_START_SUFFIX_REFUSED");
   });
   it.each(["record", "policy", "phase", "unrecorded", "mixed", "ordinal", "attribution", "missing-source", "host", "limit"])(
     "refuses %s without accepting the suffix as native proof", fault => {

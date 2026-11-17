@@ -54,13 +54,25 @@ export function assertK1OriginalFullStartSuffix(input) {
 }
 
 /** Complements the authenticated observer's journal comparison. A START alone does not identify a native attempt. */
-export function assertK1OriginalFiniteFullStartSuffix(input) {
-  const suffix = fullSuffix(input);
-  const { window, recordSha256, status } = input.recordedWindow ?? {};
+export function assertK1OriginalFiniteStart(row, { recordedWindow, phase, initialUrl }) {
+  const { window, recordSha256, status } = recordedWindow ?? {}, meta = row?.acquisition;
   if (status !== "RECORDED_WINDOW_BOUND_METADATA" || window?.schemaVersion !== 15
     || typeof recordSha256 !== "string" || !/^[a-f0-9]{64}$/.test(recordSha256)
-    || !iso(window.effectiveFrom) || !iso(window.expiresAt) || !Number.isSafeInteger(window.phaseMaxima?.anchor)
-    || suffix.length > window.phaseMaxima.anchor) fail();
+    || !iso(window.effectiveFrom) || !iso(window.expiresAt)
+    || validateAcquisitionRecord(row) === null
+    || Object.keys(row).sort().join() !== "acquisition,at,campaign,host,transport,type"
+    || !meta || meta.phase !== phase || meta.windowId !== window.windowId || meta.recordSha256 !== recordSha256
+    || meta.initialUrl !== initialUrl || row.at < window.effectiveFrom || row.at >= window.expiresAt) fail();
+  try {
+    const hop = validateProspectiveWindowTransportHop(window, { phase, initialUrl, url: meta.url, method: meta.method, ordinal: meta.ordinal });
+    if (hop.policySha256 !== meta.policySha256 || row.host !== new URL(meta.url).hostname) fail();
+  } catch { fail(); }
+  return meta;
+}
+
+export function assertK1OriginalFiniteFullStartSuffix(input) {
+  const suffix = fullSuffix(input), limit = input.recordedWindow?.window?.phaseMaxima?.anchor;
+  if (!Number.isSafeInteger(limit) || suffix.length > limit) fail();
   const sources = input.expectedSources;
   if (!Array.isArray(sources) || sources.length !== 2
     || new Set(sources.map(source => source?.sourceId)).size !== 2
@@ -69,17 +81,10 @@ export function assertK1OriginalFiniteFullStartSuffix(input) {
     fail();
   const attempts = new Map(), used = new Set();
   for (const row of suffix) {
-    const meta = row.acquisition;
-    if (Object.keys(row).sort().join() !== "acquisition,at,campaign,host,transport,type"
-      || !meta || meta.phase !== "anchor" || meta.windowId !== window.windowId || meta.recordSha256 !== recordSha256
-      || !sources.some(source => source.url === meta.initialUrl)
-      || row.at < window.effectiveFrom || row.at >= window.expiresAt
-      || row.transport !== accountedStartAttribution(meta.attemptId, meta.ordinal)) fail();
-    try {
-      const hop = validateProspectiveWindowTransportHop(window, { phase: meta.phase, initialUrl: meta.initialUrl,
-        url: meta.url, method: meta.method, ordinal: meta.ordinal });
-      if (hop.policySha256 !== meta.policySha256 || row.host !== new URL(meta.url).hostname) fail();
-    } catch { fail(); }
+    const source = sources.find(source => source.url === row.acquisition?.initialUrl);
+    if (!source) fail();
+    const meta = assertK1OriginalFiniteStart(row, { recordedWindow: input.recordedWindow, phase: "anchor", initialUrl: source.url });
+    if (row.transport !== accountedStartAttribution(meta.attemptId, meta.ordinal)) fail();
     const prior = attempts.get(meta.initialUrl);
     if (prior ? prior.attemptId !== meta.attemptId || prior.ordinal + 1 !== meta.ordinal
       : meta.ordinal !== 1 || used.has(meta.attemptId)) fail();
