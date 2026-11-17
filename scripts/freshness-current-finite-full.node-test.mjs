@@ -56,20 +56,28 @@ function comparisonFiles(root) {
   return entries;
 }
 function programme(){
-  const starts=Array.from({length:8},(_v,index)=>new Date(Date.now()-60000+index*86400000).toISOString());
+  const firstDayOffset = process.env.C287_SCOPED_NATIVE === "1" ? 86400000 : 0;
+  const starts=Array.from({length:8},(_v,index)=>new Date(Date.now()-firstDayOffset-60000+index*86400000).toISOString());
   const value=finitePilotWindowsForTest({starts,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256})[0];
   return a6FinitePilotProgrammeWindows({...value,schemaVersion:15,approvalDecision:A6_C265_FINITE_PILOT_DECISION,
     transportPolicySha256:C267_FINITE_TRANSPORT_POLICY_SHA256,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256,
     operatingCeilingBefore:1431,operatingCeiling:1423,globalCeiling:1514,sourceRecordSha256:SOURCE.recordSha256,capacityPolicySha256:A6_C265_FINITE_CAPACITY_SHA256});
 }
 async function fixture(){
-  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"prospective-integration-TEST-C285-")));fs.chmodSync(root,0o700);
+  const parent = process.env.C287_SCOPED_NATIVE === "1"
+    ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-C287-"))) : os.tmpdir();
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(parent,"prospective-integration-TEST-C285-")));fs.chmodSync(root,0o700);
   console.log("C285_FRESH_FIXTURE "+JSON.stringify({root,head:execFileSync("git",["rev-parse","HEAD"],{cwd:ROOT,encoding:"utf8"}).trim(),at:new Date().toISOString()}));
   const baseline=fs.readFileSync(CAPACITY.ledgerPath),actualJournal=CAPACITY.ledgerPath+".prospective-integration-attempts.jsonl";
   const priorJournal=fs.readFileSync(actualJournal),adoption=fs.readFileSync(path.join(Q,"C265-EXACT-POPULATED-SOURCE-ADOPTION.json"));
   assert.equal(baseline.length,SOURCE.ledgerBytes);assert.equal(sha(baseline),SOURCE.ledgerSha256);
   assert.equal(priorJournal.length,SOURCE.journalBytes);assert.equal(sha(priorJournal),SOURCE.journalSha256);assert.equal(sha(adoption),SOURCE.adoptionSha256);
   const records=[...JSON.parse(adoption).records,...programme()];
+  const currentWindow = records.slice(11).find(window =>
+    Date.parse(window.effectiveFrom) <= Date.now() && Date.now() < Date.parse(window.expiresAt));
+  assert.ok(currentWindow);
+  const recordedWindow = { status: "RECORDED_WINDOW_BOUND_METADATA", window: currentWindow,
+    recordSha256: sha256Canonical(currentWindow) };
   const ledgerPath=path.join(root,"TEST-acquisition-ledger.jsonl"),journal=path.join(root,"TEST-integration-attempts.jsonl");
   fs.writeFileSync(ledgerPath,baseline,{mode:0o600});fs.writeFileSync(journal,priorJournal,{mode:0o600});
   for(const suffix of [".max-location-private.json",".alltrails-get-location-private.json",".barkbox-location-private.json",".wix-terminal-location-private.json"])
@@ -106,9 +114,10 @@ async function fixture(){
     expectedAppCommit:snapshot,maxBundleAgeMs:600000,trustedNow:new Date()});
   const registrationLog=path.join(root,"registration-TEST-network.jsonl");
   const restore=installOfflinePages({ledgerPath,pages:Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,registered[index].toString("base64")])),log:registrationLog});
+  let registrationAuthority;
   try{
     const candidate=await native.native("lib/candidate-capture.mjs");
-    await prepareDisposableNativeRegistry(native,now,{registrationIngress:({source,sourceUrl,registrationPolicyHash})=>{
+    registrationAuthority=await prepareDisposableNativeRegistry(native,now,{registrationIngress:({source,sourceUrl,registrationPolicyHash})=>{
       base.governance.registerGovernedRelease(native.ledger,governedRelease);
       return candidate.captureCandidateSource(native.ledger,source,{role:sourceUrl.role,url:sourceUrl.url,registrationPolicyHash,
         requestScheduler:async(_host,operation)=>operation()});
@@ -167,7 +176,7 @@ async function fixture(){
         const bytes=fs.readFileSync(ledgerPath);
         const starts=assertK1OriginalFiniteFullStartSuffix({beforeBytes:baseline,afterBytes:bytes,attemptId:frame.attemptId,
           startedAt:launchAt,completedAt:frame.pausedAt,expectedHosts:["paypal.com","onepay.com"],expectedSources:sourceUrls,
-          recordedWindow:{status:"RECORDED_WINDOW_BOUND_METADATA",window:records[11],recordSha256:records[12].predecessorRecordSha256}});
+          recordedWindow});
         const inputs=inspectOriginalFullHttpsInputTrace({inputTrace:frame.inputTrace,trace:frame.trace,attemptId:frame.attemptId,
           stateRoot:native.stateRoot,prefix:frame.inputPrefix,terminal:false,starts,bindings:sourceUrls});
         const nativeDocuments=frame.trace.filter(row=>row.method==="recordObservation").map(row=>({sourceId:row.arguments[1].sourceId,
@@ -176,7 +185,7 @@ async function fixture(){
         assert.equal(nativeDocuments.length,2);assert.equal(inputs.transportProfile.records.length,2);
         for(const row of nativeDocuments){assert.equal(row.documents.length,1);assert.ok(inputs.transportProfile.records.some(item=>
           item.sourceId===row.sourceId&&item.rawBodyHash===row.documents[0].bodySha256&&item.rawBodyByteLength===row.documents[0].byteLength));}
-        const expected={phase:"anchor",windowId:records[11].windowId,attemptId:frame.attemptId,pausedAt:frame.pausedAt,sources:sourceUrls,starts,nativeDocuments};
+        const expected={phase:"anchor",windowId:currentWindow.windowId,attemptId:frame.attemptId,pausedAt:frame.pausedAt,sources:sourceUrls,starts,nativeDocuments};
         assertFiniteJournalContinuation(beforeJournal,journalSnapshot(journal),expected);
         const wrong=structuredClone(expected);wrong.nativeDocuments[0].documents[0].bodySha256="0".repeat(64);
         assert.throws(()=>assertFiniteJournalContinuation(beforeJournal,journalSnapshot(journal),wrong));
@@ -230,9 +239,17 @@ async function fixture(){
   assert.equal(comparison.comparedTables,23);assert.equal(comparison.artifactCount,8);
   assert.equal(comparison.ownerContinuationAllowed,false);assert.equal(comparison.executionAuthority,false);
   assert.deepEqual(comparisonFiles(native.stateRoot),filesAfter);
+  let scopedResult = null;
+  if (process.env.C287_SCOPED_NATIVE === "1") {
+    const { completeFiniteNativeScoped } = await import("./test-helpers/c287-finite-scoped-fixture.mjs");
+    scopedResult = await completeFiniteNativeScoped({ root, native, packaged, pilot, pilotFile, records, baseline,
+      ledgerPath, journal, release: base.release, snapshot, registrationAuthority, fullFrame: terminal,
+      observedPages: Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,observed[index].toString("base64")])) });
+  }
   const result={root,kind:"CURRENT_FINITE_NATIVE_FULL_PARENT_CHILD_TEST",runtimeRootHash:packaged.runtimeRootHash,nonceFresh:true,
     nativeAttemptId:pause.attemptId,nativePid:child.pid,sourceResults:2,starts:2,retentionAcknowledgments:ackCount,bodyJournalComparedBeforeAck:true,
     terminalPrefixPreserved:true,comparedTables:comparison.comparedTables,comparedArtifacts:comparison.artifactCount,
+    scopedResult,
     actualStarts:1367,actualSourceRequests:483,actualNetworkCalls:0,humanPresenceQualified:false,counted:false,
     limit:"TEST parent and conditional SQL/files comparison. Original canonical day owner remains separate qualification."};
   fs.writeFileSync(path.join(root,"result.json"),JSON.stringify(result,null,2)+"\n",{mode:0o600});console.log("C285_CONNECTED_FINITE_RESULT "+JSON.stringify(result));

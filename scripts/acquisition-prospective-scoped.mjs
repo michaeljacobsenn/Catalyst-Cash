@@ -40,6 +40,15 @@ export async function createTestScopedCapture(services, input) {
     const load = name => import(pathToFileURL(path.join(runtimeRoot, name)).href);
     if (!scoped || scoped.authorityFile !== path.join(root, "authority.json")) refuse("private original authority path required");
     verifyPackage();
+    if (scoped.nativeCampaign === true) {
+      const { admissionContext } = await load("lib/request-admission.mjs");
+      const request = JSON.parse(process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION);
+      const authority = JSON.parse(fs.readFileSync(scoped.authorityFile));
+      return prepareScopedCapture(services, { root, configuration, runtimeRoot, verifyPackage, nativeVerify, hashJson }, {
+        qualification: true, sourceCount: scoped.sources.length,
+        readCampaign: () => admissionContext()?.campaign, expected: { request, authority },
+      });
+    }
     const { loadCampaignAuthority, isCampaignAuthority } = await load("lib/bounded-campaign.mjs");
     const campaign = await loadCampaignAuthority({ ...scoped, file: scoped.authorityFile,
       runtimeRootHash: verifyPackage() });

@@ -17,7 +17,7 @@ const refuse = message => { throw Object.assign(new Error("prospective FULL: " +
 const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-scoped-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "fc4f4bdea33c90a2276b08b6aa0f43e007f24ef4222a9cc572061ef76e296cb6" },
   "scripts/catalog-census-acquisition-policy-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "94dab6f20567b1f1e8d6b2b47d7c772ed91556904486abe4857f2decb63b9b6d" },
-  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "2bd680fd78588ecfd1d6b224c951114b1ee80e5f890ce607de75184604ef821e" },
+  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "e5e9519f3cd260a6eac3756ed639aaf265e706519d54480b49aeca2c1007152e" },
   "scripts/a6-authority-cli.mjs": { algorithm: "sha256", encoding: "hex", digest: "4d5d4c3577969b2043aba72faed697102799862c28296ea7e8ff9bcb9dab8ea1" },
   "scripts/a6-authority-issuance.mjs": { algorithm: "sha256", encoding: "hex", digest: "656f962d1fc83ce905aadcf40babea9de569958bbc547d6c59a2a9951a620b65" },
   "scripts/a6-authority-revocation-floor.mjs": { algorithm: "sha256", encoding: "hex", digest: "f3ec3faac6002384989c4520f9f4aaaae30954a8ac110bf01f6e7f2bb358845d" },
@@ -219,7 +219,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "09fb4690f15a4139edc58036531826ae75e23073d8a3526297719f6d165ffc40";
+const SELF_SHA256 = "852c71ff4f3bd55e9f4dd5dbc87e7b209dbb5393f3cd1f3c8f8d51f0827067c9";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

@@ -55,12 +55,54 @@ if (process.env.C285_FINITE_FULL_DESCRIPTOR) {
     'globalThis[Symbol.for("CatalystCash.C285.EXPLICIT_TEST_ISSUER")](productionFullRequest)');
   const substitutions=[{file:"acquisition-prospective-full.mjs",role:"TEST_PACKAGED_NATIVE_CLASS_AND_ENTRY_DEFERRAL",atRestSha256:hash(originalIssuer),executingTestSha256:hash(copied)},
     {file:"freshness-anchor-accounting-preload.mjs",role:"TEST_HELD_FACTORY_ONLY",atRestSha256:hash(originalPreload),executingTestSha256:hash(copiedPreload)}];
-  fs.writeFileSync(f.substitutionsFile,JSON.stringify(substitutions,null,2)+"\n",{flag:"wx",mode:0o600});
+  const overlays = new Map([
+    [issuer, { original: originalIssuer, replacement: copied }],
+    [preload, { original: originalPreload, replacement: copiedPreload }],
+  ]);
+  if (f.scoped) {
+    const consumer = pathToFileURL(path.join(root, "scripts/freshness-scoped-accounting-preload.mjs")).href;
+    const nativeCampaign = pathToFileURL(path.join(f.packaged.runtimeRoot, "lib/bounded-campaign.mjs")).href;
+    const consumerBytes = fs.readFileSync(fileURLToPath(consumer), "utf8");
+    const campaignBytes = fs.readFileSync(fileURLToPath(nativeCampaign), "utf8");
+    const consumerCopy = replace(consumerBytes,
+      "await createProspectiveScopedCapture({ request: JSON.parse(encoded) })",
+      'await globalThis[Symbol.for("CatalystCash.C287.EXPLICIT_SCOPED_TEST_ISSUER")](JSON.parse(encoded))');
+    const campaignCopy = replace(campaignBytes, "    installOfflineTransport(authority.offlineTransport);",
+      "    // Explicit C287 TEST already installed the retained transport before its metering guard.");
+    overlays.set(consumer, { original: consumerBytes, replacement: consumerCopy });
+    overlays.set(nativeCampaign, { original: campaignBytes, replacement: campaignCopy });
+    const wrapper = pathToFileURL(path.join(f.packaged.runtimeRoot, "tools/run-bounded-pilot.mjs")).href;
+    const wrapperBytes = fs.readFileSync(fileURLToPath(wrapper), "utf8");
+    const wrapperCopy = replace(wrapperBytes,
+      '...(observed ? ["--import", path.join(HERE, "..", "lib/k1-production-scoped-preload.mjs")] : [])',
+      '...(observed ? ["--import", ' + JSON.stringify(fileURLToPath(import.meta.url))
+        + ', "--import", path.join(HERE, "..", "lib/k1-production-scoped-preload.mjs")] : [])');
+    overlays.set(wrapper, { original: wrapperBytes, replacement: wrapperCopy });
+    for (const [file, original, replacement] of [
+      ["freshness-scoped-accounting-preload.mjs", consumerBytes, consumerCopy],
+      ["packaged-bounded-campaign.mjs", campaignBytes, campaignCopy],
+      ["packaged-scoped-wrapper.mjs", wrapperBytes, wrapperCopy],
+    ]) substitutions.push({ file, role: "EXPLICIT_TEST_ONLY", atRestSha256: hash(original), executingTestSha256: hash(replacement) });
+    globalThis[Symbol.for("CatalystCash.C287.EXPLICIT_SCOPED_TEST_ISSUER")] = async request => {
+      assert.equal(request.runtimeRoot, f.packaged.runtimeRoot);
+      assert.equal(request.ledgerPath, f.ledgerPath);
+      const { createProspectiveScopedCaptureUnder } = await import("../acquisition-grant-ledger.mjs");
+      return createProspectiveScopedCaptureUnder({
+        root: f.root, records: f.records, packagedRuntime: f.packaged.runtimeRoot,
+        nativeRuntimeRoot: f.packaged.runtimeRoot, initialUrl: request.sourceUrls[0].url,
+        clock: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+        scoped: f.scoped,
+      });
+    };
+  }
+  fs.writeFileSync(f.scoped ? f.substitutionsFile + "." + process.pid + ".json" : f.substitutionsFile,
+    JSON.stringify(substitutions,null,2)+"\n",{flag:"wx",mode:0o600});
   registerHooks({load(url,context,next){
     const loaded=next(url,context);
-    if(url!==issuer&&url!==preload)return loaded;
-    assert.equal(hash(Buffer.from(loaded.source)),hash(url===issuer?originalIssuer:originalPreload));
-    return {...loaded,source:url===issuer?copied:copiedPreload,shortCircuit:true};
+    const overlay = overlays.get(url);
+    if (!overlay) return loaded;
+    assert.equal(hash(Buffer.from(loaded.source)), hash(overlay.original));
+    return { ...loaded, source: overlay.replacement, shortCircuit: true };
   }});
   globalThis[Symbol.for("CatalystCash.C285.EXPLICIT_TEST_ISSUER")]=async request=>{
     assert.equal(request.runtimeRoot,f.packaged.runtimeRoot);assert.equal(request.ledgerPath,f.ledgerPath);
