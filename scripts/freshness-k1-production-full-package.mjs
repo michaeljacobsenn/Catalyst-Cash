@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
-import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./executable-runtime-inputs.mjs";
+import { EXECUTABLE_INPUTS, productionExecutableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { originalFullMechanicalInput, ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
 const HASH = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -172,18 +172,8 @@ function currentExecutableModules(tuple, runtimeRoot = null) {
     const value = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, sourceFile)) : bytes(runtimeRoot, basisPath);
     const sourceTuple = JSON.parse(tuple.bytes);
     if (HASH(value) !== sourceTuple.implementation.files[sourceFile]?.sha256) refused();
-    let executable = executableInputSourceBytes(runtimeFile, value);
-    if (runtimeFile === "lib/bounded-campaign.mjs") {
-      let text = replace(executable.toString("utf8"), "import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';",
-        "import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';\n"
-        + "import { reserveScopedWindowStart } from './full-window-context.mjs';");
-      text = replace(text, "    prospectiveWindowContext() {",
-        "    get finiteWindow() { return authority.allocation?.schemaVersion === 6; },\n    prospectiveWindowContext() {");
-      text = replace(text, "        admitBoundedWatcherStart({ ledgerPath:",
-        "        (campaign.finiteWindow ? reserveScopedWindowStart.bind(null, campaign) : admitBoundedWatcherStart)({ ledgerPath:");
-      executable = Buffer.from(text);
-    }
-    modules.push({ path: basisPath, bytes: value }, { path: runtimeFile, bytes: executable });
+    modules.push({ path: basisPath, bytes: value },
+      { path: runtimeFile, bytes: productionExecutableInputSourceBytes(runtimeFile, value) });
   }
   return modules;
 }

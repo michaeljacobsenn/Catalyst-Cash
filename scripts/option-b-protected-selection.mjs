@@ -12,7 +12,7 @@ import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullC
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
-import { EXECUTABLE_INPUTS, executableInputSourceBytes } from './executable-runtime-inputs.mjs';
+import { EXECUTABLE_INPUTS, executableInputSourceBytes, productionExecutableInputSourceBytes } from './executable-runtime-inputs.mjs';
 import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
   QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
 
@@ -202,8 +202,9 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
     || (manifest.preparationQualification?.builder === undefined ? scopeName !== 'EXACT_TEN_RECORD_CAPTURE'
       : manifest.preparationQualification.pilotScope !== scopeName)
     || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
+  const executableBytes = productionPackage ? productionExecutableInputSourceBytes : executableInputSourceBytes;
   for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
-    const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+    const expected = hash(executableBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
     if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected
       || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
       || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
@@ -331,7 +332,7 @@ async function verifySelectionStage(directory, continuation) {
       await validateSuccessorPilotManifest(manifest);
     }
     for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
-      const expected = hash(executableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+      const expected = hash(productionExecutableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
       if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected)
         fail('EXECUTABLE_INPUT_MISMATCH');
     }

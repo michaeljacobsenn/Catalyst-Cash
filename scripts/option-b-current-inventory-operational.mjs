@@ -14,7 +14,7 @@ import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.
 import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 import { createExactTuple, exactTupleReference, verifyExactTuple } from "./freshness-exact-tuple.mjs";
-import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./disposable-governed-tuple.mjs";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes, productionExecutableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CURRENT341_OPERATIONAL_BASIS_BUILDER = "option-b-current-inventory-operational-basis/v2";
@@ -383,7 +383,7 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
   if (sourceObservationShape.errors.length) fail("ADMISSION_SOURCE_OBSERVATION_SHAPE_CHANGED");
   const reconciled = reconcileCurrent341Records({ catalog, plan, foundation: retained });
   const runtimeInputs = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS).map(([runtimeFile, sourceFile]) => {
-    const expected = sha256Bytes(executableInputSourceBytes(runtimeFile, read(sourceFile)));
+    const expected = sha256Bytes(productionExecutableInputSourceBytes(runtimeFile, read(sourceFile)));
     if (sha256Bytes(admissionBytes(path.join(runtimeRoot, runtimeFile))) !== expected) fail("ADMISSION_RUNTIME_INPUT_CHANGED");
     return [sourceFile, expected];
   }));

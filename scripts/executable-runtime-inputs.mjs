@@ -47,4 +47,24 @@ export function executableInputSourceBytes(runtimeFile, sourceBytes) {
   return sourceBytes;
 }
 
+// The sealed native package, admission manifest and selector verify the same
+// finite reservation route. The original portable TEST compiler is unchanged.
+export function productionExecutableInputSourceBytes(runtimeFile, sourceBytes) {
+  const executable = executableInputSourceBytes(runtimeFile, sourceBytes);
+  if (runtimeFile !== "lib/bounded-campaign.mjs") return executable;
+  let text = executable.toString("utf8");
+  const replace = (before, after) => {
+    if (text.split(before).length !== 2) fail("production native campaign source changed");
+    text = text.replace(before, after);
+  };
+  replace("import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';",
+    "import { admitBoundedWatcherStart } from './acquisition-grant-ledger.mjs';\n"
+    + "import { reserveScopedWindowStart } from './full-window-context.mjs';");
+  replace("    prospectiveWindowContext() {",
+    "    get finiteWindow() { return authority.allocation?.schemaVersion === 6; },\n    prospectiveWindowContext() {");
+  replace("        admitBoundedWatcherStart({ ledgerPath:",
+    "        (campaign.finiteWindow ? reserveScopedWindowStart.bind(null, campaign) : admitBoundedWatcherStart)({ ledgerPath:");
+  return Buffer.from(text);
+}
+
 function fail(message) { throw new Error(`disposable governed tuple: ${message}`); }

@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { prepareK1ProductionFullPackage as prepare, readK1ProductionFullPackage as read } from "./freshness-k1-production-full-package.mjs";
 import { originalFullTestInputOverlay, originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
 import { ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
-import { EXECUTABLE_INPUTS, executableInputSourceBytes } from "./executable-runtime-inputs.mjs";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes, productionExecutableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 import { createExactTuple, verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { observeK1ProductionOriginalFullInput as observe } from "./freshness-k1-production-full-observer.mjs";
@@ -198,9 +198,11 @@ test("final verified tuple replaces only fixed provenance and exact executable i
   for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
     const sourceBytes = fs.readFileSync(path.join(implementationRoot, sourceFile));
     expected.set("lib/k1-current-executable-basis/" + sourceFile, sha(sourceBytes));
-    let executable = executableInputSourceBytes(runtimeFile, sourceBytes);
+    const executable = productionExecutableInputSourceBytes(runtimeFile, sourceBytes);
     if (runtimeFile === "lib/bounded-campaign.mjs") {
-      executable = fs.readFileSync(path.join(finalBuilt.runtimeRoot, runtimeFile));
+      assert.deepEqual(executableInputSourceBytes(runtimeFile, sourceBytes), sourceBytes);
+      assert.notDeepEqual(executable, sourceBytes);
+      assert.deepEqual(fs.readFileSync(path.join(finalBuilt.runtimeRoot, runtimeFile)), executable);
       const text = executable.toString("utf8");
       assert.ok(text.includes("get finiteWindow() { return authority.allocation?.schemaVersion === 6; }"));
       assert.ok(text.includes("campaign.finiteWindow ? reserveScopedWindowStart.bind(null, campaign) : admitBoundedWatcherStart"));
