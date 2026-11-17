@@ -394,13 +394,17 @@ async function authorization(root, stage, file, { restoreOnly = false, authority
   }
   return { bytes, a, needsGenesis };
 }
-/** Read-only signed package verification for a preserved outbox, including after pointer rollback. */
-export async function verifyRetainedExecutableSelection(directory) {
-  if (arguments.length !== 1) fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+/** Verify a preserved outbox's selection even when its pointer was rolled back. */
+export async function verifyRetainedExecutableSelection(directory, command) {
+  const readOnly = command === 'status' || command === 'copy';
+  if (arguments.length !== 2 || (!readOnly && command !== 'wake' && command !== 'resend'))
+    fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
   const identities = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities');
   const authorityFile = path.join(identities, 'bounded-pilot-authorization.json');
+  // Retained evidence may describe a failed or stopped acquisition. A command
+  // that changes or delivers an outbox still needs current signed authority.
   const stage = await verifySelectedStage(directory, authorityFile, true);
-  await authorization(path.join(identities, 'bounded-selection'), stage, authorityFile, { restoreOnly: true });
+  await authorization(path.join(identities, 'bounded-selection'), stage, authorityFile, { restoreOnly: readOnly });
   return stage;
 }
 // Read-only structural observation; signatures, floor, custody and execution remain separate gates.

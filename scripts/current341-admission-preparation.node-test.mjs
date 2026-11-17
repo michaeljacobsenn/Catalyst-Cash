@@ -134,11 +134,13 @@ test("signed selected341 readback survives a settled finite START and rollback p
     const { finitePilotWindowsForTest } = await import("./test-helpers/finite-pilot-window-fixture.mjs");
     const { createProspectiveRegistrationCaptureUnder } = await import("./acquisition-grant-ledger.mjs");
     const { signCatalogEnvelope } = await import("../shared/catalogEnvelopeSignature.js");
-    const { readExecutableSelectionContext, rollbackExecutableSelection } = await import("./option-b-protected-selection.mjs");
+    const { readExecutableSelectionContext, rollbackExecutableSelection, verifyRetainedExecutableSelection } = await import("./option-b-protected-selection.mjs");
     const actualJournalPath = APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl";
     const actualJournal = fs.readFileSync(actualJournalPath);
-    const captureRoot = path.join(root, "prospective-integration-TEST-C271");
-    fs.mkdirSync(captureRoot, { mode: 0o700 });
+    const noticeHome = path.join(root, "notice-home");
+    const identities = path.join(noticeHome, ".config/catalystcash/catalog-control-v19-identities");
+    const captureRoot = path.join(identities, "prospective-integration-TEST-C271");
+    fs.mkdirSync(captureRoot, { mode: 0o700, recursive: true });
     const ledger = path.join(captureRoot, "TEST-acquisition-ledger.jsonl");
     const journal = path.join(captureRoot, "TEST-integration-attempts.jsonl");
     const selectedJournal = ledger + ".prospective-integration-attempts.jsonl";
@@ -260,6 +262,9 @@ test("signed selected341 readback survives a settled finite START and rollback p
     fs.writeFileSync(authorityFile, authorityBytes); fs.writeFileSync(pointerFile, pointerBytes);
     fs.mkdirSync(ledger + ".lock", { mode: 0o700 });
     await assert.rejects(readExecutableSelectionContext(selectionRoot), /ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/);
+    fs.writeFileSync(path.join(identities, "bounded-pilot-authorization.json"), authorityBytes, { flag: "wx", mode: 0o600 });
+    t.mock.method(os, "homedir", () => noticeHome);
+    assert.equal((await verifyRetainedExecutableSelection(stage.directory, "wake")).selectionHash, stage.selectionHash);
     // The original restore-only verifier retains its scope after this TEST clock
     // passes source freshness and the short authority and role validity windows.
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 6 * 86400000 });
@@ -272,6 +277,12 @@ test("signed selected341 readback survives a settled finite START and rollback p
     fs.writeFileSync(authorityFile, authorityBytes); fs.writeFileSync(pointerFile, pointerBytes);
     const rolledBack = await rollbackExecutableSelection({ root: selectionRoot, authorityFile });
     assert.equal(rolledBack.state, "ROLLED_BACK");
+    for (const command of ["status", "copy"]) {
+      const retained = await verifyRetainedExecutableSelection(stage.directory, command);
+      assert.equal(retained.selectionHash, stage.selectionHash);
+    }
+    for (const command of ["wake", "resend"])
+      await assert.rejects(verifyRetainedExecutableSelection(stage.directory, command), /authority time invalid/);
     assert.deepEqual(fs.readFileSync(ledger), grownLedger);
     assert.deepEqual(fs.readFileSync(selectedJournal), grownJournal);
     assert.equal(fs.existsSync(ledger + ".lock"), true);
@@ -280,6 +291,6 @@ test("signed selected341 readback survives a settled finite START and rollback p
     console.log("C271_SELECTED_CONTINUATION_TEST " + JSON.stringify({ actualStarts: 1367, disposableStarts: 1368,
       programmeSourceOutcomeDurable: true, signatureVerified: true, selectedReadback: true, retainedLockRefused: true,
       restoreOnlySucceeded: true, sourceAndAuthorityExpiredForTest: true, schema3StandingPolicyExpired: true,
-      expiredStandingTamperRefused: true,
+      expiredStandingTamperRefused: true, expiredNoticeDispatchRefused: true, expiredNoticeReadbackSucceeded: true,
       forgedSignatureAndCounterAndPrefixRefused: true, noAccountingRollback: true, counted: false, productionAuthority: false }));
   });
