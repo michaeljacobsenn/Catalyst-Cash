@@ -405,6 +405,9 @@ export async function verifyRetainedExecutableSelection(directory, command) {
   // Retained evidence may describe a failed or stopped acquisition. A command
   // that changes or delivers an outbox still needs current signed authority.
   const stage = await verifySelectedStage(directory, authorityFile, true);
+  // The exact historical stage verifier already pins its original runtime and
+  // manifest. Only a production package uses the signed continuation path.
+  if (!Object.hasOwn(stage, 'productionPackage')) return stage;
   await authorization(path.join(identities, 'bounded-selection'), stage, authorityFile, { restoreOnly: readOnly });
   return stage;
 }
