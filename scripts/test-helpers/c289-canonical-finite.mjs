@@ -75,7 +75,7 @@ export async function runCanonicalFiniteFixture(input) {
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
     currentFinite:{ records, publicPin, selectedStage,canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1",
-      coldRecoveryDay:process.env.C293_COLD_RECOVERY_DAY==="1" }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+      coldRecoveryDay:process.env.C293_COLD_RECOVERY_DAY==="1",coldEntry:process.env.C294_COLD_ENTRY??null }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
     data: { descriptor: { fixtureAt:new Date().toISOString(), descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
     anchor: { configFile, descriptorFile, runtimeRoot: packaged.runtimeRoot, stateRoot: native.stateRoot,
@@ -97,7 +97,8 @@ export async function runCanonicalFiniteFixture(input) {
     "freshness-anchor-accounting-preload.mjs", "freshness-pilot-anchor-renewal.mjs", "freshness-k1-full-native-views.mjs",
     "freshness-pilot-anchor-build.mjs", "freshness-record-signing-reservation.mjs",
     "freshness-k1-scoped-native-reference.mjs", "freshness-k1-scoped-witness-inputs.mjs", "bounded-scoped-selector-execution.mjs",
-    "freshness-k1-full-prediction-connection.mjs","freshness-k1-retained-recovery.mjs"];
+    "freshness-k1-full-prediction-connection.mjs","freshness-k1-retained-recovery.mjs",
+    "freshness-pilot-daily-cycle.mjs","freshness-pilot-wake.mjs","freshness-pilot-preclaim-readiness.mjs"];
   const graphURLs = Object.fromEntries(names.map(name => [name, pathToFileURL(path.join(graph, name)).href]));
   const substitutions = [];
   for (const name of names) {
@@ -121,6 +122,8 @@ export async function runCanonicalFiniteFixture(input) {
       .replaceAll("assertObservedFiniteJournalContinuation(", prefix + ".finiteJournal(")
       .replaceAll("await dispatchProductionK1Presence(", "await " + prefix + ".dispatch(")
       .replaceAll("await loadVerifiedEnvironmentModule(", "await " + prefix + ".load(");
+    if(name==="freshness-pilot-preclaim-readiness.mjs")copied=copied.replace(
+      "const grant = grantDiagnostic(config, now);", "const grant = "+prefix+".preclaimGrant(config, now);");
     if(name==="freshness-k1-retained-recovery.mjs")copied=copied.replace(
       'import {inspectHistoricalK1Presence} from "'+new URL("./freshness-k1-presence.mjs",originalURL).href+'";',
       'const inspectHistoricalK1Presence='+prefix+'.historicalPresence;');
@@ -154,7 +157,7 @@ export async function runCanonicalFiniteFixture(input) {
       +'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION||process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION){await import('
       + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
     { mode: 0o600, flag: "wx" });
-  fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: null, bootstrap,
+  fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: process.env.C294_TEST_ENTRY??null, bootstrap,
     testClockOffsetMs:Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0),
     workerSuccessor: false, substitutions, currentFinite: { records, retainedNative:process.env.C290_RETAINED_NATIVE === "1",nextDayOffset:process.env.C291_EXPIRED_RENEWAL === "1"?86400000:86340000 } }), { mode: 0o600, flag: "wx" });
   const log = path.join(root, "C289-canonical-driver.log");
@@ -163,7 +166,7 @@ export async function runCanonicalFiniteFixture(input) {
     fileURLToPath(new URL("./c215-production-continuation-driver.mjs", import.meta.url)), fixtureFile], {
     cwd: ROOT, env: { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
       LANG: "C", LC_ALL: "C", C285_FINITE_FULL_DESCRIPTOR: transportDescriptor, C289_FINITE_FIXTURE:fixtureFile },
-    encoding: "utf8", timeout: context.currentFinite.coldRecoveryDay?160000:120000, maxBuffer: 4 * 1024 * 1024,
+    encoding: "utf8", timeout: context.currentFinite.coldRecoveryDay?165000:120000, maxBuffer: 4 * 1024 * 1024,
   });
   fs.writeFileSync(log, (result.stdout ?? "") + (result.stderr ?? ""), { mode: 0o600, flag: "wx" });
   console.log("C289_CANONICAL_DRIVER " + JSON.stringify({ log, status: result.status, signal: result.signal }));

@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn,spawnSync } from "node:child_process";
 import { assertFiniteJournalContinuation } from "../freshness-pilot-protected-context.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
+import { inspectC265FinitePilotAccounting } from "../acquisition-prospective-integration.mjs";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
 const hash=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 const symbol=Symbol.for("CatalystCash.C215.EXPLICIT_PRODUCTION_AUTH_TEST");
@@ -132,6 +133,19 @@ export async function runC215TestDriver(file,retainedDay=null){
       minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
+    preclaimGrant(current,now){
+      // Metadata-only TEST substitute for the deliberately empty production registry.
+      // The original day owner still authenticates finite journal, launch and each START.
+      assert.ok(f.currentFinite);assert.equal(current.configSha256,config.configSha256);
+      assert.equal(current.ledgerPath,config.ledgerPath);
+      const bytes=fs.readFileSync(current.ledgerPath),journal=path.join(c.root,"TEST-integration-attempts.jsonl");
+      const accounting=inspectC265FinitePilotAccounting(f.currentFinite.records,bytes,journal);
+      assert.equal(accounting.pending,false);
+      const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=now.getTime()&&now.getTime()<Date.parse(row.expiresAt));
+      assert.ok(window);assert.equal(accounting.programmeStarts%4,0);
+      return {status:"CURRENT_DIAGNOSTIC_ONLY",family:"EXPLICIT_TEST_FINITE_METADATA_NO_AUTHORITY",
+        grantId:window.windowId,starts:1367+accounting.programmeStarts,executionAuthority:false,lapseWitnessWritten:false};
+    },
     async historicalPresence(k1){
       assert.ok(c.currentFinite?.canonicalSecondDay);
       const {inspectK1PresenceSignature}=await import("../freshness-k1-presence.mjs");
@@ -310,8 +324,33 @@ export async function runC215TestDriver(file,retainedDay=null){
       assert.equal(flags.spawns,2);assert.equal(flags.cryptoCalls,2);
       operations={reportPosts:1,lostAcknowledgments:1,statusOnlyReconciled:true,nativeReplay:0,manualRetryDeduplicated:true,
         sameSendIdentity:true,syntheticSends:sends.length,syntheticStatusReconciliations:reconciliations.length,outboxMessages:1,outboxStatus:"DELIVERED",
-        monitorActualClock:true,monitorCompletedReportNotMissing:true,canonicalDayNotRewritten:true,syntheticRetryClock:"QUEUE_INPUT_NOT_OBSERVED_FUTURE",realEmailCalls:0};
+        monitorClock:f.currentFinite?"EXPLICIT_TEST_PROCESS_CLOCK":"ACTUAL_PROCESS_CLOCK",monitorCompletedReportNotMissing:true,canonicalDayNotRewritten:true,syntheticRetryClock:"QUEUE_INPUT_NOT_OBSERVED_FUTURE",realEmailCalls:0};
     }
+    if(!lost){
+      const {monitorScopedOccurrences}=await import("../../worker/src/routes/catalogControlScopedOccurrence.js");
+      const monitored=await monitorScopedOccurrences(f.c217Pipeline.env,{now:new Date()});
+      assert.equal(monitored.checked,true);assert.equal(monitored.observations.length,1);assert.equal(monitored.observations[0].missing,false);
+      const status=await f.c217Pipeline.status();assert.ok(status.report);assert.equal(status.incident,null);
+      const {evaluateCountedCycle}=await import("../freshness-cycle-acceptance.mjs");
+      const allocation=JSON.parse(fs.readFileSync(c.anchor.descriptorFile)).acceptance;
+      const verdict=evaluateCountedCycle({receipt:receipt.runReceipt,allocation,ledgerPath:config.ledgerPath,
+        ledgerPrefixSha256:hash(before),anchorReceipt:receipt.anchorReceipt,asOf:new Date(),
+        workerStatus:{reportStatus:"COMPLETED",acceptedReports:1,incident:false},tick:{observed:monitored.checked}});
+      assert.deepEqual(verdict.failures,[]);assert.equal(verdict.counted,true);
+      fs.writeFileSync(path.join(c.root,"C294-TEST-only-observed-acceptance.json"),JSON.stringify({
+        qualification:"OFFLINE_TEST_VERDICT_NO_REAL_CYCLE_CREDIT",verdict,workerStatus:status,monitor:monitored,actualCycles:0,actualDays:0}),{flag:"wx",mode:0o600});
+      assert.equal(day.readPilotDayState(config).state,"REVIEW_REQUIRED");
+      operations={separateObservedTestAcceptance:true,originalProvisionalReceiptUnchanged:true,monitorCompletedReportNotMissing:true,actualCycles:0};
+    }
+    if(retainedDay){
+      const reports=f.c217Pipeline.snapshot().reports,dayIndex=retainedDay.dayIndex??2;
+      assert.equal(reports.length,dayIndex);assert.equal(f.c217.authorityEpoch,dayIndex);
+      assert.equal(JSON.stringify(reports.filter(row=>retainedDay.priorReports.some(prior=>prior.occurrence===row.occurrence))),JSON.stringify(retainedDay.priorReports));
+      assert.equal(f.c217Pipeline.durableReopen().reports,dayIndex);
+      assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1367+dayIndex*4);
+      console.log("C294_COLD_ENTRY_RETAINED_RECOVERY "+JSON.stringify({entry:f.entry,retainedWorkerReports:dayIndex,authorityEpoch:dayIndex,copiedLedgerClosing:1367+dayIndex*4,actualCycles:0}));
+    }
+    fs.writeFileSync(path.join(c.root,"C294-operations-result.json"),JSON.stringify({entry:f.entry,operations,counted:false,actualCycles:0,actualDays:0}),{flag:"wx",mode:0o600});
     console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({package:"C219",fault:f.fault,entry:f.entry,stoppedAt:receipt.stoppedAt,
       completedSteps:receipt.completedSteps,provisionalFailures:receipt.verdict.failures,workerReport:receipt.runReceipt.reportAssociation.status,operations,
       ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,scopedAcks:flags.scopedAcks,actualTestCryptoCalls:flags.cryptoCalls,
@@ -453,7 +492,7 @@ export async function runC215TestDriver(file,retainedDay=null){
       fs.copyFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,path.join(archive,"second-day-transport.json"),fs.constants.COPYFILE_EXCL);
       fs.writeFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,JSON.stringify({...transport,testClockOffsetMs:nextOffset}));
       const next=path.join(c.root,"C293-cold-canonical-fixture.json");
-      fs.writeFileSync(next,JSON.stringify({...f,testClockOffsetMs:nextOffset,coldContinuation:{database,authority:f.c217,priorReports:reports,dayIndex:3}}),{flag:"wx",mode:0o600});
+      fs.writeFileSync(next,JSON.stringify({...f,entry:c.currentFinite.coldEntry??null,testClockOffsetMs:nextOffset,coldContinuation:{database,authority:f.c217,priorReports:reports,dayIndex:3}}),{flag:"wx",mode:0o600});
       const child=spawnSync(process.execPath,["--import",fileURLToPath(new URL("./c289-root-authority-preload.mjs",import.meta.url)),
         fileURLToPath(import.meta.url),next,"--cold-retained"],{cwd:ROOT,env:{...process.env,C289_FINITE_FIXTURE:next},encoding:"utf8",timeout:70000,maxBuffer:4*1024*1024});
       fs.writeFileSync(path.join(c.root,"C293-cold-owner.log"),(child.stdout??"")+(child.stderr??""),{flag:"wx",mode:0o600});
