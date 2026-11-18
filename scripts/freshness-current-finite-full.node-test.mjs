@@ -21,6 +21,7 @@ import {CURRENT_REWARDS_RECORD_INVENTORY} from "../shared/rewardsRecordInventory
 import {sha256Canonical} from "./catalog-maintenance-adapter-contracts.mjs";
 import {finitePilotWindowsForTest} from "./test-helpers/finite-pilot-window-fixture.mjs";
 import {installOfflinePages} from "./test-helpers/c285-finite-full-preload.mjs";
+import {installExplicitFixtureClock} from "./test-helpers/c291-explicit-fixture-clock.mjs";
 import {A6_C265_FINITE_SOURCE as SOURCE,A6_C265_FINITE_CAPACITY as CAPACITY,A6_C265_FINITE_CAPACITY_SHA256,
   A6_C265_FINITE_PILOT_DECISION,a6FinitePilotProgrammeWindows} from "../shared/a6FreshnessCapacity.js";
 import {C267_FINITE_TRANSPORT_POLICY_SHA256} from "./acquisition-prospective-transport-policy.mjs";
@@ -31,6 +32,7 @@ import {inspectOriginalFullHttpsInputTrace} from "./freshness-k1-original-full-i
 import {inspectPilotReadonlyRetentionBoundary,inspectPilotReadonlyLogicalState} from "./freshness-pilot-readonly-snapshot.mjs";
 import {assertOriginalFullPredictionConnection} from "./freshness-k1-full-prediction-connection.mjs";
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+installExplicitFixtureClock(process.env.C291_TEST_CLOCK_OFFSET_MS===undefined?undefined:Number(process.env.C291_TEST_CLOCK_OFFSET_MS));
 const Q="/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011";
 const source=process.env.C214_READONLY_NATIVE_SOURCE,app=process.env.CURRENT341_TEST_APPLICATION_ROOT;
 const sha=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");

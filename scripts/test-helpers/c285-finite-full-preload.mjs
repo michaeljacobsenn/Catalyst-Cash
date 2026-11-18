@@ -9,6 +9,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {installExplicitFixtureClock} from "./c291-explicit-fixture-clock.mjs";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 export function installOfflinePages({ ledgerPath, pages, log }) {
   const priorLookup = dns.promises.lookup, priorRequest = https.request;
@@ -37,6 +38,7 @@ export function installOfflinePages({ ledgerPath, pages, log }) {
 }
 if (process.env.C285_FINITE_FULL_DESCRIPTOR) {
   const f=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
+  installExplicitFixtureClock(f.testClockOffsetMs);
   const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
   const issuer=pathToFileURL(path.join(root,"scripts/acquisition-prospective-full.mjs")).href;
   const preload=pathToFileURL(path.join(root,"scripts/freshness-anchor-accounting-preload.mjs")).href;

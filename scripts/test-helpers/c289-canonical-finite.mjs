@@ -83,6 +83,7 @@ export async function runCanonicalFiniteFixture(input) {
   const transportDescriptor = path.join(root, "C289-TEST-transport.json");
   fs.writeFileSync(transportDescriptor, JSON.stringify({
     root, records, packaged, ledgerPath, pages: observedPages,
+    testClockOffsetMs:Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0),
     networkLog: path.join(root, "C289-canonical-network.jsonl"),
     substitutionsFile: path.join(root, "C289-child-TEST-substitutions.json"),
   }), { mode: 0o600, flag: "wx" });
@@ -146,6 +147,7 @@ export async function runCanonicalFiniteFixture(input) {
       + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
     { mode: 0o600, flag: "wx" });
   fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: null, bootstrap,
+    testClockOffsetMs:Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0),
     workerSuccessor: false, substitutions, currentFinite: { records, retainedNative:process.env.C290_RETAINED_NATIVE === "1",nextDayOffset:process.env.C291_EXPIRED_RENEWAL === "1"?86400000:86340000 } }), { mode: 0o600, flag: "wx" });
   const log = path.join(root, "C289-canonical-driver.log");
   const testPreload = fileURLToPath(new URL("./c289-root-authority-preload.mjs", import.meta.url));
