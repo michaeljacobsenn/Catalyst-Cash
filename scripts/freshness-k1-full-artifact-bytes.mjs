@@ -58,10 +58,11 @@ export function predictOriginalFullArtifactBytes(options) {
 export function predictOriginalScopedArtifactBytes(options) {
   if (arguments.length !== 1) fail();
   const input = copy(options);
-  if (!exact(input, [...["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"], "priorCacheText", ...(Object.hasOwn(input, "cumulativeReceipts") ? ["cumulativeReceipts"] : [])])) fail();
-  const { priorCacheText, cumulativeReceipts = null, ...body } = input;
+  if (!exact(input, [...["attempt", "observations", "receipts", "preArtifacts", "workPlan", "retention", "clocks", "schedulerStats", "stateRoot", "completedAt", "publishedAt", "providerProfile"], "priorCacheText", ...(Object.hasOwn(input,"finiteHttps")?["finiteHttps"]:[]), ...(Object.hasOwn(input, "cumulativeReceipts") ? ["cumulativeReceipts"] : [])])) fail();
+  const { priorCacheText, cumulativeReceipts = null, finiteHttps = false, ...body } = input;
+  if(typeof finiteHttps!=="boolean")fail();
   if (cumulativeReceipts !== null && (!Array.isArray(cumulativeReceipts) || cumulativeReceipts.length !== 2)) fail();
-  return predictArtifactBytes(body, "SCOPED", priorCacheText, cumulativeReceipts);
+  return predictArtifactBytes(body, "SCOPED", priorCacheText, cumulativeReceipts, finiteHttps);
 }
 function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts = null, finiteHttps = false) {
   const input = copy(options), full = kind === "FULL";

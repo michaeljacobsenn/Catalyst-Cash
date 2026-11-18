@@ -424,7 +424,7 @@ export function deriveOriginalScopedPublishedReference(options){
       receipts:witness.receipts,preArtifacts:prefix.artifacts,workPlan,retention:retention.expected,
       clocks:{runStartedMs:o.runStartedMs,summaryMs:o.summaryMs,cachePersistMs:o.cachePersistMs,healthCheckedAt:o.healthCheckedAt,journalTimes:o.journalTimes},
       schedulerStats:o.schedulerStats,stateRoot:original,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],
-      providerProfile:witness.providerProfile,priorCacheText:model.priorCacheText,cumulativeReceipts:model.cumulativeReceipts});
+      ...(witness.finiteHttps===true?{finiteHttps:true}:{}),providerProfile:witness.providerProfile,priorCacheText:model.priorCacheText,cumulativeReceipts:model.cumulativeReceipts});
     // The native run's empty no-validator cache persist is an exact, independently derived overwrite.
     fs.mkdirSync(path.dirname(cacheFile),{recursive:true,mode:0o700});
     const temporary=path.join(path.dirname(cacheFile),".scoped-reference-cache");
