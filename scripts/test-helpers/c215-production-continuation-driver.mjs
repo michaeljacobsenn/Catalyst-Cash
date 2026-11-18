@@ -130,6 +130,7 @@ export async function runC215TestDriver(file){
       minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
+    retainedComparison(value){assert.ok(f.currentFinite);assert.equal(flags.retainedComparison,undefined);flags.retainedComparison=value;},
     collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
     finiteJournal(before,after,expected){
       assert.ok(f.currentFinite && seen.has(before) && seen.has(after));
@@ -384,6 +385,10 @@ export async function runC215TestDriver(file){
   const ledger=fs.readFileSync(config.ledgerPath);
   const again=await workflow(path.dirname(c.anchor.configFile));
   assert.equal(again.canonicalClaimCreated,false);assert.equal(flags.dispatches,1);assert.deepEqual(fs.readFileSync(config.ledgerPath),ledger);
+  if(f.currentFinite?.retainedNative){
+    const {runRetainedFullFixture}=await import("./c290-retained-full-fixture.mjs");
+    await runRetainedFullFixture(f,flags.retainedComparison);
+  }
   console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({fault:f.fault,stoppedAt:result.stoppedAt,
     compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,actualTestCryptoCalls:flags.cryptoCalls,
     originalPackageRootHash:f.packaged.runtimeRootHash,observationProtocolHash:f.packaged.observationProtocolHash,

@@ -50,9 +50,9 @@ export function copyOriginalScopedCumulativeReceipt(value, expected) {
 /** Inputs must be independently verified by the private caller. This source only predicts exact bytes for one closed profile. */
 export function predictOriginalFullArtifactBytes(options) {
   if (arguments.length !== 1) fail();
-  const { finiteHttps = false, ...body } = copy(options);
+  const { finiteHttps = false, priorCacheText = null, ...body } = copy(options);
   if (typeof finiteHttps !== "boolean") fail();
-  return predictArtifactBytes(body, "FULL", null, null, finiteHttps);
+  return predictArtifactBytes(body, "FULL", priorCacheText, null, finiteHttps);
 }
 /** Closed SCOPED prediction only. Its input provenance and private owner remain separate requirements. */
 export function predictOriginalScopedArtifactBytes(options) {
@@ -104,7 +104,7 @@ function predictArtifactBytes(options, kind, priorCacheText, cumulativeReceipts 
     || !Array.isArray(providerProfile.fileOnlyUrls) || providerProfile.fileOnlyUrls.length !== 2 || new Set(providerProfile.fileOnlyUrls).size !== 2
     || !equal([...providerProfile.fileOnlyUrls].sort(), receipts.map(r => r.requestedUrl).sort())) fail();
   let loaded = { loadStatus: "ABSENT", loadedPayloadHash: null, loadedStoredAt: null };
-  if (!full && priorCacheText !== null) {
+  if (priorCacheText !== null) {
     if (typeof priorCacheText !== "string" || Buffer.byteLength(priorCacheText) > 4096) fail();
     const prior = JSON.parse(priorCacheText), { payloadHash: priorHash, ...priorBody } = prior;
     if (!exact(prior, ["schemaVersion", "runtimeVersion", "cacheFormat", "storedAt", "entries", "payloadHash"])

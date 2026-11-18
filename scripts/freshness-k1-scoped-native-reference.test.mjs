@@ -83,3 +83,17 @@ it("C217 prepared ownership is opaque and production package dispatch refuses be
     await expect(executeVerifiedScopedSelection({stage:{productionPackage:{}},observedOwner:fake})).rejects.toThrow("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
   }
 });
+
+it("retained FULL preparation cannot promote caller SQL, cloned comparisons or behavioral data",async()=>{
+  const m=await import("./freshness-k1-scoped-native-reference.mjs");let calls=0;
+  const getter={files:[]};Object.defineProperty(getter,"comparison",{enumerable:true,get(){calls++;return {};}});
+  const proxy=new Proxy({},{ownKeys(){calls++;return [];},getPrototypeOf(){calls++;return Object.prototype;}});
+  for(const input of [getter,proxy,{comparison:{expectedSql:{tables:[]}},files:[]},{comparison:Object.freeze({}),files:[]}])
+    expect(()=>m.prepareOriginalRetainedFullBaseline(input)).toThrow();
+  for(const ticket of [{},Object.freeze({}),null]){
+    expect(()=>m.readOriginalRetainedFullBaseline(ticket)).toThrow();
+    await expect(m.deriveOriginalRetainedFullPreRetentionReference({ticket,frame:{},witnessInput:{}})).rejects.toThrow();
+    expect(()=>m.deriveOriginalRetainedFullPublishedReference({prefix:ticket,frame:{},retentionInventory:[]})).toThrow();
+  }
+  expect(calls).toBe(0);
+});

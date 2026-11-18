@@ -108,6 +108,8 @@ export async function runCanonicalFiniteFixture(input) {
       .replaceAll("} catch (error) {", ' } catch (error) { console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
       .replaceAll("} catch(error) {",' } catch(error) { console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
       .replaceAll("}catch(error){",' }catch(error){console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
+      .replace("operation.comparison=model.compareOriginalScopedPublishedReference({reference:predicted,sql:logical.logicalState,files:[...files]});",
+        "operation.comparison=model.compareOriginalScopedPublishedReference({reference:predicted,sql:logical.logicalState,files:[...files]});"+prefix+".retainedComparison(operation.comparison);")
       .replaceAll("await collectProductionK1DayPreparation(", "await " + prefix + ".collect(")
       .replaceAll("await collectProductionK1ExternalPreparation(", "await " + prefix + ".collectExternal(")
       .replaceAll("await collectProductionK1RegisteredAssociation(", "await " + prefix + ".collectAssociation(")
@@ -144,7 +146,7 @@ export async function runCanonicalFiniteFixture(input) {
       + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
     { mode: 0o600, flag: "wx" });
   fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: null, bootstrap,
-    workerSuccessor: false, substitutions, currentFinite: { records } }), { mode: 0o600, flag: "wx" });
+    workerSuccessor: false, substitutions, currentFinite: { records, retainedNative:process.env.C290_RETAINED_NATIVE === "1" } }), { mode: 0o600, flag: "wx" });
   const log = path.join(root, "C289-canonical-driver.log");
   const testPreload = fileURLToPath(new URL("./c289-root-authority-preload.mjs", import.meta.url));
   const result = spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)(deny network*)", process.execPath,"--import",testPreload,

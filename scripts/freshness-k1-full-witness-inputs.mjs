@@ -79,6 +79,13 @@ const eventFromRow = row => ({ eventId: row.event_id, category: row.category, se
   leaseUntil: row.lease_until, disposition: row.disposition });
 /** Native receipt/capture/signature/content derivation, no target SQL or published artifacts read. */
 export async function verifyOriginalFullObservedWitnesses(options){
+  if(arguments.length!==1)refuse();return verifyFullObservedWitnesses(options,false);
+}
+/** Retained replay mechanics only; original first-FULL profile remains exactly three UUIDs. */
+export async function verifyOriginalRetainedFullObservedWitnesses(options){
+  if(arguments.length!==1)refuse();return verifyFullObservedWitnesses(options,true);
+}
+async function verifyFullObservedWitnesses(options,retained){
   const input=copy(options),runtimeRootHash=Object.hasOwn(input,"runtimeRootHash")?input.runtimeRootHash:PINS.runtime;
   if(typeof runtimeRootHash!=="string"||!/^[a-f0-9]{64}$/.test(runtimeRootHash))refuse();
   const fields="attemptId,before,completedAt,gatewayWitnessRoot,governedBundleRoot,governedReceiptPath,officialHostTrustPolicy,provider,runtimeRoot,stateRoot,trace,watcherTransportTrustPolicy,witnessRoot".split(",");
@@ -87,7 +94,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
     ? input.expectedAppCommit : "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8";
   if (Object.hasOwn(input, "expectedAppCommit")) fields.push("expectedAppCommit");
   if (typeof expectedAppCommit !== "string" || !/^[a-f0-9]{40}$/.test(expectedAppCommit)) refuse();
-  if(arguments.length!==1||Object.keys(input).sort().join()!==fields.sort().join())refuse();
+  if(Object.keys(input).sort().join()!==fields.sort().join())refuse();
   const runtimeRoot=canonicalRoot(input.runtimeRoot),stateRoot=canonicalRoot(input.witnessRoot),packetRoot=canonicalRoot(input.gatewayWitnessRoot);
   if(typeof input.stateRoot!=="string"||!path.isAbsolute(input.stateRoot)||path.resolve(input.stateRoot)!==input.stateRoot)refuse();
   const frame={trace:input.trace,completedAt:input.completedAt};instant(frame.completedAt);
@@ -138,7 +145,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
     if (row.active !== 1 || row.accepted_hash !== null || source.sourceId !== row.source_id
       || hashJson(source) !== row.registry_hash || source.facts.length !== 1 || source.fetchMode !== "HTTP"
       || call.arguments.length !== 2 || call.arguments[0] !== attemptId || asserted.sourceId !== row.source_id
-      || call.clocks.length !== 1 || call.uuids.length !== 3 || !call.completed) refuse();
+      || call.clocks.length !== 1 || (retained ? ![2,3].includes(call.uuids.length) : call.uuids.length !== 3) || !call.completed) refuse();
     if (call.returned.observationId !== attemptId + ":" + row.source_id || typeof call.returned.captureMetadataHash !== "string") refuse();
     const metadataHash = call.returned.captureMetadataHash;
     const relativePath = "untrusted/attempts/" + attemptId + "/" + row.source_id + "." + metadataHash + ".json";
