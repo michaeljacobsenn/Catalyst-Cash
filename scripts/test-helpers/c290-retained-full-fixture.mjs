@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { inspectPilotReadonlyLogicalState, inspectPilotReadonlyRetentionBoundary } from "../freshness-pilot-readonly-snapshot.mjs";
 import { assertK1OriginalFiniteFullStartSuffix } from "../freshness-k1-full-starts.mjs";
 import { inspectOriginalFullHttpsInputTrace } from "../freshness-k1-original-full-input-contract.mjs";
+import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { assertFiniteJournalContinuation } from "../freshness-pilot-protected-context.mjs";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 function inventory(root) {
@@ -68,7 +69,7 @@ export async function runRetainedFullFixture(f,comparison){
       const w=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.parse(frame.pausedAt)&&Date.parse(frame.pausedAt)<Date.parse(row.expiresAt));
       const starts=assertK1OriginalFiniteFullStartSuffix({beforeBytes:before,afterBytes:fs.readFileSync(a.ledgerPath),attemptId:frame.attemptId,
         startedAt,completedAt:frame.pausedAt,expectedHosts:["paypal.com","onepay.com"],expectedSources:sourceUrls,
-        recordedWindow:{status:"RECORDED_WINDOW_BOUND_METADATA",window:w}});
+        recordedWindow:{status:"RECORDED_WINDOW_BOUND_METADATA",window:w,recordSha256:sha256Canonical(w)}});
       inspectOriginalFullHttpsInputTrace({inputTrace:frame.inputTrace,trace:frame.trace,attemptId:frame.attemptId,stateRoot:a.stateRoot,
         prefix:frame.inputPrefix,terminal:false,starts,bindings:sourceUrls});
       const nativeDocuments=frame.trace.filter(row=>row.method==="recordObservation").map(row=>({sourceId:row.arguments[1].sourceId,
