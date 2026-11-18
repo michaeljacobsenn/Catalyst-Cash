@@ -117,7 +117,8 @@ async function fixture(){
       return bootstrap.plan;
     },
     proofSpecRecords:JSON.parse(fs.readFileSync(path.join(ROOT,"catalog/pilot-record-proof-spec.json"))).records});
-  const base=await layGovernedRegistrationBase(native,{snapshot,now,lifecycle:"production"});
+  const base=await layGovernedRegistrationBase(native,{snapshot,now,lifecycle:"production",
+    ...(process.env.C291_TEST_CLOCK_OFFSET_MS?{environment:{FIXTURE_CLOCK_AT:now}}:{})});
   const governedRelease=base.governance.readGovernedReleaseBundle({bundleRoot:base.release.bundle,bindingReceiptPath:base.release.binding,
     expectedAppCommit:snapshot,maxBundleAgeMs:600000,trustedNow:new Date()});
   const registrationLog=path.join(root,"registration-TEST-network.jsonl");

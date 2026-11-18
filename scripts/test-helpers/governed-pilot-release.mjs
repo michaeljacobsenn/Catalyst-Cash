@@ -116,7 +116,8 @@ globalThis.Date = FixtureDate;
 export async function layGovernedRegistrationBase(f, { snapshot, now, lifecycle = "fixture", root = f.root, environment = {} }) {
   const runtime = candidateRuntimeRoot();
   const atMs = Date.parse(now);
-  const clockShifted = Number.isFinite(atMs) && Math.abs(Date.now() - atMs) > 60_000;
+  const clockShifted = Number.isFinite(atMs) && (Math.abs(Date.now() - atMs) > 60_000
+    || environment.FIXTURE_CLOCK_AT !== undefined);
   // On a shifted clock the binding is verified just after generation, and the child starts after both.
   const release = await buildGovernedPilotRelease({ runtime, root: path.join(root, "governed-" + lifecycle), snapshot, now, lifecycle,
     ...(clockShifted ? { verifiedAt: new Date(atMs + 1000).toISOString() } : {}) });
