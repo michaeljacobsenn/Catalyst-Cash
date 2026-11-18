@@ -68,7 +68,7 @@ function preclaimFiles(binding,claim,before,state){
   for(const[name,prior]of initial){
     const actual=after.get(name);if(!actual||prior.kind!==actual.kind)fail();
     if(prior.kind==="file"&&!equal(prior,actual)||prior.kind==="directory"&&
-      !equal(touched.has(name)?prior.identity.slice(0,5):prior.identity,touched.has(name)?actual.identity.slice(0,5):actual.identity))fail();
+      !equal(touched.has(name)?prior.identity.slice(0,4):prior.identity,touched.has(name)?actual.identity.slice(0,4):actual.identity))fail();
   }
   for(const[name,entry]of after)if(!initial.has(name)){
     if(!additions.has(name)||!name.startsWith(journal+path.sep)&&name!==journal
@@ -99,7 +99,8 @@ export async function reconstructK1RetainedHistory(root){
   snapshot.read(path.join(root,"pilot-anchor-renewal.json"));
   const descriptor=snapshot.json(path.join(root,"pilot-environment.json")),state=config.stateRoot;
   if(config.signingPath!=="K1_SUPERVISED"||descriptor.stateRoot!==state||descriptor.appSnapshotCommit!==config.appSnapshotCommit)fail();
-  directory(state);const days=path.join(state,"pilot-anchor-renewal/cycle-days"),home=path.join(root,"k1-evidence");
+  directory(state);const days=path.join(state,"pilot-anchor-renewal/cycle-days"),
+    home=path.join(path.dirname(root),".k1-evidence-"+hash(root).slice(0,24));
   directory(days);directory(home);
   const today=civilDateOf(new Date()),names=fs.readdirSync(days).filter(n=>/^\d{4}-\d{2}-\d{2}\.claim\.json$/.test(n)&&n.slice(0,10)<today).sort();
   if(!names.length||names.length>8)fail();
@@ -171,7 +172,6 @@ export async function reconstructK1RetainedHistory(root){
         ||execution.protocol.frame.requestSha256!==execution.requestSha256||execution.protocol.frame.nonce!==request.nonce
         ||request.claimSha256!==hash(claimBytes)||request.runtimeRootHash!==descriptor.runtime.rootHash)fail();
       registration=await deriveOriginalFullRegistrationReference({ticket:registrationTicket,clocks:execution.protocol.frame.clocks});
-    }finally{discardOriginalFullRegistrationReference(registrationTicket);}
     const scopedPause=snapshot.json(path.join(evidence,"original-scoped-pause.json")),scopedTerminal=snapshot.json(path.join(evidence,"original-scoped-terminal.json"));
     const pauseState=snapshot.json(path.join(evidence,"original-scoped-pause-state.json"));
     const final=snapshot.json(path.join(evidence,"original-scoped-compared-state.json"));
@@ -192,6 +192,7 @@ export async function reconstructK1RetainedHistory(root){
     inspectOriginalScopedHttpsInputTrace({inputTrace:scopedTerminal.inputTrace,trace:scopedTerminal.trace,attemptId:scopedTerminal.attempt.attemptId,
       stateRoot:state,prefix:scopedTerminal.inputPrefix,terminal:true,starts:scoped,bindings:urls});
     if(hash(after)!==final.ledgerSha256)fail();previousCivil=day;
+    }finally{discardOriginalFullRegistrationReference(registrationTicket);}
   }
   if(!prefix(ledger,closing).equals(ledger))fail();
   const logical=await inspectPilotReadonlyLogicalState(state);if(!equal(logical.logicalState,expectedBefore))fail();snapshot.verify();

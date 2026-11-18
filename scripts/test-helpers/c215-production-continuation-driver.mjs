@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawn } from "node:child_process";
+import { spawn,spawnSync } from "node:child_process";
 import { assertFiniteJournalContinuation } from "../freshness-pilot-protected-context.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
@@ -430,15 +430,40 @@ export async function runC215TestDriver(file,retainedDay=null){
     await runC215TestDriver(next,{database,authority:f.c217,priorReports:prior.reports});
   }else if(retainedDay){
     const reports=f.c217Pipeline.snapshot().reports;
-    assert.equal(reports.length,2);assert.deepEqual(reports.filter(row=>row.occurrence===retainedDay.priorReports[0].occurrence),retainedDay.priorReports);
-    assert.equal(f.c217.authorityEpoch,2);assert.equal(f.c217Pipeline.durableReopen().reports,2);
-    assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1375);
-    console.log("C292_TWO_CANONICAL_TEST_DAYS "+JSON.stringify({fiveStepsPerDay:true,retainedWorkerReports:2,renewedAuthorityEpoch:2,
-      copiedLedgerOpening:1367,copiedLedgerClosing:1375,newActualStarts:0,actualCycles:0,counted:false,freshProcessRecovery:false}));
+    const dayIndex=retainedDay.dayIndex??2;
+    assert.equal(reports.length,dayIndex);assert.deepEqual(reports.filter(row=>retainedDay.priorReports.some(prior=>prior.occurrence===row.occurrence)),retainedDay.priorReports);
+    assert.equal(f.c217.authorityEpoch,dayIndex);
+    const database=f.c217Pipeline.databaseReference();assert.equal(f.c217Pipeline.durableReopen().reports,dayIndex);
+    assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1367+dayIndex*4);
+    console.log((dayIndex===2?"C292_TWO_CANONICAL_TEST_DAYS ":"C293_COLD_CANONICAL_TEST_DAY ")+JSON.stringify({fiveStepsPerDay:true,
+      retainedWorkerReports:dayIndex,renewedAuthorityEpoch:dayIndex,copiedLedgerOpening:1367,copiedLedgerClosing:1367+dayIndex*4,
+      newActualStarts:0,actualCycles:0,counted:false,freshProcessRecovery:dayIndex===3}));
+    if(c.currentFinite.coldRecoveryDay&&dayIndex===2){
+      const archive=path.join(c.root,"C293-second-day-preserved");fs.mkdirSync(archive,{mode:0o700});
+      for(const name of fs.readdirSync(c.root))if(["c215-private-result.json","c217-scoped-child.stderr.log","c291-full-child.stderr.log",
+        "c291-private-full-terminal.json","C289-canonical-network.jsonl","C289-scoped-transport.json","C289-child-TEST-substitutions.json"].includes(name)
+        ||name.startsWith("c217-scoped-private-frame-")||name.startsWith("C289-scoped-TEST-substitutions.json"))
+        fs.renameSync(path.join(c.root,name),path.join(archive,name));
+      const transport=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR)),nextOffset=transport.testClockOffsetMs+86400000;
+      fs.copyFileSync(f.bootstrap,path.join(archive,"second-day-bootstrap.mjs"),fs.constants.COPYFILE_EXCL);
+      const bootstrap=fs.readFileSync(f.bootstrap,"utf8"),token="installExplicitFixtureClock("+transport.testClockOffsetMs+")";
+      assert.equal(bootstrap.split(token).length,2);fs.writeFileSync(f.bootstrap,bootstrap.replace(token,"installExplicitFixtureClock("+nextOffset+")"));
+      fs.copyFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,path.join(archive,"second-day-transport.json"),fs.constants.COPYFILE_EXCL);
+      fs.writeFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,JSON.stringify({...transport,testClockOffsetMs:nextOffset}));
+      const next=path.join(c.root,"C293-cold-canonical-fixture.json");
+      fs.writeFileSync(next,JSON.stringify({...f,testClockOffsetMs:nextOffset,coldContinuation:{database,authority:f.c217,priorReports:reports,dayIndex:3}}),{flag:"wx",mode:0o600});
+      const child=spawnSync(process.execPath,["--import",fileURLToPath(new URL("./c289-root-authority-preload.mjs",import.meta.url)),
+        fileURLToPath(import.meta.url),next,"--cold-retained"],{cwd:ROOT,env:{...process.env,C289_FINITE_FIXTURE:next},encoding:"utf8",timeout:70000,maxBuffer:4*1024*1024});
+      fs.writeFileSync(path.join(c.root,"C293-cold-owner.log"),(child.stdout??"")+(child.stderr??""),{flag:"wx",mode:0o600});
+      assert.equal(child.error,undefined);assert.equal(child.status,0,child.stderr);
+      console.log("C293_COLD_OWNER_CONTINUATION "+JSON.stringify({thirdCanonicalVirtualDay:true,newProcess:true,
+        privateHistoryReconstructed:true,authorityEpoch:3,durableReports:3,copiedClosingStarts:1379,actualCycles:0,executionAuthority:false}));
+    }
   }
   console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({fault:f.fault,stoppedAt:result.stoppedAt,
     compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,actualTestCryptoCalls:flags.cryptoCalls,
     originalPackageRootHash:f.packaged.runtimeRootHash,observationProtocolHash:f.packaged.observationProtocolHash,
     sourceSubstitutions:f.substitutions,actualNetworkCalls:0,executionAuthority:false,counted:false}));
 }
-if(process.argv[1]===fileURLToPath(import.meta.url))await runC215TestDriver(process.argv[2]);
+if(process.argv[1]===fileURLToPath(import.meta.url))await runC215TestDriver(process.argv[2],
+  process.argv[3]==="--cold-retained"?JSON.parse(fs.readFileSync(process.argv[2])).coldContinuation:null);

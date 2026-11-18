@@ -74,7 +74,8 @@ export async function runCanonicalFiniteFixture(input) {
   for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
-    currentFinite:{ records, publicPin, selectedStage,canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1" }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+    currentFinite:{ records, publicPin, selectedStage,canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1",
+      coldRecoveryDay:process.env.C293_COLD_RECOVERY_DAY==="1" }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
     data: { descriptor: { fixtureAt:new Date().toISOString(), descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
     anchor: { configFile, descriptorFile, runtimeRoot: packaged.runtimeRoot, stateRoot: native.stateRoot,
@@ -162,7 +163,7 @@ export async function runCanonicalFiniteFixture(input) {
     fileURLToPath(new URL("./c215-production-continuation-driver.mjs", import.meta.url)), fixtureFile], {
     cwd: ROOT, env: { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
       LANG: "C", LC_ALL: "C", C285_FINITE_FULL_DESCRIPTOR: transportDescriptor, C289_FINITE_FIXTURE:fixtureFile },
-    encoding: "utf8", timeout: 120000, maxBuffer: 4 * 1024 * 1024,
+    encoding: "utf8", timeout: context.currentFinite.coldRecoveryDay?160000:120000, maxBuffer: 4 * 1024 * 1024,
   });
   fs.writeFileSync(log, (result.stdout ?? "") + (result.stderr ?? ""), { mode: 0o600, flag: "wx" });
   console.log("C289_CANONICAL_DRIVER " + JSON.stringify({ log, status: result.status, signal: result.signal }));

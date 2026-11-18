@@ -14,7 +14,7 @@ assert.ok(root.split(path.sep).some(n=>n.startsWith("bounded-offline-C287-")));
 const configRoot=path.dirname(fixture.context.anchor.configFile),state=fixture.context.anchor.stateRoot;
 const days=path.join(state,"pilot-anchor-renewal/cycle-days");
 const claims=fs.readdirSync(days).filter(n=>/^\d{4}-\d{2}-\d{2}\.claim\.json$/.test(n)).sort().map(n=>JSON.parse(fs.readFileSync(path.join(days,n))));
-assert.equal(claims.length,2);
+assert.ok([2,3].includes(claims.length));
 const pins=new Set(claims.map(c=>c.k1.publicKeySpki));
 const key=Symbol.for("CatalystCash.C293.EXPLICIT_HISTORICAL_TEST_KEYS");
 globalThis[key]=async k1=>{
@@ -34,9 +34,42 @@ globalThis.Date=class HistoricalTestInspectionDate extends native{
   constructor(...args){super(...(args.length?args:[native.now()+offset]));}static now(){return native.now()+offset;}
 };
 const {reconstructK1RetainedHistory,readRecoveredK1RetainedHistory}=await import(url);
+const fault=process.argv[3]??null;
+if(fault){
+  const first=claims[0],evidence=path.join(path.dirname(configRoot),".k1-evidence-"+crypto.createHash("sha256").update(configRoot).digest("hex").slice(0,24),
+    first.civilDate+"."+first.claimToken);
+  const target=fault==="CLAIM_SIGNATURE"?path.join(days,first.civilDate+".claim.json")
+    :fault==="INCOMPLETE_DAY"?path.join(days,first.civilDate+".outcome.json")
+      :fault==="BEFORE_SQL"?path.join(evidence,"original-full-production-comparison-inputs.json")
+        :fault==="SCOPED_FRAME"?path.join(evidence,"original-scoped-terminal.json")
+          :fault==="WITNESS_BYTES"?path.join(evidence,"before-registration","capture-cache.json"):null;
+  assert.ok(target&&path.resolve(target).startsWith(root+path.sep));
+  let file=target;
+  if(fault==="WITNESS_BYTES"){
+    const entries=JSON.parse(fs.readFileSync(path.join(evidence,"before-registration-files.json"))).files;
+    const selected=entries.find(([name,entry])=>entry.kind==="file"&&!path.basename(name).startsWith("catalog-control.sqlite"));
+    file=path.join(evidence,"before-registration",path.relative(state,selected[0]));
+  }
+  const originalBytes=fs.readFileSync(file),mode=fs.statSync(file).mode&0o777;
+  let changed;
+  if(fault==="WITNESS_BYTES")changed=Buffer.concat([originalBytes,Buffer.from("TAMPER")]);
+  else{
+    const value=JSON.parse(originalBytes);
+    if(fault==="CLAIM_SIGNATURE")value.k1.receipt.signature.value="A".repeat(value.k1.receipt.signature.value.length);
+    if(fault==="INCOMPLETE_DAY")value.receipt.completedSteps.pop();
+    if(fault==="BEFORE_SQL")value.comparisonInput.witnessInput.before.tables[0].name="forged";
+    if(fault==="SCOPED_FRAME")value.trace[1].returned={...value.trace[1].returned,attemptId:"full-00000000-0000-4000-8000-000000000000"};
+    changed=Buffer.from(JSON.stringify(value));assert.notDeepEqual(changed,originalBytes);
+  }
+  fs.chmodSync(file,0o600);fs.writeFileSync(file,changed);
+  try{await assert.rejects(reconstructK1RetainedHistory(configRoot));}
+  finally{fs.writeFileSync(file,originalBytes);fs.chmodSync(file,mode);assert.deepEqual(fs.readFileSync(file),originalBytes);}
+  console.log("C293_HISTORY_TAMPER_REFUSED "+JSON.stringify({fault,originalBytesRestored:true,newActualStarts:0,executionAuthority:false}));
+  process.exit(0);
+}
 const start=performance.now(),result=await reconstructK1RetainedHistory(configRoot),data=readRecoveredK1RetainedHistory(result);
-assert.equal(result.days,2);assert.equal(result.comparedTables,23);assert.equal(result.executionAuthority,false);
-assert.equal(data.stateRoot,state);assert.equal(data.ledger.toString().trim().split("\n").length,1375);
+assert.equal(result.days,claims.length);assert.equal(result.comparedTables,23);assert.equal(result.executionAuthority,false);
+assert.equal(data.stateRoot,state);assert.equal(data.ledger.toString().trim().split("\n").length,1367+4*claims.length);
 assert.throws(()=>readRecoveredK1RetainedHistory(structuredClone(result)));
 console.log("C293_FRESH_PROCESS_HISTORY_RECONSTRUCTED "+JSON.stringify({days:result.days,comparedTables:23,
   actualNetworkCalls:0,actualActionsReexecuted:0,privateKeyReads:0,executionAuthority:false,counted:false,

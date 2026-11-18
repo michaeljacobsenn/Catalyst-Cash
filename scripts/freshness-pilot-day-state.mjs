@@ -2559,7 +2559,9 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
     if (fullWorkflow) {
       owner.fullWorkflow = true; owner.productionContinuation = continuation; owner.productionPrepared = prepared; prepared.ownerHandle = ownerHandle; prepared.environment = environment;
       owner.workerAssociationRequested = associateWorker;
-      const evidenceHome=path.join(root,"k1-evidence");
+      // A fixed private sibling keeps executor evidence writes outside the protected input
+      // root's directory identity. Its path is derived only from that canonical root.
+      const evidenceHome=path.join(path.dirname(root),".k1-evidence-"+hash(root).slice(0,24));
       if(!fs.existsSync(evidenceHome))fs.mkdirSync(evidenceHome,{mode:0o700});
       directory(evidenceHome);
       prepared.evidenceRoot=path.join(evidenceHome,owner.files.civilDate+"."+owner.value.claimToken);
