@@ -192,6 +192,15 @@ export async function runC215TestDriver(file){
     afterRetentionSnapshot(){if(f.fault==="AFTER_RETENTION_SNAPSHOT")flags.drift=true;},
     spawn(...args){
       flags.spawns++;const child=spawn(...args),send=child.send;
+      if(f.currentFinite){
+        const diagnostic=path.join(c.root,"c291-full-child.stderr.log");
+        fs.writeFileSync(diagnostic,"",{flag:"wx",mode:0o600});
+        child.stderr.on("data",bytes=>fs.appendFileSync(diagnostic,bytes));
+        child.on("message",message=>{
+          if(message?.type==="K1_ORIGINAL_FULL_OBSERVATION_PRODUCTION")
+            fs.writeFileSync(path.join(c.root,"c291-private-full-terminal.json"),JSON.stringify(message),{flag:"wx",mode:0o600});
+        });
+      }
       child.send=function(message,...rest){if(message?.type==="K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION")flags.acks++;return send.call(this,message,...rest);};
       return child;
     },
