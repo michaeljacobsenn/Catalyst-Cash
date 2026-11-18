@@ -95,6 +95,8 @@ it("retained FULL preparation cannot promote caller SQL, cloned comparisons or b
     await expect(m.deriveOriginalRetainedFullPreRetentionReference({ticket,frame:{},witnessInput:{}})).rejects.toThrow();
     expect(()=>m.deriveOriginalRetainedFullPublishedReference({prefix:ticket,frame:{},retentionInventory:[]})).toThrow();
     expect(()=>m.readOriginalRetainedFullComparedModel(ticket)).toThrow();
+    expect(()=>m.prepareOriginalHistoricalRetainedFullBaseline({comparison:ticket,files:[],witnessSnapshotRoot:"/unopened"})).toThrow();
+    expect(()=>m.prepareOriginalHistoricalScopedNativeReference({registration:ticket,beforeFiles:[],witnessSnapshotRoot:"/unopened"})).toThrow();
   }
   expect(calls).toBe(0);
 });

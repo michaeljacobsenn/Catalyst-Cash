@@ -21,12 +21,13 @@ const fail=()=>{throw new Error("K1_SCOPED_NATIVE_REFERENCE_REFUSED");};
 const hash=value=>crypto.createHash("sha256").update(value).digest("hex");
 const freeze=value=>{if(value&&typeof value==="object"){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 const DATABASE_FILES=new Set(["catalog-control.sqlite","catalog-control.sqlite-wal","catalog-control.sqlite-shm","catalog-control.sqlite-journal"]);
-function parameters(input){
+function parameters(input,historical=false){
   if(!input||typeof input!=="object"||types.isProxy(input)||![Object.prototype,null].includes(Object.getPrototypeOf(input)))fail();
   const d=Object.getOwnPropertyDescriptors(input),keys=Reflect.ownKeys(d);
-  if(keys.some(k=>typeof k!=="string")||keys.sort().join()!=="beforeFiles,registration"
+  if(keys.some(k=>typeof k!=="string")||keys.sort().join()!==(historical?"beforeFiles,registration,witnessSnapshotRoot":"beforeFiles,registration")
     ||keys.some(k=>!d[k].enumerable||!Object.hasOwn(d[k],"value")))fail();
-  return {registration:d.registration.value,beforeFiles:copy(d.beforeFiles.value)};
+  return {registration:d.registration.value,beforeFiles:copy(d.beforeFiles.value),
+    ...(historical?{witnessSnapshotRoot:copy(d.witnessSnapshotRoot.value)}:{})};
 }
 function removeOwnedReference(root){
   if(!root.startsWith(fs.realpathSync(os.tmpdir())+path.sep)||!path.basename(root).startsWith("original-scoped-reference-"))fail();
@@ -75,18 +76,30 @@ export function prepareOriginalScopedNativeReference(input){
   const {registration,beforeFiles}=parameters(input),baseline=readOriginalFullRegistrationBaseline(registration);
   return prepareReferenceNamespace({baseline,beforeFiles,registration,kind:"SCOPED"});
 }
-function prepareReferenceNamespace({baseline,beforeFiles,registration,kind}){
+/** Restores only conditional model lineage from a historically recorded witness namespace. */
+export function prepareOriginalHistoricalScopedNativeReference(input){
+  if(arguments.length!==1)fail();
+  const {registration,beforeFiles,witnessSnapshotRoot}=parameters(input,true),baseline=readOriginalFullRegistrationBaseline(registration);
+  if(typeof witnessSnapshotRoot!=="string")fail();
+  return prepareReferenceNamespace({baseline,beforeFiles,registration,kind:"SCOPED",witnessSnapshotRoot});
+}
+function prepareReferenceNamespace({baseline,beforeFiles,registration,kind,witnessSnapshotRoot=null}){
   const original=baseline.stateRoot,stat=fs.lstatSync(original);
   if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||(stat.mode&0o077)||fs.realpathSync(original)!==original)fail();
   const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),"original-scoped-reference-"));
   fs.chmodSync(root,0o700);
   try{
+    const source=witnessSnapshotRoot??original,sourceStat=fs.lstatSync(source);
+    if(typeof source!=="string"||path.resolve(source)!==source||fs.realpathSync(source)!==source
+      ||!sourceStat.isDirectory()||sourceStat.uid!==process.getuid()||(sourceStat.mode&0o777)!==0o700)fail();
     const expected=new Map(beforeFiles);
-    fs.cpSync(original,root,{recursive:true,preserveTimestamps:true,dereference:false,filter:file=>{
-      if(path.dirname(file)===original&&DATABASE_FILES.has(path.basename(file)))return false;
-      const entry=expected.get(file),current=fs.lstatSync(file,{bigint:true});
+    fs.cpSync(source,root,{recursive:true,preserveTimestamps:true,dereference:false,filter:file=>{
+      if(path.dirname(file)===source&&DATABASE_FILES.has(path.basename(file)))return false;
+      const entry=expected.get(original+file.slice(source.length)),current=fs.lstatSync(file,{bigint:true});
       const identity=["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(current[key]));
-      if(!entry||current.isSymbolicLink()||canonical(entry.identity)!==canonical(identity))fail();
+      if(!entry||current.isSymbolicLink()||!witnessSnapshotRoot&&canonical(entry.identity)!==canonical(identity)
+        ||witnessSnapshotRoot&&((Number(current.mode)&0o777)!==(Number(entry.identity[3])&0o777)
+          ||current.uid!==BigInt(process.getuid())||current.isFile()&&(current.nlink!==1n||hash(fs.readFileSync(file))!==entry.sha256)))fail();
       return true;
     }});
     validateCopiedNamespace(baseline,beforeFiles,root);
@@ -631,15 +644,23 @@ function retainFullAccountingProof(reference,frame,attempt,proofPath,proofBytes,
  * The returned opaque handle grants no launch, signing, source or day ownership authority.
  */
 export function prepareOriginalRetainedFullBaseline(input){
-  if(arguments.length!==1||!input||typeof input!=="object"||types.isProxy(input)
+  if(arguments.length!==1)fail();return prepareRetainedFullBaseline(input,false);
+}
+export function prepareOriginalHistoricalRetainedFullBaseline(input){
+  if(arguments.length!==1)fail();return prepareRetainedFullBaseline(input,true);
+}
+function prepareRetainedFullBaseline(input,historical){
+  if(!input||typeof input!=="object"||types.isProxy(input)
     ||![Object.prototype,null].includes(Object.getPrototypeOf(input)))fail();
   const descriptors=Object.getOwnPropertyDescriptors(input),keys=Reflect.ownKeys(descriptors);
-  if(keys.some(key=>typeof key!=="string")||keys.sort().join()!=="comparison,files"
+  if(keys.some(key=>typeof key!=="string")||keys.sort().join()!==(historical?"comparison,files,witnessSnapshotRoot":"comparison,files")
     ||Object.values(descriptors).some(d=>!d.enumerable||!Object.hasOwn(d,"value")))fail();
   const prior=comparedScopedModels.get(descriptors.comparison.value);if(!prior)fail();
+  if(historical&&typeof descriptors.witnessSnapshotRoot.value!=="string")fail();
   const baseline=freeze({...prior.baseline,expectedSql:prior.expectedSql});
   return prepareReferenceNamespace({baseline,beforeFiles:copy(descriptors.files.value),
-    registration:prior.registration,kind:"RETAINED_FULL"});
+    registration:prior.registration,kind:"RETAINED_FULL",
+    ...(historical?{witnessSnapshotRoot:copy(descriptors.witnessSnapshotRoot.value)}:{})});
 }
 
 /** Verify original finite FULL witnesses against prior private predicted SQL, then replay its prefix. */

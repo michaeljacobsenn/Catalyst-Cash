@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { canonicalCatalogJson, signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, k1PresencePayload,
-  inspectK1PresenceSignature, inspectProductionK1Route, inspectK1ProviderAdoptionCandidate, inspectProductionK1Provider } from "./freshness-k1-presence.mjs";
+  inspectK1PresenceSignature, inspectHistoricalK1Presence, inspectProductionK1Route, inspectK1ProviderAdoptionCandidate, inspectProductionK1Provider } from "./freshness-k1-presence.mjs";
 
 const challenge = () => ({ schemaVersion: 1, type: "pilot-k1-presence-challenge",
   purpose: "APPROVE_ONE_TODAY_CYCLE_AND_TWO_ANCHOR_RECORDS", signingPath: "K1_SUPERVISED",
@@ -74,6 +74,15 @@ describe("inactive K1 Touch ID challenge foundation", () => {
     expect(result.humanPresenceQualified).toBe(false); expect(result.claimAllowed).toBe(false);
     const copy = await inspectK1PresenceSignature({ ...input, receipt: JSON.parse(JSON.stringify(input.receipt)) });
     expect(copy.valid).toBe(true); expect(copy.claimAllowed).toBe(false);
+  });
+  it("historical inspection cannot adopt a supplied TEST key or turn an old signature into current presence",async()=>{
+    const input=await signed();
+    await expect(inspectHistoricalK1Presence({challenge:input.expectedChallenge,receipt:input.receipt,
+      publicKeySpki:input.pinnedKeys[K1_TOUCHID_KEY_ID]})).rejects.toThrow("K1_HISTORICAL_PIN");
+    const actualPin="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbRsHPlGNCR_C-Tzbpcom8liP_C1aJiW8LtO8zeG_XvFCt1K_W1NRkiwLkqy1MXh3SWbqMIsnxbg6f8DVEmvr2Q";
+    const result=await inspectHistoricalK1Presence({challenge:input.expectedChallenge,receipt:input.receipt,publicKeySpki:actualPin});
+    expect(result.valid).toBe(false);expect(result.historicalOnly).toBe(true);
+    expect(result.currentPresenceQualified).toBe(false);expect(result.executionAuthority).toBe(false);
   });
   it("refuses changed tuple/nonce/key/domain and missing actual inspection clock", async () => {
     const input = await signed();

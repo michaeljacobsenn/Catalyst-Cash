@@ -481,6 +481,42 @@ const owners = new WeakMap();
 // Same-process lineage only. A fresh process must reconstruct authenticated original evidence;
 // neither caller JSON nor the target database can install a comparison in this map.
 const retainedK1ScopedModels = new Map();
+// Historical witness bytes only. Keys remain outside the native state namespace, and the target
+// SQLite/WAL/SHM files are never copied into a reference snapshot or accepted as expected SQL.
+function preserveK1ReplaySnapshot(owner,label,files){
+  if(!["before-full","before-registration","before-scoped"].includes(label)||owner.domain!=="PRODUCTION")
+    fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
+  const source=owner.config.stateRoot,root=owner.productionPrepared.evidenceRoot;
+  directory(root);const destination=path.join(root,label);fs.mkdirSync(destination,{mode:0o700});
+  const rows=[...files],folders=[];
+  for(const[name,entry]of rows.sort((a,b)=>a[0].length-b[0].length||a[0].localeCompare(b[0]))){
+    if(name!==source&&!name.startsWith(source+path.sep)||path.resolve(name)!==name)
+      fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
+    if(path.dirname(name)===source&&/^catalog-control\.sqlite(?:-(?:wal|shm|journal))?$/.test(path.basename(name)))continue;
+    const target=destination+name.slice(source.length),stat=fs.lstatSync(name,{bigint:true});
+    const identity=["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]));
+    if(json(identity)!==json(entry.identity)||stat.isSymbolicLink()||stat.uid!==BigInt(process.getuid()))
+      fail("DAY_K1_REPLAY_SNAPSHOT_CHANGED");
+    if(entry.kind==="directory"){
+      if(!stat.isDirectory())fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
+      if(target!==destination)fs.mkdirSync(target,{mode:0o700});folders.push([target,Number(stat.mode)&0o777]);
+    }else{
+      if(entry.kind!=="file"||!stat.isFile()||stat.nlink!==1n||stat.size>8*1024*1024)
+        fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
+      const fd=fs.openSync(name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);let bytes;
+      try{
+        bytes=fs.readFileSync(fd);const after=fs.fstatSync(fd,{bigint:true});
+        if(hash(bytes)!==entry.sha256||json(identity)!==json(["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(k=>String(after[k]))))
+          fail("DAY_K1_REPLAY_SNAPSHOT_CHANGED");
+      }finally{fs.closeSync(fd);}
+      const out=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,Number(stat.mode)&0o777);
+      try{fs.writeFileSync(out,bytes);fs.fsyncSync(out);}finally{fs.closeSync(out);}
+    }
+  }
+  for(const[folder,mode]of folders.reverse()){fs.chmodSync(folder,mode);syncDirectory(folder);}
+  create(path.join(root,label+"-files.json"),{schemaVersion:1,type:"ORIGINAL_HISTORICAL_WITNESS_NAMESPACE_DATA",
+    stateRoot:source,files:rows,executionAuthority:false,counted:false});
+}
 const ownerKeys = ["activation", "stateRoot", "ledgerPath", "configSha256", "appSnapshotCommit",
   "ownerEpoch", "ownerPrincipalId", "signingPath"];
 /** TEST ownership only; production must still return HOLD before binding any environment. */
@@ -790,6 +826,7 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
         : { runOverlay: metadata.runOverlay }), openingStarts: metadata.openingStarts });
     const probe = { production, handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
     owner.fullDiagnostic=probe;
+    if(production)preserveK1ReplaySnapshot(owner,"before-full",owner.observedPreclaim.files);
     if(production){
       const prior=retainedK1ScopedModels.get(owner.config.stateRoot);
       const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
@@ -955,6 +992,7 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
       || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_PAUSE_STATE_CHANGED");
     originalFullDiagnosticProbe(request);
     probe.pause = { frame, logical, files, ledgerSha256: hash(ledger), externalObservation, observedAt: new Date().toISOString() };
+    if(probe.production)create(path.join(owner.productionPrepared.evidenceRoot,"original-full-pause.json"),frame);
   } catch (error) { closePilotTestDayOwnership(probe.handle); throw error; }
 }
 /** Retains observations only; complete SQL/files modeling remains mandatory before any owner continuation. */
@@ -1460,6 +1498,7 @@ export async function takePilotK1OriginalScopedProductionDispatch(token,input){
     fail("DAY_K1_SCOPED_BASELINE_CHANGED");
   const {prepareOriginalScopedNativeReference}=await import("./freshness-k1-scoped-native-reference.mjs");
   operation.reference=prepareOriginalScopedNativeReference({registration:state.registered.reference,beforeFiles:[...owner.fullCompared.baseline.files]});
+  preserveK1ReplaySnapshot(owner,"before-scoped",owner.fullCompared.baseline.files);
   const table=state.registered.reference.expectedSql.tables.find(value=>value.name==="sources");
   const records=table.rows.map(([,cells])=>Object.fromEntries(table.columns.map((column,index)=>
     [column.name,cells[index][0]==="text"?Buffer.from(cells[index][1],"hex").toString("utf8"):null])));
@@ -1546,6 +1585,7 @@ export async function observePilotK1OriginalScopedProductionPause(token,frame,wr
   if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
     fail("DAY_K1_SCOPED_PAUSE_CHANGED");
   operation.pause={frame:value,files,logical,ledger};operation.prefix=prefix;operation.witnesses=witnesses;
+  create(path.join(operation.owner.productionPrepared.evidenceRoot,"original-scoped-pause.json"),value);
   await refreshOriginalScopedExternal(operation, { attemptId: value.attempt.attemptId, pausedAt: value.pausedAt, starts });
   if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
     fail("DAY_K1_SCOPED_PAUSE_CHANGED");
@@ -1579,6 +1619,12 @@ export async function completePilotK1OriginalScopedProductionDispatch(token,inpu
   operation.phase="COMPARED";operation.nativeFrame=value;operation.predicted=predicted;
   owner.fullCompared.baseline={...owner.fullCompared.baseline,files,logicalState:logical.logicalState,logicalStateSha256:logical.logicalStateSha256};
   owner.scopedCompared={operation,ledgerSha256:hash(after),logicalStateSha256:logical.logicalStateSha256};
+  create(path.join(owner.productionPrepared.evidenceRoot,"original-scoped-terminal.json"),value);
+  create(path.join(owner.productionPrepared.evidenceRoot,"original-scoped-compared-state.json"),{
+    schemaVersion:1,type:"ORIGINAL_SCOPED_COMPARED_HISTORICAL_DATA",logicalAfter:logical.logicalState,files:[...files],
+    ledgerSha256:hash(after),civilDate:owner.value.civilDate,canonicalClaimSha256:owner.claimSha256,
+    runtimeRootHash:operation.request.runtimeRootHash,appSnapshotCommit:owner.config.appSnapshotCommit,
+    executionAuthority:false,counted:false});
   retainedK1ScopedModels.set(owner.config.stateRoot,{comparison:operation.comparison,ledger:Buffer.from(after),
     civilDate:owner.value.civilDate,appSnapshotCommit:owner.config.appSnapshotCommit,
     runtimeRootHash:operation.runtimeRoot===operation.request.runtimeRoot?operation.request.runtimeRootHash:null,
@@ -1899,6 +1945,7 @@ export async function preparePilotTestObservedNativeRegistration(handle,anchor,d
     if (owner.domain === "PRODUCTION") await refreshOriginalProductionContinuation(handle);
     pending.reference=await prepareOriginalFullRegistrationReference({comparison:owner.fullCompared.comparison,
       directory:state.release,beforeFiles:[...pending.before]});
+    if(owner.domain==="PRODUCTION")preserveK1ReplaySnapshot(owner,"before-registration",pending.before);
     assertPilotTestComparedFullRenewal(handle,owner.fullCompared.binding,owner.fullCompared.comparison);
     const request={type:owner.domain === "PRODUCTION" ? "ORIGINAL_REGISTRATION_REQUEST_PRODUCTION" : "ORIGINAL_REGISTRATION_REQUEST_TEST_ONLY",nonce:crypto.randomBytes(32).toString("hex"),
       contextDigest:state.contextDigest,parentPid:process.pid,runtimeRootHash:state.runtimeRootHash,sourceCommit:state.sourceCommit,
@@ -2500,7 +2547,15 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
     if (fullWorkflow) {
       owner.fullWorkflow = true; owner.productionContinuation = continuation; owner.productionPrepared = prepared; prepared.ownerHandle = ownerHandle; prepared.environment = environment;
       owner.workerAssociationRequested = associateWorker;
-      prepared.evidenceRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "k1-production-full-unqualified-")));
+      const evidenceHome=path.join(root,"k1-evidence");
+      if(!fs.existsSync(evidenceHome))fs.mkdirSync(evidenceHome,{mode:0o700});
+      directory(evidenceHome);
+      prepared.evidenceRoot=path.join(evidenceHome,owner.files.civilDate+"."+owner.value.claimToken);
+      fs.mkdirSync(prepared.evidenceRoot,{mode:0o700});syncDirectory(evidenceHome);
+      create(path.join(prepared.evidenceRoot,"original-preclaim-protected-bindings.json"),{
+        schemaVersion:1,type:"ORIGINAL_PRECLAIM_PROTECTED_BINDING_DATA",canonicalClaimSha256:owner.claimSha256,
+        bindings:initial.observation.stableBindings,protectedContextDigest:initial.context.protectedContextDigest,
+        nativeLogicalStateSha256:initial.nativeLogicalStateSha256,executionAuthority:false,counted:false});
       const day = await runRecordedPilotDay({ config: stable, dayOwnership: ownerHandle, execute: async ({ recordProgress }) => {
         await refreshProductionK1Prepared(prepared);
         await recordProgress({ step: CYCLE_STEPS[0], evidence: { ledgerPrefixSha256: prepared.ownedContext.ledgerPrefixSha256 } });

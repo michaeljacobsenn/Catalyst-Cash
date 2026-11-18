@@ -107,6 +107,7 @@ export async function runC215TestDriver(file,retainedDay=null){
       const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.now()&&Date.now()<Date.parse(row.expiresAt));
       assert.ok(window);
       observation=Object.freeze({testOnly:true,stableBindings:{
+        nativeLogicalStateSha256:logical?.logicalStateSha256??null,
         window:{status:"RECORDED_WINDOW_BOUND_METADATA",window,windows:f.currentFinite.records,
           recordSha256:sha256Canonical(window)},
       }});
@@ -121,7 +122,7 @@ export async function runC215TestDriver(file,retainedDay=null){
     return {...(externalOnly?{type:"PRODUCTION_EXTERNAL_TRANSITION_DATA_ONLY"}:{}),config:current,dayState,missing:[...flags.missing,...(!dayState.newDayAllowed?["PILOT_DAY_ALREADY_OWNED"]:[])],observation,
       context:{stageDigest:c.anchor.selectionHash,manifestDigest:c.anchor.manifestDigest,tupleDigest:c.tuple.digest,
         authorityDigest:external,floorDigest:external,sourceWindowDigest:c.data.descriptor.descriptorDigest,
-        implementationCommit:c.tuple.implementation.commit,protectedContextDigest:c.contextDigest},
+        implementationCommit:c.tuple.implementation.commit,protectedContextDigest:f.currentFinite?sha256Canonical(observation.stableBindings):c.contextDigest},
       externalFactsSha256:flags.drift?"0".repeat(64):external,externalIdentitySha256:external,
       transitionFactsSha256:flags.drift?"0".repeat(64):external,transitionIdentitySha256:external,
       associationContinuitySha256:external,associationIdentitySha256:external,

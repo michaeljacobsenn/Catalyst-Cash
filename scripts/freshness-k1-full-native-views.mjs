@@ -305,9 +305,15 @@ export function prepareOriginalFullRegistrationReference(options) {
   // Import/brand authentication is completed in the asynchronous fixed preparation below.
   return prepareRegistrationReference(handle, data);
 }
+/** Conditional historical replay only, from exact recorded witness bytes; no target SQL is copied. */
+export function prepareOriginalHistoricalRegistrationReference(options){
+  const {handle,data}=parameters(options,"comparison",["directory","beforeFiles","witnessSnapshotRoot"]);
+  return prepareRegistrationReference(handle,data);
+}
 async function prepareRegistrationReference(comparison, data) {
   const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
   const compared = readOriginalFullComparedModel(comparison), original = compared.stateRoot;
+  if(Object.hasOwn(data,"witnessSnapshotRoot")&&typeof data.witnessSnapshotRoot!=="string")fail();
   if (typeof data.directory !== "string" || !data.directory.startsWith(original + "/pilot-anchors/staging/")
     || path.dirname(data.directory) !== path.join(original,"pilot-anchors/staging") || !Array.isArray(data.beforeFiles)) fail();
   const umask=process.umask();
@@ -316,7 +322,11 @@ async function prepareRegistrationReference(comparison, data) {
   fs.chmodSync(root,0o700);
   try {
     // This is a witness namespace copy, not the expected SQL: the latter is independently seeded below.
-    fs.cpSync(original,root,{recursive:true,preserveTimestamps:true,dereference:false,
+    const source=data.witnessSnapshotRoot??original;
+    if(typeof source!=="string"||path.resolve(source)!==source||fs.realpathSync(source)!==source
+      ||!fs.lstatSync(source).isDirectory()||fs.lstatSync(source).uid!==process.getuid()
+      ||(fs.lstatSync(source).mode&0o777)!==0o700)fail();
+    fs.cpSync(source,root,{recursive:true,preserveTimestamps:true,dereference:false,
       filter:file=>!["catalog-control.sqlite","catalog-control.sqlite-wal","catalog-control.sqlite-shm","catalog-control.sqlite-journal"].includes(path.basename(file))});
     const before=new Map(data.beforeFiles), files=[];
     for(const [name,item] of before) {
