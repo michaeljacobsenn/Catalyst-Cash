@@ -431,7 +431,9 @@ export async function runC215TestDriver(file,retainedDay=null){
   }else if(retainedDay){
     const reports=f.c217Pipeline.snapshot().reports;
     const dayIndex=retainedDay.dayIndex??2;
-    assert.equal(reports.length,dayIndex);assert.deepEqual(reports.filter(row=>retainedDay.priorReports.some(prior=>prior.occurrence===row.occurrence)),retainedDay.priorReports);
+    assert.equal(reports.length,dayIndex);
+    assert.equal(JSON.stringify(reports.filter(row=>retainedDay.priorReports.some(prior=>prior.occurrence===row.occurrence))),
+      JSON.stringify(retainedDay.priorReports)); // SQLite null prototypes become plain objects across the cold JSON boundary.
     assert.equal(f.c217.authorityEpoch,dayIndex);
     const database=f.c217Pipeline.databaseReference();assert.equal(f.c217Pipeline.durableReopen().reports,dayIndex);
     assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1367+dayIndex*4);
