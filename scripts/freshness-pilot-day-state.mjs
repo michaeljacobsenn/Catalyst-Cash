@@ -23,6 +23,7 @@ import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
 import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
+import {predictK1RetainedProductionSigningJournalAppend} from "./freshness-k1-signing-files.mjs";
 import { readRecordSigningReservationWriterReceipt } from "./freshness-record-signing-reservation.mjs";
 import { readOriginalSigningJournalWriterReceipt, readOriginalObservedRenewalOutcome } from "./freshness-pilot-anchor-renewal.mjs";
 import { assertK1TestSignedBridgeSeal } from "./freshness-k1-signed-bridge.mjs";
@@ -1776,7 +1777,7 @@ function signingJournalPrefix(owner) {
   try {
     if (json(identity(fs.fstatSync(fd, { bigint: true }))) !== json(expected.identity)) fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
     const bytes = fs.readFileSync(fd);
-    if (bytes.length > 16384 || hash(bytes) !== expected.sha256
+    if (bytes.length > (owner.fullCompared.retained?131072:16384) || hash(bytes) !== expected.sha256
       || json(identity(fs.fstatSync(fd, { bigint: true }))) !== json(expected.identity)) fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
     return bytes.toString("utf8");
   } finally { fs.closeSync(fd); }
@@ -1792,7 +1793,8 @@ export function preparePilotTestObservedSigningJournal(handle, row) {
     fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
   const previousText = signingJournalPrefix(owner), token = signingOperation(handle, "JOURNAL", record);
   const operation = signingOperations.get(token);
-  operation.model = (owner.domain === "PRODUCTION" ? predictK1ProductionSigningJournalAppend : predictK1TestSigningJournalAppend)({ stateRoot: owner.config.stateRoot, before: [...operation.before], previousText, row });
+  const predict=owner.domain==="PRODUCTION"?(owner.fullCompared.retained?predictK1RetainedProductionSigningJournalAppend:predictK1ProductionSigningJournalAppend):predictK1TestSigningJournalAppend;
+  operation.model=predict({stateRoot:owner.config.stateRoot,before:[...operation.before],previousText,row});
   operation.rowHash = hash(JSON.stringify(row) + "\n"); operation.next = row.type === "SIGNED" ? "SIGNED" : "REQUESTED"; return token;
 }
 export function completePilotTestObservedSigningJournal(token, receipt) {

@@ -110,11 +110,15 @@ export function predictK1TestSigningJournalAppend(options) {
 export function predictK1ProductionSigningJournalAppend(options) {
   return predictSigningJournalAppend(options, "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY");
 }
-function predictSigningJournalAppend(options, scope) {
+/** Retained K1 pilot data only: at most eight completed or current day groups, never a replay. */
+export function predictK1RetainedProductionSigningJournalAppend(options) {
+  return predictSigningJournalAppend(options,"K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY",true);
+}
+function predictSigningJournalAppend(options, scope, retained=false) {
   const data = input(options, ["previousText", "row"]), value = data.row;
   if (!["SIGNING_REQUESTED", "SIGNED"].includes(value?.type)
     || !exact(value, [...rowKeys, "type", "at", ...(value.type === "SIGNING_REQUESTED" ? ["reservationSha256", "dayOwnership"] : [])])) fail();
-  row(value); if (!iso(value.at) || typeof data.previousText !== "string" || Buffer.byteLength(data.previousText) > 16384
+  row(value); if (!iso(value.at) || typeof data.previousText !== "string" || Buffer.byteLength(data.previousText) > (retained?131072:16384)
     || data.previousText && !data.previousText.endsWith("\n")) fail();
   const { model, state } = begin(data, "SIGNING_JOURNAL_APPEND");
   const file = path.join(data.stateRoot, "pilot-anchor-renewal/record-judge-signing.jsonl"), prior = state.before.get(file);
@@ -127,21 +131,31 @@ function predictSigningJournalAppend(options, scope) {
       const old = JSON.parse(line); if (JSON.stringify(old) !== line) fail(); return old;
     });
   } catch { fail(); }
-  if (history.length >= 4) fail();
-  const requested = new Map(), signed = new Set(); let lastAt = null, commonOwner = null;
+  if (history.length >= (retained?32:4)) fail();
+  let requested = new Map(), signed = new Set(), lastAt = null, commonOwner = null, group=null,groups=0;
+  const owners=new Set();
   for (const old of [...history, value]) {
     row(old);
     if (!["SIGNING_REQUESTED", "SIGNED"].includes(old.type)
       || !exact(old, [...rowKeys, "type", "at", ...(old.type === "SIGNING_REQUESTED" ? ["reservationSha256", "dayOwnership"] : [])])
-      || !iso(old.at) || lastAt && old.at < lastAt
-      || old.civilDate !== value.civilDate || old.attemptId !== value.attemptId || old.supervisor !== value.supervisor) fail();
+      || !iso(old.at) || lastAt && old.at < lastAt || old.supervisor !== value.supervisor
+      ||!retained&&(old.civilDate!==value.civilDate||old.attemptId!==value.attemptId)) fail();
+    if(retained&&(!group||old.civilDate!==group.civilDate||old.attemptId!==group.attemptId)){
+      if(group&&(old.civilDate<=group.civilDate||requested.size!==2||signed.size!==2))fail();
+      if(++groups>8)fail();group={civilDate:old.civilDate,attemptId:old.attemptId};
+      requested=new Map();signed=new Set();commonOwner=null;
+    }
     lastAt = old.at;
     if (old.type === "SIGNING_REQUESTED") {
       association(old.dayOwnership, scope);
       if (commonOwner && !equal(commonOwner, old.dayOwnership)) fail();
+      if(retained&&!commonOwner){
+        if(owners.has(old.dayOwnership.k1Nonce)||owners.has(old.dayOwnership.claimToken))fail();
+        owners.add(old.dayOwnership.k1Nonce);owners.add(old.dayOwnership.claimToken);
+      }
       commonOwner = old.dayOwnership;
       const reservation = state.before.get(path.join(data.stateRoot, "pilot-anchor-renewal/record-signing-reservations", reservationName(old)));
-      if (requested.has(old.recordId) || !hex(old.reservationSha256) || reservation?.sha256 !== old.reservationSha256) fail();
+      if (requested.has(old.recordId) || requested.size>=2 || !hex(old.reservationSha256) || reservation?.sha256 !== old.reservationSha256) fail();
       requested.set(old.recordId, old);
     } else { if (!requested.has(old.recordId) || signed.has(old.recordId)) fail(); signed.add(old.recordId); }
   }
