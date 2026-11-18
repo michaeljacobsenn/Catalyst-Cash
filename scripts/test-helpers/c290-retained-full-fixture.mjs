@@ -51,12 +51,12 @@ export async function runRetainedFullFixture(f,comparison){
     CC_K1_ORIGINAL_FULL_PRODUCTION:JSON.stringify(request),CATALYST_ANCHOR_ACCOUNTING_PROOF:proofPath,
     CATALYST_ANCHOR_MAXIMUM_STARTS:"4",CATALYST_ANCHOR_CAMPAIGN:"pilot-record-anchor-capture",
     CATALYST_ANCHOR_ACCOUNTING_MODULE:path.join(f.packaged.runtimeRoot,"lib/acquisition-grant-ledger.mjs"),
-    C285_FINITE_FULL_DESCRIPTOR:inputFile};
-  const args=["--import",f.bootstrap,"--import",path.join(c.implementationRoot,"scripts/freshness-anchor-accounting-preload.mjs"),
+    C285_FINITE_FULL_DESCRIPTOR:inputFile,C290_TEST_NEXT_DAY:"86400000"};
+  const args=["--import",path.join(c.implementationRoot,"scripts/test-helpers/c290-next-day-clock-preload.mjs"),"--import",f.bootstrap,"--import",path.join(c.implementationRoot,"scripts/freshness-anchor-accounting-preload.mjs"),
     path.join(f.packaged.runtimeRoot,"run.mjs"),"--release-bundle",descriptor.governedRelease.bundle,"--release-binding",descriptor.governedRelease.binding,
-    "--expected-app-commit",c.tuple.application.commit,"--max-bundle-age-seconds","600","--pilot-anchor-manifest",a.manifestFile,
+    "--expected-app-commit",c.tuple.application.commit,"--max-bundle-age-seconds","604800","--pilot-anchor-manifest",a.manifestFile,
     "--pilot-anchor-digest",a.manifestDigest,"--maximum-starts","4"];
-  const startedAt=new Date().toISOString();let pause=null,terminal=null,prefix=null,pauseFiles=null,error=null,acks=0;
+  const startedAt=new Date(Date.now()+86400000).toISOString();let pause=null,terminal=null,prefix=null,pauseFiles=null,error=null,acks=0;
   const child=spawn(process.execPath,args,{cwd:f.packaged.runtimeRoot,env:environment,stdio:["ignore","pipe","pipe","ipc"]});
   const chunks=[];child.stdout.on("data",b=>chunks.push(b));child.stderr.on("data",b=>chunks.push(b));
   const timer=setTimeout(()=>{error??=Error("C290_RETAINED_FULL_TIMEOUT");child.kill("SIGTERM");},60000);
@@ -65,7 +65,7 @@ export async function runRetainedFullFixture(f,comparison){
     assert.equal(frame.atRestRuntimeRootHash,f.packaged.runtimeRootHash);assert.equal(frame.observationProtocolHash,f.packaged.observationProtocolHash);
     if(frame.type==="K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION"){
       assert.equal(pause,null);pause=frame;
-      const w=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.now()&&Date.now()<Date.parse(row.expiresAt));
+      const w=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.parse(frame.pausedAt)&&Date.parse(frame.pausedAt)<Date.parse(row.expiresAt));
       const starts=assertK1OriginalFiniteFullStartSuffix({beforeBytes:before,afterBytes:fs.readFileSync(a.ledgerPath),attemptId:frame.attemptId,
         startedAt,completedAt:frame.pausedAt,expectedHosts:["paypal.com","onepay.com"],expectedSources:sourceUrls,
         recordedWindow:{status:"RECORDED_WINDOW_BOUND_METADATA",window:w}});
@@ -79,7 +79,7 @@ export async function runRetainedFullFixture(f,comparison){
         trace:frame.trace,completedAt:frame.pausedAt,stateRoot:a.stateRoot,witnessRoot:a.stateRoot,gatewayWitnessRoot:a.stateRoot,
         runtimeRoot:f.packaged.runtimeRoot,runtimeRootHash:f.packaged.runtimeRootHash,...baseline.nativeContext.policies,expectedAppCommit:c.tuple.application.commit,
         provider:{kind:"ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS",inputTrace:frame.inputTrace,prefix:frame.inputPrefix},
-        governedBundleRoot:descriptor.governedRelease.bundle,governedReceiptPath:descriptor.governedRelease.binding}});
+        governedBundleRoot:descriptor.governedRelease.bundle,governedReceiptPath:descriptor.governedRelease.binding,maxBundleAgeSeconds:604800}});
       model.compareOriginalScopedPreRetentionReference(prefix,(await inspectPilotReadonlyRetentionBoundary(a.stateRoot)).logicalState);
       pauseFiles=inventory(a.stateRoot);model.compareOriginalScopedPreRetentionFiles({prefix,files:pauseFiles});
       acks++;child.send({schemaVersion:1,type:"K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION",nonce:request.nonce,attemptId:frame.attemptId});
