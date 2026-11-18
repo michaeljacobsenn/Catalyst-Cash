@@ -828,9 +828,17 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
     owner.fullDiagnostic=probe;
     if(production)preserveK1ReplaySnapshot(owner,"before-full",owner.observedPreclaim.files);
     if(production){
-      const prior=retainedK1ScopedModels.get(owner.config.stateRoot);
+      let prior=retainedK1ScopedModels.get(owner.config.stateRoot);
       const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
       if(nonempty){
+        if(!prior){
+          const recovery=await import("./freshness-k1-retained-recovery.mjs");
+          const result=await recovery.reconstructK1RetainedHistory(owner.productionPrepared.root);
+          prior=recovery.readRecoveredK1RetainedHistory(result);
+          if(prior.stateRoot!==owner.config.stateRoot||prior.logicalStateSha256!==logical.logicalStateSha256)
+            fail("DAY_K1_RETAINED_BASELINE_CHANGED");
+          retainedK1ScopedModels.set(owner.config.stateRoot,prior);
+        }
         if(!prior||prior.civilDate>=owner.value.civilDate||prior.appSnapshotCommit!==owner.config.appSnapshotCommit
           ||prior.runtimeRootHash!==request.runtimeRootHash||prior.ownerPrincipalId!==owner.config.ownerPrincipalId
           ||prior.ownerEpoch!==owner.config.ownerEpoch||!prefix.equals(prior.ledger))fail("DAY_K1_RETAINED_BASELINE_UNAVAILABLE");
@@ -1586,6 +1594,9 @@ export async function observePilotK1OriginalScopedProductionPause(token,frame,wr
     fail("DAY_K1_SCOPED_PAUSE_CHANGED");
   operation.pause={frame:value,files,logical,ledger};operation.prefix=prefix;operation.witnesses=witnesses;
   create(path.join(operation.owner.productionPrepared.evidenceRoot,"original-scoped-pause.json"),value);
+  create(path.join(operation.owner.productionPrepared.evidenceRoot,"original-scoped-pause-state.json"),{
+    schemaVersion:1,type:"ORIGINAL_SCOPED_PAUSE_COMPARISON_DATA",logicalState:logical.logicalState,files:[...files],
+    executionAuthority:false,counted:false});
   await refreshOriginalScopedExternal(operation, { attemptId: value.attempt.attemptId, pausedAt: value.pausedAt, starts });
   if(!k1Ledger(operation.owner.config).equals(ledger)||inventoryDigest(k1ManagedInventory(operation.owner.config.stateRoot))!==inventoryDigest(files))
     fail("DAY_K1_SCOPED_PAUSE_CHANGED");
@@ -2505,6 +2516,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
     if (logical.logicalStateSha256 !== initial.nativeLogicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
     prepared.observedBaseline.logicalStateSha256 = logical.logicalStateSha256;
     prepared.observedBaseline.logicalState = logical.logicalState;
+    prepared.originalPreclaimFiles=new Map(prepared.observedBaseline.files);
     prepared.ownedContext = Object.freeze({ ...ownedContext, nativeLogicalStateSha256: logical.logicalStateSha256,
       managedFileInventorySha256: inventoryDigest(prepared.observedBaseline.files) });
     prepared.challenge = validateK1PresenceChallenge({ ...challenge,
@@ -2555,6 +2567,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
       create(path.join(prepared.evidenceRoot,"original-preclaim-protected-bindings.json"),{
         schemaVersion:1,type:"ORIGINAL_PRECLAIM_PROTECTED_BINDING_DATA",canonicalClaimSha256:owner.claimSha256,
         bindings:initial.observation.stableBindings,protectedContextDigest:initial.context.protectedContextDigest,
+        files:[...prepared.originalPreclaimFiles],
         nativeLogicalStateSha256:initial.nativeLogicalStateSha256,executionAuthority:false,counted:false});
       const day = await runRecordedPilotDay({ config: stable, dayOwnership: ownerHandle, execute: async ({ recordProgress }) => {
         await refreshProductionK1Prepared(prepared);

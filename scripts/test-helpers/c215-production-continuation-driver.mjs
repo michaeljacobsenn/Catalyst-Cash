@@ -132,6 +132,12 @@ export async function runC215TestDriver(file,retainedDay=null){
       minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
+    async historicalPresence(k1){
+      assert.ok(c.currentFinite?.canonicalSecondDay);
+      const {inspectK1PresenceSignature}=await import("../freshness-k1-presence.mjs");
+      return inspectK1PresenceSignature({receipt:k1.receipt,expectedChallenge:k1.challenge,
+        now:new Date(k1.challenge.issuedAt),pinnedKeys:{[K1_TOUCHID_KEY_ID]:k1.publicKeySpki}});
+    },
     retainedComparison(value){assert.ok(f.currentFinite);assert.equal(flags.retainedComparison,undefined);flags.retainedComparison=value;},
     collect:()=>collector(),collectExternal:()=>collector(true),origin(value){assert.ok(seen.has(value));},
     finiteJournal(before,after,expected){

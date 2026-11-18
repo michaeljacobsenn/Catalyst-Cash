@@ -96,7 +96,7 @@ export async function runCanonicalFiniteFixture(input) {
     "freshness-anchor-accounting-preload.mjs", "freshness-pilot-anchor-renewal.mjs", "freshness-k1-full-native-views.mjs",
     "freshness-pilot-anchor-build.mjs", "freshness-record-signing-reservation.mjs",
     "freshness-k1-scoped-native-reference.mjs", "freshness-k1-scoped-witness-inputs.mjs", "bounded-scoped-selector-execution.mjs",
-    "freshness-k1-full-prediction-connection.mjs"];
+    "freshness-k1-full-prediction-connection.mjs","freshness-k1-retained-recovery.mjs"];
   const graphURLs = Object.fromEntries(names.map(name => [name, pathToFileURL(path.join(graph, name)).href]));
   const substitutions = [];
   for (const name of names) {
@@ -120,6 +120,9 @@ export async function runCanonicalFiniteFixture(input) {
       .replaceAll("assertObservedFiniteJournalContinuation(", prefix + ".finiteJournal(")
       .replaceAll("await dispatchProductionK1Presence(", "await " + prefix + ".dispatch(")
       .replaceAll("await loadVerifiedEnvironmentModule(", "await " + prefix + ".load(");
+    if(name==="freshness-k1-retained-recovery.mjs")copied=copied.replace(
+      'import {inspectHistoricalK1Presence} from "'+new URL("./freshness-k1-presence.mjs",originalURL).href+'";',
+      'const inspectHistoricalK1Presence='+prefix+'.historicalPresence;');
     if (name === "bounded-scoped-selector-execution.mjs") copied = copied
       .replaceAll("const child=spawn(process.execPath,args,", "const child="+prefix+".spawnScoped(process.execPath,args,")
       .replace('fileURLToPath(new URL("./freshness-scoped-accounting-preload.mjs",import.meta.url))',
