@@ -51,12 +51,12 @@ export async function runRetainedFullFixture(f,comparison){
     CC_K1_ORIGINAL_FULL_PRODUCTION:JSON.stringify(request),CATALYST_ANCHOR_ACCOUNTING_PROOF:proofPath,
     CATALYST_ANCHOR_MAXIMUM_STARTS:"4",CATALYST_ANCHOR_CAMPAIGN:"pilot-record-anchor-capture",
     CATALYST_ANCHOR_ACCOUNTING_MODULE:path.join(f.packaged.runtimeRoot,"lib/acquisition-grant-ledger.mjs"),
-    C285_FINITE_FULL_DESCRIPTOR:inputFile,C290_TEST_NEXT_DAY:"86400000"};
+    C285_FINITE_FULL_DESCRIPTOR:inputFile,C290_TEST_NEXT_DAY:"86340000"};
   const args=["--import",path.join(c.implementationRoot,"scripts/test-helpers/c290-next-day-clock-preload.mjs"),"--import",f.bootstrap,"--import",path.join(c.implementationRoot,"scripts/freshness-anchor-accounting-preload.mjs"),
     path.join(f.packaged.runtimeRoot,"run.mjs"),"--release-bundle",descriptor.governedRelease.bundle,"--release-binding",descriptor.governedRelease.binding,
     "--expected-app-commit",c.tuple.application.commit,"--max-bundle-age-seconds","604800","--pilot-anchor-manifest",a.manifestFile,
     "--pilot-anchor-digest",a.manifestDigest,"--maximum-starts","4"];
-  const startedAt=new Date(Date.now()+86400000).toISOString();let pause=null,terminal=null,prefix=null,pauseFiles=null,error=null,acks=0;
+  const startedAt=new Date(Date.now()+86340000).toISOString();let pause=null,terminal=null,prefix=null,pauseFiles=null,error=null,acks=0;
   const child=spawn(process.execPath,args,{cwd:f.packaged.runtimeRoot,env:environment,stdio:["ignore","pipe","pipe","ipc"]});
   const chunks=[];child.stdout.on("data",b=>chunks.push(b));child.stderr.on("data",b=>chunks.push(b));
   const timer=setTimeout(()=>{error??=Error("C290_RETAINED_FULL_TIMEOUT");child.kill("SIGTERM");},60000);

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-assert.equal(process.env.C290_TEST_NEXT_DAY, "86400000");
+assert.equal(process.env.C290_TEST_NEXT_DAY, "86340000");
 assert.equal(process.connected, true);
 assert.ok(fs.realpathSync(process.env.HOME).split(path.sep).some(name=>name.startsWith("bounded-offline-")));
 const request=JSON.parse(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION);
@@ -10,6 +10,6 @@ assert.equal(request.domain,"ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1");
 assert.equal(process.argv[1],path.join(request.runtimeRoot,"run.mjs"));
 const NativeDate=Date;
 globalThis.Date=class ExplicitNextDayTestDate extends NativeDate {
-  constructor(...args){super(...(args.length?args:[NativeDate.now()+86400000]));}
-  static now(){return NativeDate.now()+86400000;}
+  constructor(...args){super(...(args.length?args:[NativeDate.now()+86340000]));}
+  static now(){return NativeDate.now()+86340000;}
 };
