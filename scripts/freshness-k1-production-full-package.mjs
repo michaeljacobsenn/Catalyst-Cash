@@ -121,8 +121,6 @@ function transform(relative, original) {
     + (relative === "run.mjs" ? ', pauseK1ProductionOriginalRetention as pauseK1OriginalFullRetention' : '')
     + ' } from "' + (relative === "run.mjs" ? "./lib/" : "./") + 'k1-production-observer-route.mjs";\n';
   if (relative === "run.mjs") {
-    text = replace(text,"const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest);",
-      "const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest, {captureOnly:options.pilotAnchor});");
     if (!text.startsWith("#!/usr/bin/env node\n")) refused();
     text = "#!/usr/bin/env node\n" + imported
       + 'import { currentFullIdentity, fullWindowPass, fullWindowSource, nativeCatalogLedger } from "./lib/full-window-context.mjs";\n'

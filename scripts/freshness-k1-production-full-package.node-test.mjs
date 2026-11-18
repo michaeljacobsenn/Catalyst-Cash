@@ -35,7 +35,9 @@ before(async () => {
     const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs", "scripts/freshness-k1-production-registration-observer.mjs",
       "scripts/freshness-k1-production-scoped-observer.mjs", "scripts/freshness-k1-production-scoped-preload.mjs", "scripts/freshness-k1-production-observer-route.mjs",
       "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs",
-      "scripts/freshness-k1-native-source-context.mjs"];
+      "scripts/freshness-k1-native-source-context.mjs",
+      "scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs",
+      "scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs"];
     for (const relative of new Set([...required, ...closed, ...Object.values(EXECUTABLE_INPUTS)])) {
       const destination = path.join(implementationRoot, relative);
       fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
@@ -213,6 +215,21 @@ test("final verified tuple replaces only fixed provenance and exact executable i
     }
     expected.set(runtimeFile, sha(executable));
   }
+  const cohortSource = "scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs";
+  const renewalSource = "scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs";
+  for (const name of [cohortSource, renewalSource]) {
+    expected.set("lib/k1-current-executable-basis/" + name, sha(fs.readFileSync(path.join(implementationRoot, name))));
+  }
+  expected.set("lib/pilot-renewal-input-plan.mjs", sha(fs.readFileSync(path.join(implementationRoot, renewalSource))));
+  const cohort = fs.readFileSync(path.join(finalBuilt.runtimeRoot, "lib/pilot-cohort-manifest.mjs"), "utf8");
+  assert.ok(cohort.includes("{captureOnly=false}={}"));
+  assert.ok(cohort.includes("captureOnly?readPilotRenewalCapturePlan"));
+  assert.ok(cohort.includes("servingAllowed:false,publicationAllowed:false"));
+  assert.ok(cohort.includes(":applyRegisteredCatalogRecordDiscoveryOverlay(ledger,governedManifest,{required:true})"));
+  // The separately sealed source basis keeps the original strict cohort byte-for-byte.
+  assert.equal(sha(fs.readFileSync(path.join(implementationRoot, cohortSource))),
+    sha(fs.readFileSync(path.join(source, "lib/pilot-cohort-manifest.mjs"))));
+  expected.set("lib/pilot-cohort-manifest.mjs", sha(cohort));
   expected.set(tuplePath, sha(replacement));
   expected.set(protocolPath, sha(fs.readFileSync(path.join(finalBuilt.runtimeRoot, protocolPath))));
   assert.deepEqual(new Map(after.map(entry => [entry.path, entry.sha256])), expected);
