@@ -482,8 +482,12 @@ function deriveOriginalPublishedReference(options,full){
     if(full){
       const heartbeat=JSON.parse(artifacts.heartbeatText),latest=JSON.parse(artifacts.latestText);
       if(canonical(published.heartbeat)!==canonical(heartbeat))fail();
-      for(const[name,value]of [["latest-complete.json",latest],["heartbeat.json",heartbeat]])
-        if(fs.readFileSync(path.join(root,"artifacts",name),"utf8")!==canonical(value)+"\n")fail();
+      for(const[name,value]of [["latest-complete.json",latest],["heartbeat.json",heartbeat]]){
+        const file=path.join(root,"artifacts",name),text=fs.readFileSync(file,"utf8"),pointer=JSON.parse(text);
+        if(text!==canonical(pointer)+"\n"||canonical(remap(pointer,root,original))!==canonical(value))fail();
+        // Native publisher uses this isolated namespace; compare its exact projection in the original namespace.
+        fs.writeFileSync(file,canonical(value)+"\n",{mode:0o600});
+      }
       const delivery=tail[16],expected={endpointHash:null,status:"CONFIG_MISSING",httpStatus:null,errorCode:"HEARTBEAT_URL_MISSING",responseHash:null,
         nextRetryAt:new Date(o.remoteRetryMs+15*60000).toISOString(),deliveredAt:null};
       if(canonical(delivery.arguments)!==canonical([id,expected]))fail();
