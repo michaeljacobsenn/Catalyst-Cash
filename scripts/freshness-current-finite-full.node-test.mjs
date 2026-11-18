@@ -137,7 +137,9 @@ async function fixture(){
     const runtimeRoot=packaged.runtimeRoot;
     const packagedModule=name=>import(pathToFileURL(path.join(runtimeRoot,"lib",name)).href);
     const invoke=args=>{
-      const result=spawnSync(process.execPath,args,{cwd:runtimeRoot,env:fixtureRuntimeEnvironment(native),encoding:"utf8",timeout:30000});
+      const extra=process.env.C291_TEST_CLOCK_OFFSET_MS?{FIXTURE_CLOCK_AT:new Date().toISOString(),
+        NODE_OPTIONS:'--import '+JSON.stringify(path.join(native.root,"fixture-clock.mjs"))}:{};
+      const result=spawnSync(process.execPath,args,{cwd:runtimeRoot,env:fixtureRuntimeEnvironment(native,extra),encoding:"utf8",timeout:30000});
       fs.appendFileSync(path.join(root,"bootstrap-intake.log"),result.stdout+"\n"+result.stderr,{mode:0o600});
       return result;
     };
