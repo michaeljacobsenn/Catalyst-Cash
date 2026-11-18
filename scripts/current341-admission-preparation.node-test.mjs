@@ -117,13 +117,15 @@ test("a caller cannot mint or copy the genuine production compatibility receipt"
 });
 test("a genuine receipt does not admit mutated product or manifest bytes",{skip:!mounted,timeout:180000},async()=>{
   const receipt=await check(bytes);
-  assert.equal(verifyCurrent341ProductionCompatibility({receipt,manifest,checkout:applicationRoot,implementation:ROOT}).exactAdmissionPairs,3);
+  assert.equal(verifyCurrent341ProductionCompatibility({receipt,manifest,checkout:applicationRoot,implementation:ROOT}).exactAdmissionPairs,4);
   const changed=JSON.parse(bytes);changed.accounting.grantedStarts=1;
   assert.throws(()=>verifyCurrent341ProductionCompatibility({receipt,manifest:changed,checkout:applicationRoot,implementation:ROOT}),/ADMISSION_RECONSTRUCTION_RECEIPT_REQUIRED/);
-  const file=path.join(ROOT,"shared/a6PilotAllocation.js"),original=fs.readFileSync(file);
-  fs.appendFileSync(file,"\n// TEST product tamper must refuse, never an accepted source input\n");
-  try{assert.throws(()=>verifyCurrent341ProductionCompatibility({receipt,manifest,checkout:applicationRoot,implementation:ROOT}),/TRACKED_INPUT_DRIFT|INPUT_CLOSURE_MISMATCH/);}
-  finally{fs.writeFileSync(file,original);}
+  for(const relative of ["shared/a6PilotAllocation.js","src/modules/publicWelcomeBonusCatalog.test.js"]){
+    const file=path.join(ROOT,relative),original=fs.readFileSync(file);
+    fs.appendFileSync(file,"\n// TEST product tamper must refuse, never an accepted source input\n");
+    try{assert.throws(()=>verifyCurrent341ProductionCompatibility({receipt,manifest,checkout:applicationRoot,implementation:ROOT}),/TRACKED_INPUT_DRIFT|INPUT_CLOSURE_MISMATCH/);}
+    finally{fs.writeFileSync(file,original);}
+  }
 });
 
 test("signed selected341 readback survives a settled finite START and rollback preserves it",

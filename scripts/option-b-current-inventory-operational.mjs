@@ -229,6 +229,12 @@ function assertAdmissionProductCompatibility(tuple) {
     "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
       "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
   };
+  // PR62 integrated the exact stale-fixture boundary test. Admit only these two
+  // immutable versions; all other product and test bytes remain exact.
+  pairs["src/modules/publicWelcomeBonusCatalog.test.js"] = [
+    "fcb9599084ca1e83a6e85ab67fc23eae3eeb76682983c0ed91142a6f53416ccb",
+    "448b1d0ce0dd1f5458201418dc9b54630dec070ddbb19a2ff45cdf38ec90554d",
+  ];
   const normalized = { ...implementation };
   for (const [name, [before, after]] of Object.entries(pairs)) {
     if (!same(app[name], { mode: "100644", sha256: before })
@@ -245,7 +251,7 @@ export function verifyCurrent341ProductionCompatibility({ receipt, manifest, che
     || implementation !== ROOT || manifest.testDerivation !== undefined) fail("ADMISSION_RECONSTRUCTION_RECEIPT_REQUIRED");
   verifyExactTuple({ tuple: bound.tuple, applicationRoot: checkout, implementationRoot: ROOT, runtimeRoot: bound.runtimeRoot });
   assertAdmissionProductCompatibility(bound.tuple);
-  return Object.freeze({ productBytesCompatible: true, exactAdmissionPairs: 3, operationalAuthorization: false });
+  return Object.freeze({ productBytesCompatible: true, exactAdmissionPairs: 4, operationalAuthorization: false });
 }
 function acceptedSourceCloseout(pin) {
   if (typeof pin.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(pin.sha256)) fail("ADMISSION_SOURCE_CLOSEOUT_HELD");
