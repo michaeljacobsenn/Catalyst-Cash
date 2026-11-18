@@ -163,7 +163,7 @@ export async function runC217SingleAuthorityScopedTest(f,options){
     appSnapshotCommit:pilot.applicationSnapshotCommit,selectionHash:stage.selectionHash,cohortHash:sha(JSON.stringify(cohort)),
     authorityId:authority.authorityId,authorityEpoch:authority.authorityEpoch,authorityHash:await(await import("../../shared/a6AuthorityRevocation.js")).a6UnsignedAuthorityHash(authority)};
   const pipeline=createScopedWorkerPipeline({context:{occurrence:"daily:"+date,selectionHash:stage.selectionHash,
-    cohortHash:sha(JSON.stringify(cohort)),owner:data.owner},authority,pilot,inventoryBinding,databaseRoot:c.root});
+    cohortHash:sha(JSON.stringify(cohort)),owner:data.owner},authority,pilot,inventoryBinding,databaseRoot:c.currentFinite?path.dirname(c.root):c.root});
   f.c217Pipeline=pipeline;
   pipeline.env.CATALOG_CONTROL_STATUS_TOKEN="c217-status-".repeat(5);
   const {inspectPilotReadonlySelectedContext}=await import("../freshness-pilot-readonly-selected-context.mjs");
