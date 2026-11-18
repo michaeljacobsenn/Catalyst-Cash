@@ -76,7 +76,7 @@ export async function runRetainedFullFixture(f,comparison){
         documents:row.arguments[1].evidence.documents.map(d=>({phase:d.phase,bodySha256:d.rawContentHash,byteLength:d.rawByteLength,receiptSha256:d.receiptCanonicalHash}))}));
       assertFiniteJournalContinuation(beforeJournal,journal(journalPath),{phase:"anchor",windowId:w.windowId,attemptId:frame.attemptId,
         pausedAt:frame.pausedAt,sources:sourceUrls,starts,nativeDocuments});
-      prefix=await model.deriveOriginalRetainedFullPreRetentionReference({ticket,frame,witnessInput:{attemptId:frame.attemptId,before:baseline.expectedSql,
+      prefix=await model.deriveOriginalRetainedFullPreRetentionReference({ticket,frame,proofPath,proofBytes:fs.readFileSync(proofPath,"utf8"),witnessInput:{attemptId:frame.attemptId,before:baseline.expectedSql,
         trace:frame.trace,completedAt:frame.pausedAt,stateRoot:a.stateRoot,witnessRoot:a.stateRoot,gatewayWitnessRoot:a.stateRoot,
         runtimeRoot:f.packaged.runtimeRoot,runtimeRootHash:f.packaged.runtimeRootHash,...baseline.nativeContext.policies,expectedAppCommit:c.tuple.application.commit,
         provider:{kind:"ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS",inputTrace:frame.inputTrace,prefix:frame.inputPrefix},

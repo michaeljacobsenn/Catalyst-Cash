@@ -495,20 +495,7 @@ function deriveOriginalPublishedReference(options,full){
     const expectedSql=referenceSql(ledger,baseline.expectedSql,root,original);
     // The fixed observer records close/release in its terminal flags, not method rows.
     ledger.close();model.ledger=null;
-    if(full){
-      if(typeof proofPath!=="string"||path.dirname(proofPath)!==path.join(original,"pilot-anchor-renewal/capture-proofs")
-        ||!/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))
-        ||typeof proofBytes!=="string"||Buffer.byteLength(proofBytes)>2048||new Map(reference.beforeFiles).has(proofPath))fail();
-      const proof=JSON.parse(proofBytes);
-      if(Object.keys(proof).sort().join()!=="accountingModule,campaign,installedAt,ledgerPath,maximumStarts,openingStarts,pid,schemaVersion,type"
-        ||proof.schemaVersion!==1||proof.type!=="anchor-child-accounting-proof"||proof.pid!==frame.pid
-        ||proof.accountingModule!==path.join(baseline.nativeContext.runtimeRoot,"lib/acquisition-grant-ledger.mjs")||proof.campaign!=="pilot-record-anchor-capture"
-        ||proof.maximumStarts!==4||!Number.isSafeInteger(proof.openingStarts)||proof.openingStarts<1367
-        ||!iso(proof.installedAt)||proof.installedAt>witness.verified.attempt.startedAt
-        ||typeof proof.ledgerPath!=="string"||!path.isAbsolute(proof.ledgerPath))fail();
-      const target=root+proofPath.slice(original.length);fs.mkdirSync(path.dirname(target),{recursive:true,mode:0o700});
-      fs.writeFileSync(target,proofBytes,{flag:"wx",mode:0o600});
-    }
+    if(full) retainFullAccountingProof(reference,frame,witness.verified.attempt,proofPath,proofBytes,false);
     const expectedFiles=referenceFiles(reference);
     const result=freeze({type:"ORIGINAL_SCOPED_PUBLISHED_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql,expectedFiles,
       artifacts:artifacts.artifacts,cacheText:artifacts.cacheText,artifactPath:artifacts.artifactPath,provenance:remap(provenance,root,original),
@@ -603,6 +590,27 @@ export function compareOriginalScopedPreRetentionFiles(options){
     zeroDeletionPermission:false,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
 }
 
+function retainFullAccountingProof(reference,frame,attempt,proofPath,proofBytes,install){
+  const original=reference.original,runtime=reference.baseline.nativeContext.runtimeRoot;
+  if(typeof proofPath!=="string"||path.dirname(proofPath)!==path.join(original,"pilot-anchor-renewal/capture-proofs")
+    ||!/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))
+    ||typeof proofBytes!=="string"||Buffer.byteLength(proofBytes)>2048||new Map(reference.beforeFiles).has(proofPath))fail();
+  const proof=JSON.parse(proofBytes);
+  if(Object.keys(proof).sort().join()!=="accountingModule,campaign,installedAt,ledgerPath,maximumStarts,openingStarts,pid,schemaVersion,type"
+    ||proof.schemaVersion!==1||proof.type!=="anchor-child-accounting-proof"||proof.pid!==frame.pid
+    ||proof.accountingModule!==path.join(runtime,"lib/acquisition-grant-ledger.mjs")||proof.campaign!=="pilot-record-anchor-capture"
+    ||proof.maximumStarts!==4||!Number.isSafeInteger(proof.openingStarts)||proof.openingStarts<1367
+    ||!iso(proof.installedAt)||proof.installedAt>attempt.startedAt
+    ||typeof proof.ledgerPath!=="string"||!path.isAbsolute(proof.ledgerPath))fail();
+  const target=reference.root+proofPath.slice(original.length);
+  if(install){
+    if(reference.fullProof)fail();
+    fs.mkdirSync(path.dirname(target),{recursive:true,mode:0o700});
+    fs.writeFileSync(target,proofBytes,{flag:"wx",mode:0o600});reference.fullProof={proofPath,proofBytes};
+  }else if(reference.fullProof?.proofPath!==proofPath||reference.fullProof?.proofBytes!==proofBytes
+    ||fs.readFileSync(target,"utf8")!==proofBytes)fail();
+}
+
 /** Retained second-day input: only the original SCOPED comparison's private predicted SQL can seed it.
  * The private day owner must authenticate the current non-SQL namespace before passing its inventory.
  * The returned opaque handle grants no launch, signing, source or day ownership authority.
@@ -624,7 +632,7 @@ export async function deriveOriginalRetainedFullPreRetentionReference(options){
   if(arguments.length!==1||!options||typeof options!=="object"||types.isProxy(options)
     ||![Object.prototype,null].includes(Object.getPrototypeOf(options)))fail();
   const d=Object.getOwnPropertyDescriptors(options),keys=Reflect.ownKeys(d);
-  if(keys.some(k=>typeof k!=="string")||keys.sort().join()!=="frame,ticket,witnessInput"
+  if(keys.some(k=>typeof k!=="string")||keys.sort().join()!=="frame,proofBytes,proofPath,ticket,witnessInput"
     ||Object.values(d).some(v=>!v.enumerable||!Object.hasOwn(v,"value")))fail();
   const reference=references.get(d.ticket.value);
   if(!reference||reference.kind!=="RETAINED_FULL"||reference.phase!=="PREPARED")fail();
@@ -637,6 +645,7 @@ export async function deriveOriginalRetainedFullPreRetentionReference(options){
     ||canonical(input.officialHostTrustPolicy)!==canonical(baseline.nativeContext.policies.officialHostTrustPolicy)
     ||canonical(input.watcherTransportTrustPolicy)!==canonical(baseline.nativeContext.policies.watcherTransportTrustPolicy))fail();
   const witness=await verifyOriginalRetainedFullObservedWitnesses(input);
+  retainFullAccountingProof(reference,frame,witness.verified.attempt,copy(d.proofPath.value),copy(d.proofBytes.value),true);
   return replayOriginalPreRetention(reference,frame,witness,true);
 }
 
