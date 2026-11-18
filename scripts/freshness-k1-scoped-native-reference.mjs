@@ -12,7 +12,7 @@ import {verifyOriginalRetainedFullObservedWitnesses} from "./freshness-k1-full-w
 import {deriveOriginalFullGovernedCheckpoints} from "./freshness-k1-full-pre-retention.mjs";
 import {inspectOriginalFullHttpsInputTrace,inspectOriginalScopedHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
 import {predictOriginalFullArtifactBytes,predictOriginalScopedArtifactBytes,copyOriginalScopedCumulativeReceipt} from "./freshness-k1-full-artifact-bytes.mjs";
-import {predictOriginalScopedFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
+import {predictOriginalScopedFreshRetention,predictOriginalRetainedFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {readOriginalScopedVerifiedWitnesses} from "./freshness-k1-scoped-witness-inputs.mjs";
 import {readOriginalFullRegistrationBaseline} from "./freshness-k1-full-native-views.mjs";
 import {copyOriginalFullSqlModelData as copy} from "./freshness-k1-full-sql-tail.mjs";
@@ -453,7 +453,7 @@ function deriveOriginalPublishedReference(options,full){
     ||canonical(tail[1].arguments)!==canonical([id,{discoveredSurfaceIds:surfaces}]))fail();
   reference.phase="TAIL_ATTEMPTED";
   try{
-    const retention=predictOriginalScopedFreshRetention({stateRoot:original,inventory:retentionInventory,
+    const retention=(baseline.nativeContext.finiteHttps===true?predictOriginalRetainedFreshRetention:predictOriginalScopedFreshRetention)({stateRoot:original,inventory:retentionInventory,
       priorLatestText:fs.readFileSync(path.join(root,"artifacts/latest-complete.json"),"utf8"),
       metadata:referenceMetadata(reference),expectedPins:prefix.pins,captureInput:o.captureInput,operationalInput:o.operationalInput});
     compareOriginalFullFreshRetention(retention,{capture:o.captureResult,operational:o.operationalResult});

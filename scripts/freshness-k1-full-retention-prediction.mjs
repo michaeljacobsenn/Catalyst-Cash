@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { copyOriginalFullInputData, parseOriginalFullInput } from "./freshness-k1-original-full-input-contract.mjs";
+import {copyOriginalFullSqlModelData} from "./freshness-k1-full-sql-tail.mjs";
 const fail = () => { throw new Error("K1_FULL_FRESH_RETENTION_PREDICTION_REFUSED"); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -23,14 +24,22 @@ export function predictOriginalFullFreshRetention(options) {
 /** Closed zero-deletion SCOPED variant; the private caller supplies its already-qualified immutable FULL pointer. */
 export function predictOriginalScopedFreshRetention(options) {
   if (arguments.length !== 1) fail();
-  const input = copyOriginalFullInputData(options);
+  return predictWithPriorPointer(options,false);
+}
+/** Retained finite native state uses the existing 2 MiB SQL-model data bound, with identical
+ * inventory, freshness, pin, no-deletion and quota rules. It grants no filesystem allowance. */
+export function predictOriginalRetainedFreshRetention(options){
+  if(arguments.length!==1)fail();return predictWithPriorPointer(options,true);
+}
+function predictWithPriorPointer(options,retained){
+  const input=(retained?copyOriginalFullSqlModelData:copyOriginalFullInputData)(options);
   if (!input || Object.keys(input).sort().join() !== "captureInput,expectedPins,inventory,metadata,operationalInput,priorLatestText,stateRoot") fail();
   const { priorLatestText, ...body } = input;
   if (typeof priorLatestText !== "string") fail();
-  return predictFreshRetention(body, priorLatestText);
+  return predictFreshRetention(body, priorLatestText,retained);
 }
-function predictFreshRetention(options, priorLatestText) {
-  const input = copyOriginalFullInputData(options), root = input.stateRoot;
+function predictFreshRetention(options, priorLatestText,retained=false) {
+  const input=(retained?copyOriginalFullSqlModelData:copyOriginalFullInputData)(options),root=input.stateRoot;
   const capture = parseOriginalFullInput("retention-capture-input", input.captureInput);
   const operational = parseOriginalFullInput("retention-operational-input", input.operationalInput);
   if (typeof root !== "string" || !path.isAbsolute(root) || path.resolve(root) !== root || capture.stateRoot !== root || operational.stateRoot !== root
