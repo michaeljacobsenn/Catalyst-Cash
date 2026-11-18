@@ -27,6 +27,7 @@
 //
 // It owns no compiler, no accounting, no delegation logic and no signing policy: those stay in
 // the accepted modules it calls. It installs, schedules and activates nothing.
+import { readPilotRenewalCapturePlan } from "./runtime-patches/pilot-anchor/renewal-input-plan.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -918,7 +919,8 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
   try {
     // The plan the pilot has registered is the plan its anchor proves against.
     let registered;
-    try { registered = modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date() }); }
+    try { registered = readPilotRenewalCapturePlan({ledger,recordControl:modules.recordControl,
+      hashJson:modules.control.hashJson,expectedAppCommit:descriptor.appSnapshotCommit}).registered; }
     catch (error) { fail("PILOT_PLAN_NOT_REGISTERED", String(error?.message || error).slice(0, 300)); }
     const plan = registered?.plan;
     if (!plain(plan) || !Array.isArray(plan.records)) fail("PILOT_PLAN_NOT_REGISTERED");

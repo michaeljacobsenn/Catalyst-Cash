@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { verifiedHostEvidence } from "./freshness-pilot-environment.mjs";
-import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { readPilotRenewalCapturePlan } from "./runtime-patches/pilot-anchor/renewal-input-plan.mjs";
+import { inspectPilotReadonlySelectedContext, inspectPilotReadonlyRenewalContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { createDisposableNativeRewards, completeDisposableNativeRelease, prepareDisposableNativeRegistry } from "./test-helpers/disposable-native-rewards.mjs";
 import { buildGovernedPilotRelease } from "./test-helpers/governed-pilot-release.mjs";
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
@@ -280,5 +281,43 @@ describe("C107 structural selected context through unchanged native readers and 
     });
     await expect(run()).rejects.toThrow(/native verifier bytes drift/u);
     expect(changed).toBe(true);
+  });
+});
+
+
+describe("C291 expired record evidence is renewal input, never serving eligibility",()=>{
+  it("reads the same signed plan after its binding expiry without making the current reader ready",async()=>{
+    const expiry=Math.min(...release.bindings.map(binding=>Date.parse(binding.expiresAt)));
+    const future=new Date(expiry+1000),changes=f.ledger.db.prepare("SELECT total_changes() AS n").get().n;
+    expect(()=>recordControl.readRegisteredCatalogRecordWatchPlan(f.ledger,{now:future})).toThrow();
+    const read=readPilotRenewalCapturePlan({ledger:f.ledger,recordControl,hashJson:f.control.hashJson,expectedAppCommit:SNAPSHOT,now:future});
+    expect(read).toMatchObject({historical:true,executionAuthority:false,servingAllowed:false,publicationAllowed:false});
+    expect(read.registered.plan.planCanonicalHash).toBe(f.plan.planCanonicalHash);
+    const later=readPilotRenewalCapturePlan({ledger:f.ledger,recordControl,hashJson:f.control.hashJson,expectedAppCommit:SNAPSHOT,now:new Date(future.getTime()+5000)});
+    expect(later.inputBindingHash).toBe(read.inputBindingHash);
+    expect(f.ledger.db.prepare("SELECT total_changes() AS n").get().n).toBe(changes);
+    const before=tree(f.stateRoot);
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(future);
+    try{
+      const observed=await inspectPilotReadonlyRenewalContext(inputs);
+      expect(observed).toMatchObject({renewalAppSnapshotCommit:SNAPSHOT,renewalInputPurpose:"CAPTURE_EXACT_COHORT_ONLY",
+        executionAuthority:false,servingAllowed:false,publicationAllowed:false,liveCurrentnessQualified:false});
+      expect(observed.selected.map(row=>row.recordId)).toEqual([...IDS]);
+      await expect(run()).rejects.toThrow();
+    }finally{vi.useRealTimers();}
+    expect(tree(f.stateRoot)).toEqual(before);
+  });
+  it("refuses a foreign application and a plan beyond the original seven-day native limit",()=>{
+    const generated=JSON.parse(f.ledger.getMeta("record-control-summary")).releaseGeneratedAt;
+    expect(()=>readPilotRenewalCapturePlan({ledger:f.ledger,recordControl,hashJson:f.control.hashJson,
+      expectedAppCommit:"1".repeat(40),now:new Date()})).toThrow("PILOT_RENEWAL_INPUT_PLAN_REFUSED");
+    expect(()=>readPilotRenewalCapturePlan({ledger:f.ledger,recordControl,hashJson:f.control.hashJson,
+      expectedAppCommit:SNAPSHOT,now:new Date(Date.parse(generated)+7*86400000+1)})).toThrow("PILOT_RENEWAL_INPUT_PLAN_REFUSED");
+  });
+  it("cannot recover a tampered registered plan through historical verification",()=>{
+    const summary=JSON.parse(f.ledger.getMeta("record-control-summary"));
+    const file=path.join(f.stateRoot,summary.planArtifactRelativePath);replace(file,Buffer.from("{}\n"));
+    expect(()=>readPilotRenewalCapturePlan({ledger:f.ledger,recordControl,hashJson:f.control.hashJson,
+      expectedAppCommit:SNAPSHOT,now:new Date(Date.parse(summary.releaseGeneratedAt)+86400000+1000)})).toThrow();
   });
 });

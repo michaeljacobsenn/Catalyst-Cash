@@ -29,6 +29,10 @@ const CLOSURE = Object.freeze({
   "executable-runtime-inputs.mjs": "executable-runtime-inputs.mjs",
   "catalog-maintenance-adapter-contracts.mjs": "catalog-maintenance-adapter-contracts.mjs",
 });
+const PRODUCTION_INPUTS = Object.freeze({...EXECUTABLE_INPUTS,
+  "lib/pilot-cohort-manifest.mjs":"scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs",
+  "lib/pilot-renewal-input-plan.mjs":"scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs",
+});
 const SCOPED_ENTRY = "tools/run-bounded-pilot.mjs";
 const SCOPED_ENTRY_PIN = "e32ecf11fb8bbef8189e9db01443be23195925a1baa928e2934888d35b7e4520";
 const TRANSFORMED_INPUTS = Object.freeze([...Object.keys(ORIGINAL_FULL_MECHANICAL_PINS), SCOPED_ENTRY]);
@@ -74,6 +78,8 @@ function transform(relative, original) {
   }
   let text = originalFullMechanicalInput(relative, original);
   if (relative === "run.mjs") {
+    text = replace(text,"const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest);",
+      "const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest, {captureOnly:options.pilotAnchor});");
     text = replace(text, "export async function observeSource(", "async function observeNativeSource(");
     // The installed finite owner holds one source context through response and outcome settlement.
     text = replace(text, "{ minimumDelayMs: 0, maximumDelayMs: 0, hostConcurrency: 2 },",
@@ -115,6 +121,8 @@ function transform(relative, original) {
     + (relative === "run.mjs" ? ', pauseK1ProductionOriginalRetention as pauseK1OriginalFullRetention' : '')
     + ' } from "' + (relative === "run.mjs" ? "./lib/" : "./") + 'k1-production-observer-route.mjs";\n';
   if (relative === "run.mjs") {
+    text = replace(text,"const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest);",
+      "const cohort = pilotCohortManifest(activeLedger, baseManifest, pilotManifest, {captureOnly:options.pilotAnchor});");
     if (!text.startsWith("#!/usr/bin/env node\n")) refused();
     text = "#!/usr/bin/env node\n" + imported
       + 'import { currentFullIdentity, fullWindowPass, fullWindowSource, nativeCatalogLedger } from "./lib/full-window-context.mjs";\n'
@@ -168,15 +176,31 @@ async function integrity(root) {
   if (HASH(verifier) !== VERIFIER) refused();
   return import("data:text/javascript;base64," + verifier.toString("base64"));
 }
+function productionInputBytes(runtimeFile,value){
+  if(runtimeFile!=="lib/pilot-cohort-manifest.mjs")return Object.hasOwn(EXECUTABLE_INPUTS,runtimeFile)
+    ?productionExecutableInputSourceBytes(runtimeFile,value):value;
+  let text=value.toString("utf8");
+  text=replace(text,'import { applyRegisteredCatalogRecordDiscoveryOverlay }',
+    'import { readPilotRenewalCapturePlan } from "./pilot-renewal-input-plan.mjs";\n'
+    +'import * as recordControl from "./record-control.mjs";\nimport { hashJson } from "./control-plane.mjs";\n'
+    +'import { applyRegisteredCatalogRecordDiscoveryOverlay }');
+  text=replace(text,'export function pilotCohortManifest(ledger, governedManifest, boundedPilot) {',
+    'export function pilotCohortManifest(ledger, governedManifest, boundedPilot, {captureOnly=false}={}) {');
+  text=replace(text,'  const prepared = applyRegisteredCatalogRecordDiscoveryOverlay(ledger, governedManifest, { required: true });',
+    '  const renewal=captureOnly?readPilotRenewalCapturePlan({ledger,recordControl,hashJson,expectedAppCommit:boundedPilot.applicationSnapshotCommit}):null;\n'
+    +'  const prepared=renewal?{manifest:governedManifest,report:{schemaVersion:1,type:"pilot-renewal-capture-plan-inputs",inputBindingHash:renewal.inputBindingHash,servingAllowed:false,publicationAllowed:false}}\n'
+    +'    :applyRegisteredCatalogRecordDiscoveryOverlay(ledger,governedManifest,{required:true});');
+  return Buffer.from(text);
+}
 function currentExecutableModules(tuple, runtimeRoot = null) {
   const modules = [];
-  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+  for (const [runtimeFile, sourceFile] of Object.entries(PRODUCTION_INPUTS)) {
     const basisPath = "lib/k1-current-executable-basis/" + sourceFile;
     const value = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, sourceFile)) : bytes(runtimeRoot, basisPath);
     const sourceTuple = JSON.parse(tuple.bytes);
     if (HASH(value) !== sourceTuple.implementation.files[sourceFile]?.sha256) refused();
     modules.push({ path: basisPath, bytes: value },
-      { path: runtimeFile, bytes: productionExecutableInputSourceBytes(runtimeFile, value) });
+      { path: runtimeFile, bytes: productionInputBytes(runtimeFile,value) });
   }
   return modules;
 }

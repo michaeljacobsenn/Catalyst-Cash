@@ -13,7 +13,7 @@ import { readAuthenticatedScopedContext } from "./freshness-scoped-admission.mjs
 import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
-import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { inspectPilotReadonlySelectedContext, inspectPilotReadonlyRenewalContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX } from "./acquisition-prospective-window.mjs";
 import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
 import { A6_FINITE_PILOT_DESIGN, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
@@ -319,7 +319,7 @@ export function finiteProgrammeMatchesAllocation(window, allocation) {
   }
 }
 
-async function inspect(input, dependencies, test, externalOnly = false) {
+async function inspect(input, dependencies, test, externalOnly = false, renewalInputs = false) {
   input = snapshot(input);
   if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
   const { root } = input; directory(root);
@@ -425,9 +425,10 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     guard.tree(nativeRoot);
     const policies = trustPolicies(descriptor.watcherEnvironment);
     for (const policy of Object.values(policies)) guard.watch(policy.trustStorePath, false);
-    selected = await inspectPilotReadonlySelectedContext({ stateRoot: descriptor.stateRoot, nativeRuntimeRoot: nativeRoot,
+    selected = await (renewalInputs?inspectPilotReadonlyRenewalContext:inspectPilotReadonlySelectedContext)({ stateRoot: descriptor.stateRoot, nativeRuntimeRoot: nativeRoot,
       watcherRuntimePackageRootHash: descriptor.runtime.rootHash, ...policies });
     guard.verify();
+    if (renewalInputs&&selected.renewalAppSnapshotCommit!==config.appSnapshotCommit)fail("RENEWAL_APPLICATION_BINDING_MISMATCH");
     if (selected.registration.controlContractHash !== descriptor.guidance.controlContractHash
       || selected.registration.enforcementBundleHash !== descriptor.guidance.enforcementBundleHash
       || !same(selected.selected.map(record => record.recordId).sort(), [...descriptor.cohort.recordIds].sort())
@@ -544,6 +545,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     local: local ? { authority: local.authority, authorityHash: local.authorityHash,
       floorSequence: local.floorSequence, floorControlHash: local.floorControlHash, policyHash: digest(policy) } : null,
     selected: selected ? { registration: selected.registration, records: selected.selected,
+      ...(selected.renewalInputPurpose?{renewalInputPurpose:selected.renewalInputPurpose,renewalInputBindingHash:selected.renewalInputBindingHash}:{}),
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
@@ -692,18 +694,21 @@ export function projectProtectedPreclaimChallengeContext(observation) {
 
 /** Root-only original production facts for the original day writer. Data inspection creates no nonce or permit. */
 export async function collectProductionK1DayPreparation(root) {
-  const observation = await inspectProtectedPreclaimContext(root);
+  const observation = await inspect({root},{readSelection:readExecutableSelectionContext,pinnedKeys:PINNED_CATALOG_PUBLIC_KEYS,
+    witness:observeWorkerAuthorityWitness},false,false,true);
   return productionK1PreparationFacts(observation, false);
 }
 /** Fixed one-shot post-registration read. The original adoption and Worker verifiers remain authoritative. */
 export async function collectProductionK1RegisteredAssociation(root) {
   if (arguments.length !== 1) fail("EXACT_INPUT_REQUIRED");
-  return collectProductionK1ExternalPreparation(root);
+  const observation=await inspect({root},{readSelection:readExecutableSelectionContext,pinnedKeys:PINNED_CATALOG_PUBLIC_KEYS,
+    witness:observeWorkerAuthorityWitness},false,true,false);
+  return productionK1PreparationFacts(observation,true);
 }
 /** Root-only external facts during a private owner's already-observed native transition; no preclaim or execution authority. */
 export async function collectProductionK1ExternalPreparation(root) {
   const observation = await inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
-    witness: observeWorkerAuthorityWitness }, false, true);
+    witness: observeWorkerAuthorityWitness }, false, true, true);
   return productionK1PreparationFacts(observation, true);
 }
 function productionK1PreparationFacts(observation, externalOnly) {
@@ -737,7 +742,7 @@ function productionK1PreparationFacts(observation, externalOnly) {
   const { dayState, ...externalBindings } = b;
   const { finiteAccounting: _finiteAccounting, ...stableTransitionBindings } = externalBindings;
   const associationContinuity = { ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
-    selected: b.selected ? { ...b.selected, registration: null } : null,
+    selected: b.selected ? { ...b.selected, registration: null,renewalInputPurpose:null,renewalInputBindingHash:null } : null,
     workerExpected: b.workerExpected ? { ...b.workerExpected, recordControl: null } : null, workerAdoption: null,
     window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
       lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } };

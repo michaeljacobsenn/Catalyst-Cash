@@ -1,4 +1,5 @@
 // Structural local inspection only. Public trust pins and caller hashes grant no execution authority.
+import {readPilotRenewalCapturePlan} from "./runtime-patches/pilot-anchor/renewal-input-plan.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -83,6 +84,13 @@ function readonlyFacade({ db, stateRoot, modules, now, watcherRuntimePackageRoot
  * or currentness/authority is established by the supplied watcher runtime hash or public trust policy.
  */
 export async function inspectPilotReadonlySelectedContext(inputs) {
+  if(arguments.length!==1)fail("EXPLICIT_DATA_INPUTS_REQUIRED");return inspectSelectedContext(inputs,false);
+}
+/** Source identity for bounded renewal only; no historical eligibility or execution authority. */
+export async function inspectPilotReadonlyRenewalContext(inputs) {
+  if(arguments.length!==1)fail("EXPLICIT_DATA_INPUTS_REQUIRED");return inspectSelectedContext(inputs,true);
+}
+async function inspectSelectedContext(inputs,renewalOnly) {
   const keys = ["stateRoot", "nativeRuntimeRoot", "watcherRuntimePackageRootHash", "officialHostTrustPolicy", "watcherTransportTrustPolicy"];
   if (!plainData(inputs, keys)) fail("EXPLICIT_DATA_INPUTS_REQUIRED");
   // Copy every caller-controlled primitive/policy before the first await.
@@ -104,7 +112,10 @@ export async function inspectPilotReadonlySelectedContext(inputs) {
   const snapshot = await inspectPilotReadonlySnapshot(stateRoot, ({ db }) => {
     const ledger = readonlyFacade({ db, stateRoot, modules, now, watcherRuntimePackageRootHash, policies });
     // No allowRegistryDrift, extended age, empty-closure shortcut or alternate verifier.
-    const registered = modules.record.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date(now) });
+    const encoded=renewalOnly?JSON.parse(ledger.getMeta("record-control-summary")):null;
+    const renewal=renewalOnly?readPilotRenewalCapturePlan({ledger,recordControl:modules.record,hashJson:modules.control.hashJson,
+      expectedAppCommit:encoded?.appSnapshotCommit,now:new Date(now)}):null;
+    const registered = renewal?renewal.registered:modules.record.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date(now) });
     const { plan, summary, manifest } = registered;
     const records = plan.records.filter(record => record.transportEligible === true);
     if (!isExactA6PilotScope(SCOPE, records.map(record => record.recordId))
@@ -129,6 +140,8 @@ export async function inspectPilotReadonlySelectedContext(inputs) {
     verifyAcceptedNativeRuntimeRoot(root);
     return {
       schemaVersion: 1, type: "pilot-readonly-selected-structural-observation", observedAt: now, scope: SCOPE,
+      ...(renewal?{renewalAppSnapshotCommit:manifest.appSnapshotCommit,renewalInputPurpose:"CAPTURE_EXACT_COHORT_ONLY",renewalInputBindingHash:renewal.inputBindingHash,
+        servingAllowed:false,publicationAllowed:false}:{}),
       nativeRuntimeRoot: root,
       nativeRuntimeManifestSha256: sha256(fs.readFileSync(path.join(root, "runtime-package-manifest-v19.1.json"))),
       suppliedWatcherRuntimePackageRootHash: watcherRuntimePackageRootHash,
