@@ -107,6 +107,7 @@ export async function runCanonicalFiniteFixture(input) {
       .replace('const fail = code => {', 'const fail = code => { console.error("C289_DAY_REFUSAL "+JSON.stringify({code,stack:new Error().stack}));')
       .replaceAll("} catch (error) {", ' } catch (error) { console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
       .replaceAll("} catch(error) {",' } catch(error) { console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
+      .replaceAll("}catch(error){",' }catch(error){console.error("C289_GRAPH_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));')
       .replaceAll("await collectProductionK1DayPreparation(", "await " + prefix + ".collect(")
       .replaceAll("await collectProductionK1ExternalPreparation(", "await " + prefix + ".collectExternal(")
       .replaceAll("await collectProductionK1RegisteredAssociation(", "await " + prefix + ".collectAssociation(")

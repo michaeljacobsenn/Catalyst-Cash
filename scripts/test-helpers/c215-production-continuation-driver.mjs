@@ -210,7 +210,8 @@ export async function runC215TestDriver(file){
     },
     async runScoped(_root,options){
       const helper=await import("./c217-scoped-test-authority.mjs");
-      return helper.runC217SingleAuthorityScopedTest(f,options);
+      try { return await helper.runC217SingleAuthorityScopedTest(f,options); }
+      catch(error){console.error("C289_SCOPED_BRIDGE_EXCEPTION "+JSON.stringify({code:error.code,message:error.message,stack:error.stack}));throw error;}
     },
     async load(value){
       assert.equal(value.environmentModule,path.join(ROOT,"scripts/freshness-pilot-environment.mjs"));
