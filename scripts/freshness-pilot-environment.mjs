@@ -193,7 +193,8 @@ export async function prepareOriginalPilotProductionFullEnvironment(environment)
     const evidence=Object.freeze({type:"ORIGINAL_PRODUCTION_FULL_CONFIGURATION_BINDING",stateRoot:stable.stateRoot,
       runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,observationProtocolHash:packaged.observationProtocolHash,
       policies:trustPolicies(state.descriptor.watcherEnvironment),governedBundleRoot:state.descriptor.governedRelease.bundle,
-      governedReceiptPath:state.descriptor.governedRelease.binding,appSnapshotCommit:stable.appSnapshotCommit});
+      governedReceiptPath:state.descriptor.governedRelease.binding,
+      governedMaxBundleAgeSeconds:state.descriptor.governedRelease.maxBundleAgeSeconds,appSnapshotCommit:stable.appSnapshotCommit});
     state.productionVerifier=verifier;state.metadata=Object.freeze({config:stable,runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,
       observationProtocolHash:packaged.observationProtocolHash,sourceIds:Object.freeze(sourceIds),sourceUrls,latestBefore,
       databaseSha256:observed.observation.databaseSha256,openingStarts:readAcquisitionLedger(stable.ledgerPath).starts,fullEvidence:evidence});
@@ -1169,7 +1170,7 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
     fs.renameSync(staged, current);
     if(promotionOperation){
       const receipt=Object.freeze({}),stat=fs.lstatSync(current,{bigint:true});
-      originalPromotionWrites.set(receipt,{operation:promotionOperation,staged,current,identity:["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]))});
+      originalPromotionWrites.set(receipt,{operation:promotionOperation,staged,current,supersededTo,identity:["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]))});
       await ownership.completePilotTestObservedPromotion(promotionOperation,receipt);
     }
   } catch (error) {

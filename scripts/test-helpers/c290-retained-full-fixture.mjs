@@ -97,6 +97,11 @@ export async function runRetainedFullFixture(f,comparison){
   const matched=model.compareOriginalScopedPublishedReference({reference:predicted,
     sql:(await inspectPilotReadonlyLogicalState(a.stateRoot)).logicalState,files:inventory(a.stateRoot)});
   assert.equal(matched.comparedTables,23);assert.equal(fs.readFileSync(a.ledgerPath).toString().trim().split("\n").length,1373);
+  const fullModel=model.readOriginalRetainedFullComparedModel(matched);
+  assert.equal(fullModel.profile,"RETAINED_FULL");assert.equal(fullModel.stateRoot,a.stateRoot);
+  assert.equal(fullModel.attemptId,terminal.attempt.attemptId);
+  assert.equal(JSON.stringify(fullModel.sqlModel.expected),JSON.stringify(predicted.expectedSql));
+  assert.throws(()=>model.readOriginalRetainedFullComparedModel(structuredClone(matched)));
   assert.deepEqual(fs.readFileSync(a.ledgerPath).subarray(0,before.length),before);
   console.log("C290_RETAINED_FULL_DIAGNOSTIC "+JSON.stringify({comparedTables:23,starts:2,acks,originalLedgerStarts:1367,
     copiedClosingStarts:1373,canonicalSecondCalendarDay:false,counted:false,actualNetworkCalls:0}));

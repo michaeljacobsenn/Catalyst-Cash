@@ -9,6 +9,7 @@ import {deriveOriginalFullPredictedRetentionPins,deriveOriginalFullPredictedWork
 import {predictOriginalFullFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {predictOriginalFullArtifactBytes} from "./freshness-k1-full-artifact-bytes.mjs";
 import {assertOriginalFullFiles} from "./freshness-k1-full-files.mjs";
+import {readOriginalRetainedFullComparedModel} from "./freshness-k1-scoped-native-reference.mjs";
 const comparedModels=new WeakMap();
 const frozen=value=>{if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.values(value).forEach(frozen);Object.freeze(value);}return value;};
 const fail=()=>{throw new Error("K1_FULL_PREDICTION_CONNECTION_REFUSED");};
@@ -66,5 +67,6 @@ export async function assertOriginalFullPredictionConnection(options){
 }
 /** A model association only; even a genuine conditional result supplies no owner or execution authority. */
 export function readOriginalFullComparedModel(result){
-  if(!comparedModels.has(result))fail();return comparedModels.get(result);
+  if(comparedModels.has(result))return comparedModels.get(result);
+  try{return readOriginalRetainedFullComparedModel(result);}catch{fail();}
 }

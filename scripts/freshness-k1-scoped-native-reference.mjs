@@ -501,6 +501,7 @@ function deriveOriginalPublishedReference(options,full){
     ledger.close();model.ledger=null;
     if(full) retainFullAccountingProof(reference,frame,witness.verified.attempt,proofPath,proofBytes,false);
     const expectedFiles=referenceFiles(reference);
+    if(full){model.terminalCompletedAt=frame.completedAt;model.terminalCommitPreview=copy(tail[13]);}
     const result=freeze({type:"ORIGINAL_SCOPED_PUBLISHED_NATIVE_REFERENCE_CONDITIONAL_ONLY",expectedSql,expectedFiles,
       artifacts:artifacts.artifacts,cacheText:artifacts.cacheText,artifactPath:artifacts.artifactPath,provenance:remap(provenance,root,original),
       originalNativeSqlReplay:true,zeroDeletionPredicted:true,completeSqlAndFiles:false,inputOwnerProvenanceQualified:false,
@@ -556,8 +557,18 @@ export function compareOriginalScopedPublishedReference(options){
   const result=Object.freeze({type:"ORIGINAL_SCOPED_SQL_AND_FILES_MATCH_CONDITIONAL_ONLY",comparedTables:23,
     artifactPath:path.join(reference.original,reference.model.full?"artifacts/attempts":"artifacts/diagnostics",id),zeroDeletionPredicted:true,
     inputOwnerProvenanceQualified:false,ownerContinuationAllowed:false,executionAuthority:false,counted:false});
-  comparedScopedModels.set(result,{baseline:reference.baseline,expectedSql:stored.expectedSql,registration:reference.registration});
+  comparedScopedModels.set(result,{baseline:reference.baseline,expectedSql:stored.expectedSql,registration:reference.registration,
+    ...(reference.model.full?{fullModel:freeze({profile:"RETAINED_FULL",stateRoot:reference.original,attemptId:id,
+      completedAt:reference.model.terminalCompletedAt,appSnapshotCommit:reference.baseline.appSnapshotCommit,
+      nativeContext:reference.baseline.nativeContext,sqlModel:{expected:stored.expectedSql,
+        recordedCommitPreview:reference.model.terminalCommitPreview}})}:{})});
   return result;
+}
+
+/** Private matched retained FULL data only; this does not restore an owner or confer authority. */
+export function readOriginalRetainedFullComparedModel(result){
+  const value=comparedScopedModels.get(result)?.fullModel;
+  if(arguments.length!==1||!value)fail();return value;
 }
 
 /** Before ACK: exact independently predicted non-SQL files plus the authenticated original transient lock. */

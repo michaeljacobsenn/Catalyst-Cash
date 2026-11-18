@@ -94,6 +94,18 @@ it("retained FULL preparation cannot promote caller SQL, cloned comparisons or b
     expect(()=>m.readOriginalRetainedFullBaseline(ticket)).toThrow();
     await expect(m.deriveOriginalRetainedFullPreRetentionReference({ticket,frame:{},witnessInput:{}})).rejects.toThrow();
     expect(()=>m.deriveOriginalRetainedFullPublishedReference({prefix:ticket,frame:{},retentionInventory:[]})).toThrow();
+    expect(()=>m.readOriginalRetainedFullComparedModel(ticket)).toThrow();
   }
   expect(calls).toBe(0);
+});
+it("retained FULL comparison cannot be restored from diagnostics or a caller-shaped SQL model",async()=>{
+  const m=await import("./freshness-k1-scoped-native-reference.mjs");
+  const {readOriginalFullComparedModel}=await import("./freshness-k1-full-prediction-connection.mjs");
+  let hooks=0;const forged={profile:"RETAINED_FULL",sqlModel:{expected:{tables:[]}}};
+  const proxy=new Proxy(forged,{get(){hooks++;throw Error("CALLER_HOOK");}});
+  for(const value of [forged,structuredClone(forged),proxy]){
+    expect(()=>m.readOriginalRetainedFullComparedModel(value)).toThrow();
+    expect(()=>readOriginalFullComparedModel(value)).toThrow();
+  }
+  expect(hooks).toBe(0);
 });

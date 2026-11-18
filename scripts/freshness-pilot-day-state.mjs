@@ -477,6 +477,9 @@ export function bindPilotTestMeteredAttempt({ handle, attemptId }) {
 }
 
 const owners = new WeakMap();
+// Same-process lineage only. A fresh process must reconstruct authenticated original evidence;
+// neither caller JSON nor the target database can install a comparison in this map.
+const retainedK1ScopedModels = new Map();
 const ownerKeys = ["activation", "stateRoot", "ledgerPath", "configSha256", "appSnapshotCommit",
   "ownerEpoch", "ownerPrincipalId", "signingPath"];
 /** TEST ownership only; production must still return HOLD before binding any environment. */
@@ -785,6 +788,21 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       ...(production ? { observationProtocolHash: metadata.observationProtocolHash, sourceUrls: metadata.sourceUrls }
         : { runOverlay: metadata.runOverlay }), openingStarts: metadata.openingStarts });
     const probe = { production, handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
+    owner.fullDiagnostic=probe;
+    if(production){
+      const prior=retainedK1ScopedModels.get(owner.config.stateRoot);
+      const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
+      if(nonempty){
+        if(!prior||prior.civilDate>=owner.value.civilDate||prior.appSnapshotCommit!==owner.config.appSnapshotCommit
+          ||prior.runtimeRootHash!==request.runtimeRootHash||prior.ownerPrincipalId!==owner.config.ownerPrincipalId
+          ||prior.ownerEpoch!==owner.config.ownerEpoch||!prefix.equals(prior.ledger))fail("DAY_K1_RETAINED_BASELINE_UNAVAILABLE");
+        const model=await import("./freshness-k1-scoped-native-reference.mjs");
+        probe.retainedReference=model.prepareOriginalRetainedFullBaseline({comparison:prior.comparison,files:[...owner.observedPreclaim.files]});
+        probe.discardRetainedReference=()=>{if(probe.retainedReference){model.discardOriginalScopedNativeReference(probe.retainedReference);probe.retainedReference=null;}};
+        const baseline=model.readOriginalRetainedFullBaseline(probe.retainedReference);
+        if(hash(JSON.stringify(baseline.expectedSql))!==logical.logicalStateSha256)fail("DAY_K1_RETAINED_BASELINE_CHANGED");
+      }
+    }
     fullDiagnosticRequests.set(request, probe); owner.fullDiagnostic = probe;
     return request;
   } catch (error) { closePilotTestDayOwnership(handle); throw error; }
@@ -918,6 +936,19 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);
     const externalObservation = probe.production ? await revalidateProductionFullPause(probe, ledger, files, frame) : null;
+    if(probe.retainedReference){
+      const model=await import("./freshness-k1-scoped-native-reference.mjs"),baseline=model.readOriginalRetainedFullBaseline(probe.retainedReference),e=probe.fullEvidence;
+      probe.retainedPrefix=await model.deriveOriginalRetainedFullPreRetentionReference({ticket:probe.retainedReference,frame,
+        proofPath:request.proofPath,proofBytes:fs.readFileSync(request.proofPath,"utf8"),witnessInput:{
+          attemptId:frame.attemptId,before:baseline.expectedSql,trace:frame.trace,completedAt:frame.pausedAt,
+          stateRoot:owner.config.stateRoot,witnessRoot:owner.config.stateRoot,gatewayWitnessRoot:owner.config.stateRoot,
+          runtimeRoot:e.runtimeRoot,runtimeRootHash:e.runtimeRootHash,...e.policies,expectedAppCommit:owner.config.appSnapshotCommit,
+          provider:{kind:"ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS",inputTrace:frame.inputTrace,prefix:frame.inputPrefix},
+          governedBundleRoot:e.governedBundleRoot,governedReceiptPath:e.governedReceiptPath,
+          maxBundleAgeSeconds:e.governedMaxBundleAgeSeconds}});
+      model.compareOriginalScopedPreRetentionReference(probe.retainedPrefix,logical.logicalState);
+      model.compareOriginalScopedPreRetentionFiles({prefix:probe.retainedPrefix,files:[...files]});
+    }
     // The original reader's TEMP cleanup has finished before these whole-inventory checks.
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
       || !k1Ledger(owner.config).equals(ledger)) fail("DAY_K1_FULL_PAUSE_STATE_CHANGED");
@@ -1038,7 +1069,14 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     const privateFd = fs.openSync(path.join(privateRoot, probe.production ? "original-full-production-comparison-inputs.json" : "original-full-TEST-comparison-inputs.json"),
       fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
     try { fs.writeFileSync(privateFd, privateBytes); fs.fsyncSync(privateFd); } finally { fs.closeSync(privateFd); }
-    const comparison = await assertOriginalFullPredictionConnection(comparisonInput);
+    let comparison;
+    if(probe.retainedReference){
+      const model=await import("./freshness-k1-scoped-native-reference.mjs");
+      const predicted=model.deriveOriginalRetainedFullPublishedReference({prefix:probe.retainedPrefix,frame,
+        retentionInventory:[...probe.pause.files],proofPath:request.proofPath,proofBytes:proofBytes.toString("utf8")});
+      comparison=model.compareOriginalScopedPublishedReference({reference:predicted,sql:logical.logicalState,files:[...files]});
+      model.discardOriginalScopedNativeReference(probe.retainedReference);probe.retainedReference=null;
+    }else comparison=await assertOriginalFullPredictionConnection(comparisonInput);
     probe.checkEvidence(e);
     originalFullDiagnosticProbe(request);
     if (probe.production) {
@@ -1058,7 +1096,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       inspectProtectedPreclaimObservationOrigin(next.observation);
       assertObservedFiniteJournalContinuation(probe.pause.externalObservation.observation, next.observation);
       if (owner.productionContinuation) {
-        owner.fullCompared = { binding, comparison, attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
+        owner.fullCompared = { binding, comparison, retained:Boolean(probe.retainedPrefix), attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
           proofPath: request.proofPath, proofIdentity: proofAfter.identity, proofSha256: proofAfter.sha256,
           checkEvidence: probe.checkEvidence, evidence: e,
           baseline: { files, logicalState: predicted.sqlModel.expected,
@@ -1083,7 +1121,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
         || !k1Ledger(owner.config).equals(ledger) || presenceRead(request.proofPath).identity !== proofAfter.identity)
         fail("DAY_K1_FULL_SETTLEMENT_STATE_CHANGED");
       // The SQL baseline comes only from the independently compared prediction, never the target reader.
-      owner.fullCompared = { binding, comparison, attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
+      owner.fullCompared = { binding, comparison, retained:Boolean(probe.retainedPrefix), attemptId: attempt.attemptId, ledgerSha256: hash(ledger),
         proofPath: request.proofPath, proofIdentity: proofAfter.identity, proofSha256: proofAfter.sha256,
         checkEvidence: probe.checkEvidence, evidence: e,
         baseline: { files, logicalState: predicted.sqlModel.expected,
@@ -1540,6 +1578,10 @@ export async function completePilotK1OriginalScopedProductionDispatch(token,inpu
   operation.phase="COMPARED";operation.nativeFrame=value;operation.predicted=predicted;
   owner.fullCompared.baseline={...owner.fullCompared.baseline,files,logicalState:logical.logicalState,logicalStateSha256:logical.logicalStateSha256};
   owner.scopedCompared={operation,ledgerSha256:hash(after),logicalStateSha256:logical.logicalStateSha256};
+  retainedK1ScopedModels.set(owner.config.stateRoot,{comparison:operation.comparison,ledger:Buffer.from(after),
+    civilDate:owner.value.civilDate,appSnapshotCommit:owner.config.appSnapshotCommit,
+    runtimeRootHash:operation.runtimeRoot===operation.request.runtimeRoot?operation.request.runtimeRootHash:null,
+    ownerPrincipalId:owner.config.ownerPrincipalId,ownerEpoch:owner.config.ownerEpoch});
   return Object.freeze({type:"ORIGINAL_SCOPED_CHILD_SQL_FILES_COMPARED",attemptId:value.attempt.attemptId,
     canonicalClaimSha256:owner.claimSha256,appendedStarts:2,provenance:predicted.provenance,executionAuthority:false,counted:false});
 }
@@ -1947,12 +1989,13 @@ export async function completePilotTestObservedNativeRegistration(operation,resu
   state.registered={reference,summary:reference.summary,registration:reference.registration,requestSha256:pending.requestSha256,frameSha256: production ? hash(JSON.stringify(frame)) : presenceRead(path.join(state.fixtureRoot,"original-full-TEST-registration-frame.json")).sha256};
   state.pending=null;signingOperations.delete(operation);
 }
-/** First-profile promotion only: no prior current directory or supersession is silently admitted. */
+/** Existing executor promotion with the exact retained prior namespace kept for rollback. */
 export function preparePilotTestObservedPromotion(handle,staged,current) {
   const owner=signingContext(handle),state=owner.testSigning;
+  const prior=owner.fullCompared.baseline.files.has(current);
   if(!state.registered||state.promoted||staged!==state.release||current!==state.currentDirectory
-    ||owner.fullCompared.baseline.files.has(current))fail("DAY_K1_PROMOTION_REFUSED");
-  return signingOperation(handle,"PROMOTION",null,{staged,current});
+    ||prior&&!owner.fullCompared.retained)fail("DAY_K1_PROMOTION_REFUSED");
+  return signingOperation(handle,"PROMOTION",null,{staged,current,prior});
 }
 export async function completePilotTestObservedPromotion(operation,receipt) {
   const pending=pendingSigningOperation(operation,"PROMOTION"),owner=pending.owner;
@@ -1960,6 +2003,20 @@ export async function completePilotTestObservedPromotion(operation,receipt) {
   const witness=readOriginalPilotPromotionWrite(receipt,operation),current=k1ManagedInventory(owner.config.stateRoot),expected=new Map(pending.before);
   if(witness.staged!==pending.staged||witness.current!==pending.current
     ||json(witness.identity)!==json(current.get(pending.current)?.identity))fail("DAY_K1_PROMOTION_WRITER_REFUSED");
+  if(pending.prior){
+    const destination=witness.supersededTo,suffix=destination?.slice((pending.current+".superseded-").length);
+    if(typeof destination!=="string"||!destination.startsWith(pending.current+".superseded-")
+      ||path.dirname(destination)!==path.dirname(pending.current)||expected.has(destination)
+      ||!/^\d{4}-\d{2}-\d{2}T\d{9}Z-[a-f0-9]{8}$/.test(suffix))fail("DAY_K1_PROMOTION_SUPERSESSION_REFUSED");
+    for(const[name,entry]of pending.before){
+      if(name!==pending.current&&!name.startsWith(pending.current+path.sep))continue;
+      const mapped=destination+name.slice(pending.current.length),after=current.get(mapped);
+      if(!after||entry.kind!==after.kind||entry.kind==="file"&&json(entry)!==json(after)
+        ||entry.kind==="directory"&&json(entry.identity.slice(0,5))!==json(after.identity.slice(0,5)))
+        fail("DAY_K1_PROMOTION_SUPERSESSION_REFUSED");
+      expected.delete(name);expected.set(mapped,after);
+    }
+  }else if(witness.supersededTo!==null)fail("DAY_K1_PROMOTION_SUPERSESSION_REFUSED");
   for(const[name,entry]of pending.before){
     if(name!==pending.staged&&!name.startsWith(pending.staged+path.sep))continue;
     const destination=pending.current+name.slice(pending.staged.length),after=current.get(destination);
@@ -2043,7 +2100,7 @@ export function hasPilotTestComparedFullRenewalOwner(handle) {
 }
 export function closePilotTestDayOwnership(handle) {
   const owner = owners.get(handle);
-  if (owner) owner.active = false;
+  if (owner){owner.active=false;owner.fullDiagnostic?.discardRetainedReference?.();}
 }
 
 /** Read-only; an existing claim never becomes permission for another renewal. */

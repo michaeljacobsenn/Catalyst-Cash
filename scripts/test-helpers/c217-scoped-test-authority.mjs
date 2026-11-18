@@ -52,7 +52,8 @@ export async function prepareC217SingleAuthorityTestData(c){
   const now=new Date();
   policy.standingPolicy=await signTestStandingPolicy(policy,{now,owner:config.ownerPrincipalId,
     windowStart:c.currentFinite?new Date(Date.now()-60000).toISOString():capacity.effectiveFrom,
-    windowEnd:c.currentFinite?new Date(Date.now()+3600000).toISOString():capacity.expiresAt,maxRenewals:1});
+    windowEnd:c.currentFinite?new Date(Date.now()+(c.currentFinite.canonicalSecondDay?7*86400000:3600000)).toISOString():capacity.expiresAt,
+    maxRenewals:c.currentFinite?.canonicalSecondDay?8:1});
   const core=buildA6AuthorityCore(policy,{now});
   const reviewerPacket=await createA6RolePacket({policy,authorityCore:core,role:"reviewer",context:contexts.reviewer,now});
   const judgePacket=await createA6RolePacket({policy,authorityCore:core,role:"judge",context:contexts.judge,reviewerPacket,now});
@@ -101,6 +102,40 @@ export async function prepareC217SingleAuthorityTestData(c){
   return {...files,publicPin,selectedStage,stagePins,openingStarts:starts,dataSha256:sha256Canonical(c.data),owner:config.ownerPrincipalId,ownerEpoch:config.ownerEpoch,maintenanceRoot,
     authoritySha256:sha(Buffer.from(JSON.stringify(authority))),executionEqualsAdmission:true,
     qualification:"EXPLICIT_TEST_PROVISION_AND_KEYS_ONLY_NO_PRODUCTION_ADOPTION"};
+}
+
+/** Same TEST policy, a newly signed epoch and append-only native floor; no new grant or reset. */
+export async function renewC217RetainedTestAuthority(f){
+  const c=f.context,a=c.anchor,data=f.c217;
+  if(!c.currentFinite?.canonicalSecondDay||c.operationalAuthorization!==false||c.counted!==false)
+    throw Error("C292_EXPLICIT_RETAINED_TEST_REQUIRED");
+  const policy=JSON.parse(fs.readFileSync(data.policyFile)),prior=JSON.parse(fs.readFileSync(data.authorityFile));
+  const issuance=await import("../a6-authority-issuance.mjs"),floorApi=await import("../a6-authority-revocation-floor.mjs");
+  const {a6UnsignedAuthorityHash}=await import("../../shared/a6AuthorityRevocation.js");
+  const {signCatalogEnvelope}=await import("../../shared/catalogEnvelopeSignature.js");
+  const native=await import(pathToFileURL(path.join(a.runtimeRoot,"lib/authenticated-role-tooling.mjs")).href);
+  const now=new Date(),core=issuance.buildA6AuthorityCore(policy,{now,authorityEpoch:prior.authorityEpoch+1,
+    predecessorUnsignedAuthorityHash:await a6UnsignedAuthorityHash(prior)});
+  const contexts=Object.fromEntries(["reviewer","judge"].map(role=>[role,native.loadOfficialHostSigningContext({role,
+    credentialPath:path.join(a.trustDirectory,"official-host-"+role+"-signing-credential.json"),
+    trustPolicy:{trustStorePath:a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
+      expectedTrustStoreHash:a.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256},stateRoot:a.stateRoot})]));
+  const reviewerPacket=await issuance.createA6RolePacket({policy,authorityCore:core,role:"reviewer",context:contexts.reviewer,now});
+  const judgePacket=await issuance.createA6RolePacket({policy,authorityCore:core,role:"judge",context:contexts.judge,reviewerPacket,now});
+  const unsigned=await issuance.assembleA6AuthorityRequest({policy,authorityCore:core,reviewerPacket,judgePacket,now});
+  const privateKeyPkcs8=fs.readFileSync(path.join(c.root,"scoped-admission-test-key.der")).toString("base64url");
+  const successor=await signCatalogEnvelope(unsigned,{keyId:policy.roles.appSignerKeyId,privateKeyPkcs8});
+  const pinnedKeys={[policy.roles.appSignerKeyId]:data.publicPin},root=path.join(a.stateRoot,"a6-authority-revocations");
+  const floor=await floorApi.loadA6AuthorityRevocationFloor({root,policy,now,pinnedKeys});
+  const request=await issuance.buildA6AuthorityControlRequest({policy,authority:prior,floor,action:"SUPERSEDE",successorAuthority:successor,now,pinnedKeys});
+  const control=await signCatalogEnvelope(request,{keyId:policy.roles.appSignerKeyId,privateKeyPkcs8});
+  await floorApi.applyA6AuthorityControl({root,policy,control,now,pinnedKeys});
+  for(const file of[data.authorityFile,path.join(c.root,"authority.json")]){
+    fs.renameSync(file,file+".preserved-epoch-"+prior.authorityEpoch);
+    fs.writeFileSync(file,JSON.stringify(successor),{flag:"wx",mode:0o600});
+  }
+  return {...data,openingStarts:fs.readFileSync(a.ledgerPath,"utf8").trim().split("\n").length,
+    authoritySha256:sha(Buffer.from(JSON.stringify(successor))),priorAuthorityId:prior.authorityId,authorityEpoch:successor.authorityEpoch};
 }
 
 // Only the explicit copied TEST bootstrap uses this retained overlay. The original owner
@@ -162,8 +197,10 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   const inventoryBinding={recordInventory:pilot.recordInventory,manifestDigest:pilot.manifestDigest,
     appSnapshotCommit:pilot.applicationSnapshotCommit,selectionHash:stage.selectionHash,cohortHash:sha(JSON.stringify(cohort)),
     authorityId:authority.authorityId,authorityEpoch:authority.authorityEpoch,authorityHash:await(await import("../../shared/a6AuthorityRevocation.js")).a6UnsignedAuthorityHash(authority)};
+  const resumeDatabase=f.retainedWorkerDatabase??null;
   const pipeline=createScopedWorkerPipeline({context:{occurrence:"daily:"+date,selectionHash:stage.selectionHash,
-    cohortHash:sha(JSON.stringify(cohort)),owner:data.owner},authority,pilot,inventoryBinding,databaseRoot:c.currentFinite?fs.mkdtempSync(path.join(process.env.TMPDIR,"bounded-offline-current884-C289-")):c.root});
+    cohortHash:sha(JSON.stringify(cohort)),owner:data.owner},authority,pilot,inventoryBinding,resumeDatabase,
+    databaseRoot:resumeDatabase?path.dirname(resumeDatabase.file):c.currentFinite?fs.mkdtempSync(path.join(process.env.TMPDIR,"bounded-offline-current884-C289-")):c.root});
   f.c217Pipeline=pipeline;
   pipeline.env.CATALOG_CONTROL_STATUS_TOKEN="c217-status-".repeat(5);
   const {inspectPilotReadonlySelectedContext}=await import("../freshness-pilot-readonly-selected-context.mjs");
@@ -179,7 +216,7 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   if(c.currentFinite){
     const {inspectC265FinitePilotAccounting}=await import("../acquisition-prospective-integration.mjs");
     const accounting=inspectC265FinitePilotAccounting(c.currentFinite.records,ledgerBytes,path.join(c.root,"TEST-integration-attempts.jsonl"));
-    if(accounting.programmeStarts!==2||accounting.pending||ledgerRows.length!==data.openingStarts+2)throw Error("C289_EXACT_FULL_PREFIX_REQUIRED");
+    if(accounting.programmeStarts!==data.openingStarts-1367+2||accounting.pending||ledgerRows.length!==data.openingStarts+2)throw Error("C289_EXACT_FULL_PREFIX_REQUIRED");
     const base=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
     const scopedFile=path.join(c.root,"C289-scoped-transport.json");
     fs.writeFileSync(scopedFile,JSON.stringify({...base,substitutionsFile:path.join(c.root,"C289-scoped-TEST-substitutions.json"),

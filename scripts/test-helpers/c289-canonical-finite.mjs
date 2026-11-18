@@ -42,7 +42,8 @@ export async function runCanonicalFiniteFixture(input) {
   const descriptor = {
     schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: tuple.application.commit,
     runtime: { root: packaged.runtimeRoot, rootHash: packaged.runtimeRootHash, applicationCheckout: applicationRoot },
-    governedRelease: { bundle: release.bundle, binding: release.binding, maxBundleAgeSeconds: 600 },
+    governedRelease: { bundle: release.bundle, binding: release.binding,
+      maxBundleAgeSeconds:process.env.C292_CANONICAL_SECOND_DAY==="1"?604800:600 },
     watcherEnvironment,
     cohort: { recordIds: pilot.selectedRecords.map(row => row.recordId).sort(),
       hosts: pilot.sourceGroups.map(group => group.sourceHost.replace(/^www\./u, "")).sort() },
@@ -73,7 +74,7 @@ export async function runCanonicalFiniteFixture(input) {
   for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
-    currentFinite:{ records, publicPin, selectedStage }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
+    currentFinite:{ records, publicPin, selectedStage,canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1" }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
     data: { descriptor: { fixtureAt:new Date().toISOString(), descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
     anchor: { configFile, descriptorFile, runtimeRoot: packaged.runtimeRoot, stateRoot: native.stateRoot,
@@ -94,7 +95,8 @@ export async function runCanonicalFiniteFixture(input) {
   const names = ["freshness-pilot-day-state.mjs", "freshness-pilot-environment.mjs", "freshness-anchor-launcher.mjs",
     "freshness-anchor-accounting-preload.mjs", "freshness-pilot-anchor-renewal.mjs", "freshness-k1-full-native-views.mjs",
     "freshness-pilot-anchor-build.mjs", "freshness-record-signing-reservation.mjs",
-    "freshness-k1-scoped-native-reference.mjs", "freshness-k1-scoped-witness-inputs.mjs", "bounded-scoped-selector-execution.mjs"];
+    "freshness-k1-scoped-native-reference.mjs", "freshness-k1-scoped-witness-inputs.mjs", "bounded-scoped-selector-execution.mjs",
+    "freshness-k1-full-prediction-connection.mjs"];
   const graphURLs = Object.fromEntries(names.map(name => [name, pathToFileURL(path.join(graph, name)).href]));
   const substitutions = [];
   for (const name of names) {

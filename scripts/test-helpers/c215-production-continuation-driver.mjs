@@ -65,8 +65,9 @@ export async function installC215RegistrationTestFault(file){
     console.error("C215_TEST_IPC_LOSS_AFTER_NATIVE_CLOSE");callback?.(null);return true;
   };
 }
-export async function runC215TestDriver(file){
+export async function runC215TestDriver(file,retainedDay=null){
   const f=await installC215TestData(file),c=f.context;
+  if(retainedDay)f.retainedWorkerDatabase=retainedDay.database;
   const day=await import(pathToFileURL(path.join(f.graph,"freshness-pilot-day-state.mjs")).href);
   const {civilDateOf, readAnchorRenewalConfiguration, RENEWAL_JOURNAL_DIRECTORY}=await import("../freshness-pilot-anchor-renewal.mjs");
   const {inspectPilotReadonlyLogicalState}=await import("../freshness-pilot-readonly-snapshot.mjs");
@@ -243,7 +244,9 @@ export async function runC215TestDriver(file){
     assert.throws(()=>day.assertPilotK1OriginalFullLaunch(fake));
   }
   if(f.fault==="SCOPED_OBSERVATION"){
-      const helper=await import("./c217-scoped-test-authority.mjs");f.c217=await helper.prepareC217SingleAuthorityTestData(c);
+      const helper=await import("./c217-scoped-test-authority.mjs");
+      if(retainedDay){f.c217=retainedDay.authority;f.c217=await helper.renewC217RetainedTestAuthority(f);}
+      else f.c217=await helper.prepareC217SingleAuthorityTestData(c);
   }
   const workflow=f.fault==="SCOPED_OBSERVATION"?day.runProductionK1ObservedScopedDayWorkflow:
     f.fault.startsWith("ASSOCIATION_")?day.runProductionK1AssociatedDayWorkflow:day.runProductionK1DayWorkflow;
@@ -397,6 +400,34 @@ export async function runC215TestDriver(file){
   if(f.currentFinite?.retainedNative){
     const {runRetainedFullFixture}=await import("./c290-retained-full-fixture.mjs");
     await runRetainedFullFixture(f,flags.retainedComparison);
+  }
+  if(c.currentFinite?.canonicalSecondDay&&!retainedDay){
+    const prior=f.c217Pipeline.snapshot(),database=f.c217Pipeline.databaseReference();
+    assert.equal(prior.reports.length,1);assert.equal(f.c217Pipeline.durableReopen().reports,1);
+    const archive=path.join(c.root,"C292-first-day-preserved");fs.mkdirSync(archive,{mode:0o700});
+    const fixed=["c215-private-result.json","c217-scoped-child.stderr.log","c291-full-child.stderr.log",
+      "c291-private-full-terminal.json","C289-canonical-network.jsonl","C289-scoped-transport.json","C289-child-TEST-substitutions.json"];
+    for(const name of fs.readdirSync(c.root))if(fixed.includes(name)||name.startsWith("c217-scoped-private-frame-")
+      ||name.startsWith("C289-scoped-TEST-substitutions.json"))fs.renameSync(path.join(c.root,name),path.join(archive,name));
+    fs.copyFileSync(f.bootstrap,path.join(archive,"first-day-bootstrap.mjs"),fs.constants.COPYFILE_EXCL);
+    const base=Number(JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR)).testClockOffsetMs??0);
+    const bootstrap=fs.readFileSync(f.bootstrap,"utf8"),token="installExplicitFixtureClock("+base+")";
+    assert.equal(bootstrap.split(token).length,2);fs.writeFileSync(f.bootstrap,bootstrap.replace(token,"installExplicitFixtureClock("+(base+86400000)+")"));
+    const transport=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
+    fs.copyFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,path.join(archive,"first-day-transport.json"),fs.constants.COPYFILE_EXCL);
+    fs.writeFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,JSON.stringify({...transport,testClockOffsetMs:base+86400000}));
+    const NativeDate=Date;globalThis.Date=class ExplicitRetainedDayDate extends NativeDate{
+      constructor(...args){super(...(args.length?args:[NativeDate.now()+86400000]));}static now(){return NativeDate.now()+86400000;}
+    };
+    const next=path.join(c.root,"C292-second-canonical-fixture.json");fs.writeFileSync(next,JSON.stringify(f),{flag:"wx",mode:0o600});
+    await runC215TestDriver(next,{database,authority:f.c217,priorReports:prior.reports});
+  }else if(retainedDay){
+    const reports=f.c217Pipeline.snapshot().reports;
+    assert.equal(reports.length,2);assert.deepEqual(reports.filter(row=>row.occurrence===retainedDay.priorReports[0].occurrence),retainedDay.priorReports);
+    assert.equal(f.c217.authorityEpoch,2);assert.equal(f.c217Pipeline.durableReopen().reports,2);
+    assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1375);
+    console.log("C292_TWO_CANONICAL_TEST_DAYS "+JSON.stringify({fiveStepsPerDay:true,retainedWorkerReports:2,renewedAuthorityEpoch:2,
+      copiedLedgerOpening:1367,copiedLedgerClosing:1375,newActualStarts:0,actualCycles:0,counted:false,freshProcessRecovery:false}));
   }
   console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({fault:f.fault,stoppedAt:result.stoppedAt,
     compared:result.dayOutcome?.observation?.comparison??null,ownerClosed:true,repeatedDispatches:0,childSpawns:flags.spawns,retentionAcks:flags.acks,actualTestCryptoCalls:flags.cryptoCalls,

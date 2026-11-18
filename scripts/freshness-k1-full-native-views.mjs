@@ -189,9 +189,12 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
     const modules = { control, recordControl: await load("record-control.mjs"), exporter: await load("watcher-transport-export.mjs"),
       html: await load("catalog-record-html-proof.mjs"), approvals: await load("official-host-approval-set.mjs"),
       host: await load("host-attestation.mjs"), reconciliation: await load("record-denominator-reconciliation.mjs") };
-    const registered = modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date(data.generatedAt) });
+    const retained=compared.profile==="RETAINED_FULL";
+    const registered=retained?(await import("./runtime-patches/pilot-anchor/renewal-input-plan.mjs")).readPilotRenewalCapturePlan({
+      ledger,recordControl:modules.recordControl,hashJson:control.hashJson,expectedAppCommit:compared.appSnapshotCommit,
+      now:new Date(data.generatedAt)}).registered:modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger,{now:new Date(data.generatedAt)});
     // This fixed first-FULL profile has no prior release proof bindings; native closure verifies the matching zero bridge count.
-    if (registered.manifest.rawEvidenceBreadth.numerator !== 0 || registered.plan.recordCount !== 341
+    if (registered.manifest.rawEvidenceBreadth.numerator !== (retained?2:0) || registered.plan.recordCount !== 341
       || data.guidance?.contractVersion !== PILOT_GUIDANCE_CONTRACT_VERSION
       || registered.manifest.automaticGuidanceControlContractHash !== data.guidance.controlContractHash
       || registered.manifest.automaticGuidanceEnforcementBundleHash !== data.guidance.enforcementBundleHash) fail();
@@ -340,7 +343,9 @@ export async function deriveOriginalFullRegistrationReference(options) {
     const result=await withModel(compared.sqlModel.expected,{...compared.nativeContext,assemblyClocks:data.clocks,registrationReference:true},root,async ledger=>{
       const schemaBefore=ledger.db.prepare("SELECT rowid,rootpage,type,name,tbl_name,sql FROM sqlite_schema ORDER BY rowid").all();
       const paths=ledger.db.prepare("SELECT rowid AS id,packet_path FROM verified_packets ORDER BY rowid").all();
-      if(paths.length!==8||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
+      const expectedPackets=compared.profile==="RETAINED_FULL"
+        ?compared.sqlModel.expected.tables.find(table=>table.name==="verified_packets").rows.length:8;
+      if(paths.length!==expectedPackets||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
       for(const row of paths) ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
       const {registerCatalogRecordRelease}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
       const eventsBefore=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all();
