@@ -143,7 +143,9 @@ export async function runCanonicalFiniteFixture(input) {
       executingTestSourceSha256: hash(Buffer.from(copied)), role: "EXPLICIT_TEST_AUTHENTICATION_AND_GRAPH_IMPORTS" });
   }
   fs.writeFileSync(bootstrap,
-    'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION||process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION){await import('
+    'import {installExplicitFixtureClock} from '+JSON.stringify(new URL("./c291-explicit-fixture-clock.mjs",import.meta.url).href)+';\n'
+      +'installExplicitFixtureClock('+Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0)+');\n'
+      +'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION||process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION){await import('
       + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
     { mode: 0o600, flag: "wx" });
   fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: null, bootstrap,
