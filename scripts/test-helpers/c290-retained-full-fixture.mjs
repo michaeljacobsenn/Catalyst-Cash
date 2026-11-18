@@ -29,7 +29,7 @@ export async function runRetainedFullFixture(f,comparison){
   const baselineFiles=inventory(a.stateRoot);
   const ticket=model.prepareOriginalRetainedFullBaseline({comparison,files:baselineFiles});
   const baseline=model.readOriginalRetainedFullBaseline(ticket);
-  assert.deepEqual((await inspectPilotReadonlyLogicalState(a.stateRoot)).logicalState,baseline.expectedSql);
+  assert.equal(JSON.stringify((await inspectPilotReadonlyLogicalState(a.stateRoot)).logicalState),JSON.stringify(baseline.expectedSql));
   const table=baseline.expectedSql.tables.find(t=>t.name==="sources");
   const sources=table.rows.map(([,cells])=>Object.fromEntries(table.columns.map((col,i)=>[col.name,
     cells[i][0]==="text"?Buffer.from(cells[i][1],"hex").toString("utf8"):null])));
