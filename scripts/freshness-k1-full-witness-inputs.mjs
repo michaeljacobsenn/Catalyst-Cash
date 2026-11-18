@@ -135,7 +135,7 @@ async function verifyFullObservedWitnesses(options,retained){
     || !same(start.arguments[0].sourceIds, sources.map(row => row.source_id))) refuse();
   if (httpsProvider) {
     const replay = inspectOriginalFullHttpsInputTrace({ inputTrace: input.provider.inputTrace, prefix: input.provider.prefix,
-      trace: frame.trace, attemptId, stateRoot: input.stateRoot, terminal: true, starts: null,
+      trace: frame.trace, attemptId, stateRoot: input.stateRoot, terminal: !retained, starts: null,
       bindings: sources.map(row => ({ sourceId: row.source_id, url: JSON.parse(row.registry_json).urls[0].url })) });
     httpsProfile = replay.transportProfile;
   }
