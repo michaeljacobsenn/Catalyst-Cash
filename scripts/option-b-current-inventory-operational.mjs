@@ -1,7 +1,7 @@
 // Reconstructed current341 basis only. No source acquisition, signing, selection or live authority.
 import fs from "node:fs";
 import os from "node:os";
-import { A6_C237_CAPACITY, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
+import { A6_C237_CAPACITY, a6C265RenewedFiniteCapacity, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { types } from "node:util";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import path from "node:path";
@@ -174,6 +174,8 @@ const ACCEPTED_C265_SOURCE_CLOSEOUT = Object.freeze({
   "adoptionSha256": "84cdef2c4d80ed786fa6047d4415fe2b803da302716f08599d8b9114d9245f58",
   "sourceRecordSha256": "886b4218b64b474421d0f99bb00706175ca4bf692140af60f895ea5d93f44ebc"
 });
+// Only an independently accepted exact live closeout can populate this pin.
+const ACCEPTED_C265_RENEWAL_CLOSEOUT = null;
 const ACCEPTED_CURRENT341_BASIS = Object.freeze({
   commit: "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
   manifestSha256: "bdd8e43dc98a114d6bbb0e7ebbef02ce17430a47c430c9158e5d314ba13c00fd",
@@ -223,9 +225,9 @@ function assertAdmissionProductCompatibility(tuple) {
   const implementation = Object.fromEntries(Object.entries(tuple.implementation.files).filter(([name]) => isProduct(name)));
   const pairs = {
     "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
-      "aa1e3d1a82e1e9fc96bf775337949ef860da6abe7f6252ee31517a9c721d91a8"],
+      "9a9833e44a503b86f1e5188f31f6db8bc435fc0f7f1b8cc355ba754e7cdc3f56"],
     "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
-      "9c1b0fa9f036917d9829ac82849ed863f60e576bcb4bece7c0fd7020d62de815"],
+      "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520"],
     "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
       "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
   };
@@ -283,9 +285,11 @@ async function currentSourceAccounting(ledgerPath, recordedBaseline, preparedAt)
   return { closeout, ledger, journal, journalPath, rows, starts: actual.starts, settled };
 }
 async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, preparedAt, continuation = null) {
-  const closeout = acceptedSourceCloseout(ACCEPTED_C265_SOURCE_CLOSEOUT);
-  const { proof } = closeout;
-  const { C265_COMPLETION_CAPACITY: capacity } = await import("./acquisition-cancellation-completion-policy.mjs");
+  const renewed = Boolean(ACCEPTED_C265_RENEWAL_CLOSEOUT);
+  const closeout = acceptedSourceCloseout(ACCEPTED_C265_RENEWAL_CLOSEOUT ?? ACCEPTED_C265_SOURCE_CLOSEOUT);
+  const { proof } = closeout, basis = proof.proof?.sourceBasis;
+  const { C265_COMPLETION_CAPACITY } = await import("./acquisition-cancellation-completion-policy.mjs");
+  const capacity = renewed ? a6C265RenewedFiniteCapacity(basis) : C265_COMPLETION_CAPACITY;
   const observedLedgerPath = continuation?.authority.ledgerPath ?? ledgerPath;
   const observedLedger = admissionBytes(observedLedgerPath);
   const journalPath = observedLedgerPath + ".prospective-integration-attempts.jsonl";
@@ -295,6 +299,10 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
   if (proof.state !== "STRICT_137_CURRENT_HEALTHY_LEDGER_BOUND_UNION_PASS"
     || proof.oneCommandConsumed !== true || proof.currentAdmissibleStarts !== 0 || proof.programmeUsed !== 0
     || proof.unresolvedClaims !== 0 || proof.sourceGlobalSTOP !== false
+    || (renewed && (!same(basis, { ...basis, recordSha256: closeout.pin.sourceRecordSha256,
+      ledgerSha256: proof.ledgerSHA256, ledgerBytes: proof.ledgerBytes, journalSha256: proof.journalSHA256,
+      journalBytes: proof.journalBytes, starts: proof.ledgerSTARTs, artifactSha256: proof.artifactSHA256 })
+      || Date.parse(basis.lastSettledAt) > Date.parse(proof.reconciledAtUTC)))
     || proof.operatingCeiling !== capacity.operatingCeiling || proof.overallCeiling !== capacity.globalCeiling
     || proof.reservation !== capacity.reservationStarts || proof.futurePilotReservation !== 56
     || !isCanonicalIso(proof.reconciledAtUTC) || Date.parse(proof.reconciledAtUTC) > Date.parse(preparedAt)
@@ -304,7 +312,7 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
     || (!continuation?.restoreOnly && fs.lstatSync(observedLedgerPath + ".lock", { throwIfNoEntry: false })))
     fail("ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED");
   const artifact = read("catalog/evidence/cancellation-link-observations.json");
-  const { verifySettledCancellationUnion } = await import("./prospective-cancellation-refresh.mjs");
+  const { verifySettledCancellationUnion, verifyC265ScopedRenewalUnion } = await import("./prospective-cancellation-refresh.mjs");
   let verified;
   if (continuation) {
     const allocation = continuation.authority.allocation;
@@ -315,7 +323,9 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
     const binding = { windows, window: windows.at(-1) };
     const accounting = inspectC265FinitePilotAccounting(windows, observedLedger, journalPath);
     assertC265FiniteAllocationPrefix(allocation, binding, observedLedger);
-    if (allocation.acquisitionWindow.schemaVersion !== 15 || Date.parse(accounting.lastEventAt) > Date.now()
+    if (allocation.acquisitionWindow.schemaVersion !== 15
+      || (renewed ? !same(allocation.acquisitionWindow.sourceBasis, basis) : allocation.acquisitionWindow.sourceBasis !== undefined)
+      || Date.parse(accounting.lastEventAt) > Date.now()
       || (!continuation.restoreOnly && (accounting.pending || accounting.stopped || accounting.unsettledClaims)))
       fail("ADMISSION_FINITE_ACCOUNTING_REQUIRES_RECONCILIATION");
     if (continuation.authority.mode === "SUPERVISED") {
@@ -327,8 +337,11 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
     // The independently signed allocation governs subsequent pilot accounting.
     verified = proof.proof;
   } else {
-    verified = verifySettledCancellationUnion({ records: closeout.records, ledgerBytes: ledger, journalPath,
-      catalogBytes: read("public/data/catalog.json"), contractBytes: read("catalog/surface-contract.json"), artifactBytes: artifact });
+    const inputs = { records: closeout.records, ledgerBytes: ledger, journalPath,
+      catalogBytes: read("public/data/catalog.json"), contractBytes: read("catalog/surface-contract.json") };
+    verified = renewed ? verifyC265ScopedRenewalUnion({ ...inputs, replacementBytes: artifact,
+      previousArtifactBytes: admissionBytes(closeout.pin.priorPublicObservationFile) })
+      : verifySettledCancellationUnion({ ...inputs, artifactBytes: artifact });
   }
   if (!same(verified, proof.proof) || verified.recordSha256 !== closeout.pin.sourceRecordSha256
     || verified.artifactSha256 !== proof.artifactSHA256 || verified.baselineStarts !== proof.ledgerSTARTs
@@ -339,7 +352,7 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
   return { closeout, ledger, journal, journalPath, observedLedgerPath, observedLedger, observedJournal, starts: verified.baselineStarts, capacity,
     settled: { recordSha256: verified.recordSha256, closure: proof.state,
       sourceStarts: verified.sourceStarts, settledTargets: verified.targetCount },
-    observationBinding: { file: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"), sha256: verified.artifactSha256 } };
+    renewed, observationBinding: { file: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"), sha256: verified.artifactSha256 } };
 }
 
 async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, runtimeRoot, preparedAt },
@@ -413,7 +426,8 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
     accounting: { ...body.accounting, baselineStarts: starts, baselineLedgerHash: sha256Bytes(prefix), baselineLedgerBytes: prefix.length,
       fullCurrentUsage: { ...body.accounting.fullCurrentUsage, domain: "ACTUAL_LEDGER_PREFIX_AT_PREPARATION_NO_GRANT_RESOLUTION",
         starts, bytes: prefix.length, sha256: sha256Bytes(prefix) }, operatingCeiling: capacity.operatingCeiling,
-      operatingCeilingStatus: source.capacity ? "INACTIVE_1514_POLICY_NOT_ACTIVE_PILOT_PERMISSION"
+      operatingCeilingStatus: source.renewed ? "INACTIVE_RENEWED_SOURCE_POLICY_NOT_ACTIVE_PILOT_PERMISSION"
+        : source.capacity ? "INACTIVE_1514_POLICY_NOT_ACTIVE_PILOT_PERMISSION"
         : "INACTIVE_1278_POLICY_NOT_ACTIVE_PILOT_PERMISSION",
       inactiveFiniteProgrammeEnvelope: { schemaVersion: 1, state: "INACTIVE_NO_APPROVAL_OR_WINDOW_DATES",
         windows: 8, maximumStarts: 56, maximumGeneralStarts: 36, maximumScopedStarts: 20,

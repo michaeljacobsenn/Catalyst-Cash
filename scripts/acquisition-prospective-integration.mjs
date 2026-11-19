@@ -266,13 +266,15 @@ function journalState(file, binding, rows) {
   const finite = windows.find(window => window.schemaVersion === 15);
   const renewal = windows.find(isC265ScopedRenewal);
   if (renewal) {
-    const source = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
-    if (!prefix || prefix.length !== source.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== source.journalSha256
-      || bytes.subarray(source.journalBytes).toString("utf8").trimEnd().split("\n").filter(Boolean)
-        .some(line => JSON.parse(line).windowId !== renewal.windowId)) refuse("scoped renewal changed immutable source journal or appended a foreign event");
+    const original = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, original.journalBytes);
+    const renewedEnd = finite?.sourceBasis?.journalBytes ?? bytes?.length;
+    if (!prefix || prefix.length !== original.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== original.journalSha256
+      || bytes.subarray(original.journalBytes, renewedEnd).toString("utf8").trimEnd().split("\n").filter(Boolean)
+        .some(line => JSON.parse(line).windowId !== renewal.windowId))
+      refuse("scoped renewal changed immutable source journal or appended a foreign event");
   }
   if (finite) {
-    const source = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
+    const source = finite.sourceBasis ?? A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
     if (!prefix || prefix.length !== source.journalBytes || prefix.at(-1) !== 10
       || digest(prefix) !== source.journalSha256) refuse("C265 immutable source journal prefix changed");
     const sourceEvents = prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse);
@@ -676,6 +678,13 @@ function journalState(file, binding, rows) {
       || sourceResults.settled.some(item => !healthAccepted(item.status))
       || sourceResults.retained.length + 1 + sourceResults.settled.length !== 137)
       refuse("C265 source union must remain complete and settled before finite programme");
+    if (renewal) {
+      const claims = claimsFor(state, renewal);
+      if (isStopped(renewal) || claims.length !== renewal.renewalPlan.targets.length
+        || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))
+        || Math.max(...claims.map(claim => Date.parse(claim.settlement.at))) !== Date.parse(finite.sourceBasis.lastSettledAt))
+        refuse("scoped renewal union must remain complete and settled before finite programme");
+    }
   }
   state.stopped = isStopped(binding.window);
   return state;
@@ -1277,16 +1286,18 @@ export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journal
 /** Read-only reconciliation after any finite START; immutable source and authenticated event chains remain distinct. */
 export function inspectC265FinitePilotAccounting(records, ledgerBytes, journalPath) {
   const windows = validateProspectiveWindowRecords(records);
-  if (windows.length !== 19 || windows.at(-1).schemaVersion !== 15) refuse("exact C265 finite history required");
+  const first = windows.find(candidate => candidate.schemaVersion === 15);
+  if (!first || windows.at(-1).schemaVersion !== 15) refuse("exact C265 finite history required");
+  const source = first.sourceBasis ?? A6_C265_FINITE_SOURCE;
   const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
   const selectedId = rows.at(-1).acquisition?.windowId;
-  const window = windows.find(candidate => candidate.schemaVersion === 15 && candidate.windowId === selectedId) || windows[11];
+  const window = windows.find(candidate => candidate.schemaVersion === 15 && candidate.windowId === selectedId) || first;
   const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
   const before = privateFile(journalPath);
   const state = journalState(journalPath, { window, windows }, rows);
   if (!privateFile(journalPath).equals(before)) refuse("finite journal changed during inspection");
-  return Object.freeze({ type: "c265-finite-pilot-accounting", sourceRecordSha256: A6_C265_FINITE_SOURCE.recordSha256,
-    sourceStarts: 1367, sourceRequests: 483, programmeStarts: rows.length - 1367,
+  return Object.freeze({ type: "c265-finite-pilot-accounting", sourceRecordSha256: source.recordSha256,
+    sourceStarts: source.starts, sourceRequests: source.journalRequests, programmeStarts: rows.length - source.starts,
     scopedStarts: history.cumulativeScopedStarts, scopedGroups: history.cumulativeScopedGroups,
     ledgerSha256: digest(ledgerBytes), journalSha256: digest(before), lastEventAt: new Date(state.lastAt).toISOString(),
     pending: Boolean(state.pending), stopped: state.stopped,

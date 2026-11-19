@@ -338,7 +338,7 @@ export function validateA6FinitePilotWindow(value) {
 }
 export function a6WindowCapacity(input) {
   const window = validateA6AcquisitionWindow(input);
-  return window.schemaVersion === 15 ? A6_C265_FINITE_CAPACITY
+  return window.schemaVersion === 15 ? (window.sourceBasis ? a6C265RenewedFiniteCapacity(window.sourceBasis) : A6_C265_FINITE_CAPACITY)
     : [8, 9].includes(window.schemaVersion) ? A6_C249_CAPACITY
     : [5, 6].includes(window.schemaVersion) ? A6_C237_CAPACITY : A6_FRESHNESS_CAPACITY;
 }
@@ -408,23 +408,59 @@ export const A6_C265_FINITE_CAPACITY = Object.freeze({ ...A6_C237_CAPACITY,
   baselineLines: 1367, baselineStarts: 1367, globalCeiling: 1514, operatingCeiling: 1431 });
 export const A6_C265_FINITE_CAPACITY_SHA256 = hashCatalogValueSync(A6_C265_FINITE_CAPACITY);
 export const A6_C265_FINITE_PILOT_DECISION = "AUTHORIZE_EXACT_FINITE_TWO_CARD_PROGRAMME_AFTER_C265_1367";
+export const A6_C265_RENEWED_FINITE_PILOT_DECISION = "AUTHORIZE_EXACT_FINITE_TWO_CARD_PROGRAMME_AFTER_C265_SCOPED_RENEWAL";
+
+export function a6C265ScopedRenewalCapacity(maximumStarts) {
+  if (!Number.isSafeInteger(maximumStarts) || maximumStarts < 1 || maximumStarts > 238) fail("c265_scoped_maximum_invalid");
+  const policy = A6_C265_FINITE_CAPACITY, pilot = A6_FINITE_PILOT_DESIGN;
+  const opening = A6_C265_FINITE_SOURCE.starts + maximumStarts;
+  return Object.freeze({
+    integrationMaximum: maximumStarts, integrationMaximumFinalStarts: opening,
+    operatingCeiling: Math.max(policy.operatingCeiling, opening + pilot.maximumNewStarts),
+    globalCeiling: Math.max(policy.globalCeiling, opening + pilot.generalMaximum + policy.reservationStarts,
+      opening + pilot.maximumNewStarts + policy.reserveStarts),
+    reservationStarts: policy.reservationStarts, reserveStarts: policy.reserveStarts,
+  });
+}
+
+export function a6C265RenewedFiniteCapacity(basis) {
+  dataObject(basis, ["recordSha256", "artifactSha256", "ledgerSha256", "ledgerBytes", "journalSha256",
+    "journalBytes", "starts", "journalRequests", "maximumSourceStarts", "lastSettledAt", "requiredThrough"]);
+  const prior = A6_C265_FINITE_SOURCE, selected = a6C265ScopedRenewalCapacity(basis.maximumSourceStarts);
+  if (!["recordSha256", "artifactSha256", "ledgerSha256", "journalSha256"].every(key => validHash(basis[key]) && basis[key] !== prior[key])
+    || !Number.isSafeInteger(basis.starts) || basis.starts <= prior.starts || basis.starts > selected.integrationMaximumFinalStarts
+    || !Number.isSafeInteger(basis.ledgerBytes) || basis.ledgerBytes <= prior.ledgerBytes || basis.ledgerBytes > 2 * 1024 * 1024
+    || !Number.isSafeInteger(basis.journalBytes) || basis.journalBytes <= prior.journalBytes || basis.journalBytes > 2 * 1024 * 1024
+    || basis.journalRequests !== prior.journalRequests + basis.starts - prior.starts
+    || instant(basis.lastSettledAt) > instant(basis.requiredThrough)) fail("c265_renewed_finite_source_basis_invalid");
+  return Object.freeze({ ...A6_C265_FINITE_CAPACITY, schemaVersion: 9,
+    type: "a6-inactive-post-c265-scoped-renewal-finite-pilot-capacity-policy",
+    baselineLines: basis.starts, baselineStarts: basis.starts, baselineSha256: basis.ledgerSha256,
+    operatingCeiling: selected.operatingCeiling, globalCeiling: selected.globalCeiling });
+}
+
 /** Exact successor metadata only. Populated production adoption and original signed intake remain separate. */
 export function validateA6C265FinitePilotWindow(value) {
-  dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256", "sourceRecordSha256", "capacityPolicySha256"]);
-  const source = A6_C265_FINITE_SOURCE;
-  if (value.schemaVersion !== 15 || value.approvalDecision !== A6_C265_FINITE_PILOT_DECISION
-    || value.capacityPolicySha256 !== A6_C265_FINITE_CAPACITY_SHA256 || value.sourceRecordSha256 !== source.recordSha256
+  const renewed = value?.approvalDecision === A6_C265_RENEWED_FINITE_PILOT_DECISION;
+  dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256", "sourceRecordSha256", "capacityPolicySha256",
+    ...(renewed ? ["sourceBasis"] : [])]);
+  const source = renewed ? value.sourceBasis : A6_C265_FINITE_SOURCE;
+  const capacity = renewed ? a6C265RenewedFiniteCapacity(source) : A6_C265_FINITE_CAPACITY;
+  if (value.schemaVersion !== 15 || (!renewed && value.approvalDecision !== A6_C265_FINITE_PILOT_DECISION)
+    || value.capacityPolicySha256 !== hashCatalogValueSync(capacity) || value.sourceRecordSha256 !== source.recordSha256
     || value.baselineLines !== source.starts || value.baselineStarts !== source.starts || value.baselineSha256 !== source.ledgerSha256
     || value.programme?.baselineLines !== source.starts || value.programme?.baselineStarts !== source.starts
-    || value.programme?.baselineSha256 !== source.ledgerSha256 || value.operatingCeilingBefore !== 1431
-    || value.operatingCeiling !== 1423 || value.globalCeiling !== 1514)
+    || value.programme?.baselineSha256 !== source.ledgerSha256 || value.operatingCeilingBefore !== capacity.operatingCeiling
+    || value.operatingCeiling !== source.starts + A6_FINITE_PILOT_DESIGN.maximumNewStarts || value.globalCeiling !== capacity.globalCeiling
+    || (renewed && (instant(value.approvedAt) <= instant(source.lastSettledAt) || instant(value.approvedAt) > instant(source.requiredThrough))))
     fail("c265_finite_pilot_binding_invalid");
-  const { sourceRecordSha256: _source, capacityPolicySha256: _capacity, ...legacy } = value;
+  const { sourceRecordSha256: _source, capacityPolicySha256: _capacity, sourceBasis: _basis, ...legacy } = value;
   const validated = validateLegacyA6FinitePilotWindow({ ...legacy, schemaVersion: 2,
     approvalDecision: A6_FINITE_PILOT_DECISION, baselineLines: 884, baselineStarts: 884,
     baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256, operatingCeilingBefore: 913,
     operatingCeiling: 1133, globalCeiling: 1250,
     programme: { ...value.programme, baselineLines: 1077, baselineStarts: 1077 } });
   return Object.freeze({ ...value, phaseMaxima: validated.phaseMaxima,
+    ...(renewed ? { sourceBasis: Object.freeze({ ...source }) } : {}),
     programme: Object.freeze({ ...value.programme, windows: validated.programme.windows }) });
 }

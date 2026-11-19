@@ -59,14 +59,15 @@ export function validateA6PilotAllocation(allocation, binding) {
     || !count(allocation.ledgerPrefixRecords) || !count(allocation.ledgerPrefixStarts) || !count(allocation.globalConsumedStarts)
     || !count(allocation.pilotConsumedStarts) || !count(allocation.futurePilotStarts)
     || !count(allocation.choiceARemainingStarts) || !count(allocation.reserveStarts)
-    || allocation.globalCeiling !== (capacityWindow ? allocation.acquisitionWindow.schemaVersion === 15 ? 1514 : allocation.acquisitionWindow.schemaVersion === 9 ? 1500 : 1278 : successor ? 1250 : 600) || !Array.isArray(allocation.groupConsumedStarts)
+    || (!capacityWindow && allocation.globalCeiling !== (successor ? 1250 : 600)) || !Array.isArray(allocation.groupConsumedStarts)
     || !Array.isArray(allocation.futureGroupStarts) || !SCOPE_GROUP_COUNTS.has(allocation.groupConsumedStarts.length)
     || allocation.futureGroupStarts.length !== allocation.groupConsumedStarts.length || allocation.groupConsumedStarts.some((value) => !count(value))
     || allocation.futureGroupStarts.some((value) => !count(value))) fail("invalid");
   if (successor) {
     const capacity = capacityWindow ? validateA6WindowCapacity(allocation.capacity, allocation.acquisitionWindow)
       : validateA6FreshnessCapacity(allocation.capacity);
-    if (allocation.ledgerPath !== capacity.ledgerPath || allocation.globalConsumedStarts < capacity.baselineStarts
+    if ((capacityWindow && allocation.globalCeiling !== capacity.globalCeiling)
+      || allocation.ledgerPath !== capacity.ledgerPath || allocation.globalConsumedStarts < capacity.baselineStarts
       || allocation.ledgerPrefixRecords < capacity.baselineLines || allocation.reserveStarts !== capacity.reserveStarts
       || allocation.futurePilotStarts > capacity.futurePilotMaxStarts || allocation.groupConsumedStarts.length !== 2
       || allocation.futureGroupStarts.some(value => value > capacity.futureGroupMaxStarts)

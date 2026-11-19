@@ -28,11 +28,11 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-freshness-reservation.mjs": "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52",
   "scripts/acquisition-grant-ledger.mjs": "07930dff147e87ba3f3025c2341890f0c8f7f7f08db0a0415a58a3ac09927483",
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
-  "scripts/acquisition-c265-renewal-policy.mjs": "a0fd819a366a8f1bd4fce3d4355bb7cb531d93210db8d140fc94c64c2ca610fe",
+  "scripts/acquisition-c265-renewal-policy.mjs": "210e58be668ea47e5a7e87afed0414fdf961c84dd39b4ee4cb773ca6d3563e15",
   "scripts/cancellation-source-renewal.mjs": "f625debb79a1391b0837d2aa1402f7a80a40f4e1be58d57769fd33a2166c9cff",
-  "scripts/acquisition-prospective-integration.mjs": "b8f510f6aa7c999801942aef31aae5b58cac589a1601caec4a56712268a1af6f",
-  "scripts/acquisition-prospective-transport-policy.mjs": "747f6e9558d0ed97826547b3e585e09999e643b6b30257cb9b73eaed0ce8041d",
-  "scripts/acquisition-prospective-window.mjs": "0da0a1873b61ae043a5a1ff61bb7383e70bf7d737b9cb5f64aedfe75bb70a628",
+  "scripts/acquisition-prospective-integration.mjs": "cd341a832796068571273387c5246dabb3924e626bfafda396df98428378bbaa",
+  "scripts/acquisition-prospective-transport-policy.mjs": "8619b15c3dd7b64dc640a9a5af510ac6c560ae250d14fd9516c5fe0e9e28a10a",
+  "scripts/acquisition-prospective-window.mjs": "650100c17a1f79029aad2d0985c79ddc30b9fe6cfaf6fd74b5d1ccec1acff569",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
   "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
@@ -51,13 +51,13 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.mjs": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
   "scripts/runtime-patches/source-visible-html.patch": "07ef86e404da49f129d74d9cd47ca95a8b7468c581321b6d7b1d41352dcc073a",
   "scripts/runtime-patches/source-visible-html.pins.json": "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8",
-  "shared/a6FreshnessCapacity.js": "aa1e3d1a82e1e9fc96bf775337949ef860da6abe7f6252ee31517a9c721d91a8",
-  "shared/a6PilotAllocation.js": "9c1b0fa9f036917d9829ac82849ed863f60e576bcb4bece7c0fd7020d62de815",
+  "shared/a6FreshnessCapacity.js": "9a9833e44a503b86f1e5188f31f6db8bc435fc0f7f1b8cc355ba754e7cdc3f56",
+  "shared/a6PilotAllocation.js": "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "28c71de1a5bd824ff9f0e255f10b9d305ac7bfa7851bb9da968e7185b08b9e86";
+const SELF_SHA256 = "e3811c70c563dfa31217a4d77ac3c0056d4abc34e8bcd7056149fef74fab2645";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

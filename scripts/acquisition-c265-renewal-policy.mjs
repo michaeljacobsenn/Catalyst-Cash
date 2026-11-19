@@ -3,7 +3,7 @@
 // authorize issuance.
 import { types } from "node:util";
 import { A6_C265_FINITE_SOURCE, A6_C265_FINITE_CAPACITY, A6_C249_CAPACITY_SHA256,
-  A6_C249_SOURCE_DECISION, A6_FINITE_PILOT_DESIGN, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6RefreshSourceWindow }
+  A6_C249_SOURCE_DECISION, A6_FINITE_PILOT_DESIGN, a6C265ScopedRenewalCapacity, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6RefreshSourceWindow }
   from "../shared/a6FreshnessCapacity.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 
@@ -30,18 +30,7 @@ function exact(value, keys) {
     })) refuse();
 }
 
-export function c265ScopedRenewalCapacity(maximumStarts) {
-  if (!Number.isSafeInteger(maximumStarts) || maximumStarts < 1 || maximumStarts > 238) refuse();
-  const opening = source.starts + maximumStarts;
-  return {
-    integrationMaximum: maximumStarts, integrationMaximumFinalStarts: opening,
-    operatingCeiling: Math.max(capacity.operatingCeiling, opening + pilot.maximumNewStarts),
-    globalCeiling: Math.max(capacity.globalCeiling, opening + pilot.generalMaximum + capacity.reservationStarts,
-      opening + pilot.maximumNewStarts + capacity.reserveStarts),
-    reservationStarts: capacity.reservationStarts, reserveStarts: capacity.reserveStarts,
-  };
-}
-
+export { a6C265ScopedRenewalCapacity as c265ScopedRenewalCapacity };
 export function c265ScopedRenewalTransport(window) {
   return {
     schemaVersion: 1, type: "c265-exact-scoped-renewal-transport",
@@ -102,7 +91,7 @@ export function validateC265ScopedRenewalWindow(input) {
     return sum + row.maximumStarts;
   }, 0);
   if (retained.some(row => date(row.expiresAt) <= horizon)) refuse();
-  const fresh = c265ScopedRenewalCapacity(starts);
+  const fresh = a6C265ScopedRenewalCapacity(starts);
   const phaseMaxima = { integration: starts, registrationOnePay: 0, registrationPayPal: 0,
     anchor: 0, scoped: 0, scopedGroups: [0, 0] };
   if (input.approvalDecision !== C265_SCOPED_RENEWAL_DECISION || input.baselineStarts !== source.starts

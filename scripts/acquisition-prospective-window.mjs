@@ -91,10 +91,16 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
       || rows.slice(window.baselineLines, programme.baselineLines).some(row => instant(row.at) >= instant(window.approvedAt)))
       fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "programme baseline must match complete retained prior history");
   }
-  if (window.schemaVersion === 15 && (snapshot.length < A6_C265_FINITE_SOURCE.ledgerBytes
-    || snapshot[A6_C265_FINITE_SOURCE.ledgerBytes - 1] !== 10
-    || digest(snapshot.subarray(0, A6_C265_FINITE_SOURCE.ledgerBytes)) !== A6_C265_FINITE_SOURCE.ledgerSha256))
-    fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "C265 exact immutable ledger prefix changed");
+  if (window.schemaVersion === 15) {
+    const source = window.sourceBasis ?? A6_C265_FINITE_SOURCE;
+    const sourceEnd = source.ledgerBytes;
+    if (snapshot.length < sourceEnd || snapshot[sourceEnd - 1] !== 10
+      || digest(snapshot.subarray(0, sourceEnd)) !== source.ledgerSha256
+      || (window.sourceBasis && (sourceEnd !== prefix.length
+        || rows.slice(A6_C265_FINITE_SOURCE.starts, source.starts)
+          .some(row => row.acquisition?.recordSha256 !== source.recordSha256))))
+      fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "C265 exact immutable ledger prefix changed");
+  }
   const reservation = windowReservation(snapshot, rows, window);
   const latestAt = Math.max(...rows.map(row => instant(row.at)));
   return Object.freeze({ window, reservation, latestAt, recordSha256: digest(canonicalJson(window)) });
@@ -110,7 +116,8 @@ export function validateProspectiveWindowRecords(records) {
   if (!Array.isArray(records)) invalid("record list required");
   const windows = records.map(validateRecordedWindow);
   const renewal = windows.find(isC265ScopedRenewal);
-  if (renewal) {
+  const successorProgramme = windows.filter(window => window.schemaVersion === 15);
+  if (renewal && !successorProgramme.length) {
     if (windows.length !== 12 || windows[11] !== renewal) invalid("one exact scoped renewal after C265 required");
     const historical = validateProspectiveWindowRecords(windows.slice(0, 11));
     const prior = historical[10];
@@ -120,17 +127,22 @@ export function validateProspectiveWindowRecords(records) {
       || historical.some(window => window.windowId === renewal.windowId)) invalid("scoped renewal predecessor changed");
     return Object.freeze(windows);
   }
-  const successorProgramme = windows.filter(window => window.schemaVersion === 15);
   if (successorProgramme.length) {
-    if (windows.length !== 19 || successorProgramme.length !== 8
-      || windows.slice(0, 11).some(window => window.schemaVersion === 15))
-      invalid("exact eleven-source-record prefix and complete eight-window C265 programme required");
-    const historical = validateProspectiveWindowRecords(windows.slice(0, 11)), source = historical[10];
-    const first = successorProgramme[0], expected = a6FinitePilotProgrammeWindows(first);
-    if (source.schemaVersion !== C265_COMPLETION_SCHEMA || digest(canonicalJson(source)) !== A6_C265_FINITE_SOURCE.recordSha256
-      || instant(first.approvedAt) < instant(source.expiresAt)
-      || canonicalJson(windows.slice(11)) !== canonicalJson(expected)
-      || new Set(windows.map(window => window.windowId)).size !== 19)
+    const prefixLength = renewal ? 12 : 11;
+    if (windows.length !== prefixLength + 8 || successorProgramme.length !== 8
+      || windows.slice(0, prefixLength).some(window => window.schemaVersion === 15))
+      invalid("exact source prefix and complete eight-window C265 programme required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, prefixLength)), source = historical.at(-1);
+    const first = successorProgramme[0], expected = a6FinitePilotProgrammeWindows(first), basis = first.sourceBasis;
+    const sourceIdentity = digest(canonicalJson(source));
+    const sourceMatches = renewal ? Boolean(basis && isC265ScopedRenewal(source)
+      && basis.recordSha256 === sourceIdentity && basis.requiredThrough === source.renewalPlan.requiredThrough
+      && basis.maximumSourceStarts === source.phaseMaxima.integration
+      && instant(basis.lastSettledAt) >= instant(source.effectiveFrom) && instant(basis.lastSettledAt) < instant(source.expiresAt))
+      : !basis && source.schemaVersion === C265_COMPLETION_SCHEMA && sourceIdentity === A6_C265_FINITE_SOURCE.recordSha256;
+    if (!sourceMatches || instant(first.approvedAt) < instant(source.expiresAt)
+      || canonicalJson(windows.slice(prefixLength)) !== canonicalJson(expected)
+      || new Set(windows.map(window => window.windowId)).size !== windows.length)
       invalid("C265 finite source identity, expired source interval or exact programme chain changed");
     return Object.freeze(windows);
   }
@@ -366,7 +378,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
   }
   for (const state of states.values()) if (state.window.schemaVersion === 1
     && (state.starts > 249 || state.starts - state.phaseStarts.scoped > 245)) invalid("legacy aggregate ceiling");
-  if (finite?.schemaVersion === 15 && later.slice(A6_C265_FINITE_SOURCE.starts - 884)
+  if (finite?.schemaVersion === 15 && later.slice(finite.baselineStarts - A6_PROSPECTIVE_WINDOW_DESIGN.baselineStarts)
     .some(row => states.get(row.acquisition.windowId)?.window.schemaVersion !== 15))
     invalid("C265 source prefix may only gain finite programme STARTs");
   const selected = states.get(window.windowId);

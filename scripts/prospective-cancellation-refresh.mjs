@@ -12,6 +12,7 @@ import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospect
 import { inspectSettledCancellationCompletion, inspectC265ScopedRenewalSettlement } from "./acquisition-prospective-integration.mjs";
 import { assertCancellationSourceRenewalMatches, inspectCancellationRenewalArtifact } from "./cancellation-source-renewal.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { A6_C265_FINITE_SOURCE, a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
 import { c265ScopedRenewalTransport, isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { cancellationLinksHash, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl,
@@ -129,8 +130,16 @@ function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, pre
     if (observation?.observedAt !== row.settledAt) refuse("scoped renewal observation clock differs from settlement");
     verifyCompletionObservation(observation, row, observedNow);
   }
-  return Object.freeze({ type: "c265-scoped-renewal-union-closeout", planSha256: plan.planSha256,
-    artifactSha256: scoped.replacementSha256, retainedCount: scoped.retainedCount, refreshedCount: scoped.refreshedCount,
+  const sourceBasis = Object.freeze({ recordSha256: settled.recordSha256, artifactSha256: scoped.replacementSha256,
+    ledgerSha256: settled.ledgerSha256, ledgerBytes: settled.ledgerByteLength, journalSha256: settled.journalSha256,
+    journalBytes: settled.journalByteLength, starts: settled.baselineStarts,
+    journalRequests: A6_C265_FINITE_SOURCE.journalRequests + settled.sourceStarts,
+    maximumSourceStarts: plan.accounting.maximumStarts, lastSettledAt: artifact.generatedAt,
+    requiredThrough: plan.requiredThrough });
+  a6C265RenewedFiniteCapacity(sourceBasis);
+  return Object.freeze({ type: "c265-scoped-renewal-union-closeout", planSha256: plan.planSha256, sourceBasis,
+    artifactSha256: scoped.replacementSha256, targetCount: scoped.retainedCount + scoped.refreshedCount,
+    retainedCount: scoped.retainedCount, refreshedCount: scoped.refreshedCount,
     recordSha256: settled.recordSha256, ledgerSha256: settled.ledgerSha256, journalSha256: settled.journalSha256,
     ledgerByteLength: settled.ledgerByteLength, journalByteLength: settled.journalByteLength,
     baselineStarts: settled.baselineStarts, sourceStarts: settled.sourceStarts,

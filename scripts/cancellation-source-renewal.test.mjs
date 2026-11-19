@@ -8,11 +8,14 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import path from "node:path";
 import { onTestFinished, test, vi } from "vitest";
-import { createProspectiveIntegrationCaptureUnder } from "./acquisition-grant-ledger.mjs";
+import { createProspectiveIntegrationCaptureUnder, createProspectiveRegistrationCaptureUnder } from "./acquisition-grant-ledger.mjs";
 import { recoverC265ScopedRenewalUnion, refreshTestCancellationObservations, verifyC265ScopedRenewalUnion } from "./prospective-cancellation-refresh.mjs";
-import { inspectC265ScopedRenewalSettlement } from "./acquisition-prospective-integration.mjs";
-import { validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
-import { A6_C265_FINITE_SOURCE, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256 } from "../shared/a6FreshnessCapacity.js";
+import { inspectC265FinitePilotAccounting, inspectC265ScopedRenewalSettlement } from "./acquisition-prospective-integration.mjs";
+import { prospectiveWindowResolverUnder, validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
+import { A6_C265_FINITE_SOURCE, A6_C265_RENEWED_FINITE_PILOT_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+  a6C265RenewedFiniteCapacity, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
+import { C267_FINITE_TRANSPORT_POLICY, prospectiveWindowPolicySha256 } from "./acquisition-prospective-transport-policy.mjs";
+import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 import { C265_SCOPED_RENEWAL_SCHEMA, C265_SCOPED_RENEWAL_DECISION,
   c265ScopedRenewalCapacity, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
@@ -149,6 +152,18 @@ function scopedFixture(evidence) {
   return { records: [...prior, next], requiredThrough };
 }
 
+function closedRenewalProgramme(basis, startAt) {
+  const capacity = a6C265RenewedFiniteCapacity(basis);
+  const baseline = { baselineStarts: basis.starts, baselineLines: basis.starts, baselineSha256: basis.ledgerSha256 };
+  const starts = Array.from({ length: 8 }, (_, index) => new Date(Date.parse(startAt) + index * 86_400_000).toISOString());
+  const first = { ...finitePilotWindowsForTest({ ...baseline, starts })[0], ...baseline, schemaVersion: 15,
+    approvalDecision: A6_C265_RENEWED_FINITE_PILOT_DECISION, sourceBasis: basis,
+    sourceRecordSha256: basis.recordSha256, capacityPolicySha256: hashCatalogValueSync(capacity),
+    operatingCeilingBefore: capacity.operatingCeiling, operatingCeiling: basis.starts + 56, globalCeiling: capacity.globalCeiling };
+  first.transportPolicySha256 = prospectiveWindowPolicySha256(first);
+  return a6FinitePilotProgrammeWindows(first);
+}
+
 test.skipIf(!privateProofRoot).each([200, 429])("scoped writer uses the real meter and handles HTTP %i", async status => {
   const e = mountedEvidence(), { records, requiredThrough } = scopedFixture(e);
   const window = records.at(-1);
@@ -178,23 +193,31 @@ test.skipIf(!privateProofRoot).each([200, 429])("scoped writer uses the real met
     assert.deepEqual(fs.readFileSync(e.ledger + ".prospective-integration-attempts.jsonl"), e.journalBytes);
     fs.rmSync(root, { recursive: true, force: true });
   });
-  let observedAt = Date.parse("2026-11-19T03:50:59.000Z"), dnsCalls = 0;
+  let observedAt = Date.parse("2026-11-19T03:50:59.000Z"), dnsCalls = 0, registration = false;
+  const registrationTarget = C267_FINITE_TRANSPORT_POLICY.targets.find(row => row.phase === "registrationPayPal");
   vi.spyOn(dns.promises, "lookup").mockImplementation(async host => {
     dnsCalls++;
-    assert.equal(host, "account.adobe.com");
-    assert.equal(fs.readFileSync(ledger, "utf8").trimEnd().split("\n").length, 1368);
-    assert.deepEqual(fs.readFileSync(observationPath), e.artifactBytes);
+    assert.equal(host, registration ? new URL(registrationTarget.initialUrl).hostname : "account.adobe.com");
+    assert.equal(fs.readFileSync(ledger, "utf8").trimEnd().split("\n").length, registration ? 1369 : 1368);
+    if (!registration) assert.deepEqual(fs.readFileSync(observationPath), e.artifactBytes);
     return [{ address: "8.8.8.8", family: 4 }];
   });
-  vi.spyOn(https, "request").mockImplementation((_url, options, callback) => {
-    assert.equal(options.method, "HEAD");
+  vi.spyOn(https, "request").mockImplementation((input, options, callback) => {
+    if (registration) [options, callback] = [input, options];
+    assert.equal(options.method, registration ? "GET" : "HEAD");
     const request = new EventEmitter();
     request.destroy = error => queueMicrotask(() => request.emit("error", error));
     request.end = () => queueMicrotask(() => {
       const response = new PassThrough();
-      response.statusCode = status; response.headers = {}; response.setTimeout = () => {};
+      response.statusCode = status;
+      response.headers = registration ? { "content-type": "text/html" } : {};
+      response.setTimeout = () => {};
       callback(response);
-      queueMicrotask(() => response.end());
+      const retained = "./test-fixtures/retained-evidence/paypal-cashback-diagnostic-v2-round-1-5.json";
+      const body = registration
+        ? Buffer.from(JSON.parse(fs.readFileSync(new URL(retained, import.meta.url))).captures[0].bodyBase64, "base64")
+        : undefined;
+      queueMicrotask(() => response.end(body));
     });
     return request;
   });
@@ -240,6 +263,26 @@ test.skipIf(!privateProofRoot).each([200, 429])("scoped writer uses the real met
   assert.equal(result.proof.lastSettledAt, applied.observedAt);
   assert.equal(result.proof.ledgerByteLength, currentLedger.length);
   assert.equal(result.proof.journalByteLength, fs.statSync(journal).size);
+  const { sourceBasis } = result.proof;
+  const finiteStart = "2026-11-19T03:51:06.000Z";
+  const pilot = closedRenewalProgramme(sourceBasis, finiteStart);
+  const programme = [...records, ...pilot];
+  assert.equal(validateProspectiveWindowRecords(programme).length, 20);
+  assert.deepEqual(inspectC265FinitePilotAccounting(programme, currentLedger, journal), {
+    type: "c265-finite-pilot-accounting", sourceRecordSha256: sourceBasis.recordSha256,
+    sourceStarts: 1368, sourceRequests: 484, programmeStarts: 0, scopedStarts: 0, scopedGroups: [0, 0],
+    ledgerSha256: sourceBasis.ledgerSha256, journalSha256: sourceBasis.journalSha256, lastEventAt: sourceBasis.lastSettledAt,
+    pending: false, stopped: false, unsettledClaims: 0, executionAuthority: false, approvalAuthenticated: false,
+    signedProgrammeAuthorityVerified: false,
+  });
+  const witnessDirectory = path.join(root, "prospective-window-TEST-finite-lapses");
+  fs.mkdirSync(witnessDirectory, { mode: 0o700 });
+  const resolve = prospectiveWindowResolverUnder(programme, { witnessDirectory });
+  assert.equal(resolve(currentLedger, { ledgerPath: pilot[0].ledgerPath, now: new Date(finiteStart) }).window.windowId, pilot[0].windowId);
+  const drift = { ...sourceBasis, journalSha256: "9".repeat(64) };
+  assert.throws(() => inspectC265FinitePilotAccounting([...records, ...closedRenewalProgramme(drift, finiteStart)],
+    currentLedger, journal), /immutable source journal prefix changed/);
+  assert.throws(() => validateProspectiveWindowRecords([...records.slice(0, -1), ...pilot]), /finite source identity/);
   assert.throws(() => recoverC265ScopedRenewalUnion({ ...union(undefined), observedNow: Date.parse(requiredThrough) + 1 }),
     /horizon elapsed/);
   applied.observedAt = new Date(Date.parse(applied.observedAt) + 1).toISOString();
@@ -248,4 +291,17 @@ test.skipIf(!privateProofRoot).each([200, 429])("scoped writer uses the real met
     observedNow: Date.parse(requiredThrough) }), /clock differs/);
   await assert.rejects(capture(window.renewalPlan.targets[0].initialUrl).then(value => value.run()));
   assert.equal(dnsCalls, 1);
+  observedAt = Date.parse(finiteStart);
+  registration = true;
+  const first = await createProspectiveRegistrationCaptureUnder({ root, records: programme, initialUrl: registrationTarget.initialUrl,
+    clock: () => observedAt, wait: async ms => { observedAt += ms; } });
+  await first.run();
+  assert.equal(dnsCalls, 2);
+  const extended = fs.readFileSync(ledger);
+  assert.ok(extended.subarray(0, currentLedger.length).equals(currentLedger));
+  const accounting = inspectC265FinitePilotAccounting(programme, extended, journal);
+  assert.equal(accounting.sourceStarts, 1368);
+  assert.equal(accounting.programmeStarts, 1);
+  assert.equal(accounting.unsettledClaims, 0);
+  assert.equal(accounting.executionAuthority, false);
 });

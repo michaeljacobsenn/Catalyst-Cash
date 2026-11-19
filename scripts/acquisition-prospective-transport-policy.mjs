@@ -304,7 +304,12 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
   if (isC265ScopedRenewal(window)) return digest(canonical(c265ScopedRenewalTransport(window)));
-  if (window.schemaVersion === 15) return C267_FINITE_TRANSPORT_POLICY_SHA256;
+  if (window.schemaVersion === 15) return window.sourceBasis
+    ? digest(canonical({ ...C267_FINITE_TRANSPORT_POLICY, schemaVersion: 9,
+      type: "post-c265-scoped-renewal-finite-two-record-pilot-transport-policy",
+      capacityPolicySha256: window.capacityPolicySha256, sourceRecordSha256: window.sourceRecordSha256,
+      sourceArtifactSha256: window.sourceBasis.artifactSha256 }))
+    : C267_FINITE_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C265_COMPLETION_SCHEMA) return C265_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
