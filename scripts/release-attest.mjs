@@ -31,6 +31,8 @@ import {
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
   attestationDirectory,
+  evaluateReleasePreflight,
+  gatherPreflightFacts,
   laneDefinitionHash,
   parsePorcelainZ,
   validateAttestationShape,
@@ -39,9 +41,37 @@ import { resolveDeployableContent } from "./release-bundle.mjs";
 import { verifyLane } from "./verify-lanes.mjs";
 import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
 import { WORKER_207_PUBLICATION_HOLD } from "./worker-release-baseline-207.mjs";
-import { assertK1PermitCurrent, assertK1WorkerArtifact, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
+import { assertK1PermitCurrent, assertK1WorkerArtifact, exactKeys, readK1PrivateReleaseFile,
+  readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WORKER_LANE_PROOF_TYPE = "k1-worker-release-lane-proof-only";
+
+export function bindPreparedWorkerAttestation({ preparedBytes, permit, facts, now = Date.now() }) {
+  assertK1PermitCurrent(permit, now);
+  assertK1WorkerArtifact(permit, facts);
+  const proof = JSON.parse(preparedBytes);
+  if (!exactKeys(proof, ["type", "attestation"]) || proof.type !== WORKER_LANE_PROOF_TYPE
+    || proof.attestation?.actor !== permit.actor || Object.hasOwn(proof.attestation, "workerPermitSha256")
+    || Date.parse(proof.attestation.verifiedAt) > Date.parse(permit.effectiveAt)
+    || !evaluateReleasePreflight({ ...facts, now: new Date(now).toISOString(), attestation: proof.attestation }).ok) {
+    throw new Error("K1_WORKER_PREPARED_LANE_PROOF_REFUSED");
+  }
+  const prepared = proof.attestation;
+  // The verification time and exact transcript hashes belong to the original
+  // checks. A new release permit binds a new nonce without refreshing them.
+  return { ...buildAttestation({
+    destination: "worker", commit: prepared.commit, releaseRootCommit: prepared.releaseRootCommit,
+    contentHash: prepared.contentHash, actor: prepared.actor, laneResults: prepared.laneResults,
+    laneDefinition: prepared.laneDefinitionHash, verifiedAt: prepared.verifiedAt,
+  }), workerPermitSha256: permit.sha256, preparedLaneProofSha256: sha256Bytes(preparedBytes) };
+}
+
+function writeBoundWorkerAttestation(directory, attestation) {
+  const file = path.join(directory, `worker-${attestation.commit}-${attestation.workerPermitSha256}.json`);
+  fs.writeFileSync(file, JSON.stringify(attestation, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  console.log(`Wrote permit-bound Worker attestation ${file}`);
+}
 
 export function buildAttestation({
   destination,
@@ -137,8 +167,15 @@ function main() {
   }
 
   const permitArg = process.argv.find(value => value.startsWith("--worker-permit="));
+  const prepareWorker = process.argv.slice(3).includes("--prepare-worker-proof");
+  const preparedProofArg = process.argv.find(value => value.startsWith("--prepared-worker-proof="));
+  if ((prepareWorker && (permitArg || preparedProofArg)) || (preparedProofArg && !permitArg)
+    || ((prepareWorker || preparedProofArg || permitArg) && destination !== "worker")) {
+    console.error("K1_WORKER_RELEASE_ARGUMENTS_REFUSED");
+    process.exit(2);
+  }
   let workerPermit = null;
-  if (destination === "worker") {
+  if (destination === "worker" && !prepareWorker) {
     if (!permitArg) {
       console.error(WORKER_207_PUBLICATION_HOLD);
       process.exit(1);
@@ -174,6 +211,10 @@ function main() {
     process.exit(1);
   }
 
+  if (prepareWorker && commit !== releaseRootCommit) {
+    console.error("K1_WORKER_PREPARED_LANE_PROOF_REQUIRES_PROTECTED_HEAD");
+    process.exit(1);
+  }
   const confirmWorkerPermit = () => {
     if (!workerPermit) return;
     const release = git(["rev-parse", "--verify", "origin/main^{commit}"]).trim();
@@ -184,6 +225,18 @@ function main() {
   confirmWorkerPermit();
   const directory = attestationDirectory(ROOT);
   fs.mkdirSync(directory, { recursive: true });
+  if (preparedProofArg) {
+    const file = preparedProofArg.slice("--prepared-worker-proof=".length);
+    const proof = bindPreparedWorkerAttestation({ preparedBytes: readK1PrivateReleaseFile(file, 64 * 1024),
+      permit: workerPermit, facts: gatherPreflightFacts({ root: ROOT, destination: "worker" }) });
+    confirmWorkerPermit();
+    writeBoundWorkerAttestation(directory, proof);
+    return;
+  }
+  if (workerPermit?.nativeHandoff) {
+    console.error("K1_WORKER_NATIVE_HANDOFF_REQUIRES_PREPARED_LANE_PROOF");
+    process.exit(1);
+  }
   const laneResults = [];
   // The destination names its lanes; each must be a real lane definition.
   for (const lane of RELEASE_DESTINATIONS[destination].requiredLanes.map((id) => verifyLane(id).id)) {
@@ -214,7 +267,22 @@ function main() {
     actor,
     laneResults,
   });
-  if (workerPermit) attestation.workerPermitSha256 = workerPermit.sha256;
+  if (prepareWorker) {
+    const releaseAfter = git(["rev-parse", "--verify", "origin/main^{commit}"]).trim();
+    const deployable = resolveDeployableContent(ROOT, "worker");
+    if (commit !== releaseAfter || deployable.commit !== commit || deployable.hash !== attestation.contentHash) {
+      throw new Error("K1_WORKER_PREPARED_LANE_PROOF_SOURCE_DRIFT");
+    }
+    const file = path.join(directory, `worker-proof-${commit}-${attestation.nonce}.json`);
+    fs.writeFileSync(file, JSON.stringify({ type: WORKER_LANE_PROOF_TYPE, attestation }, null, 2) + "\n",
+      { mode: 0o600, flag: "wx" });
+    console.log(`Wrote non-authorizing Worker lane proof ${file}`);
+    return;
+  }
+  if (workerPermit) {
+    writeBoundWorkerAttestation(directory, { ...attestation, workerPermitSha256: workerPermit.sha256 });
+    return;
+  }
   const filePath = path.join(directory, `${destination}-${commit}.json`);
   fs.writeFileSync(filePath, JSON.stringify(attestation, null, 2) + "\n");
   console.log(`\nWrote ${filePath}`);

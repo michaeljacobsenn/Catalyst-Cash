@@ -7,7 +7,7 @@ import { test } from "vitest";
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
 import { a6PilotScope } from "../shared/a6PilotScopes.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
-import { buildAttestation } from "./release-attest.mjs";
+import { bindPreparedWorkerAttestation, buildAttestation } from "./release-attest.mjs";
 import { activeReleaseAttempt, confirmPublish } from "./release-preflight.mjs";
 import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
@@ -247,8 +247,14 @@ test("native handoff preserves roles and accepts only the current registered tup
   await assert.rejects(v.run("upload", { nativeRequest: { ...request, expiresAt: new Date(NOW).toISOString() } }),
     /NATIVE_HANDOFF_REFUSED/);
   assert.deepEqual(v.mutations, []);
-  await v.run("upload");
-  const activation = await v.run("activate");
+  await assert.rejects(v.run("upload"), /RELEASE_PREFLIGHT_FAILED/);
+  const unbound = preverifiedLaneProof(v);
+  const attestation = bindPreparedWorkerAttestation({ preparedBytes: unbound.bytes, permit: v.permit, facts: v.facts(), now: NOW });
+  const facts = () => ({ ...v.facts(), attestation });
+  assert.equal(attestation.verifiedAt, unbound.original.verifiedAt);
+  assert.notEqual(attestation.nonce, unbound.original.nonce);
+  await v.run("upload", { facts });
+  const activation = await v.run("activate", { facts });
   const adoptionHash = "1".repeat(64);
   const continuityHash = "2".repeat(64);
   const next = { associationSuccessorContinuitySha256: continuityHash, workerAdoption: {
@@ -298,4 +304,29 @@ test("unknown rollback cannot repeat and only exact durable readback reconciles 
   v.alterDurable({ paused: true, schedules, recordsSha256: "5".repeat(64) });
   assert.equal((await v.run("rollback", { reconcile: true })).restoredVersionId, IDS.predecessor);
   assert.deepEqual(v.mutations, ["upload", "activate", "rollback"]);
+});
+
+function preverifiedLaneProof(v, override = {}) {
+  const original = { ...v.facts().attestation, verifiedAt: new Date(NOW - 60_000).toISOString(), ...override };
+  delete original.workerPermitSha256;
+  return { original, bytes: Buffer.from(JSON.stringify({ type: "k1-worker-release-lane-proof-only", attestation: original })) };
+}
+
+test("prepared lane proof refuses invalid freshness or altered transcripts without rerunning lanes", t => {
+  const v = fixture(t, { native: true });
+  const bind = (proof, facts = v.facts()) => bindPreparedWorkerAttestation({
+    preparedBytes: proof.bytes, permit: v.permit, facts, now: NOW,
+  });
+  assert.throws(() => bind(preverifiedLaneProof(v, { verifiedAt: new Date(NOW - 2 * 86_400_000).toISOString() })),
+    /PREPARED_LANE_PROOF_REFUSED/);
+  assert.throws(() => bind(preverifiedLaneProof(v, { verifiedAt: new Date(NOW - 1000).toISOString() })),
+    /PREPARED_LANE_PROOF_REFUSED/);
+  assert.throws(() => bind(preverifiedLaneProof(v), { ...v.facts(), transcriptResolver: () => "3".repeat(64) }),
+    /PREPARED_LANE_PROOF_REFUSED/);
+  const unbound = preverifiedLaneProof(v);
+  const bound = bind(unbound);
+  assert.equal(bound.verifiedAt, unbound.original.verifiedAt);
+  assert.equal(bound.preparedLaneProofSha256, releaseHash(unbound.bytes));
+  assert.equal(bound.workerPermitSha256, v.permit.sha256);
+  assert.deepEqual(v.mutations, []);
 });

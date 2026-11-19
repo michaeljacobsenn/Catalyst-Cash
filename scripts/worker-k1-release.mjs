@@ -68,7 +68,7 @@ const sha = data => releaseHash(releaseCanonical(data));
 
 export async function runK1WorkerRelease({
   root, permit, delta, provider, operation, reconcile = false, clock = Date.now,
-  facts = () => gatherPreflightFacts({ root, destination: "worker" }),
+  facts = () => gatherPreflightFacts({ root, destination: "worker", workerPermitSha256: permit.sha256 }),
   verifyMigrationStatus, readRollbackState, nativeRequest = null,
 }) {
   if (!["upload", "activate", "rollback"].includes(operation) || !permit.operations.includes(operation)) {
@@ -117,6 +117,7 @@ export async function runK1WorkerRelease({
       const live = facts();
       assertK1WorkerArtifact(permit, live, live.attestation?.actor);
       if (live.attestation?.workerPermitSha256 !== permit.sha256
+        || (permit.nativeHandoff && !/^[0-9a-f]{64}$/.test(live.attestation.preparedLaneProofSha256 || ""))
         || !evaluateReleasePreflight({ ...live, now: ISO(clock()) }).ok) throw new Error("K1_WORKER_REQUIRED_RELEASE_PREFLIGHT_FAILED");
       // The same gate is rechecked under the existing release ledger lock.
       const currentFacts = () => {
@@ -124,7 +125,8 @@ export async function runK1WorkerRelease({
         assertK1WorkerArtifact(permit, fresh, fresh.attestation?.actor);
         requireAllowed(permit, operation, clock);
         if (!evaluateReleasePreflight({ ...fresh, now: ISO(clock()) }).ok
-          || fresh.attestation.nonce !== live.attestation.nonce || fresh.attestation.workerPermitSha256 !== permit.sha256) throw new Error("K1_WORKER_RELEASE_PREFLIGHT_CHANGED");
+          || fresh.attestation.nonce !== live.attestation.nonce || fresh.attestation.workerPermitSha256 !== permit.sha256
+          || fresh.attestation.preparedLaneProofSha256 !== live.attestation.preparedLaneProofSha256) throw new Error("K1_WORKER_RELEASE_PREFLIGHT_CHANGED");
         return fresh;
       };
       // Reject the whole version/role shape before spending a reservation.

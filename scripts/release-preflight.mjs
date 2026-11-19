@@ -436,6 +436,7 @@ export function gatherPreflightFacts({
   root = ROOT,
   destination,
   releaseRef = "origin/main",
+  workerPermitSha256 = null,
   attestationDir = attestationDirectory(root),
   runGit = git,
 } = {}) {
@@ -462,7 +463,11 @@ export function gatherPreflightFacts({
         relative === published || relative.startsWith(`${published}/`)));
 
   const deployableContent = resolveDeployableContent(root, destination);
-  const attestationPath = path.join(attestationDir, `${destination}-${head}.json`);
+  if (workerPermitSha256 !== null && (destination !== "worker" || !HASH_PATTERN.test(workerPermitSha256))) {
+    throw new Error("K1_WORKER_ATTESTATION_SCOPE_INVALID");
+  }
+  const attestationName = workerPermitSha256 ? `worker-${head}-${workerPermitSha256}.json` : `${destination}-${head}.json`;
+  const attestationPath = path.join(attestationDir, attestationName);
   let attestation = null;
   try {
     attestation = JSON.parse(fs.readFileSync(attestationPath, "utf8"));
