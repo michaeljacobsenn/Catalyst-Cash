@@ -39,6 +39,7 @@ import { resolveDeployableContent } from "./release-bundle.mjs";
 import { verifyLane } from "./verify-lanes.mjs";
 import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
 import { WORKER_207_PUBLICATION_HOLD } from "./worker-release-baseline-207.mjs";
+import { assertK1PermitCurrent, assertK1WorkerArtifact, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -135,9 +136,20 @@ function main() {
     process.exit(2);
   }
 
+  const permitArg = process.argv.find(value => value.startsWith("--worker-permit="));
+  let workerPermit = null;
   if (destination === "worker") {
-    console.error(WORKER_207_PUBLICATION_HOLD);
-    process.exit(1);
+    if (!permitArg) {
+      console.error(WORKER_207_PUBLICATION_HOLD);
+      process.exit(1);
+    }
+    try {
+      workerPermit = readK1WorkerPermit(permitArg.slice("--worker-permit=".length));
+      assertK1PermitCurrent(workerPermit);
+    } catch (error) {
+      console.error(error.message === WORKER_207_PUBLICATION_HOLD ? error.message : "K1_WORKER_PERMIT_REFUSED");
+      process.exit(1);
+    }
   }
 
   const dirty = parsePorcelainZ(git(["status", "--porcelain", "-z"]));
@@ -162,6 +174,14 @@ function main() {
     process.exit(1);
   }
 
+  const confirmWorkerPermit = () => {
+    if (!workerPermit) return;
+    const release = git(["rev-parse", "--verify", "origin/main^{commit}"]).trim();
+    assertK1PermitCurrent(workerPermit);
+    assertK1WorkerArtifact(workerPermit, { head: commit, releaseRootCommit: release,
+      deployableContent: resolveDeployableContent(ROOT, "worker") }, actor);
+  };
+  confirmWorkerPermit();
   const directory = attestationDirectory(ROOT);
   fs.mkdirSync(directory, { recursive: true });
   const laneResults = [];
@@ -185,6 +205,7 @@ function main() {
     process.exit(1);
   }
 
+  confirmWorkerPermit();
   const attestation = buildAttestation({
     destination,
     commit,
@@ -193,6 +214,7 @@ function main() {
     actor,
     laneResults,
   });
+  if (workerPermit) attestation.workerPermitSha256 = workerPermit.sha256;
   const filePath = path.join(directory, `${destination}-${commit}.json`);
   fs.writeFileSync(filePath, JSON.stringify(attestation, null, 2) + "\n");
   console.log(`\nWrote ${filePath}`);

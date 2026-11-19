@@ -568,6 +568,9 @@ export function consumeStagedArtifact({
   mode = "dry-run",
   run = spawnSync,
 } = {}) {
+  if (mode === "publish" && activeReleaseAttempt({ root, destination: "worker" })?.workerPermitSha256) {
+    return { ok: false, consumed: false, stage: "VERIFICATION", problems: ["K1_WORKER_GUARDED_TRANSPORT_REQUIRED"] };
+  }
   const verification = verifyStagedArtifact({ root, attemptId });
   if (!verification.ok) {
     return { ok: false, consumed: false, stage: "VERIFICATION", problems: verification.problems };
