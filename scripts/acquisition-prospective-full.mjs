@@ -6,7 +6,7 @@ import os from "node:os";
 import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bindProspectiveCapture, testProspectiveConfiguration } from "./acquisition-prospective-integration.mjs";
-import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
 import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
 export const RECORDED_PROSPECTIVE_FULL_ADOPTIONS = Object.freeze([]);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -223,7 +223,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "516b2a63a58cfe0298ab402019c003dcdc32eea17b54904c1b408aba885813ee";
+const SELF_SHA256 = "0bd0d240c43424965bc0f24fb05a4499db927bea5a7f9280d92d88840d5cb09c";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -254,6 +254,22 @@ export async function createRecordedFullCapture(services, input) {
   });
 }
 
+/** Compare a compiled adoption against the root of a validated finite record chain. */
+export function assertK1RecordedNativeAdoption(adoptions, records, consumerSha256) {
+  const programme = validateProspectiveWindowRecords(records).find(record => record.schemaVersion === 15 && record.windowIndex === 0);
+  const adoption = adoptions[0];
+  if (!programme || adoptions.length !== 1 || !adoption
+    || Object.keys(adoption).sort().join() !== "approvalReceiptSha256,consumerSha256,programmeRootRecordSha256,renewalRoot,schemaVersion"
+    || adoption.schemaVersion !== 1 || typeof adoption.renewalRoot !== "string"
+    || !path.isAbsolute(adoption.renewalRoot) || fs.realpathSync(adoption.renewalRoot) !== adoption.renewalRoot
+    || ["approvalReceiptSha256", "consumerSha256", "programmeRootRecordSha256"].some(key => !/^[a-f0-9]{64}$/.test(adoption[key]))
+    || adoption.consumerSha256 !== consumerSha256
+    || adoption.programmeRootRecordSha256 !== hashJsonValue(programme)
+    || adoption.approvalReceiptSha256 !== programme.approvalReceiptSha256)
+    refuse("exact original finite programme and consumer adoption required");
+  return adoption;
+}
+
 /** Shared held verifier for the fixed FULL and SCOPED consumers. Returned data cannot mint authority. */
 export async function prepareRecordedNativeCapture(services, input, domain) {
   const full = domain === "FULL";
@@ -272,16 +288,8 @@ export async function prepareRecordedNativeCapture(services, input, domain) {
     || request.domain !== (full ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_SCOPED_PRODUCTION_OBSERVATION_V1")
     || process.argv[1] !== path.join(request.runtimeRoot, "run.mjs"))
     refuse("original production FULL private request required");
-  const adoption = adoptions[0];
-  if (adoptions.length !== 1
-    || Object.keys(adoption).sort().join() !== "approvalReceiptSha256,consumerSha256,programmeRootRecordSha256,renewalRoot,schemaVersion"
-    || adoption.schemaVersion !== 1 || typeof adoption.renewalRoot !== "string"
-    || !path.isAbsolute(adoption.renewalRoot) || fs.realpathSync(adoption.renewalRoot) !== adoption.renewalRoot
-    || ["approvalReceiptSha256", "consumerSha256", "programmeRootRecordSha256"].some(key => !/^[a-f0-9]{64}$/.test(adoption[key]))
-    || adoption.consumerSha256 !== hash(original(path.join(ROOT, consumer)))
-    || adoption.programmeRootRecordSha256 !== hashJsonValue(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[11])
-    || adoption.approvalReceiptSha256 !== RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS[11]?.approvalReceiptSha256)
-    refuse("exact original finite programme and consumer adoption required");
+  const adoption = assertK1RecordedNativeAdoption(adoptions, RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
+    hash(original(path.join(ROOT, consumer))));
   const { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG } = await import("./freshness-pilot-anchor-renewal.mjs");
   const { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE } = await import("./freshness-pilot-environment.mjs");
   const config = readAnchorRenewalConfiguration(adoption.renewalRoot);

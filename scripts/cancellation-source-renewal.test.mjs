@@ -10,6 +10,7 @@ import path from "node:path";
 import { onTestFinished, test, vi } from "vitest";
 import { createProspectiveIntegrationCaptureUnder, createProspectiveRegistrationCaptureUnder } from "./acquisition-grant-ledger.mjs";
 import { recoverC265ScopedRenewalUnion, refreshTestCancellationObservations, verifyC265ScopedRenewalUnion } from "./prospective-cancellation-refresh.mjs";
+import { assertK1RecordedNativeAdoption } from "./acquisition-prospective-full.mjs";
 import { inspectC265FinitePilotAccounting, inspectC265ScopedRenewalSettlement } from "./acquisition-prospective-integration.mjs";
 import { prospectiveWindowResolverUnder, validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
 import { A6_C265_FINITE_SOURCE, A6_C265_RENEWED_FINITE_PILOT_DECISION, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
@@ -268,6 +269,16 @@ test.skipIf(!privateProofRoot).each([200, 429])("scoped writer uses the real met
   const pilot = closedRenewalProgramme(sourceBasis, finiteStart);
   const programme = [...records, ...pilot];
   assert.equal(validateProspectiveWindowRecords(programme).length, 20);
+  const consumerSha256 = "b".repeat(64);
+  const adopt = record => ({ schemaVersion: 1, renewalRoot: root, consumerSha256,
+    programmeRootRecordSha256: hashCatalogValueSync(record), approvalReceiptSha256: record.approvalReceiptSha256 });
+  assert.deepEqual(assertK1RecordedNativeAdoption([adopt(pilot[0])], programme, consumerSha256), adopt(pilot[0]));
+  assert.throws(() => assertK1RecordedNativeAdoption([adopt(programme[11])], programme, consumerSha256),
+    /finite programme and consumer adoption required/);
+  assert.throws(() => assertK1RecordedNativeAdoption([adopt(pilot[1])], programme, consumerSha256),
+    /finite programme and consumer adoption required/);
+  assert.throws(() => assertK1RecordedNativeAdoption([adopt(pilot[0])], programme, "c".repeat(64)),
+    /finite programme and consumer adoption required/);
   assert.deepEqual(inspectC265FinitePilotAccounting(programme, currentLedger, journal), {
     type: "c265-finite-pilot-accounting", sourceRecordSha256: sourceBasis.recordSha256,
     sourceStarts: 1368, sourceRequests: 484, programmeStarts: 0, scopedStarts: 0, scopedGroups: [0, 0],
