@@ -481,6 +481,21 @@ const owners = new WeakMap();
 // Same-process lineage only. A fresh process must reconstruct authenticated original evidence;
 // neither caller JSON nor the target database can install a comparison in this map.
 const retainedK1ScopedModels = new Map();
+
+/** A warm comparison is usable only for the newest prior durably completed daily claim. */
+export function assertK1RetainedDayCompleted(config, retainedDate, currentDate) {
+  if (typeof retainedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(retainedDate)
+    || typeof currentDate !== "string" || retainedDate >= currentDate) fail("DAY_K1_RETAINED_BASELINE_UNAVAILABLE");
+  const noonUTC = new Date(retainedDate + "T12:00:00.000Z");
+  const files = locations(config, noonUTC);
+  const state = readPilotDayState(config, noonUTC);
+  directory(files.cycles);
+  const previous = fs.readdirSync(files.cycles)
+    .filter(name => /^\d{4}-\d{2}-\d{2}\.claim\.json$/.test(name) && name.slice(0, 10) < currentDate).sort();
+  if (files.civilDate !== retainedDate || previous.at(-1) !== retainedDate + ".claim.json"
+    || state.receipt?.stoppedAt !== null || json(state.completedSteps) !== json(CYCLE_STEPS)
+    || json(state.receipt.completedSteps) !== json(CYCLE_STEPS)) fail("DAY_K1_RETAINED_BASELINE_UNAVAILABLE");
+}
 // Historical witness bytes only. Keys remain outside the native state namespace, and the target
 // SQLite/WAL/SHM files are never copied into a reference snapshot or accepted as expected SQL.
 function preserveK1ReplaySnapshot(owner,label,files){
@@ -831,7 +846,8 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       let prior=retainedK1ScopedModels.get(owner.config.stateRoot);
       const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
       if(nonempty){
-        if(!prior){
+        if(prior) assertK1RetainedDayCompleted(owner.config, prior.civilDate, owner.value.civilDate);
+        else {
           const recovery=await import("./freshness-k1-retained-recovery.mjs");
           const result=await recovery.reconstructK1RetainedHistory(owner.productionPrepared.root);
           prior=recovery.readRecoveredK1RetainedHistory(result);
