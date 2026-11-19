@@ -8,7 +8,17 @@ export const K1_WORKER_RELEASE_ACCOUNT = "3dd82966616ac69a088bd19f7f96eb3d";
 export const K1_WORKER_RELEASE_ID = "e7ffd53cb73d46e6800f0d4cb4f622a7";
 export const K1_WORKER_RELEASE_NAME = "catalystcash-api";
 export const K1_WORKER_RELEASE_HOLD = WORKER_207_PUBLICATION_HOLD;
-export const K1_WORKER_RELEASE_KEYS = Object.freeze({});
+const K1_RELEASE_SIGNER = "catalystcash-worker-expected-adoption-v1";
+const K1_RELEASE_SIGNER_WINDOW = Object.freeze({
+  start: Date.parse("2026-11-19T13:34:59.702Z"),
+  end: Date.parse("2026-12-02T20:09:37.000Z"),
+});
+export const K1_WORKER_RELEASE_KEYS = Object.freeze({
+  [K1_RELEASE_SIGNER]: `-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4Abu
+iQnDd+i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc/+KLJKxBSd25E2w==
+-----END PUBLIC KEY-----`,
+});
 
 const hex = /^[0-9a-f]{64}$/;
 const commit = /^[0-9a-f]{40}$/;
@@ -66,6 +76,10 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     || !hex.test(body.nativeHandoff.predecessorPacketSha256)
     || !hex.test(body.nativeHandoff.presenceAttemptSha256))) throw new Error("K1_WORKER_NATIVE_HANDOFF_INVALID");
 
+  if (packet.keyId === K1_RELEASE_SIGNER && (Date.parse(body.effectiveAt) < K1_RELEASE_SIGNER_WINDOW.start
+    || Date.parse(body.expiresAt) > K1_RELEASE_SIGNER_WINDOW.end)) {
+    throw new Error("K1_WORKER_RELEASE_SIGNER_WINDOW_REFUSED");
+  }
   const key = createPublicKey(keyring[packet.keyId]);
   if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1"
     || typeof packet.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(packet.signature)) {

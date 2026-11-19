@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { bindPreparedWorkerAttestation, buildAttestation } from "./release-attes
 import { activeReleaseAttempt, confirmPublish } from "./release-preflight.mjs";
 import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
-import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
+import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
   verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLES }
   from "./worker-k1-release-provider.mjs";
@@ -228,6 +228,26 @@ test("claims reject altered signatures, missing adoption, modified delta, and mi
   await assert.rejects(v.run("upload", { delta: { ...v.delta, roleSecrets: {} } }), /BINDING_DELTA_REFUSED/);
   await assert.rejects(v.run("upload", { facts: () => ({ ...v.facts(), transcriptResolver: () => null }) }), /RELEASE_PREFLIGHT_FAILED/);
   assert.deepEqual(v.mutations, []);
+});
+
+test("the approved public release pin has exact bytes, purpose and dates", t => {
+  const keyId = "catalystcash-worker-expected-adoption-v1";
+  assert.deepEqual(Object.keys(K1_WORKER_RELEASE_KEYS), [keyId]);
+  const key = createPublicKey(K1_WORKER_RELEASE_KEYS[keyId]);
+  assert.equal(key.asymmetricKeyDetails.namedCurve, "prime256v1");
+  assert.equal(releaseHash(key.export({ format: "der", type: "spki" })),
+    "dd31df9dd3ae36f994af88a8bd5e1b936cee4f815ba51d657cd4c601494967f0");
+
+  const { body } = fixture(t);
+  const reattribute = changes => ({ ...pack({ ...body, ...changes }), keyId });
+  const dates = { effectiveAt: "2026-11-19T13:34:59.702Z", expiresAt: "2026-11-19T14:34:59.702Z" };
+  assert.throws(() => verifyK1WorkerPermit(reattribute(dates)), /SIGNATURE_INVALID/);
+  assert.throws(() => verifyK1WorkerPermit(reattribute({ ...dates, type: "pilot-worker-expected-adoption" })), /PERMIT_INVALID/);
+  assert.throws(() => verifyK1WorkerPermit(reattribute({ ...dates, effectiveAt: "2026-11-19T13:34:59.701Z" })),
+    /SIGNER_WINDOW_REFUSED/);
+  assert.throws(() => verifyK1WorkerPermit(reattribute({
+    effectiveAt: "2026-12-02T20:00:00.000Z", expiresAt: "2026-12-02T20:09:37.001Z",
+  })), /SIGNER_WINDOW_REFUSED/);
 });
 
 test("rollback is unavailable without a paused, retained baseline and expected schedules", async t => {
