@@ -179,7 +179,7 @@ test("signed artifact and role delta traverse single writes and exact authentica
   assert.equal((await v.run("activate")).state, "DEPLOYED_ADOPTION_AND_PILOT_HELD");
   assert.equal((await v.run("rollback")).state, "ROLLED_BACK_PILOT_HELD");
   assert.deepEqual(v.mutations, ["upload", "activate", "rollback"]);
-  assert.equal(v.migrationChecks(), 2);
+  assert.equal(v.migrationChecks(), 3);
   assert.equal(v.facts().publishedLedger.worker.state, "CONFIRMED");
   assert.ok(v.facts().consumedNonces.length);
 });
@@ -237,6 +237,17 @@ test("rollback is unavailable without a paused, retained baseline and expected s
   v.alterDurable({ paused: false, recordsSha256: "5".repeat(64), schedules });
   await assert.rejects(v.run("rollback"), /HELD_DURABLE_STATE/);
   assert.deepEqual(v.mutations, ["upload", "activate"]);
+});
+
+test("rollback refuses migration drift after activation before claiming or sending", async t => {
+  const v = fixture(t);
+  await v.run("upload");
+  await v.run("activate");
+  await assert.rejects(v.run("rollback", { verifyMigrationStatus: () => { throw new Error("migration drift after activation"); } }),
+    /migration drift after activation/);
+  assert.deepEqual(v.mutations, ["upload", "activate"]);
+  const claim = path.join(v.root, ".release-attestations", "k1-worker-releases", v.permit.approvalId, "rollback.json");
+  assert.equal(fs.existsSync(claim), false);
 });
 
 test("native handoff preserves roles and accepts only the current registered tuple and presence request", async t => {
@@ -302,7 +313,8 @@ test("unknown rollback cannot repeat and only exact durable readback reconciles 
   v.alterDurable({ paused: true, schedules, recordsSha256: "1".repeat(64) });
   await assert.rejects(v.run("rollback", { reconcile: true }), /ROLLBACK_RECONCILIATION_REQUIRED/);
   v.alterDurable({ paused: true, schedules, recordsSha256: "5".repeat(64) });
-  assert.equal((await v.run("rollback", { reconcile: true })).restoredVersionId, IDS.predecessor);
+  assert.equal((await v.run("rollback", { reconcile: true,
+    verifyMigrationStatus: () => assert.fail("read-only reconciliation must not require new mutation checks") })).restoredVersionId, IDS.predecessor);
   assert.deepEqual(v.mutations, ["upload", "activate", "rollback"]);
 });
 

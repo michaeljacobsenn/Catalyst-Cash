@@ -94,9 +94,12 @@ export async function runK1WorkerRelease({
     assertK1StagedVersion(permit, version, plan, versionId);
     return version;
   };
-  const beforeUpload = async () => {
+  const verifyStrictMigrations = async () => {
     if (typeof verifyMigrationStatus !== "function") throw new Error("K1_WORKER_STRICT_MIGRATION_CHECK_REQUIRED");
     await verifyMigrationStatus();
+  };
+  const beforeUpload = async () => {
+    await verifyStrictMigrations();
     assertK1ServingDeployment(await provider.readDeployment(), permit.predecessor.versionId, permit.predecessor.deploymentId);
   };
 
@@ -212,6 +215,7 @@ export async function runK1WorkerRelease({
     }
   } else {
     if (claimed) throw new Error("K1_WORKER_ROLLBACK_ALREADY_CLAIMED");
+    await verifyStrictMigrations();
     snapshotSha256 = await verifyDurable();
     assertK1ServingDeployment(await provider.readDeployment(), staged.versionId, activated.deploymentId);
     recheckArtifact();
