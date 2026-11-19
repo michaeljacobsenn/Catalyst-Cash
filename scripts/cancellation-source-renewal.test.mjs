@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import dns from "node:dns";
+import https from "node:https";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import path from "node:path";
-import { test } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
+import { createProspectiveIntegrationCaptureUnder } from "./acquisition-grant-ledger.mjs";
+import { recoverC265ScopedRenewalUnion, refreshTestCancellationObservations, verifyC265ScopedRenewalUnion } from "./prospective-cancellation-refresh.mjs";
+import { inspectC265ScopedRenewalSettlement } from "./acquisition-prospective-integration.mjs";
+import { validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
+import { A6_C265_FINITE_SOURCE, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256 } from "../shared/a6FreshnessCapacity.js";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
+import { C265_SCOPED_RENEWAL_SCHEMA, C265_SCOPED_RENEWAL_DECISION,
+  c265ScopedRenewalCapacity, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
 import { assertCancellationSourceRenewalMatches, inspectCancellationRenewalArtifact, prepareCancellationSourceRenewal,
   previewCancellationSourceRenewal } from "./cancellation-source-renewal.mjs";
 
@@ -103,4 +116,136 @@ test.skipIf(!privateProofRoot)("mount exact private C265 prefixes read-only and 
   assert.throws(() => prepareCancellationSourceRenewal({ ...evidence,
     ledgerBytes: Buffer.concat([evidence.ledgerBytes, Buffer.from("\n")]) }, noonExample, now), /RECORDED_HISTORY_CHANGED/);
   assert.throws(() => prepareCancellationSourceRenewal(evidence, noonExample, Date.parse(noonExample)), /FUTURE_CUTOVER_REQUIRED/);
+});
+
+function mountedEvidence() {
+  const ledger = path.resolve(privateProofRoot, "../real-source-evidence-20260910/acquisition-ledger.jsonl");
+  return { ...inputs, ledger, ledgerBytes: fs.readFileSync(ledger),
+    journalBytes: fs.readFileSync(ledger + ".prospective-integration-attempts.jsonl"),
+    closeoutBytes: fs.readFileSync(path.join(privateProofRoot, "C265-EXACT-SOURCE-POSTRUN-RECONCILIATION.json")),
+    adoptionBytes: fs.readFileSync(path.join(privateProofRoot, "C265-EXACT-POPULATED-SOURCE-ADOPTION.json")) };
+}
+
+function scopedFixture(evidence) {
+  const opening = A6_C265_FINITE_SOURCE;
+  const approvedAt = "2026-11-19T03:50:00.000Z";
+  const requiredThrough = "2026-11-19T03:51:10.000Z";
+  const renewalPlan = prepareCancellationSourceRenewal(evidence, requiredThrough, Date.parse(approvedAt));
+  const cap = c265ScopedRenewalCapacity(renewalPlan.accounting.maximumStarts);
+  const prior = JSON.parse(evidence.adoptionBytes).records;
+  const next = { ...prior.at(-1),
+    schemaVersion: C265_SCOPED_RENEWAL_SCHEMA, windowId: "approved-prospective-freshness-window-C302-SCOPED-RENEWAL-TEST",
+    approvalDecision: C265_SCOPED_RENEWAL_DECISION,
+    approvalReference: "TEST ONLY controlled replay of the scoped successor against immutable source history.",
+    approvalReceiptSha256: "7".repeat(64), approvedAt, effectiveFrom: approvedAt, expiresAt: "2026-11-19T03:51:05.000Z",
+    baselineStarts: opening.starts, baselineLines: opening.starts, baselineSha256: opening.ledgerSha256,
+    operatingCeilingBefore: 1431, operatingCeiling: cap.operatingCeiling, globalCeiling: cap.globalCeiling,
+    capacityPolicySha256: hashCatalogValueSync(cap), stopRuleSha256: A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256,
+    refreshPredecessor: { windowId: prior.at(-1).windowId, recordSha256: opening.recordSha256,
+      journalPrefixBytes: opening.journalBytes, journalPrefixSha256: opening.journalSha256 },
+    phaseMaxima: { integration: cap.integrationMaximum, registrationOnePay: 0, registrationPayPal: 0, anchor: 0,
+      scoped: 0, scopedGroups: [0, 0] }, renewalPlan };
+  next.transportPolicySha256 = hashCatalogValueSync(c265ScopedRenewalTransport(next));
+  return { records: [...prior, next], requiredThrough };
+}
+
+test.skipIf(!privateProofRoot).each([200, 429])("scoped writer uses the real meter and handles HTTP %i", async status => {
+  const e = mountedEvidence(), { records, requiredThrough } = scopedFixture(e);
+  const window = records.at(-1);
+  assert.equal(validateProspectiveWindowRecords(records).at(-1).renewalPlan.retained.length, 136);
+  const replacementDrift = structuredClone(records);
+  replacementDrift.at(-1).globalCeiling++;
+  assert.throws(() => validateProspectiveWindowRecords(replacementDrift), /SCOPED_RENEWAL_RECORD_REFUSED/);
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "prospective-integration-TEST-C302-")));
+  fs.chmodSync(root, 0o700);
+  const ledger = path.join(root, "TEST-acquisition-ledger.jsonl"), journal = path.join(root, "TEST-integration-attempts.jsonl");
+  fs.writeFileSync(ledger, e.ledgerBytes, { mode: 0o600 });
+  fs.writeFileSync(journal, e.journalBytes, { mode: 0o600 });
+  const observationPath = path.join(root, "TEST-cancellation-observations.json");
+  fs.writeFileSync(observationPath, e.artifactBytes, { mode: 0o600 });
+  for (const [name, data] of [["TEST-catalog.json", e.catalogBytes], ["TEST-surface-contract.json", e.contractBytes],
+    ["TEST-source-closeout.json", e.closeoutBytes], ["TEST-source-adoption.json", e.adoptionBytes]]) {
+    fs.writeFileSync(path.join(root, name), data, { mode: 0o600 });
+  }
+  for (const suffix of [".max-location-private.json", ".alltrails-get-location-private.json",
+    ".barkbox-location-private.json", ".wix-terminal-location-private.json"]) {
+    const original = e.ledger + ".prospective-integration-attempts.jsonl" + suffix;
+    if (fs.existsSync(original)) fs.writeFileSync(journal + suffix, fs.readFileSync(original), { mode: 0o600 });
+  }
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    assert.deepEqual(fs.readFileSync(e.ledger), e.ledgerBytes);
+    assert.deepEqual(fs.readFileSync(e.ledger + ".prospective-integration-attempts.jsonl"), e.journalBytes);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  let observedAt = Date.parse("2026-11-19T03:50:59.000Z"), dnsCalls = 0;
+  vi.spyOn(dns.promises, "lookup").mockImplementation(async host => {
+    dnsCalls++;
+    assert.equal(host, "account.adobe.com");
+    assert.equal(fs.readFileSync(ledger, "utf8").trimEnd().split("\n").length, 1368);
+    assert.deepEqual(fs.readFileSync(observationPath), e.artifactBytes);
+    return [{ address: "8.8.8.8", family: 4 }];
+  });
+  vi.spyOn(https, "request").mockImplementation((_url, options, callback) => {
+    assert.equal(options.method, "HEAD");
+    const request = new EventEmitter();
+    request.destroy = error => queueMicrotask(() => request.emit("error", error));
+    request.end = () => queueMicrotask(() => {
+      const response = new PassThrough();
+      response.statusCode = status; response.headers = {}; response.setTimeout = () => {};
+      callback(response);
+      queueMicrotask(() => response.end());
+    });
+    return request;
+  });
+  const capture = initialUrl => createProspectiveIntegrationCaptureUnder({ root, records, initialUrl, clock: () => observedAt,
+    wait: async ms => { observedAt += ms; } });
+  const oldRows = fs.readFileSync(ledger);
+  assert.throws(() => inspectC265ScopedRenewalSettlement(records, oldRows, journal), /not completely/);
+  await assert.rejects(capture("https://account.grammarly.com/subscription").then(value => value.run()));
+  assert.equal(dnsCalls, 0);
+  const run = () => refreshTestCancellationObservations({ root, records, clock: () => observedAt,
+    wait: async ms => { observedAt += ms; } });
+  if (status === 429) {
+    await assert.rejects(run(), /source is stopped/);
+    assert.equal(dnsCalls, 1);
+    assert.deepEqual(fs.readFileSync(observationPath), e.artifactBytes);
+    assert.throws(() => inspectC265ScopedRenewalSettlement(records, fs.readFileSync(ledger), journal), /not completely/);
+    assert.match(fs.readFileSync(journal, "utf8").slice(e.journalBytes.length), /"type":"STOP"/);
+    await assert.rejects(run(), /RECORDED_HISTORY_CHANGED/);
+    assert.equal(dnsCalls, 1);
+    return;
+  }
+  const result = await run();
+  assert.equal(result.state, "COMPLETE");
+  assert.equal(result.acquisitionMode, "TEST_ONLY");
+  assert.equal(result.proof.executionAuthority, false);
+  assert.equal(dnsCalls, 1);
+  const currentLedger = fs.readFileSync(ledger);
+  const verified = inspectC265ScopedRenewalSettlement(records, currentLedger, journal);
+  assert.equal(verified.sourceStarts, 1);
+  assert.equal(verified.baselineStarts, 1368);
+  assert.ok(currentLedger.subarray(0, oldRows.length).equals(oldRows));
+  const replacementBytes = fs.readFileSync(observationPath);
+  const artifact = JSON.parse(replacementBytes);
+  const applied = artifact.observations.find(row => row.url === window.renewalPlan.targets[0].initialUrl);
+  assert.equal(applied.observedAt, verified.observations[0].settledAt);
+  const union = replacementBytes => ({ ...inputs, records, ledgerBytes: currentLedger, journalPath: journal,
+    previousArtifactBytes: inputs.artifactBytes, replacementBytes });
+  assert.deepEqual(verifyC265ScopedRenewalUnion({ ...union(replacementBytes),
+    observedNow: Date.parse(requiredThrough) }), result.proof);
+  const recovered = recoverC265ScopedRenewalUnion({ ...union(undefined), observedNow: Date.parse(requiredThrough) });
+  assert.deepEqual(recovered.replacementBytes, replacementBytes);
+  assert.deepEqual(recovered.proof, result.proof);
+  assert.equal(result.proof.lastSettledAt, applied.observedAt);
+  assert.equal(result.proof.ledgerByteLength, currentLedger.length);
+  assert.equal(result.proof.journalByteLength, fs.statSync(journal).size);
+  assert.throws(() => recoverC265ScopedRenewalUnion({ ...union(undefined), observedNow: Date.parse(requiredThrough) + 1 }),
+    /horizon elapsed/);
+  applied.observedAt = new Date(Date.parse(applied.observedAt) + 1).toISOString();
+  assert.throws(() => verifyC265ScopedRenewalUnion({ ...inputs, records, ledgerBytes: currentLedger, journalPath: journal,
+    previousArtifactBytes: inputs.artifactBytes, replacementBytes: bytes(artifact),
+    observedNow: Date.parse(requiredThrough) }), /clock differs/);
+  await assert.rejects(capture(window.renewalPlan.targets[0].initialUrl).then(value => value.run()));
+  assert.equal(dnsCalls, 1);
 });

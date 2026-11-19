@@ -14,6 +14,8 @@ import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPAC
   C263_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS,
   isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 
+import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
+
 const freeze = value => {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
@@ -233,7 +235,8 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
+  const window = isC265ScopedRenewal(input) ? validateC265ScopedRenewalWindow(input)
+    : isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
     : input?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? validateBarkBoxDiagnosticWindow(input)
       : input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
   if (window.transportPolicySha256 !== prospectiveWindowPolicySha256(window)) fail("reviewed transport policy hash differs");
@@ -300,6 +303,7 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (isC265ScopedRenewal(window)) return digest(canonical(c265ScopedRenewalTransport(window)));
   if (window.schemaVersion === 15) return C267_FINITE_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C265_COMPLETION_SCHEMA) return C265_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
@@ -326,9 +330,9 @@ export function prospectiveWindowTransportTarget(window, input) {
     return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
       allowedRedirectHosts: ["www.alltrails.com"] });
   }
-  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return prospectiveTransportTarget(input);
+  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window) && !isC265ScopedRenewal(window)) return prospectiveTransportTarget(input);
   const value = fields(input, ["phase", "initialUrl"]);
-  const policy = cancellationCompletionTransportPolicy(window) ?? (window.schemaVersion === 15 ? C267_FINITE_TRANSPORT_POLICY : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
+  const policy = (isC265ScopedRenewal(window) ? c265ScopedRenewalTransport(window) : cancellationCompletionTransportPolicy(window)) ?? (window.schemaVersion === 15 ? C267_FINITE_TRANSPORT_POLICY : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
   const target = policy.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
   if (!target || ([5, 8].includes(window.schemaVersion) && value.phase !== "integration")
     || ([6, 9, 15].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
@@ -351,7 +355,7 @@ export function validateProspectiveWindowTransportHop(window, input) {
       fail("AllTrails diagnostic requires one fixed GET without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
   }
-  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return validateProspectiveTransportHop(input);
+  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window) && !isC265ScopedRenewal(window)) return validateProspectiveTransportHop(input);
   const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
   const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
   if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1

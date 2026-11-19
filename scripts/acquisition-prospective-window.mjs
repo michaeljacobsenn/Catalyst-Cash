@@ -9,6 +9,7 @@ import { A6_C265_FINITE_SOURCE, a6FinitePilotProgrammeWindows, A6_C249_CAPACITY,
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_SCHEMA, validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_SCHEMA,
   C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA, completionSourceCapacity, isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
+import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalCapacity } from "./acquisition-c265-renewal-policy.mjs";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState, prospectiveReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -44,14 +45,19 @@ function ledgerRows(bytes) {
 }
 
 function validateRecordedWindow(record) {
+  if (isC265ScopedRenewal(record)) return validateC265ScopedRenewalWindow(record);
   if (isCompletionSourceWindow(record)) return validateCancellationCompletionWindow(record);
   if (record?.schemaVersion === 7) return validateAllTrailsDiagnosticWindow(record);
   if (record?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) return validateBarkBoxDiagnosticWindow(record);
   return validateA6AcquisitionWindow(record);
 }
 
+function sourceWindowCapacity(window) {
+  return isC265ScopedRenewal(window) ? c265ScopedRenewalCapacity(window.phaseMaxima.integration) : completionSourceCapacity(window);
+}
+
 function windowReservation(bytes, rows, window) {
-  const capacity = completionSourceCapacity(window) ?? (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? A6_C249_CAPACITY
+  const capacity = sourceWindowCapacity(window) ?? (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? A6_C249_CAPACITY
     : window.schemaVersion === 7 ? allTrailsDiagnosticCapacity(window) : null);
   return capacity ? Object.freeze({ ...freshnessReservationState(bytes, rows),
     globalCeiling: capacity.globalCeiling, generalCeiling: capacity.globalCeiling - capacity.reservationStarts })
@@ -103,6 +109,17 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
 export function validateProspectiveWindowRecords(records) {
   if (!Array.isArray(records)) invalid("record list required");
   const windows = records.map(validateRecordedWindow);
+  const renewal = windows.find(isC265ScopedRenewal);
+  if (renewal) {
+    if (windows.length !== 12 || windows[11] !== renewal) invalid("one exact scoped renewal after C265 required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 11));
+    const prior = historical[10];
+    if (prior?.schemaVersion !== C265_COMPLETION_SCHEMA || renewal.refreshPredecessor.windowId !== prior.windowId
+      || digest(canonicalJson(prior)) !== A6_C265_FINITE_SOURCE.recordSha256
+      || instant(renewal.effectiveFrom) < instant(prior.expiresAt)
+      || historical.some(window => window.windowId === renewal.windowId)) invalid("scoped renewal predecessor changed");
+    return Object.freeze(windows);
+  }
   const successorProgramme = windows.filter(window => window.schemaVersion === 15);
   if (successorProgramme.length) {
     if (windows.length !== 19 || successorProgramme.length !== 8
@@ -314,13 +331,13 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
       && ++state.untouchedStarts > completionSourceCapacity(owner).untouchedMaximum) invalid("historical Wix-last untouched ceiling");
     if (state.phaseStarts[meta.phase] > owner.phaseMaxima[meta.phase]) invalid("historical phase ceiling");
     if (owner.schemaVersion === 3 && state.starts > 219) invalid("successor aggregate ceiling");
-    const sourceCeiling = completionSourceCapacity(owner)?.integrationMaximumFinalStarts
+    const sourceCeiling = sourceWindowCapacity(owner)?.integrationMaximumFinalStarts
       ?? (owner.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
         ? BARKBOX_DIAGNOSTIC_POLICY.baselineStarts + BARKBOX_DIAGNOSTIC_POLICY.maximumStarts : null);
     if (++observedStarts > (sourceCeiling ?? (owner.schemaVersion === 8 ? 1361 : owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling))) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
-  const capacityOwner = windows.findLast(isCompletionSourceWindow)
+  const capacityOwner = windows.findLast(window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window))
     || windows.find(candidate => [8, 9].includes(candidate.schemaVersion))
     || windows.find(candidate => [5, 6].includes(candidate.schemaVersion));
   const reservation = capacityOwner ? windowReservation(snapshot, rows, capacityOwner) : binding.reservation;
@@ -469,7 +486,7 @@ function windowState(windows, bytes, ledgerPath, now, file) {
   const allTrails = bindings.find(item => item.window.schemaVersion === 7 && expiryClock >= instant(item.window.effectiveFrom));
   const barkBox = bindings.find(item => item.window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
     && expiryClock >= instant(item.window.effectiveFrom));
-  const completion = bindings.findLast(item => isCompletionSourceWindow(item.window)
+  const completion = bindings.findLast(item => (isCompletionSourceWindow(item.window) || isC265ScopedRenewal(item.window))
     && expiryClock >= instant(item.window.effectiveFrom));
   const c265Finite = finite?.window.schemaVersion === 15;
   const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15) : completion ? [completion] : barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9, 15].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;

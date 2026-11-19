@@ -25,6 +25,7 @@ import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLET
   C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
+import { isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
@@ -183,7 +184,8 @@ function writeDiagnosticReceipt(file, value) {
   return digest(bytes);
 }
 const isLocationDiagnostic = window => [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
-const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isCompletionSourceWindow(window);
+const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window);
+const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isBoundSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
 const wixLastReady = (state, window) => claimsFor(state, window)
@@ -262,6 +264,13 @@ function journalState(file, binding, rows) {
   const post429 = windows.find(window => window.schemaVersion === C263_COMPLETION_SCHEMA);
   const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
   const finite = windows.find(window => window.schemaVersion === 15);
+  const renewal = windows.find(isC265ScopedRenewal);
+  if (renewal) {
+    const source = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
+    if (!prefix || prefix.length !== source.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== source.journalSha256
+      || bytes.subarray(source.journalBytes).toString("utf8").trimEnd().split("\n").filter(Boolean)
+        .some(line => JSON.parse(line).windowId !== renewal.windowId)) refuse("scoped renewal changed immutable source journal or appended a foreign event");
+  }
   if (finite) {
     const source = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
     if (!prefix || prefix.length !== source.journalBytes || prefix.at(-1) !== 10
@@ -491,7 +500,7 @@ function journalState(file, binding, rows) {
       const owner = item.windowId + "\\n" + phase + "\\n" + item.initialUrl;
       if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(owner))
         refuse("duplicate claim");
-      if (isCompletionSourceWindow(eventBinding.window))
+      if (isBoundSourceWindow(eventBinding.window))
         prospectiveWindowTransportTarget(eventBinding.window, { phase, initialUrl: item.initialUrl });
       else prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
       if (requiresWixLast(eventBinding.window) && item.initialUrl === C260_WIX_URL
@@ -539,7 +548,7 @@ function journalState(file, binding, rows) {
           && claim.stopStatus !== item.status) refuse("hard stop not durably recorded");
         if (item.nextUrl !== null) {
           if (state.stopped || claim.stopStatus !== undefined || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
-          if (isCompletionSourceWindow(eventBinding.window)
+          if (isBoundSourceWindow(eventBinding.window)
             && state.requests.some(row => row.acquisition.attemptId === item.attemptId && row.acquisition.url === item.nextUrl))
             refuse("repeated completion redirect");
           validateProspectiveWindowTransportHop(eventBinding.window, { phase: claim.phase, initialUrl: claim.initialUrl,
@@ -749,7 +758,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     target = prospectiveWindowTransportTarget(binding.window, { phase, initialUrl });
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
-    if (isCompletionSourceWindow(binding.window)
+    if (isBoundSourceWindow(binding.window)
       && [...state.claims].some(([owner, claim]) => owner !== attemptId && !claim.done))
       refuse("another completion attempt is unfinished");
     if (requiresWixLast(binding.window)) {
@@ -825,7 +834,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const status = response?.status || 0;
     if (!configuration.diagnostic && [301, 302, 303, 307, 308].includes(status)) {
       const location = response.headers.get("location");
-      const completion = isCompletionSourceWindow(binding.window);
+      const completion = isBoundSourceWindow(binding.window);
       if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
           const candidate = new URL(location, meta.url).toString();
@@ -839,7 +848,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     }
     const untouchedLimit = requiresWixLast(binding.window) && initialUrl !== C260_WIX_URL
       && history.starts >= completionSourceCapacity(binding.window).untouchedMaximum;
-    if (isCompletionSourceWindow(binding.window) && (untouchedLimit || history.starts >= binding.window.phaseMaxima.integration))
+    if (isBoundSourceWindow(binding.window) && (untouchedLimit || history.starts >= binding.window.phaseMaxima.integration))
       nextUrl = null;
     const base = { at: new Date(observedAt).toISOString(), windowId: binding.window.windowId,
       recordSha256: binding.recordSha256, attemptId, ordinal: meta.ordinal, status };
@@ -1003,7 +1012,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
 export function createRecordedIntegrationCapture(services, input) {
   const windows = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, selected = windows.at(-1);
   const consumer = fileURLToPath(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
-  if (isCompletionSourceWindow(selected)) {
+  if (isBoundSourceWindow(selected)) {
     const { initialUrl, completionContext } = fields(input, ["initialUrl", "completionContext"]);
     const checkBeforeStart = requireRecordedCompletionOperatorContext(completionContext);
     const operator = fileURLToPath(new URL("./prospective-cancellation-refresh.mjs", import.meta.url));
@@ -1054,7 +1063,7 @@ export function validateIntegrationAdoptionMetadata(records, adoptions, consumer
 /** Separate fixed consumer and durable observation writer binding for the exact completion. */
 export function validateCompletionAdoptionMetadata(records, adoptions, consumerBytes, operatorBytes) {
   const windows = validateProspectiveWindowRecords(records), record = windows.at(-1);
-  if (!isCompletionSourceWindow(record)
+  if (!isBoundSourceWindow(record)
     || !Array.isArray(adoptions) || adoptions.length !== 1
     || !Buffer.isBuffer(consumerBytes) || !Buffer.isBuffer(operatorBytes))
     fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "exact completion adoption not recorded");
@@ -1063,7 +1072,10 @@ export function validateCompletionAdoptionMetadata(records, adoptions, consumerB
   validateProspectiveWindowTransportBinding(record);
   if (adoption.recordSha256 !== digest(canonical(record)) || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
     || adoption.consumerSha256 !== digest(consumerBytes) || adoption.operatorSha256 !== digest(operatorBytes)
-    || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)) refuse("completion adoption pin mismatch");
+    || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)
+    || (isC265ScopedRenewal(record) && adoption.priorArtifactSha256 !== A6_C265_FINITE_SOURCE.artifactSha256)) {
+    refuse("completion adoption pin mismatch");
+  }
   return Object.freeze({ selectedRecordSha256: adoption.recordSha256,
     priorArtifactSha256: adoption.priorArtifactSha256, executionAuthority: false });
 }
@@ -1230,6 +1242,35 @@ export function inspectSettledCancellationCompletion(records, ledgerBytes, journ
     refuse("completion union is incomplete or unhealthy");
   return Object.freeze({ observations: Object.freeze([...retained, barkBox, ...settled]),
     recordSha256: history.recordSha256, ledgerSha256: digest(ledgerBytes), journalSha256: digest(journal),
+    baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });
+}
+
+/** Verify a scoped renewal's spent, complete journal. This grants no future STARTs. */
+export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journalPath) {
+  const windows = validateProspectiveWindowRecords(records), window = windows.at(-1);
+  if (!isC265ScopedRenewal(window)) refuse("exact scoped renewal history required");
+  const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
+  const journal = privateFile(journalPath);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const state = journalState(journalPath, { windows, window }, rows);
+  const claims = [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
+  if (state.stopped || state.pending || !privateFile(journalPath).equals(journal)
+    || history.cumulativeScopedStarts !== 0 || claims.length !== window.renewalPlan.targets.length
+    || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))) refuse("scoped renewal is not completely and healthily settled");
+  const observations = claims.map(claim => {
+    const { settlement } = claim;
+    const requests = state.requests.filter(row => row.acquisition.attemptId === settlement.attemptId);
+    const redirectHosts = requests.map(row => row.host);
+    const privateMax = claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl;
+    return { initialUrl: claim.initialUrl, status: settlement.status, method: settlement.method,
+      finalUrl: privateMax ? null : settlement.finalUrl,
+      ...(privateMax ? { privateProvenanceSha256: digest(canonical(requests.at(-1))) } : {}),
+      finalHost: redirectHosts.at(-1), redirectCount: redirectHosts.length - 1, redirectHosts,
+      settledAt: settlement.at, windowExpiresAt: window.expiresAt };
+  });
+  return Object.freeze({ type: "c265-scoped-renewal-settlement", observations,
+    recordSha256: history.recordSha256, ledgerSha256: digest(ledgerBytes), journalSha256: digest(journal),
+    ledgerByteLength: ledgerBytes.length, journalByteLength: journal.length,
     baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });
 }
 
