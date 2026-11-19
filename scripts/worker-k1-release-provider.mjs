@@ -19,10 +19,14 @@ const RECORD_CONTROL = Object.freeze({
 });
 const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "cache_options", "exports", "limits",
   "package_dependencies", "placement", "usage_model"];
-export const K1_WORKER_RELEASE_ROLES = Object.freeze([
-  "CATALOG_A6_AUTHORITY_TOKEN", "CATALOG_A6_AUTHORITY_CONTROL_TOKEN", "CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN",
-  "CATALOG_CONTROL_SCOPED_REPORT_TOKEN", "CATALOG_A6_COMPILER_DELIVERY_TOKEN",
-]);
+export const K1_WORKER_RELEASE_ROLE_FILES = Object.freeze({
+  CATALOG_A6_AUTHORITY_TOKEN: "k1-a6-authority-token",
+  CATALOG_A6_AUTHORITY_CONTROL_TOKEN: "k1-a6-authority-control-token",
+  CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: "k1-capture-liveness-token",
+  CATALOG_CONTROL_SCOPED_REPORT_TOKEN: "k1-scoped-report-token",
+  CATALOG_A6_COMPILER_DELIVERY_TOKEN: "k1-compiler-delivery-token",
+});
+export const K1_WORKER_RELEASE_ROLES = Object.freeze(Object.keys(K1_WORKER_RELEASE_ROLE_FILES));
 
 function compareNames(a, b) { return a.name < b.name ? -1 : Number(a.name > b.name); }
 const digest = payload => releaseHash(releaseCanonical(payload));

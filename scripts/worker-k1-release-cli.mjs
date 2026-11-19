@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertK1PermitCurrent, K1_WORKER_RELEASE_HOLD, exactKeys,
   readK1PrivateReleaseFile, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
-import { createK1WorkerProvider } from "./worker-k1-release-provider.mjs";
+import { createK1WorkerProvider, K1_WORKER_RELEASE_ROLE_FILES } from "./worker-k1-release-provider.mjs";
 import { runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { K1_PRE_BOOTSTRAP_READ_SQL, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
@@ -29,13 +30,20 @@ try {
   }
   if (!reconcile) assertK1PermitCurrent(permit);
   const inputs = JSON.parse(readK1PrivateReleaseFile(inputsPath, 64 * 1024));
-  if (!exactKeys(inputs, ["delta", "nativeRequest"])) throw new Error("K1_WORKER_EXACT_INPUTS_REQUIRED");
+  if (!exactKeys(inputs, ["assignment", "recordControl", "nativeRequest"])) {
+    throw new Error("K1_WORKER_EXACT_INPUTS_REQUIRED");
+  }
   const verifyProtectedHead = () => {
     const head = execFileSync("git", ["ls-remote", "--exit-code", "origin", "refs/heads/main"],
       { cwd: root, encoding: "utf8", timeout: 15_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
     if (head !== permit.commit + "\trefs/heads/main") throw new Error("K1_WORKER_PROTECTED_HEAD_DRIFT");
   };
   verifyProtectedHead();
+  const roleRoot = path.join(os.homedir(), ".config", "catalystcash", "freshness");
+  const roleSecrets = permit.nativeHandoff ? {} : Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
+    ([name, file]) => [name, readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim()],
+  ));
+  const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets };
   const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
   const provider = createK1WorkerProvider({ permit, token });
   const verifyMigrationStatus = () => {
@@ -55,7 +63,7 @@ try {
       stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" } });
     return k1PreBootstrapRollbackFacts(JSON.parse(response), schedules, APPROVED_ACQUISITION_LEDGER);
   };
-  const result = await runK1WorkerRelease({ root, operation, permit, delta: inputs.delta, nativeRequest: inputs.nativeRequest,
+  const result = await runK1WorkerRelease({ root, operation, permit, delta, nativeRequest: inputs.nativeRequest,
     provider, reconcile, verifyMigrationStatus, readRollbackState });
   console.log(JSON.stringify(result));
 } catch (error) {
