@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
-import { collectWindowZeroWorkerPreflight, inspectPreclaimWorkerAdoptionForTest, inspectWindowZeroWorkerPreflightForTest,
+import { collectWindowZeroAnchorPreflight, collectWindowZeroWorkerPreflight,
+  inspectPreclaimWorkerAdoptionForTest, inspectWindowZeroWorkerPreflightForTest,
   PINNED_PRECLAIM_WORKER_ADOPTION_KEYS, PRECLAIM_WORKER_ADOPTION_FILE,
   PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID, WINDOW_ZERO_WORKER_ADOPTION_FILE,
   waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
@@ -67,6 +68,16 @@ function initialWorkerPacket(f) {
   return { ...f.unsigned, type: "pilot-worker-window-zero-expected-adoption",
     expected: { ...f.unsigned.expected, authority: null, floor: null } };
 }
+
+it("holds window-zero anchor preflight before file or Worker access with no recorded source programme", async () => {
+  const f = await fixture();
+  const network = vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw Error("no network"); });
+  const missing = path.join(f.root, "missing");
+  await expect(collectWindowZeroAnchorPreflight({ root: missing, stageDirectory: missing }))
+    .rejects.toThrow("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
+  expect(network).not.toHaveBeenCalled();
+  expect(fs.existsSync(missing)).toBe(false);
+});
 
 it("joins one purpose-bound initial adoption and ABSENT read-only observation without creating authority", async () => {
   const f = await fixture(), packet = initialWorkerPacket(f);
