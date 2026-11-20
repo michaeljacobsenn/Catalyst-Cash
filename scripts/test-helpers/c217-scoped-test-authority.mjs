@@ -49,6 +49,9 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
       globalCeiling:1250,pilotMaxStarts:4,sourceGroupMaxStarts:2,reserveStarts:31},
     validity:{authorityMaxSeconds:3600,clockSkewSeconds:300,judgeMaxSeconds:1800,reviewerMaxSeconds:3600}};
   if(c.currentFinite) Object.assign(policy.budget, {choiceARemainingStarts:44,globalCeiling:1514,pilotMaxStarts:20,sourceGroupMaxStarts:10});
+  // The Worker-only fixture validates the real policy shape. Its ledger locator is metadata
+  // for that route. The kernel-denied capture still reads and writes only the disposable ledger.
+  if (policyOnly && c.currentFinite) policy.ledgerPath = allocation.ledgerPath;
   const now=new Date();
   policy.standingPolicy=await signTestStandingPolicy(policy,{now,owner:config.ownerPrincipalId,
     windowStart:c.currentFinite?new Date(Date.now()-60000).toISOString():capacity.effectiveFrom,
