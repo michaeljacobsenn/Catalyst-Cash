@@ -11,18 +11,24 @@
 //
 //   node scripts/freshness-capture-liveness-report.mjs --renewal-root <root> --policy <issuance policy>
 //     --manifest <pilot manifest> --credential-ref keychain:<service> [--civil-date YYYY-MM-DD] [--dry-run]
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { a6IssuancePolicyHash, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
-import { scopedCaptureLivenessAllowed, verifyScopedCaptureLiveness } from "../shared/a6ScopedCaptureLiveness.js";
+import { scopedCaptureLivenessAllowed, validateScopedCaptureLivenessReport,
+  verifyScopedCaptureLiveness } from "../shared/a6ScopedCaptureLiveness.js";
 import { civilDateOf, readAnchorRenewalConfiguration, RENEWAL_JOURNAL_DIRECTORY } from "./freshness-pilot-anchor-renewal.mjs";
 import { readPilotEnvironmentDescriptor } from "./freshness-pilot-environment.mjs";
 import { readCredentialReference } from "./freshness-notification-credential.mjs";
+import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
 
 export const CAPTURE_LIVENESS_ENDPOINT = "https://api.catalystcash.app/api/admin/catalog-control/capture-liveness";
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
+const CIVIL_DAY = /^\d{4}-\d{2}-\d{2}$/u;
+const TOKEN_VALUE = /^[^\s]{43,512}$/;
+const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 const fail = (code, detail = "") => {
   const error = new Error("capture liveness report: " + code + (detail ? " — " + detail : ""));
@@ -33,10 +39,14 @@ const fail = (code, detail = "") => {
 // Private inputs (the outcome, claim and policy) must be 0600-style; the release's receipt bridge is
 // written world-readable by the release writer and is trusted for its signatures, not its mode.
 function readProtectedJson(file, label, { private: privateFile = true } = {}) {
+  if (privateFile) {
+    try { return JSON.parse(readK1PrivateReleaseFile(file, 4 * 1024 * 1024)); }
+    catch (error) { return fail(error?.code === "ENOENT" ? "INPUT_MISSING" : "INPUT_UNPROTECTED", label); }
+  }
   let stat;
   try { stat = fs.lstatSync(file); } catch { fail("INPUT_MISSING", label); }
-  if (!stat.isFile() || stat.isSymbolicLink() || (privateFile && (stat.mode & 0o077) !== 0) || stat.size < 2 || stat.size > 4 * 1024 * 1024) {
-    fail("INPUT_UNPROTECTED", label + (privateFile ? " must be a private regular file" : " must be a regular file"));
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size < 2 || stat.size > 4 * 1024 * 1024) {
+    fail("INPUT_UNPROTECTED", label + " must be a regular file");
   }
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { fail("INPUT_INVALID", label); }
 }
@@ -84,6 +94,7 @@ function locateRelease(receipt, searchDirectories) {
 export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, policy: policyInput, sourceGroups, releaseDirectories = [] }) {
   const policy = validateA6IssuancePolicy(policyInput);
   if (!scopedCaptureLivenessAllowed(policy)) fail("SCOPE_NOT_APPROVED");
+  if (stateRoot !== policy.stateRoot || !CIVIL_DAY.test(civilDate || "")) fail("JOURNAL_CONTEXT_INVALID");
   const days = path.join(stateRoot, RENEWAL_JOURNAL_DIRECTORY, "anchor-days");
   const outcome = readProtectedJson(path.join(days, civilDate + ".outcome.json"), "renewal outcome");
   const claim = readProtectedJson(path.join(days, civilDate + ".claim.json"), "renewal claim");
@@ -113,7 +124,7 @@ export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, p
 export async function postScopedCaptureLivenessReport({ report, policy, token, fetchImpl = globalThis.fetch, endpoint = CAPTURE_LIVENESS_ENDPOINT,
   now = new Date() }) {
   if (endpoint !== CAPTURE_LIVENESS_ENDPOINT && fetchImpl === globalThis.fetch) fail("ENDPOINT_NOT_PINNED");
-  if (!/^[^\s]{43,512}$/.test(token || "")) fail("CREDENTIAL_INVALID");
+  if (!TOKEN_VALUE.test(token || "")) fail("CREDENTIAL_INVALID");
   if (report.outcome === "SUCCEEDED") {
     try { await verifyScopedCaptureLiveness(report, { policy, now }); }
     catch (error) { fail("LOCAL_VERIFICATION_FAILED", error?.code || String(error)); }
@@ -122,13 +133,101 @@ export async function postScopedCaptureLivenessReport({ report, policy, token, f
   try {
     response = await fetchImpl(endpoint, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(report) });
-  } catch (error) { return { status: "UNKNOWN", detail: String(error?.message || error).slice(0, 200) }; }
+  } catch { return { status: "UNKNOWN", detail: "POST_RESPONSE_UNAVAILABLE" }; }
   let body = null;
   try { body = await response.json(); } catch { body = null; }
-  if (response.status === 201 || (response.status === 200 && body?.duplicate === true)) {
+  if ([200, 201].includes(response.status) && body?.ok === true && body.attemptId === report.attemptId
+    && body.outcome === report.outcome && body.duplicate === (response.status === 200)) {
     return { status: "ACCEPTED", httpStatus: response.status, duplicate: response.status === 200, attemptId: report.attemptId };
   }
+  if (response.ok) return { status: "UNKNOWN", detail: "POST_RESPONSE_MISMATCH" };
   return { status: "REFUSED", httpStatus: response.status, error: typeof body?.error === "string" ? body.error.slice(0, 120) : null };
+}
+
+function ensureDeliveryDirectory(directory) {
+  const stat = fs.lstatSync(directory);
+  if (!path.isAbsolute(directory) || fs.realpathSync(directory) !== directory || !stat.isDirectory()
+    || stat.uid !== process.getuid() || (stat.mode & 0o077)) fail("DELIVERY_DIRECTORY_UNPROTECTED");
+}
+
+function ownedDeliveryDirectory(stateRoot) {
+  ensureDeliveryDirectory(stateRoot);
+  // Both the normal owner and the recovery command use this same journal.
+  // Keep writes outside the owner's sealed native-state inventory.
+  const directory = path.join(path.dirname(stateRoot), ".k1-capture-liveness-" + digest(stateRoot).slice(0, 24));
+  try { fs.mkdirSync(directory, { mode: 0o700 }); }
+  catch (error) { if (error.code !== "EEXIST") throw error; }
+  return directory;
+}
+
+function writeDeliveryEvidence(file, data) {
+  const fd = fs.openSync(file, "wx", 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify(data) + "\n"); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+  const directory = fs.openSync(path.dirname(file), fs.constants.O_RDONLY);
+  try { fs.fsyncSync(directory); } finally { fs.closeSync(directory); }
+}
+
+/** Exact confirmation without resending a POST or reading the signed payload. */
+async function readScopedCaptureLivenessReceipt({ expected, token, fetchImpl }) {
+  const url = new URL(CAPTURE_LIVENESS_ENDPOINT);
+  url.searchParams.set("attemptId", expected.attemptId);
+  let response, receipt;
+  try {
+    response = await fetchImpl(url.href, { method: "GET", redirect: "error", cache: "no-store",
+      signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${token}` } });
+    if (response.status !== 200) return { status: "HOLD", reason: "READBACK_UNAVAILABLE", httpStatus: response.status };
+    receipt = await response.json();
+  } catch { return { status: "HOLD", reason: "READBACK_UNAVAILABLE" }; }
+  if (typeof receipt?.usable !== "boolean" || Object.keys(receipt).length !== Object.keys(expected).length + 1
+    || Object.entries(expected).some(([key, value]) => receipt[key] !== value))
+    return { status: "HOLD", reason: "READBACK_MISMATCH" };
+  return { status: receipt.usable && receipt.outcome === "SUCCEEDED" ? "MATCHED" : "HOLD",
+    reason: receipt.usable && receipt.outcome === "SUCCEEDED" ? null : "READBACK_RETAINED_NOT_USABLE", receipt };
+}
+
+/**
+ * Post one journalled payload and read it back. An existing intent, including
+ * a process interruption before POST returned, can only read the exact result.
+ */
+export async function deliverScopedCaptureLivenessReport({ report: reportInput, policy, token, directory,
+  fetchImpl = globalThis.fetch, now = new Date() }) {
+  if (!TOKEN_VALUE.test(token || "")) fail("CREDENTIAL_INVALID");
+  const report = validateScopedCaptureLivenessReport(structuredClone(reportInput));
+  const expected = { attemptId: report.attemptId, policyHash: report.policyHash, completedAt: report.completedAt,
+    outcome: report.outcome, payloadSha256: digest(JSON.stringify(report)) };
+  if (policy.stateRoot !== report.stateRoot || policy.releaseBindingHash !== report.releaseBindingHash
+    || policy.scope !== report.scope || await a6IssuancePolicyHash(policy) !== report.policyHash) fail("DELIVERY_POLICY_MISMATCH");
+  directory ??= ownedDeliveryDirectory(report.stateRoot);
+  ensureDeliveryDirectory(directory);
+  const intentFile = path.join(directory, `capture-liveness-${report.attemptId}.intent.json`);
+  const receiptFile = path.join(directory, `capture-liveness-${report.attemptId}.confirmed.json`);
+  const intent = { type: "scoped-capture-liveness-delivery-intent", ...expected };
+  let existing = fs.existsSync(intentFile);
+  if (!existing) {
+    try { await verifyScopedCaptureLiveness(report, { policy, now }); }
+    catch (error) {
+      if (error?.code !== "a6_capture_liveness_latest_attempt_failed") fail("LOCAL_VERIFICATION_FAILED", error?.code);
+    }
+    try { writeDeliveryEvidence(intentFile, intent); }
+    catch (error) { if (error.code !== "EEXIST") throw error; existing = true; }
+  }
+  const saved = readProtectedJson(intentFile, "liveness delivery intent");
+  if (JSON.stringify(saved) !== JSON.stringify(intent)) fail("DELIVERY_INTENT_MISMATCH");
+  const post = existing ? null : await postScopedCaptureLivenessReport({ report, policy, token, fetchImpl, now });
+  if (post?.status === "REFUSED") return { status: "HOLD", reason: "POST_REFUSED", httpStatus: post.httpStatus };
+  const readback = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl });
+  if (readback.receipt) {
+    const evidence = { type: "scoped-capture-liveness-delivery-confirmation", observedAt: new Date().toISOString(), ...readback.receipt };
+    try { writeDeliveryEvidence(receiptFile, evidence); }
+    catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      const prior = readProtectedJson(receiptFile, "liveness confirmation");
+      if (prior?.type !== evidence.type || Object.entries(expected).some(([key, value]) => prior[key] !== value))
+        fail("DELIVERY_CONFIRMATION_MISMATCH");
+    }
+  }
+  return { ...readback, postStatus: post?.status ?? null, recovered: existing };
 }
 
 async function main(argv) {
@@ -151,11 +250,11 @@ async function main(argv) {
     return { dryRun: true, outcome: report.outcome, attemptId: report.attemptId, completedAt: report.completedAt };
   }
   if (!values["--credential-ref"]) fail("USAGE", "missing --credential-ref");
-  return postScopedCaptureLivenessReport({ report, policy, token: readCredentialReference(values["--credential-ref"]) });
+  return deliverScopedCaptureLivenessReport({ report, policy, token: readCredentialReference(values["--credential-ref"]) });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2))
-    .then((result) => { process.stdout.write(JSON.stringify(result, null, 2) + "\n"); if (result.status && result.status !== "ACCEPTED") process.exitCode = 1; })
+    .then((result) => { process.stdout.write(JSON.stringify(result, null, 2) + "\n"); if (result.status && result.status !== "MATCHED") process.exitCode = 1; })
     .catch((error) => { process.stderr.write(String(error?.message || error) + "\n"); process.exitCode = 1; });
 }

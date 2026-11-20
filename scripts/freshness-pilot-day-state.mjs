@@ -1364,6 +1364,48 @@ export async function refreshOriginalProductionContinuation(handle) {
   assertObservedFiniteJournalContinuation(owner.productionObservation.observation, next.observation);
   owner.productionObservation = next; assertProductionContinuationCurrent(owner);
 }
+
+async function captureLivenessCredential() {
+  const { K1_WORKER_RELEASE_ROLE_FILES } = await import("./worker-k1-release-provider.mjs");
+  const file = path.join(os.homedir(), ".config", "catalystcash", "freshness",
+    K1_WORKER_RELEASE_ROLE_FILES.CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN);
+  const stat = fs.lstatSync(file, { bigint: true });
+  if (!stat.isFile() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)
+    || stat.size < 43n || stat.size > 1024n || fs.realpathSync(file) !== file) fail("DAY_K1_LIVENESS_CREDENTIAL_UNAVAILABLE");
+  const identity = ["dev", "ino", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])).join("|");
+  return { file, identity };
+}
+
+async function publishOwnedK1ScopedCaptureLiveness(handle, renewal) {
+  const owner = liveOwner(handle);
+  await refreshOriginalProductionContinuation(handle);
+  const prepared = owner.productionPrepared;
+  const observed = owner.productionObservation.observation.stableBindings;
+  const { readPilotEnvironmentDescriptor } = await import("./freshness-pilot-environment.mjs");
+  const descriptor = readPilotEnvironmentDescriptor(prepared.root);
+  const policy = read(observed.paths.issuancePolicyFile)?.value;
+  if (!policy || hash(canonicalCatalogJson(policy)) !== observed.local?.policyHash
+    || descriptor.descriptorSha256 !== observed.descriptorSha256) fail("DAY_K1_LIVENESS_CONTEXT_CHANGED");
+  const manifest = JSON.parse(fs.readFileSync(descriptor.capture.boundedPilotManifest, "utf8"));
+  const { buildScopedCaptureLivenessReport, deliverScopedCaptureLivenessReport } = await import("./freshness-capture-liveness-report.mjs");
+  const report = await buildScopedCaptureLivenessReport({ stateRoot: owner.config.stateRoot,
+    civilDate: owner.files.civilDate, policy, sourceGroups: manifest.sourceGroups,
+    releaseDirectories: [descriptor.anchors.currentDirectory] });
+  if (report.outcome !== "SUCCEEDED" || report.attemptId !== renewal.meteredAttemptId
+    || report.completedAt !== renewal.receipt.generatedAt) fail("DAY_K1_LIVENESS_OUTCOME_MISMATCH");
+
+  const { readK1PrivateReleaseFile } = await import("./worker-k1-release-permit.mjs");
+  await refreshOriginalProductionContinuation(handle);
+  const credential = await captureLivenessCredential();
+  if (credential.identity !== prepared.captureLivenessIdentity) fail("DAY_K1_LIVENESS_CREDENTIAL_CHANGED");
+  const token = readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim();
+  const result = await deliverScopedCaptureLivenessReport({ report, policy, token });
+  if (result.status !== "MATCHED") fail("DAY_K1_LIVENESS_DELIVERY_HELD");
+  await refreshOriginalProductionContinuation(handle);
+  owner.captureLivenessReceipt = Object.freeze(result.receipt);
+  return owner.captureLivenessReceipt;
+}
+
 function registeredWorkerTuple(registration) {
   return Object.fromEntries(["releaseId", "bundleCanonicalHash", "manifestBytesHash", "planCanonicalHash",
     "controlContractHash", "enforcementBundleHash"].map(key => [key, registration[key]]));
@@ -2320,8 +2362,10 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
         if (stableEvidence.ledgerPrefixSha256 !== owner.value.k1.ownedContext.ledgerPrefixSha256
           || stableEvidence.ledgerPrefixSha256 !== hash(k1Ledger(owner.config))) fail("DAY_K1_CONTEXT_CHANGED");
       } else if(next===1&&owner.testSigning?.registrationTest&&owner.testSigning.renewed&&!owner.testSigning.renewalProgress){
-        signingContext(dayOwnership);stableEvidence=k1Data(evidence,["anchorReceipt"]);
-        if(stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
+        signingContext(dayOwnership);
+        stableEvidence=k1Data(evidence,owner.captureLivenessReceipt?["anchorReceipt","captureLiveness"]:["anchorReceipt"]);
+        if(stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt
+          || stableEvidence.captureLiveness!==owner.captureLivenessReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
       } else if(next===2&&owner.testSigning?.promoted&&!owner.testSigning.registrationProgress){
         signingContext(dayOwnership);stableEvidence=k1Data(evidence,["status","anchorReceipt"]);
         if(stableEvidence.status!==0||stableEvidence.anchorReceipt!==owner.testSigning.renewalReceipt)fail("DAY_K1_PROGRESS_RESULT_REFUSED");
@@ -2471,6 +2515,11 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
     if (initial.missing.length || !initial.dayState.newDayAllowed || !initial.context)
       return diagnostic({ stoppedAt: "K1_PRODUCTION_INPUTS_UNAVAILABLE", missing: initial.missing,
         presenceAttemptCreated: false, canonicalClaimCreated: false, nativeApprovalInvoked: false });
+    let captureLivenessIdentity = null;
+    if (observedScoped) {
+      try { captureLivenessIdentity = (await captureLivenessCredential()).identity; }
+      catch { return diagnostic({ stoppedAt: "DAY_K1_LIVENESS_CREDENTIAL_UNAVAILABLE" }); }
+    }
     if (fullWorkflow) {
       inspectProtectedPreclaimObservationOrigin(initial.observation);
       const before = initial, { module: loaded } = await loadVerifiedEnvironmentModule(initial.config);
@@ -2516,7 +2565,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
       ...Object.fromEntries(k1Fields.filter(key => key !== "protectedContextDigest").map(key => [key, initial.context[key]])),
       contextDigest: hash(canonicalCatalogJson(ownedContext)), nonce: crypto.randomBytes(32).toString("hex"),
       appSnapshotCommit: stable.appSnapshotCommit, issuedAt: now.toISOString(), expiresAt: new Date(expires).toISOString() }, now);
-    prepared = { domain: "PRODUCTION", fullWorkflow, root, config: stable,
+    prepared = { domain: "PRODUCTION", fullWorkflow, root, config: stable, captureLivenessIdentity,
       transitionFactsSha256: initial.transitionFactsSha256, transitionIdentitySha256: initial.transitionIdentitySha256,
       associationContinuitySha256:initial.associationContinuitySha256,associationIdentitySha256:initial.associationIdentitySha256,
       associationSuccessorContinuitySha256: initial.associationSuccessorContinuitySha256, workerAdoption: initial.workerAdoption,
@@ -2597,7 +2646,9 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
           if (renewed.code !== 0) return { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
             completedSteps: [CYCLE_STEPS[0]], stoppedAt: renewed.stoppedAt, detail: renewed.reason ?? null,
             code: 78, counted: false, verdict: null, anchorReceipt: renewed };
-          await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: renewed.receipt } });
+          const captureLiveness = observedScoped ? await publishOwnedK1ScopedCaptureLiveness(ownerHandle, renewed) : null;
+          await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: renewed.receipt,
+            ...(captureLiveness ? { captureLiveness } : {}) } });
           const original = await import("./freshness-pilot-environment.mjs");
           const daily = original.bindDailyCycleEnvironment({ config: initial.config, root, dayOwnership: ownerHandle });
           const registered = await daily.registerAnchor({ anchor: renewed.renewal });

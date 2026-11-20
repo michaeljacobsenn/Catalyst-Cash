@@ -1,4 +1,4 @@
-// POST /api/admin/catalog-control/capture-liveness — scoped capture liveness for the approved
+// /api/admin/catalog-control/capture-liveness — scoped capture liveness for the approved
 // two-card pilot (see shared/a6ScopedCaptureLiveness.js for what is attested and what is verified).
 //
 // Its own bearer token (CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN), separated from every other
@@ -24,6 +24,7 @@ import { isAuthorized, jsonResponse, parseBoundedHours, readRequestPayload } fro
 const LIVENESS_PATH = "/api/admin/catalog-control/capture-liveness";
 const TABLE = "catalog_control_capture_liveness";
 const MAX_BODY_BYTES = 64 * 1024;
+const ATTEMPT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u;
 
 function configuredPolicy(env) {
   const encoded = String(env?.CATALOG_A6_ISSUANCE_POLICY_JSON || "").trim();
@@ -67,15 +68,56 @@ export async function scopedCaptureLivenessReady(env, policy, now = new Date()) 
   }
 }
 
+// The reporter can reconcile a lost response without mutating D1 or reading
+// any report body. One lookup is bound to the configured policy and attempt.
+async function readCaptureLivenessReceipt(url, env, policy, now) {
+  const [query] = url.searchParams;
+  if (url.searchParams.size !== 1 || query?.[0] !== "attemptId" || !ATTEMPT_ID.test(query[1])) {
+    return jsonResponse({ error: "a6_capture_liveness_attempt_invalid" }, 400);
+  }
+  const attemptId = query[1];
+  const policyHash = await a6IssuancePolicyHash(policy);
+  const row = await env.DB.prepare(
+    `SELECT report.outcome, report.completed_at, report.payload_sha256, report.payload_json, NOT EXISTS (` +
+    `SELECT 1 FROM ${TABLE} AS newer WHERE newer.scope = report.scope AND newer.policy_hash = report.policy_hash ` +
+    `AND newer.completed_at > report.completed_at) AS latest FROM ${TABLE} AS report ` +
+    "WHERE report.attempt_id = ? AND report.scope = ? AND report.policy_hash = ? AND report.release_binding_hash = ?",
+  ).bind(attemptId, policy.scope, policyHash, policy.releaseBindingHash).first();
+  if (!row) return jsonResponse({ error: "a6_capture_liveness_missing" }, 404);
+  const report = JSON.parse(row.payload_json);
+  if (report.attemptId !== attemptId || report.outcome !== row.outcome || report.completedAt !== row.completed_at
+    || await sha256Hex(row.payload_json) !== row.payload_sha256) {
+    return jsonResponse({ error: "a6_capture_liveness_storage_mismatch" }, 503);
+  }
+  const maxAgeMs = parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27) * 60 * 60_000;
+  let usable = false;
+  try {
+    await verifyScopedCaptureLiveness(report, { policy, now, maxAgeMs });
+    usable = Number(row.latest) === 1;
+  } catch (error) {
+    // An exact retained receipt is useful for recovery even if it is stale
+    // or failed. Its usable flag can never justify issuing authority.
+    if (!["a6_capture_liveness_stale", "a6_capture_liveness_latest_attempt_failed"].includes(codeOf(error))) {
+      return jsonResponse({ error: "a6_capture_liveness_storage_mismatch" }, 503);
+    }
+  }
+  return jsonResponse({ attemptId, policyHash, completedAt: report.completedAt, outcome: report.outcome,
+    payloadSha256: row.payload_sha256, usable });
+}
+
 export async function handleCatalogControlCaptureLivenessRoute({ request, url, env, workerLog = null }) {
   if (url.pathname !== LIVENESS_PATH) return null;
-  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
+  if (request.method !== "POST" && request.method !== "GET") return jsonResponse({ error: "method_not_allowed" }, 405);
   const token = livenessToken(env);
   const policy = configuredPolicy(env);
   if (!token || !env?.DB || !policy || !scopedCaptureLivenessAllowed(policy)) {
     return jsonResponse({ error: "a6_capture_liveness_not_configured" }, 503);
   }
   if (!isAuthorized(request, token)) return jsonResponse({ error: "unauthorized" }, 401);
+  if (request.method === "GET") {
+    try { return await readCaptureLivenessReceipt(url, env, policy, new Date()); }
+    catch { return jsonResponse({ error: "a6_capture_liveness_unavailable" }, 503); }
+  }
   const payload = await readRequestPayload(request, { maxBytes: MAX_BODY_BYTES, tooLargeError: "a6_capture_liveness_too_large" });
   if (!payload.ok) return jsonResponse({ error: payload.error }, payload.status || 400);
   const report = payload.value;

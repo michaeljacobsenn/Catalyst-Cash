@@ -52,7 +52,8 @@ import {
 } from "./a6-authority-revocation-floor.mjs";
 import { loadA6StandingSigningContext, provisionA6StandingCredentials } from "./a6-standing-credential.mjs";
 import { assembleA6StandingPolicy, buildA6StandingCore, createA6StandingRoleAuthorization } from "./a6-standing-policy-issuance.mjs";
-import { CAPTURE_LIVENESS_ENDPOINT, postScopedCaptureLivenessReport } from "./freshness-capture-liveness-report.mjs";
+import { CAPTURE_LIVENESS_ENDPOINT, deliverScopedCaptureLivenessReport,
+  postScopedCaptureLivenessReport } from "./freshness-capture-liveness-report.mjs";
 import { testCaptureLivenessReport, testFailedLivenessReport } from "./test-helpers/scoped-capture-liveness-fixture.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -151,12 +152,16 @@ async function prepare({ futureGroupStarts = [7, 7], maxRenewals = 6, windowEnd 
 
 const at = (when) => vi.setSystemTime(when);
 
+async function successfulReport(f, attemptId, completedAt) {
+  return testCaptureLivenessReport({ policy: f.policy, policyHash: f.policyHash, sourceGroups: MANIFEST.sourceGroups,
+    attemptId, completedAt: completedAt.toISOString(), judge: f.judge, tag: attemptId });
+}
+
 async function report(f, { attemptId, completedAt, failed = false, mutate = null }) {
   at(completedAt);
   const value = failed
     ? testFailedLivenessReport({ policy: f.policy, policyHash: f.policyHash, attemptId, completedAt: completedAt.toISOString() })
-    : await testCaptureLivenessReport({ policy: f.policy, policyHash: f.policyHash, sourceGroups: MANIFEST.sourceGroups, attemptId,
-      completedAt: completedAt.toISOString(), judge: f.judge, tag: attemptId });
+    : await successfulReport(f, attemptId, completedAt);
   const body = mutate ? mutate(structuredClone(value)) : value;
   return postScopedCaptureLivenessReport({ report: body, policy: f.policy, token: LIVENESS_TOKEN, fetchImpl: f.fetchImpl,
     endpoint: CAPTURE_LIVENESS_ENDPOINT, now: completedAt });
@@ -206,6 +211,82 @@ function spend(allocation, ledger, starts) {
 }
 
 describe("two-card pilot: the production authority path through seven days (virtual time)", () => {
+  it("uses the signed rehearsal report after a lost POST response and never resends on recovery", async () => {
+    const f = await prepare();
+    const directory = path.join(f.policy.stateRoot, "delivery");
+    fs.mkdirSync(directory, { mode: 0o700 });
+    const completedAt = new Date(R + HOUR);
+    at(completedAt);
+    const body = await successfulReport(f, "window-zero-attempt", completedAt);
+    const methods = [];
+    const input = { report: body, policy: f.policy, token: LIVENESS_TOKEN, directory,
+      now: completedAt, fetchImpl: async (url, init) => { methods.push(init.method); return f.fetchImpl(url, init); } };
+    f.loseNext();
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({
+      status: "MATCHED", postStatus: "UNKNOWN", recovered: false, receipt: { attemptId: body.attemptId, usable: true },
+    });
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({ status: "MATCHED", recovered: true });
+    expect(methods).toEqual(["POST", "GET", "GET"]);
+    expect(f.sql.prepare("SELECT count(*) AS n FROM catalog_control_capture_liveness").get().n).toBe(1);
+    const { authority } = await issueCycleOne(f);
+    expect(authority.authorityEpoch).toBe(1);
+    const file = path.join(directory, "capture-liveness-window-zero-attempt.intent.json");
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ attemptId: body.attemptId });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(file, "utf8")).not.toContain(LIVENESS_TOKEN);
+  });
+
+  it("withholds a stale or superseded receipt and scopes the lookup to one authenticated attempt", async () => {
+    const f = await prepare();
+    const directory = path.join(f.policy.stateRoot, "delivery");
+    fs.mkdirSync(directory, { mode: 0o700 });
+    const completedAt = new Date(R + HOUR);
+    at(completedAt);
+    const body = await successfulReport(f, "retained-attempt", completedAt);
+    const input = { report: body, policy: f.policy, token: LIVENESS_TOKEN, directory, fetchImpl: f.fetchImpl, now: completedAt };
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({ status: "MATCHED" });
+    const lookup = CAPTURE_LIVENESS_ENDPOINT + "?attemptId=retained-attempt";
+    const headers = { Authorization: `Bearer ${LIVENESS_TOKEN}` };
+    expect((await f.fetchImpl(lookup, { method: "GET", headers: { Authorization: `Bearer ${AUTH_TOKEN}` } })).status).toBe(401);
+    expect((await f.fetchImpl(lookup + "&attemptId=other", { method: "GET", headers })).status).toBe(400);
+    expect((await f.fetchImpl(CAPTURE_LIVENESS_ENDPOINT + "?attemptId=unknown", { method: "GET", headers })).status).toBe(404);
+    const saved = f.env.CATALOG_A6_ISSUANCE_POLICY_JSON;
+    f.env.CATALOG_A6_ISSUANCE_POLICY_JSON = JSON.stringify({ ...f.policy, stateRoot: f.policy.stateRoot + "-other" });
+    expect((await f.fetchImpl(lookup, { method: "GET", headers })).status).toBe(404);
+    f.env.CATALOG_A6_ISSUANCE_POLICY_JSON = saved;
+    await expect(report(f, { attemptId: "following-attempt", completedAt: new Date(R + 2 * HOUR), failed: true }))
+      .resolves.toMatchObject({ status: "ACCEPTED" });
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({
+      status: "HOLD", reason: "READBACK_RETAINED_NOT_USABLE", recovered: true,
+    });
+    at(new Date(R + 30 * HOUR));
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({
+      status: "HOLD", reason: "READBACK_RETAINED_NOT_USABLE",
+    });
+  });
+
+  it("holds an identity-mismatched readback and never posts the reserved attempt again", async () => {
+    const f = await prepare();
+    const directory = path.join(f.policy.stateRoot, "delivery");
+    fs.mkdirSync(directory, { mode: 0o700 });
+    const completedAt = new Date(R + HOUR);
+    at(completedAt);
+    const body = await successfulReport(f, "mismatch-attempt", completedAt);
+    const methods = [];
+    const input = { report: body, policy: f.policy, token: LIVENESS_TOKEN, directory, now: completedAt,
+      fetchImpl: async (url, init) => {
+        methods.push(init.method);
+        const response = await f.fetchImpl(url, init);
+        if (init.method === "POST") return response;
+        return Response.json({ ...(await response.json()), payloadSha256: "0".repeat(64) });
+      },
+    };
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({ status: "HOLD", reason: "READBACK_MISMATCH" });
+    await expect(deliverScopedCaptureLivenessReport(input)).resolves.toMatchObject({ status: "HOLD", reason: "READBACK_MISMATCH", recovered: true });
+    expect(methods).toEqual(["POST", "GET", "GET"]);
+    expect(fs.readdirSync(directory)).toEqual(["capture-liveness-mismatch-attempt.intent.json"]);
+  });
+
   it("policy preparation → rehearsal evidence → cycle 1 → six daily successors, with no circular dependency", async () => {
     const f = await prepare();
     // Before any evidence, issuance is refused: heartbeat liveness is absent and so is scoped evidence.
