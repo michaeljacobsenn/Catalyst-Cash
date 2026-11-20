@@ -247,14 +247,17 @@ export async function assembleOriginalWindowZeroAnchor(comparison, authorization
   const { takeWindowZeroSigningAssembly } = await import("./freshness-pilot-window-zero-anchor.mjs");
   const signing = takeWindowZeroSigningAssembly(authorization, comparison);
   const { assemblePilotAnchorFromPublishedAttempt, pilotAnchorReceipt } = await import("./freshness-pilot-anchor-build.mjs");
-  return withComparedAnchorInputs(comparison, signing.inputs, async ({ inputs, compared }) => {
+  let receipt;
+  await withComparedAnchorInputs(comparison, signing.inputs, async ({ inputs, compared }) => {
     signing.verify();
     const assembly = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: compared.appSnapshotCommit,
       generatedAt: signing.inputs.generatedAt, signRecordJudge: signing.signRecordJudge });
     signing.verify();
-    return pilotAnchorReceipt({ ...assembly, metering: signing.metering, stateRoot: compared.stateRoot,
+    receipt = pilotAnchorReceipt({ ...assembly, metering: signing.metering, stateRoot: compared.stateRoot,
       generatedAt: signing.inputs.generatedAt });
+    return {};
   });
+  return receipt;
 }
 
 /** Fixed zero-clock read of the compared prediction through the existing capture normalizer. */
