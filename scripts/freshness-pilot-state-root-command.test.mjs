@@ -94,7 +94,7 @@ const writtenNothing = (h) => {
 describe("G2 pilot state-root command", () => {
   it("holds the fixed window-zero entry before any root preparation while purpose trust is unadopted", async () => {
     await expect(runWindowZeroStateRootPreparation({ renewalRoot: "/not-mounted", stageDirectory: "/not-mounted" }))
-      .rejects.toThrow("WINDOW_ZERO_PERMIT_NOT_ADOPTED");
+      .rejects.toThrow("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
   });
 
   it("prepares the descriptor's root from the staged runtime with exactly the cohort's registered sources", async () => {

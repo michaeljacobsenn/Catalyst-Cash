@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
-import { inspectWindowZeroAnchorPermit, inspectWindowZeroAnchorPermitForTest } from "./freshness-pilot-window-zero-permit.mjs";
+import { inspectWindowZeroAnchorPermit, inspectWindowZeroAnchorPermitForTest, openWindowZeroLivenessReconciliation,
+  WINDOW_ZERO_PERMIT_KEYS } from "./freshness-pilot-window-zero-permit.mjs";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -29,9 +30,14 @@ async function fixture() {
   return { preflight, unsigned, sign, pins, at };
 }
 
-it("holds production permit inspection before I/O while purpose trust is unadopted", async () => {
+it("adopts the exact approved public bytes and holds both production entries before I/O while source is unrecorded", async () => {
+  expect(Object.keys(WINDOW_ZERO_PERMIT_KEYS)).toEqual(["catalystcash-worker-expected-adoption-v1"]);
+  const publicKey = Buffer.from(WINDOW_ZERO_PERMIT_KEYS["catalystcash-worker-expected-adoption-v1"], "base64url");
+  expect(crypto.createHash("sha256").update(publicKey).digest("hex"))
+    .toBe("dd31df9dd3ae36f994af88a8bd5e1b936cee4f815ba51d657cd4c601494967f0");
   await expect(inspectWindowZeroAnchorPermit({ root: "/missing", stageDirectory: "/missing" }))
-    .rejects.toThrow("WINDOW_ZERO_PERMIT_NOT_ADOPTED");
+    .rejects.toThrow("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
+  await expect(openWindowZeroLivenessReconciliation("/missing")).rejects.toThrow("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
 });
 
 it("binds the signed TEST permit to just one anchor window and never grants a day or SCOPED", async () => {

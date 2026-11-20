@@ -7,10 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 
 export const WINDOW_ZERO_ANCHOR_PERMIT_FILE = "pilot-window-zero-anchor-permit.json";
-// Live purpose-specific trust requires a separate reviewed adoption.
-const WINDOW_ZERO_PERMIT_KEYS = Object.freeze({});
+// C318 adopted public verification for this envelope type only.
+// The separate recorded finite programme and a signed dated permit still gate every entry.
+export const WINDOW_ZERO_PERMIT_KEYS = Object.freeze({
+  "catalystcash-worker-expected-adoption-v1": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4AbuiQnDd-i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc_-KLJKxBSd25E2w",
+});
 const OPERATIONS = Object.freeze(["PREPARE_ONE_G2_ROOT", "CAPTURE_ONE_FULL_ANCHOR", "SIGN_TWO_ANCHOR_RECORDS", "POST_ONE_LIVENESS_REPORT"]);
 const HASH = /^[a-f0-9]{64}$/u;
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -53,7 +57,7 @@ async function verifyPermit(packet, preflight, pins, now) {
 }
 
 async function readWindowZeroAnchorPermit(input) {
-  if (Object.keys(WINDOW_ZERO_PERMIT_KEYS).length === 0) fail("WINDOW_ZERO_PERMIT_NOT_ADOPTED");
+  requireRecordedWindowZero();
   if (!exact(input, ["root", "stageDirectory"]) || typeof input.root !== "string" || !path.isAbsolute(input.root))
     fail("WINDOW_ZERO_PERMIT_INPUT_INVALID");
   const root = input.root, stageDirectory = input.stageDirectory;
@@ -76,7 +80,12 @@ async function readWindowZeroAnchorPermit(input) {
   return { inspection, preflight, permitSha256: digest(bytes), verifyCurrent, verifyPermitCurrent };
 }
 
-/** Fixed production preflight. Literal empty trust holds before any I/O. */
+function requireRecordedWindowZero() {
+  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.some(window => window.schemaVersion === 15 && window.windowIndex === 0))
+    fail("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
+}
+
+/** Fixed production preflight. No recorded programme means a hold before any I/O. */
 export async function inspectWindowZeroAnchorPermit(input) {
   return (await readWindowZeroAnchorPermit(input)).inspection;
 }
@@ -296,7 +305,7 @@ export async function claimWindowZeroAnchorChild(request, encoded) {
 
 /** Only the already-dated purpose can reconcile the consumed bootstrap inside its window. */
 export async function openWindowZeroLivenessReconciliation(root) {
-  if (Object.keys(WINDOW_ZERO_PERMIT_KEYS).length === 0) fail("WINDOW_ZERO_PERMIT_NOT_ADOPTED");
+  requireRecordedWindowZero();
   const { prepareWindowZeroLivenessRecovery } = await import("./freshness-k1-retained-recovery.mjs");
   const recovered = await prepareWindowZeroLivenessRecovery(root);
   const permitFile = path.join(root, WINDOW_ZERO_ANCHOR_PERMIT_FILE);

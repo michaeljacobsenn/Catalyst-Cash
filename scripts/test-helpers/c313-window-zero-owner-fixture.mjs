@@ -146,7 +146,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   try {
     // This unchanged production entry must hold before any fixture path I/O.
     const fixed = signedMode ? runWindowZeroAnchorWorkflow : runWindowZeroAnchorCapture;
-    await assert.rejects(fixed({ root: "/unconfigured", stageDirectory: "/unconfigured" }), /WINDOW_ZERO_PERMIT_NOT_ADOPTED/);
+    await assert.rejects(fixed({ root: "/unconfigured", stageDirectory: "/unconfigured" }), /WINDOW_ZERO_PROGRAMME_NOT_RECORDED/);
     const overlay = await import(testOwner);
     const run = signedMode ? overlay.runWindowZeroAnchorWorkflow : overlay.runWindowZeroAnchorCapture;
     let result;
