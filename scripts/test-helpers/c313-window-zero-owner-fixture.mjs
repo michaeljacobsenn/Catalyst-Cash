@@ -70,7 +70,8 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   const launcher = replace(originalLauncher,
     'if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);\n    const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });',
     'if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);\n    const child = spawn(execPath, ["--import", ' + JSON.stringify(fileURLToPath(new URL("./c285-finite-full-preload.mjs", import.meta.url)))
-      + ', ...nodeArgs], { cwd, env: { ...env, HOME: ' + JSON.stringify(root) + ', C285_FINITE_FULL_DESCRIPTOR: '
+      + ', ...nodeArgs], { cwd, env: { ...env, HOME: ' + JSON.stringify(root) + ', TMPDIR: ' + JSON.stringify(path.dirname(root))
+      + ', C285_FINITE_FULL_DESCRIPTOR: '
       + JSON.stringify(childFixture) + ' }, stdio: ["ignore", "pipe", "pipe", "ipc"] });');
   const testOwner = ownerUrl.href + "?explicit-c313-test", testLauncher = launcherUrl.href + "?explicit-c313-test";
   const overlays = new Map([[testOwner, owner], [testLauncher, launcher]]);
