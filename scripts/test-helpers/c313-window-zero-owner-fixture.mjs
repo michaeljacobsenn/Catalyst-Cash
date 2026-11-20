@@ -26,9 +26,11 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   fs.mkdirSync(proofRoot, { recursive: true, mode: 0o700 });
   const sourceUrls = registeredRoot.selected.map(row => ({ sourceId: row.sourceId, url: row.sourceUrls[0] }))
     .sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+  const at = new Date().toISOString().replaceAll(":", "");
   const request = Object.freeze({ schemaVersion: 1, domain: "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1",
     runtimeRoot: packaged.runtimeRoot, runtimeRootHash: packaged.runtimeRootHash, stateRoot: native.stateRoot, ledgerPath,
-    proofPath: path.join(proofRoot, "accounting-proof-TEST-C313.json"), sourceIds: sourceUrls.map(row => row.sourceId), sourceUrls,
+    proofPath: path.join(proofRoot, "accounting-proof-" + at + "-" + crypto.randomBytes(4).toString("hex") + ".json"),
+    sourceIds: sourceUrls.map(row => row.sourceId), sourceUrls,
     nonce: crypto.randomBytes(32).toString("hex"), openingStarts: readAcquisitionLedger(ledgerPath).starts,
     observationProtocolHash: packaged.observationProtocolHash });
   const outcomeDirectory = path.join(root, "TEST-window-zero-owner");
