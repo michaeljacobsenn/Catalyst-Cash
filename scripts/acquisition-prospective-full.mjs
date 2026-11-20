@@ -111,7 +111,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-plan-projection.mjs": { algorithm: "sha256", encoding: "hex", digest: "61c68f8541065b5918c16848048664d7d77a3b5ddc4b7c401eb79886c7125dd0" },
   "scripts/freshness-pilot-preclaim-readiness.mjs": { algorithm: "sha256", encoding: "hex", digest: "11f69a096b35bee1401267da863c2450d35477bcaa89f60aaa7c5f97c3e49231" },
   "scripts/freshness-pilot-proof-spec.mjs": { algorithm: "sha256", encoding: "hex", digest: "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86" },
-  "scripts/freshness-pilot-protected-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac046610034c17140920815915def7096650b1ef900ea31cf80bbc8a87567d06" },
+  "scripts/freshness-pilot-protected-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "5ccc249c05b55855f9082f21587cac274d462c120dbc767d62da8ea58fd6055d" },
   "scripts/freshness-pilot-record-release.mjs": { algorithm: "sha256", encoding: "hex", digest: "29da94cb9bfc696ca720660bf3c86113b70f6486feb7b9cea63afe3bec48293b" },
   "scripts/freshness-pilot-registration-source.mjs": { algorithm: "sha256", encoding: "hex", digest: "4b4fc408edb2ef965e003aa4d55c8554b906c33667741542b44c8056b61c8d33" },
   "scripts/freshness-pilot-state-root.mjs": { algorithm: "sha256", encoding: "hex", digest: "8e8a74a96dc8dc369880d6078f022eac34765497e41e55712fb7477e16701634" },
@@ -124,11 +124,11 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/frozen-pilot-application.mjs": { algorithm: "sha256", encoding: "hex", digest: "fa5ecaeaae57856184fd079effb3755f8aeeb5ee88490bea7977cd4009e0f595" },
   "scripts/generate-rewards-evidence-receipt.mjs": { algorithm: "sha256", encoding: "hex", digest: "111fc2f45916eed72fb79a5f7d611d4cfd12c88a6c31f9c9c9cb7374c18c6cbc" },
   "scripts/native-reviewed-candidate-custody.mjs": { algorithm: "sha256", encoding: "hex", digest: "5642889301e076513b20468de22113b8b6c4a1e987a00ceef150da9e2777b3bf" },
-  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "d83e54817db1768a7efff16c9fad9fd473accadb622771b713853b240353eaaa" },
+  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "ece99ec4a3bd91f933047e456c9767e0201b54bfdf3749068725338fdc0f2a2c" },
   "scripts/option-b-installation-contract.mjs": { algorithm: "sha256", encoding: "hex", digest: "931beb49cc73ab46ecad8d1259c25cae4d1227a08a8b5a99e03a2ac9e121300f" },
   "scripts/option-b-pilot-package-successor.mjs": { algorithm: "sha256", encoding: "hex", digest: "40b76915b838d37cec055b426f78cbe984ce3af01d2b865aad059699e003ea43" },
   "scripts/option-b-pilot-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ac63fb4223ace8a30a9d171e180044f33282feee5a3808f4f021a9e32ea70bb" },
-  "scripts/option-b-protected-selection.mjs": { algorithm: "sha256", encoding: "hex", digest: "b38e18250159083bc42947a0a71853713ac4b1b15d5eb87d470c926b39cafdb4" },
+  "scripts/option-b-protected-selection.mjs": { algorithm: "sha256", encoding: "hex", digest: "2d24d345c026a246675ad46501d29f5c7bdc803f3643bc6b788934baa2b84393" },
   "scripts/prepare-freshness-runtime.mjs": { algorithm: "sha256", encoding: "hex", digest: "641a3c221aa7814d41e6260ac7d3ead105d48bfc8829504457a33a860105b169" },
   "scripts/record-proof-native-verifier.mjs": { algorithm: "sha256", encoding: "hex", digest: "14339db4d8e10d893accb78e5534d480353a04103b04dc73f060e309c58b2319" },
   "scripts/rewards-evidence-accounted-acquisition.mjs": { algorithm: "sha256", encoding: "hex", digest: "f979155d4adab0f7a58989c1c8b56ec8c599385fb155007dfb2db2aff79be06f" },
@@ -230,7 +230,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "9cf173d47a841b76ec7fc453d3b5ec106bc518b2e15d7102afe689f35acb6474";
+const SELF_SHA256 = "422bb8f0ecf3318fb8054c9a00b700b20b725ccd11d441cb3af73222ae7b1bce";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

@@ -8,7 +8,7 @@ import { types } from "node:util";
 import { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
 import { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE, trustPolicies } from "./freshness-pilot-environment.mjs";
 import { captureExactInputs, verifyExactTuple, EXACT_GENERATED_INPUTS } from "./freshness-exact-tuple.mjs";
-import { readExecutableSelectionContext, verifyExecutableSelection } from "./option-b-protected-selection.mjs";
+import { readExecutableSelectionContext, verifyWindowZeroExecutableSelection } from "./option-b-protected-selection.mjs";
 import { readAuthenticatedScopedContext } from "./freshness-scoped-admission.mjs";
 import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
@@ -32,6 +32,7 @@ import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
 const observations = new WeakMap();
+const windowZeroStageBases = new WeakMap();
 // The signed packet is external to the exact source closure, avoiding a final-tuple hash cycle.
 // Dedicated adoption keys require a separate human decision; Worker signing keys are not adoption keys.
 export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({
@@ -145,6 +146,15 @@ export function collectWindowZeroWorkerPreflight(input) {
     witness: observeWorkerAuthorityWitness, mode: "READ_ONLY_PRODUCTION_TRANSPORT" });
 }
 
+/** One private read-only binding for the inactive stage reconstruction. */
+export function consumeWindowZeroStageBasis(receipt, data) {
+  const basis = windowZeroStageBases.get(receipt);
+  if (!basis || basis.applicationRoot !== data.applicationRoot || basis.runtimeRoot !== data.runtimeRoot
+    || basis.manifestSha256 !== hash(data.bytes)) fail("WINDOW_ZERO_STAGE_BASIS_REQUIRED");
+  windowZeroStageBases.delete(receipt);
+  return basis;
+}
+
 /** Actual read-only preflight for the native anchor owner, before any claim or secret custody. */
 export async function collectWindowZeroAnchorPreflight(input) {
   input = snapshot(input);
@@ -181,7 +191,8 @@ export async function collectWindowZeroAnchorPreflight(input) {
     fail("WINDOW_ZERO_ACCOUNTING_HELD");
   const selectionRoot = descriptor.scopedRun.selectionRoot;
   const noDailySelection = () => {
-    if (fs.lstatSync(path.join(selectionRoot, "current.json"), { throwIfNoEntry: false }))
+    if (["current.json", ".selection.lock"].some(name =>
+      fs.lstatSync(path.join(selectionRoot, name), { throwIfNoEntry: false })))
       fail("WINDOW_ZERO_LOCAL_SELECTION_PRESENT");
   };
   noDailySelection();
@@ -206,14 +217,18 @@ export async function collectWindowZeroAnchorPreflight(input) {
     for (const [name, expected] of Object.entries(capture.files))
       if (guard.watch(path.join(checkout, name), false).sha256 !== expected.sha256) fail("WINDOW_ZERO_CLOSURE_CHANGED");
   }
-  guard.watch(path.join(stageDirectory, "selection.json"));
-  const stage = await verifyExecutableSelection(stageDirectory);
-  if (!stage.productionPackage || stage.selectionHash !== policy.selectionHash || stage.manifestDigest !== policy.manifestDigest
-    || stage.candidate.rootHash !== descriptor.runtime.rootHash || stage.candidate.rootHash !== policy.runtimeRootHash
-    || descriptor.capture.boundedPilotDigest !== stage.manifestDigest
-    || descriptor.runtime.root !== path.join(stageDirectory, "runtime")
-    || stage.app.applicationSnapshotCommit !== config.appSnapshotCommit)
+  directory(stageDirectory);
+  const stageInventory = guard.tree(stageDirectory);
+  const { selectionHash, ...plannedStage } = guard.json(path.join(stageDirectory, "selection.json"));
+  if (!plannedStage.productionPackage || selectionHash !== policy.selectionHash
+    || hash(JSON.stringify(plannedStage, null, 2) + "\n") !== selectionHash
+    || plannedStage.manifestDigest !== policy.manifestDigest || plannedStage.candidate?.rootHash !== descriptor.runtime.rootHash
+    || plannedStage.candidate.rootHash !== policy.runtimeRootHash || descriptor.capture.boundedPilotDigest !== plannedStage.manifestDigest
+    || descriptor.runtime.root !== path.join(stageDirectory, "runtime") || plannedStage.app?.applicationSnapshotCommit !== config.appSnapshotCommit
+    || plannedStage.app.checkout !== descriptor.runtime.applicationCheckout)
     fail("WINDOW_ZERO_STAGE_MISMATCH");
+  const stagedManifest = guard.watch(plannedStage.manifestFile, false);
+  if (stagedManifest.sha256 !== guard.watch(descriptor.capture.boundedPilotManifest, false).sha256) fail("WINDOW_ZERO_STAGE_MISMATCH");
   const bindings = { renewalRoot: root, stateRoot: config.stateRoot, selectionRoot, ownerPrincipalId: config.ownerPrincipalId,
     ownerEpoch: config.ownerEpoch, scope: SCOPE, configSha256: config.configSha256, descriptorSha256: descriptor.descriptorSha256,
     implementationCommit: config.implementationCommit, implementationInputDigest: implementation.digest,
@@ -227,15 +242,28 @@ export async function collectWindowZeroAnchorPreflight(input) {
   guard.verify();
   const worker = await observeWithCurrentWorkerAdoption(adoption,
     () => observeWorkerAuthorityWitness({ root: selectionRoot, expected }));
+  if (worker.authenticated !== true || worker.authorityState !== "ABSENT" || worker.activeAuthorityCurrent !== false)
+    fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
+  const stageBasis = Object.freeze({});
+  windowZeroStageBases.set(stageBasis, Object.freeze({ applicationRoot: descriptor.runtime.applicationCheckout,
+    runtimeRoot: descriptor.runtime.root, manifestSha256: stagedManifest.sha256, policy,
+    ledgerSha256: ledger.sha256, journalSha256: journal.sha256 }));
+  try { await verifyWindowZeroExecutableSelection(stageDirectory, stageBasis); }
+  finally { windowZeroStageBases.delete(stageBasis); }
+  await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys });
   guard.verify();
+  adoption.verifyCurrent();
+  if (guard.tree(stageDirectory) !== stageInventory) fail("WINDOW_ZERO_STAGE_CHANGED");
+  const { signature: _signature, ...unsignedWitness } = worker.witness;
+  validateUnsignedAuthorityWitness(unsignedWitness, { now: new Date() });
   assertFiniteAccountingObservation(config.ledgerPath, accounting, new Date());
   noDailySelection();
   const current = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
-  if (!worker.authenticated || worker.authorityState !== "ABSENT"
-    || current.status !== "RECORDED_WINDOW_BOUND_METADATA" || current.lapseWitnessed || current.lapseRecordingRequired
+  if (current.status !== "RECORDED_WINDOW_BOUND_METADATA" || current.lapseWitnessed || current.lapseRecordingRequired
     || current.recordSha256 !== window.recordSha256)
     fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
   return snapshot({ type: "window-zero-anchor-readonly-preflight", bindings, windowRecordSha256: window.recordSha256,
+    windowFrom: window.window.effectiveFrom, windowUntil: window.window.expiresAt,
     approvalReceiptSha256: window.window.approvalReceiptSha256, ledgerSha256: ledger.sha256, journalSha256: journal.sha256,
     workerAdoptionSha256: adoption.value.packetSha256, workerWitnessSha256: worker.witnessHash,
     executionAuthority: false, claimAllowed: false, launchAllowed: false });

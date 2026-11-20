@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
+import { validateCurrent341WindowZeroAdmission } from "./option-b-current-inventory-operational.mjs";
 import { collectWindowZeroAnchorPreflight, collectWindowZeroWorkerPreflight,
   inspectPreclaimWorkerAdoptionForTest, inspectWindowZeroWorkerPreflightForTest,
   PINNED_PRECLAIM_WORKER_ADOPTION_KEYS, PRECLAIM_WORKER_ADOPTION_FILE,
@@ -77,6 +78,13 @@ it("holds window-zero anchor preflight before file or Worker access with no reco
     .rejects.toThrow("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
   expect(network).not.toHaveBeenCalled();
   expect(fs.existsSync(missing)).toBe(false);
+});
+
+it("refuses a copied window-zero preflight as a stage reconstruction basis", async () => {
+  const f = await fixture();
+  const basis = { type: "window-zero-anchor-readonly-preflight", executionAuthority: false, bindings: f.input.bindings };
+  await expect(validateCurrent341WindowZeroAdmission({ bytes: Buffer.from("{}"), basis,
+    applicationRoot: f.root, runtimeRoot: f.root })).rejects.toThrow("WINDOW_ZERO_STAGE_BASIS_REQUIRED");
 });
 
 it("joins one purpose-bound initial adoption and ABSENT read-only observation without creating authority", async () => {

@@ -311,7 +311,9 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
   const { proof } = closeout, basis = proof.proof?.sourceBasis;
   const { C265_COMPLETION_CAPACITY } = await import("./acquisition-cancellation-completion-policy.mjs");
   const capacity = renewed ? a6C265RenewedFiniteCapacity(basis) : C265_COMPLETION_CAPACITY;
-  const observedLedgerPath = continuation?.authority.ledgerPath ?? ledgerPath;
+  const initial = continuation?.windowZero ?? null;
+  const subject = continuation?.authority ?? initial?.policy ?? null;
+  const observedLedgerPath = subject?.ledgerPath ?? ledgerPath;
   const observedLedger = admissionBytes(observedLedgerPath);
   const journalPath = observedLedgerPath + ".prospective-integration-attempts.jsonl";
   const observedJournal = admissionBytes(journalPath);
@@ -336,12 +338,12 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
   const { verifySettledCancellationUnion, verifyC265ScopedRenewalUnion } = await import("./prospective-cancellation-refresh.mjs");
   let verified;
   if (continuation) {
-    const allocation = continuation.authority.allocation;
-    validateA6PilotAllocation(allocation, continuation.authority.mode === "OFFLINE_QUALIFICATION"
-      ? { ...continuation.authority, ledgerPath: allocation.ledgerPath } : continuation.authority);
+    const allocation = subject.allocation;
+    validateA6PilotAllocation(allocation, subject.mode === "OFFLINE_QUALIFICATION"
+      ? { ...subject, ledgerPath: allocation.ledgerPath } : subject);
     const windows = [...closeout.records, ...a6FinitePilotProgrammeWindows(allocation.acquisitionWindow)];
     const { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } = await import("./acquisition-prospective-integration.mjs");
-    const binding = { windows, window: windows.at(-1) };
+    const binding = { windows, window: initial ? allocation.acquisitionWindow : windows.at(-1) };
     const accounting = inspectC265FinitePilotAccounting(windows, observedLedger, journalPath);
     assertC265FiniteAllocationPrefix(allocation, binding, observedLedger);
     if (allocation.acquisitionWindow.schemaVersion !== 15
@@ -349,7 +351,11 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
       || Date.parse(accounting.lastEventAt) > Date.now()
       || (!continuation.restoreOnly && (accounting.pending || accounting.stopped || accounting.unsettledClaims)))
       fail("ADMISSION_FINITE_ACCOUNTING_REQUIRES_RECONCILIATION");
-    if (continuation.authority.mode === "SUPERVISED") {
+    if (initial && (observedLedgerPath !== ledgerPath || accounting.ledgerSha256 !== initial.ledgerSha256
+      || accounting.journalSha256 !== initial.journalSha256 || accounting.scopedStarts !== 0
+      || allocation.acquisitionWindow.windowIndex !== 0))
+      fail("ADMISSION_WINDOW_ZERO_ACCOUNTING_CHANGED");
+    if (initial || subject.mode === "SUPERVISED") {
       const { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } = await import("./acquisition-prospective-window.mjs");
       if (!same(windows, RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS)) fail("ADMISSION_RECORDED_PROGRAMME_REQUIRED");
     }
@@ -418,8 +424,15 @@ async function rebuildCurrent341Admission({ basisManifestFile, applicationRoot, 
   const catalog = JSON.parse(catalogBytes);
   const { validateObservationArtifact, groupCancellationLinks } = await import("./catalog-cancellation-link-audit.mjs");
   const observations = JSON.parse(observationBytes);
+  const sourceOptions = { requireComplete: true };
+  if (continuation?.windowZero) {
+    const contract = JSON.parse(read("catalog/surface-contract.json"));
+    const freshnessSlaDays = contract.surfaces?.find(surface => surface.id === "CANCELLATION_LINKS")?.freshness?.tightDays;
+    if (!Number.isFinite(freshnessSlaDays) || freshnessSlaDays <= 0) fail("ADMISSION_WINDOW_ZERO_CURRENTNESS_POLICY_MISSING");
+    Object.assign(sourceOptions, { enforceFreshness: true, enforceHealth: true, freshnessSlaDays });
+  }
   const sourceObservationShape = validateObservationArtifact(observations, catalog.CANCELLATION_LINKS,
-    groupCancellationLinks(catalog.CANCELLATION_LINKS), { requireComplete: true });
+    groupCancellationLinks(catalog.CANCELLATION_LINKS), sourceOptions);
   if (sourceObservationShape.errors.length) fail("ADMISSION_SOURCE_OBSERVATION_SHAPE_CHANGED");
   const reconciled = reconcileCurrent341Records({ catalog, plan, foundation: retained });
   const runtimeInputs = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS).map(([runtimeFile, sourceFile]) => {
@@ -482,6 +495,18 @@ export async function validateCurrent341AdmissionPreparation(input) {
   if (arguments.length !== 1) fail("ADMISSION_OWN_DATA_REQUIRED");
   const data = admissionParameters(input, ["bytes", "applicationRoot", "runtimeRoot"]);
   return validateAdmission(data, null);
+}
+
+/** Initial stage readback after registration. Accept only the fixed collector's one-use basis. */
+export async function validateCurrent341WindowZeroAdmission(input) {
+  if (arguments.length !== 1) fail("ADMISSION_OWN_DATA_REQUIRED");
+  const data = admissionParameters(input, ["bytes", "applicationRoot", "runtimeRoot", "basis"]);
+  if (!Buffer.isBuffer(data.bytes) || data.bytes.length > 256 * 1024) fail("ADMISSION_BYTES_REQUIRED");
+  const { consumeWindowZeroStageBasis } = await import("./freshness-pilot-protected-context.mjs");
+  const windowZero = consumeWindowZeroStageBasis(data.basis, data);
+  if (JSON.parse(data.bytes).preparationQualification?.builder !== CURRENT341_C265_ADMISSION_BUILDER)
+    fail("ADMISSION_WINDOW_ZERO_STAGE_REQUIRED");
+  return validateAdmission(data, { windowZero, restoreOnly: false });
 }
 
 /** Signed selected-state readback only. Initial preparation and cutover keep the fresh-source check. */

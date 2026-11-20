@@ -284,6 +284,10 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
 export async function verifyExecutableSelection(directory) {
   return verifySelectionStage(directory, null);
 }
+export async function verifyWindowZeroExecutableSelection(directory, basis) {
+  if (!basis) fail('WINDOW_ZERO_STAGE_BASIS_REQUIRED');
+  return verifySelectionStage(directory, { windowZeroBasis: basis });
+}
 async function verifySelectedStage(directory, authorityFile, restoreOnly = false) {
   return verifySelectionStage(directory, { authorityFile, restoreOnly });
 }
@@ -319,14 +323,21 @@ async function verifySelectionStage(directory, continuation) {
   if (body.nativeVerifier.fileCount !== nativeVerifier.fileCount) fail('NATIVE_VERIFIER_CHANGED');
   const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
   let inactiveAdmission = null;
+  if (continuation?.windowZeroBasis && (!productionPackage
+    || manifest.preparationQualification?.builder !== 'option-b-current-inventory-admission-preparation/v3'))
+    fail('WINDOW_ZERO_PRODUCTION_STAGE_REQUIRED');
   if (productionPackage) {
     requireReconciledOperationalPreparation(manifest);
     if (current341AdmissionBuilder(manifest.preparationQualification?.builder)) {
       const admission = await import('./option-b-current-inventory-operational.mjs');
       const input = { bytes: readRegular(body.manifestFile), applicationRoot: body.app.checkout, runtimeRoot: candidateRoot };
-      inactiveAdmission = continuation && manifest.preparationQualification.builder === admission.CURRENT341_C265_ADMISSION_BUILDER
-        ? await admission.validateCurrent341AdmissionContinuation({ ...input, ...continuation })
-        : await admission.validateCurrent341AdmissionPreparation(input);
+      if (continuation?.windowZeroBasis) {
+        inactiveAdmission = await admission.validateCurrent341WindowZeroAdmission({ ...input, basis: continuation.windowZeroBasis });
+      } else {
+        inactiveAdmission = continuation && manifest.preparationQualification.builder === admission.CURRENT341_C265_ADMISSION_BUILDER
+          ? await admission.validateCurrent341AdmissionContinuation({ ...input, ...continuation })
+          : await admission.validateCurrent341AdmissionPreparation(input);
+      }
     } else {
       const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
       await validateSuccessorPilotManifest(manifest);
