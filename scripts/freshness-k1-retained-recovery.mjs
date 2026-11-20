@@ -5,6 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {canonicalCatalogJson as canonical} from "../shared/catalogEnvelopeSignature.js";
 import {readAnchorRenewalConfiguration,civilDateOf} from "./freshness-pilot-anchor-renewal.mjs";
+import {readPilotEnvironmentDescriptor} from "./freshness-pilot-environment.mjs";
+import {scopedRunConfiguration} from "./freshness-maintenance-bridge.mjs";
+import {RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS} from "./acquisition-prospective-window.mjs";
+import {a6IssuancePolicyHash,validateA6IssuancePolicy} from "../shared/a6BoundedPilotAuthority.js";
+import {validateScopedCaptureLivenessReport,verifyScopedCaptureLiveness} from "../shared/a6ScopedCaptureLiveness.js";
 import {inspectHistoricalK1Presence} from "./freshness-k1-presence.mjs";
 import {assertOriginalFullPredictionConnection,readOriginalFullComparedModel} from "./freshness-k1-full-prediction-connection.mjs";
 import {prepareOriginalHistoricalRegistrationReference,deriveOriginalFullRegistrationReference,
@@ -92,19 +97,92 @@ function scopedStarts(bytes,opening,terminal,window,urls,ledgerPath){
   }
   if(offset!==after.length||result.length!==2)fail();return result;
 }
+
+// Supplies only a historical SQL seed to an independently authenticated daily owner.
+// The initial anchor changes no record registration and has no SCOPED or daily claim.
+async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, evidence, window, policyFile) {
+  directory(evidence);
+  const policy = validateA6IssuancePolicy(snapshot.json(policyFile));
+  if (policy.stateRoot !== config.stateRoot || policy.appSnapshotCommit !== config.appSnapshotCommit
+    || policy.runtimeRootHash !== descriptor.runtime.rootHash || policy.releaseBinding !== descriptor.governedRelease.binding
+    || !window || window.windowIndex !== 0 || digest(window) !== digest(policy.allocation.acquisitionWindow)) fail();
+  const claimBytes = snapshot.read(path.join(evidence,"anchor.intent.json")), claim = JSON.parse(claimBytes);
+  const capture = snapshot.json(path.join(evidence,"anchor.outcome.json"));
+  const signed = snapshot.json(path.join(evidence,"anchor.signing.outcome.json"));
+  const report = validateScopedCaptureLivenessReport(snapshot.json(path.join(evidence,"anchor.liveness.report.json")));
+  const {receipt: confirmation, ...reportOutcome} = snapshot.json(path.join(evidence,"anchor.liveness.outcome.json"));
+  const data = snapshot.read(path.join(evidence,"anchor.comparison-inputs.json"));
+  const {comparisonInputs: input} = JSON.parse(data);
+  const {result: child} = snapshot.json(path.join(evidence,"anchor.raw-child.json")), terminal = child.fullFrame;
+  const {attemptId, completedAt} = capture, request = claim.request;
+  if (claim.type !== "window-zero-anchor-intent" || capture.type !== "window-zero-anchor-outcome"
+    || capture.claimSha256 !== hash(claimBytes) || claim.windowRecordSha256 !== digest(window)
+    || claim.approvalReceiptSha256 !== window.approvalReceiptSha256 || claim.ledgerSha256 !== capture.openingLedgerSha256
+    || request.openingStarts !== capture.openingStarts || request.stateRoot !== config.stateRoot || request.ledgerPath !== config.ledgerPath
+    || request.runtimeRoot !== descriptor.runtime.root || request.runtimeRootHash !== descriptor.runtime.rootHash
+    || signed.type !== "window-zero-signed-anchor-outcome" || signed.attemptId !== attemptId
+    || reportOutcome.type !== "window-zero-initial-worker-liveness-outcome" || reportOutcome.attemptId !== attemptId
+    || report.outcome !== "SUCCEEDED" || report.attemptId !== attemptId || report.completedAt !== signed.receipt.generatedAt
+    || report.completedAt < completedAt || report.completedAt >= window.expiresAt
+    || signed.receipt.stateRoot !== config.stateRoot || signed.receipt.appSnapshotCommit !== config.appSnapshotCommit
+    || signed.receipt.bindingCount !== 2 || signed.receipt.readerAccepted !== true
+    || hash(data) !== capture.inputsSha256 || signed.captureInputsSha256 !== capture.inputsSha256
+    || reportOutcome.captureInputsSha256 !== capture.inputsSha256 || confirmation.usable !== true
+    || confirmation.attemptId !== attemptId || confirmation.completedAt !== report.completedAt
+    || confirmation.outcome !== "SUCCEEDED" || confirmation.payloadSha256 !== hash(JSON.stringify(report))
+    || confirmation.policyHash !== report.policyHash || report.policyHash !== await a6IssuancePolicyHash(policy)
+    || child.status !== 4 || child.signal !== null || child.fullFrameCount !== 1 || child.fullPauseCount !== 1
+    || terminal.pid !== child.pid || terminal.ppid !== claim.parentPid || terminal.nonce !== request.nonce
+    || terminal.diagnosticError !== null || terminal.ledgerClosed !== true || terminal.released !== true
+    || terminal.retentionAcknowledgments !== 1 || terminal.attempt.attemptId !== attemptId || terminal.completedAt !== completedAt
+    || !equal(terminal.trace,input.witnessInput.trace) || !equal(terminal.inputTrace,input.witnessInput.provider.inputTrace)
+    || input.witnessInput.stateRoot !== config.stateRoot || input.witnessInput.runtimeRootHash !== descriptor.runtime.rootHash
+    || input.witnessInput.expectedAppCommit !== config.appSnapshotCommit || input.witnessInput.attemptId !== attemptId
+    || input.witnessInput.completedAt !== completedAt || input.proofPath !== request.proofPath) fail();
+  await verifyScopedCaptureLiveness(report,{policy,now:new Date(report.completedAt)});
+  const closing = request.openingStarts + capture.starts;
+  const before = prefix(ledger,request.openingStarts), after = prefix(ledger,closing);
+  if (hash(before) !== capture.openingLedgerSha256 || hash(after) !== capture.ledgerSha256
+    || terminal.accounting?.appendedStarts !== capture.starts) fail();
+  const starts = assertK1OriginalFiniteFullStartSuffix({beforeBytes:before,afterBytes:after,attemptId,
+    startedAt:claim.at,completedAt,expectedHosts:config.expectedHosts,expectedSources:request.sourceUrls,
+    recordedWindow:{status:"RECORDED_WINDOW_BOUND_METADATA",window,recordSha256:claim.windowRecordSha256}});
+  inspectOriginalFullHttpsInputTrace({inputTrace:terminal.inputTrace,trace:terminal.trace,attemptId,stateRoot:config.stateRoot,
+    prefix:terminal.inputPrefix,terminal:true,starts,bindings:request.sourceUrls});
+  const comparison = await assertOriginalFullPredictionConnection(input);
+  const expectedSql = readOriginalFullComparedModel(comparison).sqlModel.expected;
+  if (hash(JSON.stringify(expectedSql)) !== capture.logicalStateSha256) fail();
+  snapshot.verify();
+  return {comparison, expectedSql, closing, civilDate:civilDateOf(new Date(report.completedAt)), ledger:after,
+    stateRoot:config.stateRoot, appSnapshotCommit:config.appSnapshotCommit, runtimeRootHash:descriptor.runtime.rootHash,
+    logicalStateSha256:capture.logicalStateSha256, ownerPrincipalId:config.ownerPrincipalId, ownerEpoch:config.ownerEpoch,
+    windowZero:true};
+}
+
 /** Root-only inspection. The result supplies privately reconstructed data, never execution authority. */
 export async function reconstructK1RetainedHistory(root){
   if(arguments.length!==1||typeof root!=="string")fail();directory(root);
   const snapshot=inputs(),config=readAnchorRenewalConfiguration(root);
   snapshot.read(path.join(root,"pilot-anchor-renewal.json"));
-  const descriptor=snapshot.json(path.join(root,"pilot-environment.json")),state=config.stateRoot;
+  snapshot.read(path.join(root,"pilot-environment.json"));
+  const descriptor=readPilotEnvironmentDescriptor(root),state=config.stateRoot;
   if(config.signingPath!=="K1_SUPERVISED"||descriptor.stateRoot!==state||descriptor.appSnapshotCommit!==config.appSnapshotCommit)fail();
   directory(state);const days=path.join(state,"pilot-anchor-renewal/cycle-days"),
     home=path.join(path.dirname(root),".k1-evidence-"+hash(root).slice(0,24));
-  directory(days);directory(home);
+  directory(days);
   const today=civilDateOf(new Date()),names=fs.readdirSync(days).filter(n=>/^\d{4}-\d{2}-\d{2}\.claim\.json$/.test(n)&&n.slice(0,10)<today).sort();
-  if(!names.length||names.length>8)fail();
+  if(names.length>8)fail();
+  if(names.length)directory(home);
   const ledger=snapshot.read(config.ledgerPath);let prior=null,expectedBefore=null,closing=0,previousCivil=null;
+  const windowZeroDirectory = path.join(path.dirname(root),".k1-window-zero-"+hash(root).slice(0,24));
+  const bootstrap = fs.lstatSync(windowZeroDirectory,{throwIfNoEntry:false})
+    ? await recoverWindowZeroBootstrap(config,descriptor,ledger,snapshot,windowZeroDirectory,
+      RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.find(window=>window.schemaVersion===15&&window.windowIndex===0),
+      scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile) : null;
+  if (bootstrap) {
+    if (bootstrap.civilDate >= today) fail();
+    ({comparison:prior,expectedSql:expectedBefore,closing,civilDate:previousCivil}=bootstrap);
+  } else if (!names.length) fail();
   const nonces=new Set();
   for(const name of names){
     const claimBytes=snapshot.read(path.join(days,name)),claim=JSON.parse(claimBytes),k1=claim.k1,day=claim.civilDate;
@@ -151,7 +229,9 @@ export async function reconstructK1RetainedHistory(root){
     let fullComparison;
     if(!prior)fullComparison=await assertOriginalFullPredictionConnection(input);
     else{
-      const ticket=model.prepareOriginalHistoricalRetainedFullBaseline({comparison:prior,files:input.filesBefore,witnessSnapshotRoot:path.join(evidence,"before-full")});
+      const ticket=bootstrap && prior===bootstrap.comparison
+        ? await model.prepareOriginalWindowZeroRetainedFullBaseline({comparison:prior,files:input.filesBefore,witnessSnapshotRoot:path.join(evidence,"before-full")})
+        : model.prepareOriginalHistoricalRetainedFullBaseline({comparison:prior,files:input.filesBefore,witnessSnapshotRoot:path.join(evidence,"before-full")});
       try{
         const baseline=model.readOriginalRetainedFullBaseline(ticket);
         const w={...input.witnessInput,before:baseline.expectedSql,trace:pause.trace,completedAt:pause.pausedAt,
@@ -200,7 +280,8 @@ export async function reconstructK1RetainedHistory(root){
     counted:false,executionAuthority:false,currentPresenceQualified:false});
   recovered.set(result,{comparison:prior,ledger,civilDate:previousCivil,appSnapshotCommit:config.appSnapshotCommit,
     runtimeRootHash:descriptor.runtime.rootHash,ownerPrincipalId:config.ownerPrincipalId,ownerEpoch:config.ownerEpoch,
-    logicalStateSha256:hash(JSON.stringify(expectedBefore)),stateRoot:state});return result;
+    logicalStateSha256:hash(JSON.stringify(expectedBefore)),stateRoot:state,
+    ...(bootstrap && !names.length ? {windowZero:true} : {})});return result;
 }
 /** Private original-controller data, never a restored spent owner or a dispatch permit. */
 export function readRecoveredK1RetainedHistory(result){if(arguments.length!==1||!recovered.has(result))fail();return recovered.get(result);}

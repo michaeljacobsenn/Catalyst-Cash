@@ -846,8 +846,9 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       let prior=retainedK1ScopedModels.get(owner.config.stateRoot);
       const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
       if(nonempty){
-        if(prior) assertK1RetainedDayCompleted(owner.config, prior.civilDate, owner.value.civilDate);
-        else {
+        if(prior) {
+          if(!prior.windowZero) assertK1RetainedDayCompleted(owner.config, prior.civilDate, owner.value.civilDate);
+        } else {
           const recovery=await import("./freshness-k1-retained-recovery.mjs");
           const result=await recovery.reconstructK1RetainedHistory(owner.productionPrepared.root);
           prior=recovery.readRecoveredK1RetainedHistory(result);
@@ -859,7 +860,9 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
           ||prior.runtimeRootHash!==request.runtimeRootHash||prior.ownerPrincipalId!==owner.config.ownerPrincipalId
           ||prior.ownerEpoch!==owner.config.ownerEpoch||!prefix.equals(prior.ledger))fail("DAY_K1_RETAINED_BASELINE_UNAVAILABLE");
         const model=await import("./freshness-k1-scoped-native-reference.mjs");
-        probe.retainedReference=model.prepareOriginalRetainedFullBaseline({comparison:prior.comparison,files:[...owner.observedPreclaim.files]});
+        probe.retainedReference=prior.windowZero
+          ? await model.prepareOriginalWindowZeroRetainedFullBaseline({comparison:prior.comparison,files:[...owner.observedPreclaim.files]})
+          : model.prepareOriginalRetainedFullBaseline({comparison:prior.comparison,files:[...owner.observedPreclaim.files]});
         probe.discardRetainedReference=()=>{if(probe.retainedReference){model.discardOriginalScopedNativeReference(probe.retainedReference);probe.retainedReference=null;}};
         const baseline=model.readOriginalRetainedFullBaseline(probe.retainedReference);
         if(hash(JSON.stringify(baseline.expectedSql))!==logical.logicalStateSha256)fail("DAY_K1_RETAINED_BASELINE_CHANGED");

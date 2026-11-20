@@ -1,6 +1,7 @@
 // Original Worker issue/control/liveness routes; TEST signatures, memory D1 and simulated dates.
 // Configuration readiness is isolated; the liveness route and cryptographic verifier are real.
-import { readFileSync, realpathSync, lstatSync } from "node:fs";
+import { readFileSync, realpathSync, lstatSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -74,7 +75,8 @@ describe("fixed finite programme through Worker continuation", () => {
     const read = file => JSON.parse(readFileSync(path.join(root, file), "utf8"));
     const policy = read("C314-TEST-standing-policy.json");
     const descriptor = read("canonical-renewal/pilot-environment.json");
-    const outcome = read("TEST-window-zero-owner/anchor.liveness.outcome.json");
+    const evidenceName = ".k1-window-zero-" + createHash("sha256").update(path.join(root, "canonical-renewal")).digest("hex").slice(0, 24);
+    const outcome = read(evidenceName + "/anchor.liveness.outcome.json");
     expect(policy.stateRoot).toBe(descriptor.stateRoot);
     for (const folder of [descriptor.stateRoot, descriptor.runtime.root]) expect(folder.startsWith(root + path.sep)).toBe(true);
     const sqliteFile = path.join(root, "TEST-capture-liveness.sqlite");
@@ -117,9 +119,38 @@ describe("fixed finite programme through Worker continuation", () => {
       now, pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki },
     })).resolves.toBeTruthy();
     expect(capture.issuances.size).toBe(1);
+    const renewal = path.join(root, "canonical-renewal");
+    const policyFile = path.join(root, "C314-TEST-standing-policy.json");
+    // Only the frozen public acquisition adoption and local selector reference
+    // are substituted. Recovery checks the genuine sealed capture and TEST receipt.
+    vi.doMock("../../../scripts/acquisition-prospective-window.mjs", async original => ({
+      ...await original(), RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS: [policy.allocation.acquisitionWindow],
+    }));
+    vi.doMock("../../../scripts/freshness-maintenance-bridge.mjs", async original => ({
+      ...await original(), scopedRunConfiguration: selectionRoot => {
+        expect(selectionRoot).toBe(descriptor.scopedRun.selectionRoot);
+        return { policyFile };
+      },
+    }));
+    mkdirSync(path.join(descriptor.stateRoot, "pilot-anchor-renewal/cycle-days"), { mode: 0o700 });
+    const { reconstructK1RetainedHistory, readRecoveredK1RetainedHistory } = await import("../../../scripts/freshness-k1-retained-recovery.mjs");
+    const historical = await reconstructK1RetainedHistory(renewal);
+    const lineage = readRecoveredK1RetainedHistory(historical);
+    expect(historical).toMatchObject({ days: 0, comparedTables: 23, counted: false });
+    expect(lineage.windowZero).toBe(true);
+    expect(lineage.ledger.equals(readFileSync(path.join(root, "TEST-acquisition-ledger.jsonl")))).toBe(true);
+    const { k1ManagedInventory } = await import("../../../scripts/freshness-pilot-day-state.mjs");
+    const { prepareOriginalWindowZeroRetainedFullBaseline, inspectOriginalScopedNativeReference,
+      discardOriginalScopedNativeReference } = await import("../../../scripts/freshness-k1-scoped-native-reference.mjs");
+    const files = [...k1ManagedInventory(descriptor.stateRoot)];
+    const ticket = await prepareOriginalWindowZeroRetainedFullBaseline({ comparison: lineage.comparison, files });
+    try {
+      expect(inspectOriginalScopedNativeReference(ticket).expectedSqlSha256).toBe(lineage.logicalStateSha256);
+      await expect(prepareOriginalWindowZeroRetainedFullBaseline({ comparison: { ...lineage.comparison }, files })).rejects.toThrow();
+    } finally { discardOriginalScopedNativeReference(ticket); }
     console.log("C315_EXACT_BOOTSTRAP_FIRST_WORKER_AUTHORITY " + JSON.stringify({
       bootstrapAttemptId: outcome.attemptId, authorityEpoch: body.authority.authorityEpoch, missingProofHeld: true,
-      reportDatabaseRows: 1, actualNetworkCalls: 0, counted: false,
+      reportDatabaseRows: 1, coldReconstructedTables: 23, syntheticScopedDays: 0, actualNetworkCalls: 0, counted: false,
     }));
   });
   it("binds the new1278 finite capacity through real Worker issuance and successor refusal without live authority", async () => {

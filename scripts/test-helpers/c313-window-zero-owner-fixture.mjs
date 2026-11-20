@@ -33,7 +33,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     sourceIds: sourceUrls.map(row => row.sourceId), sourceUrls,
     nonce: crypto.randomBytes(32).toString("hex"), openingStarts: readAcquisitionLedger(ledgerPath).starts,
     observationProtocolHash: packaged.observationProtocolHash });
-  const outcomeDirectory = path.join(root, "TEST-window-zero-owner");
+  const outcomeDirectory = path.join(root, ".k1-window-zero-" + hash(renewal).slice(0, 24));
   fs.mkdirSync(outcomeDirectory, { mode: 0o700 });
   const childFixture = path.join(root, "C313-child-transport.json");
   const networkLog = path.join(root, "C313-TEST-offline-requests.jsonl");
@@ -65,8 +65,15 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     claimed = true;
     const credential = requireLiveness
       ? await (await import("../freshness-pilot-day-state.mjs")).captureLivenessCredential() : null;
+    const startedAt = new Date().toISOString();
+    const intent = { type: "window-zero-anchor-intent", at: startedAt, parentPid: process.pid, request,
+      ledgerSha256: hash(ledgerBefore), windowRecordSha256: recordedWindow.recordSha256,
+      approvalReceiptSha256: recordedWindow.window.approvalReceiptSha256 };
+    const intentBytes = JSON.stringify(intent) + "\n";
+    fs.writeFileSync(path.join(outcomeDirectory, "anchor.intent.json"), intentBytes, { mode: 0o600, flag: "wx" });
+    const savedOutcome = value => ({ ...value, type: "window-zero-anchor-outcome", claimSha256: hash(intentBytes) });
     return { request, config, basis: { policy }, credential, expectedRoot: registeredRoot.logicalStateSha256, ledgerSha256: hash(ledgerBefore),
-      journalSha256: hash(journalBefore), startedAt: new Date().toISOString(), recordedWindow, outcomeDirectory,
+      journalSha256: hash(journalBefore), startedAt, recordedWindow, outcomeDirectory,
       childClaim: "EXPLICIT_OFFLINE_TEST_ADMISSION",
       verifyBeforeDispatch() {
         assert.deepEqual(fs.readFileSync(ledgerPath), ledgerBefore);
@@ -75,12 +82,12 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
       assertChildPid(pid) { assert.ok(Number.isSafeInteger(pid) && pid > 0); childPid ??= pid; assert.equal(pid, childPid); },
       verifyAfterCapture(outcome) {
         assert.equal(settled, true);
-        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outcomeDirectory, "anchor.outcome.json"))), outcome);
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outcomeDirectory, "anchor.outcome.json"))), savedOutcome(outcome));
       },
       finish(outcome) {
         assert.equal(settled, false);
         settled = true;
-        fs.writeFileSync(path.join(outcomeDirectory, "anchor.outcome.json"), JSON.stringify(outcome), { mode: 0o600, flag: "wx" });
+        fs.writeFileSync(path.join(outcomeDirectory, "anchor.outcome.json"), JSON.stringify(savedOutcome(outcome)), { mode: 0o600, flag: "wx" });
       } };
   };
   const ownerUrl = new URL("../freshness-pilot-window-zero-anchor.mjs", import.meta.url);

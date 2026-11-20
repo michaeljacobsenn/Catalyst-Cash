@@ -215,7 +215,7 @@ export async function claimWindowZeroAnchorCapture(input, { requireLiveness = fa
     sourceIds: sourceUrls.map(row => row.sourceId), sourceUrls, nonce, openingStarts,
     observationProtocolHash: packaged.observationProtocolHash };
   const intent = { type: "window-zero-anchor-intent", at, parentPid: process.pid, ...journal.common,
-    g2OutcomeSha256: receipt.outcomeSha256, request };
+    approvalReceiptSha256: receipt.preflight.approvalReceiptSha256, g2OutcomeSha256: receipt.outcomeSha256, request };
   const anchorFile = path.join(journal.directory, "anchor.intent.json");
   const childFile = path.join(journal.directory, "anchor.child.json");
   const outcomeFile = path.join(journal.directory, "anchor.outcome.json");
@@ -270,8 +270,9 @@ export async function claimWindowZeroAnchorChild(request, encoded) {
   const { permit, journal, receipt } = g2;
   const anchorFile = path.join(journal.directory, "anchor.intent.json"), childFile = path.join(journal.directory, "anchor.child.json");
   const anchorBytes = readK1PrivateReleaseFile(anchorFile, 64 * 1024), intent = JSON.parse(anchorBytes);
-  if (!exact(intent, ["type", "at", "parentPid", ...Object.keys(journal.common), "g2OutcomeSha256", "request"])
+  if (!exact(intent, ["type", "at", "parentPid", ...Object.keys(journal.common), "approvalReceiptSha256", "g2OutcomeSha256", "request"])
     || intent.type !== "window-zero-anchor-intent" || digest(anchorBytes) !== input.claimSha256 || intent.parentPid !== process.ppid
+    || intent.approvalReceiptSha256 !== receipt.preflight.approvalReceiptSha256
     || intent.g2OutcomeSha256 !== receipt.outcomeSha256 || time(intent.at) < time(permit.inspection.effectiveFrom)
     || time(intent.at) > Date.now() || Object.entries(journal.common).some(([key, expected]) => intent[key] !== expected)
     || canonicalCatalogJson(intent.request) !== canonicalCatalogJson(request)

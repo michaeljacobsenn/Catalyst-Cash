@@ -164,7 +164,8 @@ async function compareSettledCapture(owner, result, descriptor) {
   assertClosed();
   if (!same(inventory(request.stateRoot), filesAfter)) fail("WINDOW_ZERO_FULL_FINAL_INVENTORY_CHANGED");
   const outcome = { state: "CAPTURE_COMPARED", attemptId: pause.frame.attemptId, completedAt: terminal.completedAt,
-    starts: pause.starts.length, ledgerSha256: pause.ledger.sha256, journalSha256: pause.journal.sha256,
+    starts: pause.starts.length, openingStarts: request.openingStarts, openingLedgerSha256: owner.ledger.sha256,
+    ledgerSha256: pause.ledger.sha256, journalSha256: pause.journal.sha256,
     logicalStateSha256: logicalAfter.logicalStateSha256, inputsSha256, comparedTables: comparison.comparedTables,
     comparedArtifacts: comparison.artifactCount, executionAuthority: false, dayClaimAllowed: false, counted: false };
   claim.finish(outcome);
@@ -260,6 +261,7 @@ async function signAndReportWindowZeroAnchor(owner, descriptor, settled) {
   const { buildWindowZeroScopedCaptureLiveness, deliverScopedCaptureLivenessReport } = await import("./freshness-capture-liveness-report.mjs");
   const report = await buildWindowZeroScopedCaptureLiveness({ attemptId: outcome.attemptId, receipt, policy, sourceGroups: manifest.sourceGroups });
   verify();
+  preserve(claim.outcomeDirectory, "anchor.liveness.report.json", report);
   const currentCredential = await captureLivenessCredential();
   if (currentCredential.identity !== credential.identity) fail("WINDOW_ZERO_LIVENESS_CREDENTIAL_CHANGED");
   verify();

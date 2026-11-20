@@ -649,6 +649,17 @@ export function prepareOriginalRetainedFullBaseline(input){
 export function prepareOriginalHistoricalRetainedFullBaseline(input){
   if(arguments.length!==1)fail();return prepareRetainedFullBaseline(input,true);
 }
+/** The initial compared FULL never registered a signed release or ran SCOPED. */
+export async function prepareOriginalWindowZeroRetainedFullBaseline({comparison,files,witnessSnapshotRoot=null}){
+  if(arguments.length!==1)fail();
+  const {readOriginalFullComparedModel}=await import("./freshness-k1-full-prediction-connection.mjs");
+  const original=readOriginalFullComparedModel(comparison);
+  if(original.profile||!original.nativeContext.finiteHttps
+    ||original.sqlModel.expected.tables.find(table=>table.name==="attempts")?.rows.length!==1)fail();
+  const baseline=freeze({stateRoot:original.stateRoot,expectedSql:original.sqlModel.expected,
+    nativeContext:original.nativeContext,appSnapshotCommit:original.appSnapshotCommit});
+  return prepareReferenceNamespace({baseline,beforeFiles:copy(files),registration:null,kind:"RETAINED_FULL",witnessSnapshotRoot});
+}
 function prepareRetainedFullBaseline(input,historical){
   if(!input||typeof input!=="object"||types.isProxy(input)
     ||![Object.prototype,null].includes(Object.getPrototypeOf(input)))fail();
