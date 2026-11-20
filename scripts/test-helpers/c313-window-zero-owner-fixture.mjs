@@ -48,7 +48,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     const { prepareC217SingleAuthorityTestData } = await import("./c217-scoped-test-authority.mjs");
     const { prepareTestLiveness } = await import("./c215-production-continuation-driver.mjs");
     ({ policy } = await prepareC217SingleAuthorityTestData({ root, tuple, productionRuntimeRootHash: packaged.runtimeRootHash,
-      currentFinite: { records }, operationalAuthorization: false, authorizedStarts: 0, counted: false, anchor: {
+      currentFinite: { records, canonicalSecondDay: true }, operationalAuthorization: false, authorizedStarts: 0, counted: false, anchor: {
         stateRoot: native.stateRoot, runtimeRoot: packaged.runtimeRoot, ledgerPath, manifestFile: pilotFile,
         manifestDigest: selectedStage.manifestDigest, selectionHash: selectedStage.selectionHash, configFile, descriptorFile,
         watcherEnvironment, trustDirectory: native.trust.provisioned.directoryPath, scopedOwner: { admissionKeys: { "catalog-p256-2026-07-30": publicPin } },

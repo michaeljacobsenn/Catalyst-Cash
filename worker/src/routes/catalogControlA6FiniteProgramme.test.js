@@ -1,6 +1,9 @@
 // Original Worker issue/control/liveness routes; TEST signatures, memory D1 and simulated dates.
 // Configuration readiness is isolated; the liveness route and cryptographic verifier are real.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync, lstatSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/catalogSigningReadiness.js", () => ({ validateConfiguredCatalogSigningKeyPair: vi.fn(async () => true) }));
@@ -10,7 +13,9 @@ vi.mock("./catalogControlReadiness.js", () => ({
   evaluateControlStatus: vi.fn(() => ({ catalogReady: false, captureReady: false, releaseBindingCurrent: false })),
   getCatalogControlReadiness: vi.fn(async () => ({ ready: true })), isLivenessAcceptedSummary: vi.fn(() => true), publicRunSummary: vi.fn(),
 }));
-import { buildA6AuthorityControlRequest } from "../../../scripts/a6-authority-issuance.mjs";
+import {
+  assembleA6AuthorityRequest, buildA6AuthorityControlRequest, buildA6AuthorityCore, createA6RolePacket,
+} from "../../../scripts/a6-authority-issuance.mjs";
 import { a6AuthorityControlHash, a6UnsignedAuthorityHash, verifySignedA6Authority } from "../../../shared/a6AuthorityRevocation.js";
 import { a6IssuancePolicyHash } from "../../../shared/a6BoundedPilotAuthority.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
@@ -22,9 +27,11 @@ import { C237_TRANSPORT_POLICY_SHA256 } from "../../../scripts/acquisition-prosp
 import { testCaptureLivenessReport } from "../../../scripts/test-helpers/scoped-capture-liveness-fixture.mjs";
 import { A6LifecycleD1, CONTROL_TOKEN, callRoute, signingMaterial } from "./catalogControlA6AuthorityTestSupport.js";
 import { scopedCaptureLivenessReady } from "./catalogControlCaptureLiveness.js";
+import { a6ScopedCaptureReleasePin, A6_SCOPED_CAPTURE_RELEASE_BINDING } from "../../../shared/a6ScopedCaptureLiveness.js";
 const groups = JSON.parse(readFileSync(new URL("../../../catalog/option-b-pilot-manifest-two-record.json", import.meta.url))).sourceGroups;
 const livenessToken = "l".repeat(48);
 const stores = [];
+const capturedBootstrap = process.env.C315_RETAINED_BOOTSTRAP_ROOT;
 afterEach(() => { vi.useRealTimers(); for (const db of stores.splice(0)) db.close(); });
 
 function memoryD1() {
@@ -57,6 +64,64 @@ async function fixture({ records = finitePilotWindowsForTest(), allocation } = {
   return { ...f, records, material, db, env, pinnedKeys, post, report };
 }
 describe("fixed finite programme through Worker continuation", () => {
+  it.skipIf(!capturedBootstrap)("issues the first daily TEST authority using the exact sealed native bootstrap report", async () => {
+    const root = realpathSync(capturedBootstrap);
+    expect(root).toBe(capturedBootstrap);
+    expect(root.startsWith(realpathSync(os.tmpdir()) + path.sep)).toBe(true);
+    expect(path.basename(root)).toMatch(/^prospective-integration-TEST-C285-/);
+    expect(root.split(path.sep).some(name => name.startsWith("bounded-offline-C287-"))).toBe(true);
+    expect(lstatSync(root).mode & 0o777).toBe(0o700);
+    const read = file => JSON.parse(readFileSync(path.join(root, file), "utf8"));
+    const policy = read("C314-TEST-standing-policy.json");
+    const descriptor = read("canonical-renewal/pilot-environment.json");
+    const outcome = read("TEST-window-zero-owner/anchor.liveness.outcome.json");
+    expect(policy.stateRoot).toBe(descriptor.stateRoot);
+    for (const folder of [descriptor.stateRoot, descriptor.runtime.root]) expect(folder.startsWith(root + path.sep)).toBe(true);
+    const sqliteFile = path.join(root, "TEST-capture-liveness.sqlite");
+    const sqlite = new DatabaseSync(sqliteFile, { readOnly: true });
+    stores.push(sqlite);
+    const material = await signingMaterial(), capture = new A6LifecycleD1(), prepare = capture.prepare.bind(capture);
+    capture.prepare = sql => {
+      if (!sql.includes("catalog_control_capture_liveness")) return prepare(sql);
+      return { bind(...params) { return { async first() { return sqlite.prepare(sql).get(...params) || null; } }; } };
+    };
+    const toolkit = await import(pathToFileURL(path.join(descriptor.runtime.root, "lib/authenticated-role-tooling.mjs")).href);
+    const watcher = descriptor.watcherEnvironment;
+    const trustStorePath = watcher.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH;
+    expect(trustStorePath.startsWith(root + path.sep)).toBe(true);
+    const trustPolicy = { trustStorePath, expectedTrustStoreHash: watcher.CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256 };
+    const [reviewer, judge] = ["reviewer", "judge"].map(role => toolkit.loadOfficialHostSigningContext({
+      role, credentialPath: path.join(path.dirname(trustStorePath), "official-host-" + role + "-signing-credential.json"),
+      trustPolicy, stateRoot: descriptor.stateRoot,
+    }));
+    const [first] = a6FinitePilotProgrammeWindows(policy.allocation.acquisitionWindow).slice(1);
+    const now = new Date(Date.parse(first.effectiveFrom) + 120000);
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now);
+    const authorityCore = buildA6AuthorityCore(policy, { now });
+    const reviewerPacket = await createA6RolePacket({ policy, authorityCore, role: "reviewer", context: reviewer, now });
+    const judgePacket = await createA6RolePacket({ policy, authorityCore, role: "judge", context: judge, reviewerPacket, now });
+    const unsigned = await assembleA6AuthorityRequest({ policy, authorityCore, reviewerPacket, judgePacket, now });
+    const env = { DB: capture, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy) };
+    const ready = await scopedCaptureLivenessReady(env, policy, now);
+    expect(ready.ready, JSON.stringify(ready)).toBe(true);
+    expect(outcome.receipt.attemptId).toBe(outcome.attemptId);
+    expect(await sqlite.prepare("SELECT COUNT(*) AS count FROM catalog_control_capture_liveness").get()).toEqual({ count: 1 });
+    const empty = new A6LifecycleD1();
+    const held = await callRoute({ material, policy, authority: unsigned, env: { ...env, DB: empty } });
+    expect(held.status).toBe(503);
+    expect(empty.issuances.size).toBe(0);
+    const response = await callRoute({ material, policy, authority: unsigned, env });
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(201);
+    await expect(verifySignedA6Authority(body.authority, policy, {
+      now, pinnedKeys: { [ACTIVE_CATALOG_SIGNING_KEY_ID]: material.appPublicKeySpki },
+    })).resolves.toBeTruthy();
+    expect(capture.issuances.size).toBe(1);
+    console.log("C315_EXACT_BOOTSTRAP_FIRST_WORKER_AUTHORITY " + JSON.stringify({
+      bootstrapAttemptId: outcome.attemptId, authorityEpoch: body.authority.authorityEpoch, missingProofHeld: true,
+      reportDatabaseRows: 1, actualNetworkCalls: 0, counted: false,
+    }));
+  });
   it("binds the new1278 finite capacity through real Worker issuance and successor refusal without live authority", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const baselineSha256 = "e".repeat(64);
