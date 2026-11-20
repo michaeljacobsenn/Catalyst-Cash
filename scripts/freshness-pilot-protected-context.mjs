@@ -33,6 +33,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
 const observations = new WeakMap();
 const windowZeroStageBases = new WeakMap();
+const windowZeroPreflights = new WeakMap();
 // The signed packet is external to the exact source closure, avoiding a final-tuple hash cycle.
 // Dedicated adoption keys require a separate human decision; Worker signing keys are not adoption keys.
 export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({
@@ -155,6 +156,13 @@ export function consumeWindowZeroStageBasis(receipt, data) {
   return basis;
 }
 
+/** Recheck the original read-only preflight without admitting caller data as authority. */
+export function assertWindowZeroPreflightCurrent(preflight) {
+  const recheck = windowZeroPreflights.get(preflight);
+  if (!recheck) fail("WINDOW_ZERO_PREFLIGHT_ORIGIN_REQUIRED");
+  recheck();
+}
+
 /** Actual read-only preflight for the native anchor owner, before any claim or secret custody. */
 export async function collectWindowZeroAnchorPreflight(input) {
   input = snapshot(input);
@@ -248,25 +256,34 @@ export async function collectWindowZeroAnchorPreflight(input) {
   windowZeroStageBases.set(stageBasis, Object.freeze({ applicationRoot: descriptor.runtime.applicationCheckout,
     runtimeRoot: descriptor.runtime.root, manifestSha256: stagedManifest.sha256, policy,
     ledgerSha256: ledger.sha256, journalSha256: journal.sha256 }));
-  try { await verifyWindowZeroExecutableSelection(stageDirectory, stageBasis); }
+  let stage;
+  try { stage = await verifyWindowZeroExecutableSelection(stageDirectory, stageBasis); }
   finally { windowZeroStageBases.delete(stageBasis); }
   await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys });
-  guard.verify();
-  adoption.verifyCurrent();
-  if (guard.tree(stageDirectory) !== stageInventory) fail("WINDOW_ZERO_STAGE_CHANGED");
-  const { signature: _signature, ...unsignedWitness } = worker.witness;
-  validateUnsignedAuthorityWitness(unsignedWitness, { now: new Date() });
-  assertFiniteAccountingObservation(config.ledgerPath, accounting, new Date());
-  noDailySelection();
-  const current = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
-  if (current.status !== "RECORDED_WINDOW_BOUND_METADATA" || current.lapseWitnessed || current.lapseRecordingRequired
-    || current.recordSha256 !== window.recordSha256)
-    fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
-  return snapshot({ type: "window-zero-anchor-readonly-preflight", bindings, windowRecordSha256: window.recordSha256,
+  const recheck = () => {
+    guard.verify();
+    adoption.verifyCurrent();
+    if (guard.tree(stageDirectory) !== stageInventory) fail("WINDOW_ZERO_STAGE_CHANGED");
+    const now = new Date(), { signature: _signature, ...unsignedWitness } = worker.witness;
+    validateUnsignedAuthorityWitness(unsignedWitness, { now });
+    if (now.getTime() >= Math.min(Date.parse(policy.standingPolicy.reviewerAuthorization.expiresAt),
+      Date.parse(policy.standingPolicy.judgeAuthorization.expiresAt))) fail("WINDOW_ZERO_STANDING_EXPIRED");
+    assertFiniteAccountingObservation(config.ledgerPath, accounting, now);
+    noDailySelection();
+    const current = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
+    if (current.status !== "RECORDED_WINDOW_BOUND_METADATA" || current.lapseWitnessed || current.lapseRecordingRequired
+      || current.recordSha256 !== window.recordSha256) fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
+  };
+  recheck();
+  const result = snapshot({ type: "window-zero-anchor-readonly-preflight", bindings, windowRecordSha256: window.recordSha256,
     windowFrom: window.window.effectiveFrom, windowUntil: window.window.expiresAt,
     approvalReceiptSha256: window.window.approvalReceiptSha256, ledgerSha256: ledger.sha256, journalSha256: journal.sha256,
     workerAdoptionSha256: adoption.value.packetSha256, workerWitnessSha256: worker.witnessHash,
+    stage: { candidate: stage.candidate, app: stage.app, directory: stage.directory,
+      manifestFile: stage.manifestFile, manifestDigest: stage.manifestDigest, selectionHash: stage.selectionHash },
     executionAuthority: false, claimAllowed: false, launchAllowed: false });
+  windowZeroPreflights.set(result, recheck);
+  return result;
 }
 
 export function inspectWindowZeroWorkerPreflightForTest(input, dependencies) {

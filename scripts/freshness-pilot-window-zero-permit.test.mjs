@@ -20,7 +20,7 @@ async function fixture() {
     windowFrom: at(-60_000), windowUntil: at(60_000) };
   const unsigned = { schemaVersion: 1, type: "pilot-window-zero-anchor-permit", basis,
     approvalSha256: "4".repeat(64), maximumStarts: 4, effectiveFrom: at(-30_000), expiresAt: at(30_000),
-    operations: ["CAPTURE_ONE_FULL_ANCHOR", "SIGN_TWO_ANCHOR_RECORDS", "POST_ONE_LIVENESS_REPORT"] };
+    operations: ["PREPARE_ONE_G2_ROOT", "CAPTURE_ONE_FULL_ANCHOR", "SIGN_TWO_ANCHOR_RECORDS", "POST_ONE_LIVENESS_REPORT"] };
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const keyId = "TEST-window-zero";
   const pins = { [keyId]: publicKey.export({ type: "spki", format: "der" }).toString("base64url") };
