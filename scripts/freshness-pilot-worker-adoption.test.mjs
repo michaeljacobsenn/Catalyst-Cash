@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
-import { inspectPreclaimWorkerAdoptionForTest, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS,
-  PRECLAIM_WORKER_ADOPTION_FILE, PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID,
+import { collectWindowZeroWorkerPreflight, inspectPreclaimWorkerAdoptionForTest, inspectWindowZeroWorkerPreflightForTest,
+  PINNED_PRECLAIM_WORKER_ADOPTION_KEYS, PRECLAIM_WORKER_ADOPTION_FILE,
+  PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID, WINDOW_ZERO_WORKER_ADOPTION_FILE,
   waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 
 const EXPECTED_PRODUCTION_PIN = Object.freeze({ [KEY_ID]: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4AbuiQnDd-i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc_-KLJKxBSd25E2w" });
@@ -61,6 +62,45 @@ it("validates one immutable TEST packet while keeping every production permissio
   expect(fs.statSync(f.file, { bigint: true }).mtimeNs).toBe(stat.mtimeNs);
   expect(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS).toEqual(EXPECTED_PRODUCTION_PIN);
 });
+
+function initialWorkerPacket(f) {
+  return { ...f.unsigned, type: "pilot-worker-window-zero-expected-adoption",
+    expected: { ...f.unsigned.expected, authority: null, floor: null } };
+}
+
+it("joins one purpose-bound initial adoption and ABSENT read-only observation without creating authority", async () => {
+  const f = await fixture(), packet = initialWorkerPacket(f);
+  const file = path.join(f.root, WINDOW_ZERO_WORKER_ADOPTION_FILE);
+  await f.write(packet, KEY_ID, file);
+  const observe = vi.fn(async () => ({ authenticated: true, authorityState: "ABSENT", activeAuthorityCurrent: false }));
+  const result = await inspectWindowZeroWorkerPreflightForTest(f.input, { pinnedKeys: f.pins, witness: observe });
+  expect(result).toMatchObject({ type: "window-zero-worker-readonly-observation", mode: "TEST_PACKET_INSPECTION_ONLY",
+    executionAuthority: false, claimAllowed: false, launchAllowed: false,
+    observation: { authorityState: "ABSENT", activeAuthorityCurrent: false },
+    adoption: { expected: packet.expected, packetSha256: hash(fs.readFileSync(file)) } });
+  expect(observe).toHaveBeenCalledExactlyOnceWith({ root: f.input.bindings.selectionRoot, expected: packet.expected });
+  const network = vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw Error("no network"); });
+  await expect(collectWindowZeroWorkerPreflight(f.input)).rejects.toThrow("WORKER_ADOPTION_SIGNATURE_INVALID");
+  expect(network).not.toHaveBeenCalled();
+  await f.write(packet); // An initial packet in the normal daily path must still refuse.
+  await expect(inspect(f)).rejects.toThrow("WORKER_ADOPTION_PACKET_INVALID");
+});
+
+it.each(["daily packet", "initial packet with authority", "active observation", "unconfigured observation", "changed packet"])(
+  "holds the first Worker proof for %s", async condition => {
+    const f = await fixture(), file = path.join(f.root, WINDOW_ZERO_WORKER_ADOPTION_FILE);
+    const packet = initialWorkerPacket(f);
+    if (condition === "initial packet with authority") packet.expected.authority = f.unsigned.expected.authority;
+    await f.write(condition === "daily packet" ? f.unsigned : packet, KEY_ID, file);
+    const observe = vi.fn(async () => {
+      if (condition === "changed packet") fs.appendFileSync(file, " ");
+      return { authenticated: true, authorityState: condition === "active observation" ? "ACTIVE"
+        : condition === "unconfigured observation" ? "UNCONFIGURED" : "ABSENT", activeAuthorityCurrent: false };
+    });
+    await expect(inspectWindowZeroWorkerPreflightForTest(f.input, { pinnedKeys: f.pins, witness: observe })).rejects.toThrow();
+    expect(observe).toHaveBeenCalledTimes(["daily packet", "initial packet with authority"].includes(condition) ? 0 : 1);
+  },
+);
 it.each(["type", "signature-key", "signature-value", "local-binding", "scope", "worker-epoch", "catalog-hash", "review"])(
   "rejects altered or mismatched packet %s", async field => {
     const f = await fixture(), value = structuredClone(f.signed);

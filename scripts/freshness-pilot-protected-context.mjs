@@ -36,6 +36,7 @@ export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({
   "catalystcash-worker-expected-adoption-v1": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4AbuiQnDd-i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc_-KLJKxBSd25E2w",
 });
 export const PRECLAIM_WORKER_ADOPTION_FILE = "pilot-worker-expected-adoption.json";
+export const WINDOW_ZERO_WORKER_ADOPTION_FILE = "pilot-worker-window-zero-expected-adoption.json";
 export const PRECLAIM_WORKER_ADOPTION_KEY_ID = "catalystcash-worker-expected-adoption-v1";
 const ADOPTION_BINDING_FIELDS = ["renewalRoot", "stateRoot", "selectionRoot", "ownerPrincipalId", "ownerEpoch", "scope",
   "configSha256", "descriptorSha256", "implementationCommit", "implementationInputDigest", "appSnapshotCommit", "applicationInputDigest"];
@@ -60,11 +61,12 @@ function adoptionBindings(value) {
     if (typeof value[field] !== "string" || !/^[a-f0-9]{40}$/.test(value[field])) fail("WORKER_ADOPTION_BINDING_INVALID");
   return value;
 }
-function validateWorkerAdoption(packet, bindings, now) {
+function validateWorkerAdoption(packet, bindings, now, windowZero = false) {
   const fields = ["schemaVersion", "type", "adoptedAt", "expiresAt", "bindings", "expected", "review", "signature"];
+  const type = windowZero ? "pilot-worker-window-zero-expected-adoption" : "pilot-worker-expected-adoption";
   const successor = packet?.schemaVersion === 2;
   if (successor) fields.push("successorOf");
-  if (!exact(packet, fields) || ![1, 2].includes(packet.schemaVersion) || packet.type !== "pilot-worker-expected-adoption"
+  if (!exact(packet, fields) || ![1, 2].includes(packet.schemaVersion) || packet.type !== type || windowZero && successor
     || !same(adoptionBindings(packet.bindings), bindings) || !exact(packet.expected, WORKER_EXPECTED_FIELDS)
     || !exact(packet.review, ["independentReviewSha256", "humanDecisionSha256"])
     || Object.values(packet.review).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
@@ -78,28 +80,30 @@ function validateWorkerAdoption(packet, bindings, now) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime()) || from > now.getTime()
     || until <= now.getTime() || until <= from) fail("WORKER_ADOPTION_NOT_CURRENT");
   // Schema validation only: this constructed value is neither a witness nor an authenticated observation.
+  const authorityState = windowZero ? "ABSENT" : "ACTIVE";
   validateUnsignedAuthorityWitness({ schemaVersion: 1, type: "catalog-control-a6-authority-witness",
     challenge: "0".repeat(64), attestedAt: now.toISOString(), workerName: "catalystcash-api", ...packet.expected,
-    authorityState: "ACTIVE", decision: "HOLD", reasons: authorityWitnessReasons("ACTIVE"), executionAllowed: false }, { now });
+    authorityState, decision: "HOLD", reasons: authorityWitnessReasons(authorityState), executionAllowed: false }, { now });
   if (packet.expected.selection.scope !== bindings.scope
     || packet.expected.selection.appSnapshotCommit !== bindings.appSnapshotCommit) fail("WORKER_ADOPTION_BINDING_INVALID");
 }
-async function readWorkerAdoption(guard, root, bindings, pins) {
+async function readWorkerAdoption(guard, root, bindings, pins, windowZero = false) {
   bindings = adoptionBindings(bindings); pins = snapshot(pins);
   // Empty independent pins mean no packet read, credential resolution or network attempt.
   if (!Object.hasOwn(pins, PRECLAIM_WORKER_ADOPTION_KEY_ID)) return null;
-  const rootIdentity = identity(directory(root)), stored = guard.watch(path.join(root, PRECLAIM_WORKER_ADOPTION_FILE));
+  const file = path.join(root, windowZero ? WINDOW_ZERO_WORKER_ADOPTION_FILE : PRECLAIM_WORKER_ADOPTION_FILE);
+  const rootIdentity = identity(directory(root)), stored = guard.watch(file);
   if (stored.bytes.length > 64 * 1024) fail("WORKER_ADOPTION_PACKET_TOO_LARGE");
   const packet = snapshot(JSON.parse(stored.bytes));
   const before = new Date(), monotonic = process.hrtime.bigint();
-  validateWorkerAdoption(packet, bindings, before);
+  validateWorkerAdoption(packet, bindings, before, windowZero);
   // Private closure retains the exact packet and initial monotonic interval across later composition awaits.
   const verifyCurrent = () => {
-    guard.watch(path.join(root, PRECLAIM_WORKER_ADOPTION_FILE));
+    guard.watch(file);
     if (identity(directory(root)) !== rootIdentity) fail("PROTECTED_INPUT_CHANGED");
     const after = new Date(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
     if (after < before || Math.abs(after - before - elapsed) > 1000) fail("WORKER_ADOPTION_OBSERVATION_INTERRUPTED");
-    validateWorkerAdoption(packet, bindings, after);
+    validateWorkerAdoption(packet, bindings, after, windowZero);
   };
   const verified = await verifyCatalogEnvelopeSignature(packet, { pinnedKeys: pins });
   guard.verify(); verifyCurrent();
@@ -114,6 +118,48 @@ async function observeWithCurrentWorkerAdoption(adoption, observe) {
   adoption?.verifyCurrent();
   return result;
 }
+
+// Read-only initial Worker identity. An ABSENT witness cannot enter daily
+// preclaim and the expected-adoption signer cannot grant anchor execution.
+async function observeWindowZeroWorker(input, { pins, witness, mode }) {
+  const { root, bindings } = input;
+  const guard = protectedInputs();
+  if (bindings.renewalRoot !== root) fail("WORKER_ADOPTION_BINDING_INVALID");
+  const adoption = await readWorkerAdoption(guard, root, bindings, pins, true);
+  if (!adoption) fail("WORKER_ADOPTION_SIGNATURE_INVALID");
+  const observation = await observeWithCurrentWorkerAdoption(adoption,
+    () => witness({ root: bindings.selectionRoot, expected: adoption.value.expected }));
+  guard.verify();
+  if (observation.authenticated !== true || observation.authorityState !== "ABSENT" || observation.activeAuthorityCurrent !== false)
+    fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
+  return snapshot({ type: "window-zero-worker-readonly-observation", mode, adoption: adoption.value, observation,
+    executionAuthority: false, claimAllowed: false, launchAllowed: false });
+}
+
+export function collectWindowZeroWorkerPreflight(input) {
+  input = snapshot(input);
+  if (!exact(input, ["root", "bindings"])) fail("EXACT_INPUT_REQUIRED");
+  return observeWindowZeroWorker(input, { pins: PINNED_PRECLAIM_WORKER_ADOPTION_KEYS,
+    witness: observeWorkerAuthorityWitness, mode: "READ_ONLY_PRODUCTION_TRANSPORT" });
+}
+
+export function inspectWindowZeroWorkerPreflightForTest(input, dependencies) {
+  input = snapshot(input);
+  if (!exact(input, ["root", "bindings"])) fail("EXACT_INPUT_REQUIRED");
+  privateTestRoot(input.root);
+  const bindings = adoptionBindings(input.bindings);
+  if (!dependencies || types.isProxy(dependencies) || Object.getPrototypeOf(dependencies) !== Object.prototype)
+    fail("TEST_DEPENDENCIES_REQUIRED");
+  const fields = Object.getOwnPropertyDescriptors(dependencies);
+  if ([bindings.stateRoot, bindings.selectionRoot].some(root => !root.startsWith(input.root + path.sep))
+    || !exact(fields, ["pinnedKeys", "witness"])
+    || Object.values(fields).some(field => !field.enumerable || !Object.hasOwn(field, "value"))
+    || typeof fields.witness.value !== "function")
+    fail("PRIVATE_TEST_INPUTS_REQUIRED");
+  return observeWindowZeroWorker({ ...input, bindings }, { pins: snapshot(fields.pinnedKeys.value),
+    witness: fields.witness.value, mode: "TEST_PACKET_INSPECTION_ONLY" });
+}
+
 /** Confined packet-format/signature inspection; supplied TEST keys cannot enter production pins or a live handle. */
 export async function inspectPreclaimWorkerAdoptionForTest(input, dependencies) {
   input = snapshot(input);
