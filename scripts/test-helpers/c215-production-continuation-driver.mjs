@@ -175,6 +175,14 @@ export async function runC215TestDriver(file,retainedDay=null){
       minimumExpiresAt:new Date(flags.expired?0:Date.now()+120000).toISOString()};
   };
   globalThis[symbol]={
+    windowZeroSource() {
+      assert.equal(c.currentFinite.firstDayOnBootstrap, true);
+      return c.currentFinite.records.find(row => row.schemaVersion === 15 && row.windowIndex === 0);
+    },
+    windowZeroPolicy() {
+      assert.equal(c.currentFinite.firstDayOnBootstrap, true);
+      return path.join(c.root, "C314-TEST-standing-policy.json");
+    },
     preclaimGrant(current,now){
       // Metadata-only TEST substitute for the deliberately empty production registry.
       // The original day owner still authenticates finite journal, launch and each START.

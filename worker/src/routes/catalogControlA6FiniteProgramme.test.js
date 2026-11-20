@@ -1,6 +1,6 @@
 // Original Worker issue/control/liveness routes; TEST signatures, memory D1 and simulated dates.
 // Configuration readiness is isolated; the liveness route and cryptographic verifier are real.
-import { readFileSync, realpathSync, lstatSync, mkdirSync } from "node:fs";
+import { readFileSync, realpathSync, lstatSync } from "node:fs";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -132,12 +132,13 @@ describe("fixed finite programme through Worker continuation", () => {
         return { policyFile };
       },
     }));
-    mkdirSync(path.join(descriptor.stateRoot, "pilot-anchor-renewal/cycle-days"), { mode: 0o700 });
-    const { reconstructK1RetainedHistory, readRecoveredK1RetainedHistory } = await import("../../../scripts/freshness-k1-retained-recovery.mjs");
+    const { inspectFirstK1DayBootstrap, reconstructK1RetainedHistory, readRecoveredK1RetainedHistory } = await import("../../../scripts/freshness-k1-retained-recovery.mjs");
     const historical = await reconstructK1RetainedHistory(renewal);
     const lineage = readRecoveredK1RetainedHistory(historical);
     expect(historical).toMatchObject({ days: 0, comparedTables: 23, counted: false });
     expect(lineage.windowZero).toBe(true);
+    const preclaim = await inspectFirstK1DayBootstrap(renewal, descriptor.stateRoot);
+    expect(preclaim.logicalStateSha256).toBe(lineage.logicalStateSha256);
     expect(lineage.ledger.equals(readFileSync(path.join(root, "TEST-acquisition-ledger.jsonl")))).toBe(true);
     const { k1ManagedInventory } = await import("../../../scripts/freshness-pilot-day-state.mjs");
     const { prepareOriginalWindowZeroRetainedFullBaseline, inspectOriginalScopedNativeReference,

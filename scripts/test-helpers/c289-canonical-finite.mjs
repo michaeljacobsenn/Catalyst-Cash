@@ -43,7 +43,7 @@ export async function runCanonicalFiniteFixture(input) {
     schemaVersion: 1, type: "pilot-environment", stateRoot: native.stateRoot, appSnapshotCommit: tuple.application.commit,
     runtime: { root: packaged.runtimeRoot, rootHash: packaged.runtimeRootHash, applicationCheckout: applicationRoot },
     governedRelease: { bundle: release.bundle, binding: release.binding,
-      maxBundleAgeSeconds:process.env.C292_CANONICAL_SECOND_DAY==="1"?604800:600 },
+      maxBundleAgeSeconds:process.env.C292_CANONICAL_SECOND_DAY==="1"||process.env.C317_FIRST_DAY_ON_BOOTSTRAP==="1"?604800:600 },
     watcherEnvironment,
     cohort: { recordIds: pilot.selectedRecords.map(row => row.recordId).sort(),
       hosts: pilot.sourceGroups.map(group => group.sourceHost.replace(/^www\./u, "")).sort() },
@@ -73,6 +73,7 @@ export async function runCanonicalFiniteFixture(input) {
   const descriptorFile = path.join(renewal, "pilot-environment.json");
   for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  const firstDayOnBootstrap = process.env.C317_FIRST_DAY_ON_BOOTSTRAP === "1";
   if (process.env.C312_G2_NATIVE_READBACK_ONLY === "1" || process.env.C313_WINDOW_ZERO_OWNER === "1") {
     const { inspectPreparedWindowZeroRoot, STATE_ROOT_COMMAND_TYPE } = await import("../freshness-pilot-state-root-command.mjs");
     const descriptorSha256 = hash(fs.readFileSync(descriptorFile));
@@ -94,14 +95,16 @@ export async function runCanonicalFiniteFixture(input) {
       logicalStateSha256: observed.logicalStateSha256, mode: "NETWORK_DENIED_TEST", counted: false }));
     if (process.env.C313_WINDOW_ZERO_OWNER === "1") {
       const { runWindowZeroOwnerFixture } = await import("./c313-window-zero-owner-fixture.mjs");
-      return runWindowZeroOwnerFixture({ root, native, packaged, records, ledgerPath, observedPages,
+      const outcome = await runWindowZeroOwnerFixture({ root, native, packaged, records, ledgerPath, observedPages,
         recordedWindow: input.recordedWindow, renewal, stageDirectory: selectedStage.directory, config, registeredRoot: observed,
         tuple, pilotFile, selectedStage, configFile, descriptorFile, watcherEnvironment, publicPin });
-    }
-    return { counted: false };
+      if (!firstDayOnBootstrap) return outcome;
+      if (outcome.state !== "INITIAL_LIVENESS_MATCHED") throw new Error("C317_TEST_WINDOW_ZERO_REQUIRED");
+    } else return { counted: false };
   }
+  const clockOffset = Number(process.env.C291_TEST_CLOCK_OFFSET_MS ?? 0) + (firstDayOnBootstrap ? 86400000 : 0);
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
-    currentFinite:{ records, publicPin, selectedStage,canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1",
+    currentFinite:{ records, publicPin, selectedStage, firstDayOnBootstrap, canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1"&&!firstDayOnBootstrap,
       coldRecoveryDay:process.env.C293_COLD_RECOVERY_DAY==="1",coldEntry:process.env.C294_COLD_ENTRY??null }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
     data: { descriptor: { fixtureAt:new Date().toISOString(), descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
@@ -112,7 +115,7 @@ export async function runCanonicalFiniteFixture(input) {
   const transportDescriptor = path.join(root, "C289-TEST-transport.json");
   fs.writeFileSync(transportDescriptor, JSON.stringify({
     root, records, packaged, ledgerPath, pages: observedPages,
-    testClockOffsetMs:Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0),
+    testClockOffsetMs:clockOffset,
     networkLog: path.join(root, "C289-canonical-network.jsonl"),
     substitutionsFile: path.join(root, "C289-child-TEST-substitutions.json"),
   }), { mode: 0o600, flag: "wx" });
@@ -158,6 +161,10 @@ export async function runCanonicalFiniteFixture(input) {
     if(name==="freshness-k1-retained-recovery.mjs")copied=copied.replace(
       'import {inspectHistoricalK1Presence} from "'+new URL("./freshness-k1-presence.mjs",originalURL).href+'";',
       'const inspectHistoricalK1Presence='+prefix+'.historicalPresence;');
+    if (name === "freshness-k1-retained-recovery.mjs" && firstDayOnBootstrap) copied = copied
+      .replace("RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.find(window=>window.schemaVersion===15&&window.windowIndex===0)",
+        prefix + ".windowZeroSource()")
+      .replace("scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile", prefix + ".windowZeroPolicy()");
     if (name === "bounded-scoped-selector-execution.mjs") copied = copied
       .replaceAll("const child=spawn(process.execPath,args,", "const child="+prefix+".spawnScoped(process.execPath,args,")
       .replace('fileURLToPath(new URL("./freshness-scoped-accounting-preload.mjs",import.meta.url))',
@@ -184,12 +191,12 @@ export async function runCanonicalFiniteFixture(input) {
   }
   fs.writeFileSync(bootstrap,
     'import {installExplicitFixtureClock} from '+JSON.stringify(new URL("./c291-explicit-fixture-clock.mjs",import.meta.url).href)+';\n'
-      +'installExplicitFixtureClock('+Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0)+');\n'
+      +'installExplicitFixtureClock('+clockOffset+');\n'
       +'if(process.env.CC_K1_ORIGINAL_FULL_PRODUCTION||process.env.CC_K1_ORIGINAL_SCOPED_PRODUCTION){await import('
       + JSON.stringify(new URL("./c285-finite-full-preload.mjs", import.meta.url).href) + ');}\n',
     { mode: 0o600, flag: "wx" });
   fs.writeFileSync(fixtureFile, JSON.stringify({ context, packaged, graph, fault: "SCOPED_OBSERVATION", entry: process.env.C294_TEST_ENTRY??null, bootstrap,
-    testClockOffsetMs:Number(process.env.C291_TEST_CLOCK_OFFSET_MS??0),
+    testClockOffsetMs:clockOffset,
     workerSuccessor: false, substitutions, currentFinite: { records, retainedNative:process.env.C290_RETAINED_NATIVE === "1",nextDayOffset:process.env.C291_EXPIRED_RENEWAL === "1"?86400000:86340000 } }), { mode: 0o600, flag: "wx" });
   const log = path.join(root, "C289-canonical-driver.log");
   const testPreload = fileURLToPath(new URL("./c289-root-authority-preload.mjs", import.meta.url));

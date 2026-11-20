@@ -2584,6 +2584,17 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
     if (logical.logicalStateSha256 !== initial.nativeLogicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
     prepared.observedBaseline.logicalStateSha256 = logical.logicalStateSha256;
     prepared.observedBaseline.logicalState = logical.logicalState;
+    if (fullWorkflow) {
+      const { inspectFirstK1DayBootstrap } = await import("./freshness-k1-retained-recovery.mjs");
+      const bootstrap = await inspectFirstK1DayBootstrap(root, stable.stateRoot);
+      if (bootstrap) {
+        verifyK1ManagedBaseline(prepared);
+        if (bootstrap.logicalStateSha256 !== logical.logicalStateSha256
+          || hash(bootstrap.ledger) !== ownedContext.ledgerPrefixSha256)
+          fail("DAY_K1_RETAINED_BASELINE_CHANGED");
+        retainedK1ScopedModels.set(stable.stateRoot, bootstrap);
+      }
+    }
     prepared.originalPreclaimFiles=new Map(prepared.observedBaseline.files);
     prepared.ownedContext = Object.freeze({ ...ownedContext, nativeLogicalStateSha256: logical.logicalStateSha256,
       managedFileInventorySha256: inventoryDigest(prepared.observedBaseline.files) });

@@ -23,6 +23,7 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
   const roles={appSignerKeyId:"catalog-p256-2026-07-30",reviewerPrincipalId:contexts.reviewer.trustedKey.principalId,
     judgePrincipalId:contexts.judge.trustedKey.principalId,revocationAuthorityId:"test-c217-revocation",watcherPrincipalId:transport.principalId};
   const prefix=fs.readFileSync(a.ledgerPath),starts=prefix.toString("utf8").trim().split("\n").length;
+  const baseline = c.currentFinite?.firstDayOnBootstrap ? c.currentFinite.records[11] : null;
   const capacity=c.currentFinite ? (await import("../../shared/a6FreshnessCapacity.js")).A6_C265_FINITE_CAPACITY : c.data.descriptor.testCapacity,releaseBindingHash=sha(fs.readFileSync(JSON.parse(fs.readFileSync(a.descriptorFile)).governedRelease.binding));
   const descriptor=JSON.parse(fs.readFileSync(a.descriptorFile)),config=JSON.parse(fs.readFileSync(a.configFile));
   const allocation={schemaVersion:c.currentFinite?6:3,type:"a6-pilot-start-allocation",allocationId:"test-c217-single-authority",
@@ -33,6 +34,8 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
     choiceARemainingStarts:1250-starts-103,reserveStarts:31,globalCeiling:1250,capacity};
   if(c.currentFinite) Object.assign(allocation, {futurePilotStarts:20,futureGroupStarts:[10,10],
     choiceARemainingStarts:44,globalCeiling:1514,acquisitionWindow:c.currentFinite.records[11]});
+  if (baseline) Object.assign(allocation, { ledgerPrefixSha256: baseline.baselineSha256, ledgerPrefixRecords: baseline.baselineLines,
+    ledgerPrefixStarts: baseline.baselineStarts, globalConsumedStarts: baseline.baselineStarts });
   const policy={schemaVersion:2,type:"a6-bounded-pilot-issuance-policy",scope:pilot.preparationQualification.pilotScope,
     appSnapshotCommit:c.tuple.application.commit,manifestDigest:a.manifestDigest,runtimeRootHash:c.productionRuntimeRootHash,
     selectionHash:a.selectionHash,sourceGroupsHash:allocation.sourceGroupsHash,releaseBindingHash,
@@ -49,6 +52,7 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
       globalCeiling:1250,pilotMaxStarts:4,sourceGroupMaxStarts:2,reserveStarts:31},
     validity:{authorityMaxSeconds:3600,clockSkewSeconds:300,judgeMaxSeconds:1800,reviewerMaxSeconds:3600}};
   if(c.currentFinite) Object.assign(policy.budget, {choiceARemainingStarts:44,globalCeiling:1514,pilotMaxStarts:20,sourceGroupMaxStarts:10});
+  if (baseline) policy.budget.baselineStarts = baseline.baselineStarts;
   // The Worker-only fixture validates the real policy shape. Its ledger locator is metadata
   // for that route. The kernel-denied capture still reads and writes only the disposable ledger.
   if (policyOnly && c.currentFinite) policy.ledgerPath = allocation.ledgerPath;

@@ -169,8 +169,9 @@ export async function reconstructK1RetainedHistory(root){
   if(config.signingPath!=="K1_SUPERVISED"||descriptor.stateRoot!==state||descriptor.appSnapshotCommit!==config.appSnapshotCommit)fail();
   directory(state);const days=path.join(state,"pilot-anchor-renewal/cycle-days"),
     home=path.join(path.dirname(root),".k1-evidence-"+hash(root).slice(0,24));
-  directory(days);
-  const today=civilDateOf(new Date()),names=fs.readdirSync(days).filter(n=>/^\d{4}-\d{2}-\d{2}\.claim\.json$/.test(n)&&n.slice(0,10)<today).sort();
+  const today=civilDateOf(new Date()), daysExist=fs.lstatSync(days,{throwIfNoEntry:false});
+  if(daysExist)directory(days);
+  const names=(daysExist?fs.readdirSync(days):[]).filter(n=>/^\d{4}-\d{2}-\d{2}\.claim\.json$/.test(n)&&n.slice(0,10)<today).sort();
   if(names.length>8)fail();
   if(names.length)directory(home);
   const ledger=snapshot.read(config.ledgerPath);let prior=null,expectedBefore=null,closing=0,previousCivil=null;
@@ -285,3 +286,17 @@ export async function reconstructK1RetainedHistory(root){
 }
 /** Private original-controller data, never a restored spent owner or a dispatch permit. */
 export function readRecoveredK1RetainedHistory(result){if(arguments.length!==1||!recovered.has(result))fail();return recovered.get(result);}
+
+/** Only the first day needs this extra preclaim proof. Existing daily histories retain their checks. */
+export async function inspectFirstK1DayBootstrap(root, stateRoot) {
+  const evidence = path.join(path.dirname(root), ".k1-window-zero-" + hash(root).slice(0,24));
+  if (!fs.lstatSync(evidence,{throwIfNoEntry:false})) return null;
+  const days = path.join(stateRoot,"pilot-anchor-renewal/cycle-days");
+  if (fs.lstatSync(days,{throwIfNoEntry:false})) {
+    directory(days);
+    if (fs.readdirSync(days).some(name=>/^\d{4}-\d{2}-\d{2}\.claim\.json$/u.test(name))) return null;
+  }
+  const recovered = await reconstructK1RetainedHistory(root), lineage = readRecoveredK1RetainedHistory(recovered);
+  if (recovered.days !== 0 || !lineage.windowZero || lineage.stateRoot !== stateRoot) fail();
+  return lineage;
+}
