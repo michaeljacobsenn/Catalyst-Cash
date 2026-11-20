@@ -37,7 +37,9 @@ import { verifyRuntime } from "./option-b-installation-contract.mjs";
 import { buildPilotBootstrapRecordRelease, pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
 import { writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { assertIsolatedFromFullCustody, prepareRegistrationBase, prepareScopedPilotStateRoot } from "./freshness-pilot-state-root.mjs";
+import { assertIsolatedFromFullCustody, PREPARATION_STEPS, prepareRegistrationBase, prepareScopedPilotStateRoot } from "./freshness-pilot-state-root.mjs";
+import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { FULL_RECORD_RELEASE_CUSTODY } from "./freshness-record-release-candidate.mjs";
 import { pilotCohortFromManifest } from "./freshness-pilot-plan-projection.mjs";
 
@@ -90,8 +92,47 @@ export async function runWindowZeroStateRootPreparation({ renewalRoot, stageDire
   const { claimWindowZeroG2 } = await import("./freshness-pilot-window-zero-permit.mjs");
   const claim = await claimWindowZeroG2({ root: renewalRoot, stageDirectory });
   const preparation = await prepareStateRoot({ renewalRoot, stageDirectory }, claim);
-  claim.finish(preparation);
+  const registeredRoot = await inspectPreparedWindowZeroRoot(claim.preflight, preparation);
+  claim.finish(preparation, registeredRoot);
   return preparation;
+}
+
+/** Native readback of the G2 facts. The original database remains closed. */
+export async function inspectPreparedWindowZeroRoot(preflight, preparation) {
+  const { bindings, stage } = preflight;
+  const descriptor = readPilotEnvironmentDescriptor(bindings.renewalRoot);
+  if (descriptor.descriptorSha256 !== bindings.descriptorSha256 || descriptor.stateRoot !== bindings.stateRoot
+    || preparation?.type !== STATE_ROOT_COMMAND_TYPE || preparation.mode !== "PREPARE"
+    || preparation.descriptorSha256 !== descriptor.descriptorSha256 || preparation.stateRoot !== descriptor.stateRoot
+    || preparation.appSnapshotCommit !== descriptor.appSnapshotCommit
+    || preparation.runtimeRootHash !== descriptor.runtime.rootHash || preparation.selectionHash !== stage.selectionHash
+    || preparation.manifestDigest !== stage.manifestDigest || preparation.acquisition !== "NONE" || preparation.signatures !== "NONE"
+    || preparation.registeredRecordRelease?.ready !== true
+    || JSON.stringify(preparation.steps) !== JSON.stringify(PREPARATION_STEPS)) fail("WINDOW_ZERO_G2_RECEIPT_MISMATCH");
+  const stateRoot = descriptor.stateRoot;
+  const assertUnlocked = () => {
+    if (fs.lstatSync(path.join(stateRoot, ".run-lock"), { throwIfNoEntry: false }))
+      fail("WINDOW_ZERO_G2_STATE_BUSY");
+  };
+  assertUnlocked();
+  const logical = await inspectPilotReadonlyLogicalState(stateRoot);
+  if (logical.logicalState.tables.find(table => table.name === "attempts")?.rows.length !== 0)
+    fail("WINDOW_ZERO_G2_STATE_NOT_INITIAL");
+  const native = await inspectPilotReadonlySelectedContext({
+    stateRoot, nativeRuntimeRoot: path.join(stage.directory, "native-verifier"),
+    watcherRuntimePackageRootHash: descriptor.runtime.rootHash, ...trustPolicies(descriptor.watcherEnvironment),
+  });
+  const { registration, selected, databaseSnapshot } = native;
+  const initialDb = logical.databaseSnapshot;
+  if (databaseSnapshot.databaseSha256 !== initialDb.databaseSha256 || databaseSnapshot.walSha256 !== initialDb.walSha256
+    || registration.recordDenominator !== 341 || registration.releaseId !== preparation.bootstrap?.releaseId
+    || registration.bundleCanonicalHash !== preparation.bootstrap?.bundleCanonicalHash
+    || registration.planCanonicalHash !== preparation.bootstrap?.planCanonicalHash
+    || JSON.stringify(selected.map(row => row.recordId).sort()) !== JSON.stringify([...descriptor.cohort.recordIds].sort())
+    || JSON.stringify(selected.map(row => row.sourceId).sort()) !== JSON.stringify(preparation.sourceIds))
+    fail("WINDOW_ZERO_G2_REGISTRATION_MISMATCH");
+  assertUnlocked();
+  return { logicalStateSha256: logical.logicalStateSha256, registration, selected };
 }
 
 async function prepareStateRoot({ renewalRoot, stageDirectory, rebootstrap = false, now = new Date(),

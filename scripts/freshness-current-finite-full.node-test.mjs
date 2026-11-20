@@ -132,6 +132,7 @@ async function fixture(){
         requestScheduler:async(_host,operation)=>operation()});
     }});
   }finally{restore();}
+  let nativePreparation;
   try{
     const bootstrapDirectory=writePilotScopedRecordRelease(path.join(root,"bootstrap-record-release"),bootstrap.release);
     const runtimeRoot=packaged.runtimeRoot;
@@ -145,7 +146,7 @@ async function fixture(){
     };
     const sources=native.ledger.db.prepare("SELECT registry_json FROM sources WHERE active=1 ORDER BY source_id").all()
       .map(row=>JSON.parse(row.registry_json));
-    await prepareScopedPilotStateRoot({stateRoot:native.stateRoot,runtimeRoot,ledger:native.ledger,invoke,
+    nativePreparation=await prepareScopedPilotStateRoot({stateRoot:native.stateRoot,runtimeRoot,ledger:native.ledger,invoke,
       governance:await packagedModule("governed-release.mjs"),recordControl:await packagedModule("record-control.mjs"),
       boundedCampaign:await packagedModule("bounded-campaign.mjs"),pilotCohort:await packagedModule("pilot-cohort-manifest.mjs"),
       boundedPilot:pilot,releaseBundle:base.release.bundle,releaseBinding:base.release.binding,recordReleaseDirectory:bootstrapDirectory,
@@ -156,7 +157,7 @@ async function fixture(){
   if (process.env.C289_CANONICAL_FINITE === "1") {
     const { runCanonicalFiniteFixture } = await import("./test-helpers/c289-canonical-finite.mjs");
     const result = await runCanonicalFiniteFixture({ root, native, packaged, pilot, pilotFile, records, tuple,
-      ledgerPath, release: base.release, applicationRoot: app,
+      ledgerPath, release: base.release, applicationRoot: app, nativePreparation, bootstrapReceipt: bootstrap.receipt,
       observedPages: Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,observed[index].toString("base64")])) });
     assert.equal(result.counted, false);
     return;

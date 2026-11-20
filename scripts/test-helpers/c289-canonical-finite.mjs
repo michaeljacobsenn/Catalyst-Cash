@@ -73,6 +73,27 @@ export async function runCanonicalFiniteFixture(input) {
   const descriptorFile = path.join(renewal, "pilot-environment.json");
   for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  if (process.env.C312_G2_NATIVE_READBACK_ONLY === "1") {
+    const { inspectPreparedWindowZeroRoot, STATE_ROOT_COMMAND_TYPE } = await import("../freshness-pilot-state-root-command.mjs");
+    const descriptorSha256 = hash(fs.readFileSync(descriptorFile));
+    const preflight = { bindings: { renewalRoot: renewal, stateRoot: native.stateRoot, descriptorSha256 }, stage: selectedStage };
+    const preparation = { ...input.nativePreparation, type: STATE_ROOT_COMMAND_TYPE, mode: "PREPARE", descriptorSha256,
+      runtimeRootHash: packaged.runtimeRootHash, selectionHash: selectedStage.selectionHash,
+      manifestDigest: pilot.manifestDigest, bootstrap: input.bootstrapReceipt, acquisition: "NONE", signatures: "NONE",
+      sourceIds: native.sources.map(row => row.sourceId).sort() };
+    const observed = await inspectPreparedWindowZeroRoot(preflight, preparation);
+    assert.equal(observed.registration.recordDenominator, 341);
+    assert.equal(observed.selected.length, 2);
+    await assert.rejects(inspectPreparedWindowZeroRoot(preflight,
+      { ...preparation, bootstrap: { ...preparation.bootstrap, releaseId: "forged-release" } }), /WINDOW_ZERO_G2_REGISTRATION_MISMATCH/);
+    const lock = path.join(native.stateRoot, ".run-lock");
+    fs.mkdirSync(lock, { mode: 0o700 });
+    try { await assert.rejects(inspectPreparedWindowZeroRoot(preflight, preparation), /WINDOW_ZERO_G2_STATE_BUSY/); }
+    finally { fs.rmdirSync(lock); }
+    console.log("C312_GENUINE_G2_ROOT_READBACK " + JSON.stringify({ denominator: 341, selected: 2, refused: 2,
+      logicalStateSha256: observed.logicalStateSha256, mode: "NETWORK_DENIED_TEST", counted: false }));
+    return { counted: false };
+  }
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
     currentFinite:{ records, publicPin, selectedStage,canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1",
       coldRecoveryDay:process.env.C293_COLD_RECOVERY_DAY==="1",coldEntry:process.env.C294_COLD_ENTRY??null }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
