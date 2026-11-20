@@ -192,7 +192,7 @@ export async function runC215TestDriver(file,retainedDay=null){
       const accounting=inspectC265FinitePilotAccounting(f.currentFinite.records,bytes,journal);
       assert.equal(accounting.pending,false);
       const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=now.getTime()&&now.getTime()<Date.parse(row.expiresAt));
-      assert.ok(window);assert.equal(accounting.programmeStarts%4,0);
+      assert.ok(window);assert.equal(accounting.programmeStarts%4,c.currentFinite.firstDayOnBootstrap?2:0);
       return {status:"CURRENT_DIAGNOSTIC_ONLY",family:"EXPLICIT_TEST_FINITE_METADATA_NO_AUTHORITY",
         grantId:window.windowId,starts:1367+accounting.programmeStarts,executionAuthority:false,lapseWitnessWritten:false};
     },
