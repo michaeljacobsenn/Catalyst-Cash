@@ -100,7 +100,7 @@ function scopedStarts(bytes,opening,terminal,window,urls,ledgerPath){
 
 // Supplies only a historical SQL seed to an independently authenticated daily owner.
 // The initial anchor changes no record registration and has no SCOPED or daily claim.
-async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, evidence, window, policyFile) {
+async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, evidence, window, policyFile, allowUnconfirmed = false) {
   directory(evidence);
   const policy = validateA6IssuancePolicy(snapshot.json(policyFile));
   if (policy.stateRoot !== config.stateRoot || policy.appSnapshotCommit !== config.appSnapshotCommit
@@ -110,7 +110,10 @@ async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, 
   const capture = snapshot.json(path.join(evidence,"anchor.outcome.json"));
   const signed = snapshot.json(path.join(evidence,"anchor.signing.outcome.json"));
   const report = validateScopedCaptureLivenessReport(snapshot.json(path.join(evidence,"anchor.liveness.report.json")));
-  const {receipt: confirmation, ...reportOutcome} = snapshot.json(path.join(evidence,"anchor.liveness.outcome.json"));
+  const outcomeFile = path.join(evidence,"anchor.liveness.outcome.json");
+  const outcomeExists = Boolean(fs.lstatSync(outcomeFile,{throwIfNoEntry:false}));
+  if (!outcomeExists && !allowUnconfirmed) fail();
+  const {receipt: confirmation, ...reportOutcome} = outcomeExists ? snapshot.json(outcomeFile) : {};
   const data = snapshot.read(path.join(evidence,"anchor.comparison-inputs.json"));
   const {comparisonInputs: input} = JSON.parse(data);
   const {result: child} = snapshot.json(path.join(evidence,"anchor.raw-child.json")), terminal = child.fullFrame;
@@ -121,16 +124,12 @@ async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, 
     || request.openingStarts !== capture.openingStarts || request.stateRoot !== config.stateRoot || request.ledgerPath !== config.ledgerPath
     || request.runtimeRoot !== descriptor.runtime.root || request.runtimeRootHash !== descriptor.runtime.rootHash
     || signed.type !== "window-zero-signed-anchor-outcome" || signed.attemptId !== attemptId
-    || reportOutcome.type !== "window-zero-initial-worker-liveness-outcome" || reportOutcome.attemptId !== attemptId
     || report.outcome !== "SUCCEEDED" || report.attemptId !== attemptId || report.completedAt !== signed.receipt.generatedAt
     || report.completedAt < completedAt || report.completedAt >= window.expiresAt
     || signed.receipt.stateRoot !== config.stateRoot || signed.receipt.appSnapshotCommit !== config.appSnapshotCommit
     || signed.receipt.bindingCount !== 2 || signed.receipt.readerAccepted !== true
     || hash(data) !== capture.inputsSha256 || signed.captureInputsSha256 !== capture.inputsSha256
-    || reportOutcome.captureInputsSha256 !== capture.inputsSha256 || confirmation.usable !== true
-    || confirmation.attemptId !== attemptId || confirmation.completedAt !== report.completedAt
-    || confirmation.outcome !== "SUCCEEDED" || confirmation.payloadSha256 !== hash(JSON.stringify(report))
-    || confirmation.policyHash !== report.policyHash || report.policyHash !== await a6IssuancePolicyHash(policy)
+    || report.policyHash !== await a6IssuancePolicyHash(policy)
     || child.status !== 4 || child.signal !== null || child.fullFrameCount !== 1 || child.fullPauseCount !== 1
     || terminal.pid !== child.pid || terminal.ppid !== claim.parentPid || terminal.nonce !== request.nonce
     || terminal.diagnosticError !== null || terminal.ledgerClosed !== true || terminal.released !== true
@@ -139,6 +138,11 @@ async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, 
     || input.witnessInput.stateRoot !== config.stateRoot || input.witnessInput.runtimeRootHash !== descriptor.runtime.rootHash
     || input.witnessInput.expectedAppCommit !== config.appSnapshotCommit || input.witnessInput.attemptId !== attemptId
     || input.witnessInput.completedAt !== completedAt || input.proofPath !== request.proofPath) fail();
+  if (outcomeExists && (reportOutcome.type !== "window-zero-initial-worker-liveness-outcome" || reportOutcome.attemptId !== attemptId
+    || reportOutcome.captureInputsSha256 !== capture.inputsSha256 || confirmation?.usable !== true
+    || confirmation.attemptId !== attemptId || confirmation.completedAt !== report.completedAt
+    || confirmation.outcome !== "SUCCEEDED" || confirmation.payloadSha256 !== hash(JSON.stringify(report))
+    || confirmation.policyHash !== report.policyHash)) fail();
   await verifyScopedCaptureLiveness(report,{policy,now:new Date(report.completedAt)});
   const closing = request.openingStarts + capture.starts;
   const before = prefix(ledger,request.openingStarts), after = prefix(ledger,closing);
@@ -156,7 +160,26 @@ async function recoverWindowZeroBootstrap(config, descriptor, ledger, snapshot, 
   return {comparison, expectedSql, closing, civilDate:civilDateOf(new Date(report.completedAt)), ledger:after,
     stateRoot:config.stateRoot, appSnapshotCommit:config.appSnapshotCommit, runtimeRootHash:descriptor.runtime.rootHash,
     logicalStateSha256:capture.logicalStateSha256, ownerPrincipalId:config.ownerPrincipalId, ownerEpoch:config.ownerEpoch,
-    windowZero:true};
+    windowZero:true,...(allowUnconfirmed ? {report,policy,confirmation,capture,claim} : {})};
+}
+
+/** Fixed read-only recovery basis. The dated permit and dispatch remain separately checked. */
+export async function prepareWindowZeroLivenessRecovery(root) {
+  if (arguments.length !== 1) fail();
+  directory(root);
+  const snapshot = inputs(), config = readAnchorRenewalConfiguration(root), descriptor = readPilotEnvironmentDescriptor(root);
+  const configFile = path.join(root,"pilot-anchor-renewal.json"), descriptorFile = path.join(root,"pilot-environment.json");
+  if (hash(snapshot.read(configFile)) !== config.configSha256 || hash(snapshot.read(descriptorFile)) !== descriptor.descriptorSha256
+    || config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED") fail();
+  const selectionFile = path.join(descriptor.scopedRun.selectionRoot,"scoped-run.json");
+  snapshot.read(selectionFile);
+  const evidence = path.join(path.dirname(root),".k1-window-zero-"+hash(root).slice(0,24));
+  const window = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.find(row=>row.schemaVersion===15&&row.windowIndex===0);
+  const ledger = snapshot.read(config.ledgerPath);
+  const restored = await recoverWindowZeroBootstrap(config,descriptor,ledger,snapshot,evidence,window,
+    scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile,true);
+  if (!restored.ledger.equals(ledger)) fail();
+  return {root,config,descriptor,evidence,window,...restored,verify:snapshot.verify};
 }
 
 /** Root-only inspection. The result supplies privately reconstructed data, never execution authority. */

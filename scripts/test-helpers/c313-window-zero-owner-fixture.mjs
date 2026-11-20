@@ -42,6 +42,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     substitutionsFile: path.join(root, "C313-child-source-substitutions.json") }), { mode: 0o600, flag: "wx" });
   const symbol = Symbol.for("CatalystCash.C313.TEST_WINDOW_ZERO_GATE");
   const signedMode = process.env.C314_SIGNED_WINDOW_ZERO === "1", priorHome = process.env.HOME;
+  const loseReadback = signedMode && process.env.C318_BOOTSTRAP_STATUS_LOSS === "1";
   let policy = null, liveness = null;
   if (signedMode) {
     process.env.HOME = root;
@@ -56,7 +57,20 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     const policyFile = path.join(root, "C314-TEST-standing-policy.json");
     fs.writeFileSync(policyFile, JSON.stringify(policy), { flag: "wx", mode: 0o600 });
     liveness = await prepareTestLiveness(root, policyFile);
-    globalThis[symbol.description + ".fetch"] = liveness.fetch;
+    let firstRead = loseReadback;
+    globalThis[symbol.description + ".fetch"] = async (url, init) => {
+      if (init.method === "GET" && firstRead) {
+        firstRead = false;
+        return new Response(null, { status: 503 });
+      }
+      return liveness.fetch(url, init);
+    };
+    globalThis[symbol.description + ".reconcile"] = async input => {
+      assert.equal(input, renewal);
+      const read = filename => JSON.parse(fs.readFileSync(path.join(outcomeDirectory, filename), "utf8"));
+      return { evidence: outcomeDirectory, report: read("anchor.liveness.report.json"), policy, capture: read("anchor.outcome.json"),
+        verify() { assert.equal(settled, true); } };
+    };
   }
   let claimed = false, settled = false, childPid;
   globalThis[symbol] = async (input, { requireLiveness }) => {
@@ -96,12 +110,15 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   const originalOwner = fs.readFileSync(ownerUrl, "utf8");
   const originalLauncher = fs.readFileSync(launcherUrl, "utf8");
   const admittedOwner = replace(originalOwner,
-    'import { claimWindowZeroAnchorCapture } from "./freshness-pilot-window-zero-permit.mjs";',
-    'const claimWindowZeroAnchorCapture = globalThis[Symbol.for("CatalystCash.C313.TEST_WINDOW_ZERO_GATE")];');
+    'import { claimWindowZeroAnchorCapture, openWindowZeroLivenessReconciliation } from "./freshness-pilot-window-zero-permit.mjs";',
+    'const claimWindowZeroAnchorCapture = globalThis[Symbol.for("CatalystCash.C313.TEST_WINDOW_ZERO_GATE")];'
+    + 'const openWindowZeroLivenessReconciliation = globalThis["CatalystCash.C313.TEST_WINDOW_ZERO_GATE.reconcile"];');
   let owner = replace(admittedOwner, 'fileSnapshot(request.ledgerPath + ".prospective-integration-attempts.jsonl")',
     "fileSnapshot(" + JSON.stringify(journalPath) + ")");
-  if (signedMode) owner = replace(owner, 'token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim() });',
-    'token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim(), fetchImpl: globalThis["CatalystCash.C313.TEST_WINDOW_ZERO_GATE.fetch"] });');
+  if (signedMode) owner = replace(owner, 'beforeDispatch: verify });',
+    'beforeDispatch: verify, fetchImpl: globalThis["CatalystCash.C313.TEST_WINDOW_ZERO_GATE.fetch"] });');
+  if (loseReadback) owner = replace(owner, 'reconcileScopedCaptureLivenessReport({ report, policy, token, beforeDispatch });',
+    'reconcileScopedCaptureLivenessReport({ report, policy, token, beforeDispatch, fetchImpl: globalThis["CatalystCash.C313.TEST_WINDOW_ZERO_GATE.fetch"] });');
   const launcher = replace(originalLauncher,
     'if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);\n    const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });',
     'if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);\n    const child = spawn(execPath, ["--import", ' + JSON.stringify(fileURLToPath(new URL("./c285-finite-full-preload.mjs", import.meta.url)))
@@ -132,7 +149,24 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     await assert.rejects(fixed({ root: "/unconfigured", stageDirectory: "/unconfigured" }), /WINDOW_ZERO_PERMIT_NOT_ADOPTED/);
     const overlay = await import(testOwner);
     const run = signedMode ? overlay.runWindowZeroAnchorWorkflow : overlay.runWindowZeroAnchorCapture;
-    const result = await run({ root: renewal, stageDirectory });
+    let result;
+    if (loseReadback) {
+      await assert.rejects(run({ root: renewal, stageDirectory }), /WINDOW_ZERO_LIVENESS_DELIVERY_HELD/);
+      const captured = fs.readFileSync(ledgerPath);
+      const capture = JSON.parse(fs.readFileSync(path.join(outcomeDirectory, "anchor.outcome.json"), "utf8"));
+      assert.deepEqual(liveness.methods, ["POST"]);
+      assert.equal(liveness.count(), 1);
+      assert.equal(fs.existsSync(path.join(outcomeDirectory, "anchor.liveness.outcome.json")), false);
+      const recovered = await overlay.reconcileWindowZeroAnchorLiveness(renewal);
+      assert.equal(recovered.status, "MATCHED");
+      assert.deepEqual(liveness.methods, ["POST", "GET"]);
+      assert.equal(liveness.count(), 1);
+      assert.deepEqual(fs.readFileSync(ledgerPath), captured);
+      assert.equal(fs.existsSync(path.join(outcomeDirectory, "anchor.liveness.recovery.intent.json")), true);
+      result = { ...capture, state: "INITIAL_LIVENESS_MATCHED", signedRecords: 2 };
+      console.log("C318_INITIAL_LIVENESS_STATUS_ONLY_RECOVERED", JSON.stringify({ originalPosts: 1, reconciliationGets: 1,
+        nativeCaptureRepeated: false, actualNetworkCalls: 0, counted: false }));
+    } else result = await run({ root: renewal, stageDirectory });
     assert.equal(result.state, signedMode ? "INITIAL_LIVENESS_MATCHED" : "CAPTURE_COMPARED");
     assert.equal(result.comparedTables, 23); assert.equal(result.comparedArtifacts, 8);
     assert.equal(result.starts, 2); assert.equal(result.counted, false); assert.equal(settled, true);
@@ -156,6 +190,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     hooks.deregister();
     delete globalThis[symbol];
     delete globalThis[symbol.description + ".fetch"];
+    delete globalThis[symbol.description + ".reconcile"];
     liveness?.close();
     if (priorHome === undefined) delete process.env.HOME;
     else process.env.HOME = priorHome;

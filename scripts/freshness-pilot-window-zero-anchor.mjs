@@ -13,7 +13,7 @@ import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./
 import { snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
 import { assertFiniteJournalContinuation } from "./freshness-pilot-protected-context.mjs";
 import { inspectPilotReadonlyLogicalState, inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
-import { claimWindowZeroAnchorCapture } from "./freshness-pilot-window-zero-permit.mjs";
+import { claimWindowZeroAnchorCapture, openWindowZeroLivenessReconciliation } from "./freshness-pilot-window-zero-permit.mjs";
 import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
 
 const SHA = /^[a-f0-9]{64}$/u;
@@ -266,7 +266,7 @@ async function signAndReportWindowZeroAnchor(owner, descriptor, settled) {
   if (currentCredential.identity !== credential.identity) fail("WINDOW_ZERO_LIVENESS_CREDENTIAL_CHANGED");
   verify();
   const result = await deliverScopedCaptureLivenessReport({ report, policy,
-    token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim() });
+    token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim(), beforeDispatch: verify });
   verify();
   if (result.status !== "MATCHED") fail("WINDOW_ZERO_LIVENESS_DELIVERY_HELD");
   const readbackSha256 = preserve(claim.outcomeDirectory, "anchor.liveness.outcome.json", {
@@ -304,3 +304,31 @@ export function runWindowZeroAnchorCapture(input) { return executeWindowZeroAnch
 
 /** The actual initial anchor route under the separately dated permit. */
 export function runWindowZeroAnchorWorkflow(input) { return executeWindowZeroAnchor(input, true); }
+
+/** Reconcile a consumed delivery after process loss. This path has no producer or signer. */
+export async function reconcileWindowZeroAnchorLiveness(root) {
+  if (arguments.length !== 1) fail("WINDOW_ZERO_LIVENESS_ROOT_REQUIRED");
+  const recovered = await openWindowZeroLivenessReconciliation(root);
+  const { evidence, report, policy, capture } = recovered;
+  if (recovered.confirmation) return Object.freeze({ status: "MATCHED", recovered: true, counted: false });
+  const credential = await captureLivenessCredential();
+  const token = readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim();
+  const { reconcileScopedCaptureLivenessReport } = await import("./freshness-capture-liveness-report.mjs");
+  const outcomeName = "anchor.liveness.outcome.json";
+  const beforeDispatch = () => {
+    recovered.verify();
+    if (fs.lstatSync(path.join(evidence, outcomeName), { throwIfNoEntry: false })
+      || token !== readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim())
+      fail("WINDOW_ZERO_LIVENESS_RECOVERY_CHANGED");
+    preserve(evidence, "anchor.liveness.recovery.intent.json", {
+      type: "window-zero-liveness-recovery-intent", attemptId: report.attemptId,
+      method: "GET", captureInputsSha256: capture.inputsSha256, executionAuthority: false,
+    });
+  };
+  const result = await reconcileScopedCaptureLivenessReport({ report, policy, token, beforeDispatch });
+  recovered.verify();
+  if (result.status !== "MATCHED") return Object.freeze({ status: "HOLD", reason: result.reason, counted: false });
+  preserve(evidence, outcomeName, { type: "window-zero-initial-worker-liveness-outcome", attemptId: report.attemptId,
+    captureInputsSha256: capture.inputsSha256, receipt: result.receipt, executionAuthority: false });
+  return Object.freeze({ status: "MATCHED", recovered: true, counted: false });
+}

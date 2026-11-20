@@ -294,6 +294,45 @@ export async function claimWindowZeroAnchorChild(request, encoded) {
     registeredRoot: g2.registeredRoot, verify });
 }
 
+/** Only the already-dated purpose can reconcile the consumed bootstrap inside its window. */
+export async function openWindowZeroLivenessReconciliation(root) {
+  if (Object.keys(WINDOW_ZERO_PERMIT_KEYS).length === 0) fail("WINDOW_ZERO_PERMIT_NOT_ADOPTED");
+  const { prepareWindowZeroLivenessRecovery } = await import("./freshness-k1-retained-recovery.mjs");
+  const recovered = await prepareWindowZeroLivenessRecovery(root);
+  const permitFile = path.join(root, WINDOW_ZERO_ANCHOR_PERMIT_FILE);
+  const bytes = readK1PrivateReleaseFile(permitFile, 64 * 1024), packet = JSON.parse(bytes);
+  const { config, descriptor, claim, window } = recovered, bindings = packet?.basis?.bindings;
+  if (claim.permitSha256 !== digest(bytes) || bindings?.renewalRoot !== root || bindings.stateRoot !== config.stateRoot
+    || bindings.selectionRoot !== descriptor.scopedRun.selectionRoot || bindings.scope !== descriptor.acceptance.scope
+    || bindings.ownerPrincipalId !== config.ownerPrincipalId || bindings.ownerEpoch !== config.ownerEpoch
+    || bindings.configSha256 !== config.configSha256 || bindings.descriptorSha256 !== descriptor.descriptorSha256
+    || bindings.implementationCommit !== config.implementationCommit
+    || bindings.implementationInputDigest !== config.implementationInputDigest || bindings.appSnapshotCommit !== config.appSnapshotCommit)
+    fail("WINDOW_ZERO_LIVENESS_RECOVERY_BASIS_MISMATCH");
+  const g2Bytes = readK1PrivateReleaseFile(path.join(recovered.evidence, "g2.outcome.json"), 64 * 1024);
+  const g2 = JSON.parse(g2Bytes);
+  if (digest(g2Bytes) !== claim.g2OutcomeSha256 || g2.permitSha256 !== claim.permitSha256
+    || g2.type !== "window-zero-g2-outcome" || g2.windowRecordSha256 !== claim.windowRecordSha256
+    || g2.registeredRoot?.registration?.recordDenominator !== 341)
+    fail("WINDOW_ZERO_LIVENESS_RECOVERY_BASIS_MISMATCH");
+  const now = () => new Date();
+  const inspection = await verifyPermit(packet, { type: "window-zero-anchor-readonly-preflight", executionAuthority: false, bindings,
+    windowRecordSha256: claim.windowRecordSha256, approvalReceiptSha256: claim.approvalReceiptSha256,
+    workerAdoptionSha256: packet.basis.workerAdoptionSha256, windowFrom: window.effectiveFrom, windowUntil: window.expiresAt },
+  WINDOW_ZERO_PERMIT_KEYS, now);
+  const verify = () => {
+    recovered.verify();
+    if (!bytes.equals(readK1PrivateReleaseFile(permitFile, 64 * 1024))
+      || !g2Bytes.equals(readK1PrivateReleaseFile(path.join(recovered.evidence, "g2.outcome.json"), 64 * 1024)))
+      fail("WINDOW_ZERO_LIVENESS_RECOVERY_BASIS_CHANGED");
+    const current = Date.now();
+    if (current < time(inspection.effectiveFrom) || current >= time(inspection.expiresAt))
+      fail("WINDOW_ZERO_PERMIT_NOT_CURRENT");
+  };
+  verify();
+  return { ...recovered, verify };
+}
+
 /** This TEST route can validate a disposable packet and never install trust. */
 export async function inspectWindowZeroAnchorPermitForTest(input, pins) {
   const root = input?.preflight?.bindings?.renewalRoot;

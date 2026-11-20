@@ -139,7 +139,7 @@ export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, p
 
 /** Verify locally with the Worker's own verifier, then POST. `fetchImpl` is injected only by tests. */
 export async function postScopedCaptureLivenessReport({ report, policy, token, fetchImpl = globalThis.fetch, endpoint = CAPTURE_LIVENESS_ENDPOINT,
-  now = new Date() }) {
+  now = new Date(), beforeDispatch = null }) {
   if (endpoint !== CAPTURE_LIVENESS_ENDPOINT && fetchImpl === globalThis.fetch) fail("ENDPOINT_NOT_PINNED");
   if (!TOKEN_VALUE.test(token || "")) fail("CREDENTIAL_INVALID");
   if (report.outcome === "SUCCEEDED") {
@@ -147,6 +147,7 @@ export async function postScopedCaptureLivenessReport({ report, policy, token, f
     catch (error) { fail("LOCAL_VERIFICATION_FAILED", error?.code || String(error)); }
   }
   let response;
+  beforeDispatch?.();
   try {
     response = await fetchImpl(endpoint, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(report) });
@@ -167,13 +168,15 @@ function ensureDeliveryDirectory(directory) {
     || stat.uid !== process.getuid() || (stat.mode & 0o077)) fail("DELIVERY_DIRECTORY_UNPROTECTED");
 }
 
-function ownedDeliveryDirectory(stateRoot) {
+function ownedDeliveryDirectory(stateRoot, create = true) {
   ensureDeliveryDirectory(stateRoot);
   // Both the normal owner and the recovery command use this same journal.
   // Keep writes outside the owner's sealed native-state inventory.
   const directory = path.join(path.dirname(stateRoot), ".k1-capture-liveness-" + digest(stateRoot).slice(0, 24));
-  try { fs.mkdirSync(directory, { mode: 0o700 }); }
-  catch (error) { if (error.code !== "EEXIST") throw error; }
+  if (create) {
+    try { fs.mkdirSync(directory, { mode: 0o700 }); }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
   return directory;
 }
 
@@ -186,10 +189,11 @@ function writeDeliveryEvidence(file, data) {
 }
 
 /** Exact confirmation without resending a POST or reading the signed payload. */
-async function readScopedCaptureLivenessReceipt({ expected, token, fetchImpl }) {
+async function readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, beforeDispatch = null }) {
   const url = new URL(CAPTURE_LIVENESS_ENDPOINT);
   url.searchParams.set("attemptId", expected.attemptId);
   let response, receipt;
+  beforeDispatch?.();
   try {
     response = await fetchImpl(url.href, { method: "GET", redirect: "error", cache: "no-store",
       signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${token}` } });
@@ -203,23 +207,45 @@ async function readScopedCaptureLivenessReceipt({ expected, token, fetchImpl }) 
     reason: receipt.usable && receipt.outcome === "SUCCEEDED" ? null : "READBACK_RETAINED_NOT_USABLE", receipt };
 }
 
+function deliveryIntent(report) {
+  return { type: "scoped-capture-liveness-delivery-intent", attemptId: report.attemptId, policyHash: report.policyHash,
+    completedAt: report.completedAt, outcome: report.outcome, payloadSha256: digest(JSON.stringify(report)) };
+}
+
+/** Reconcile only an already consumed POST intent. This route cannot create or resend it. */
+export async function reconcileScopedCaptureLivenessReport({ report: reportInput, policy, token, fetchImpl = globalThis.fetch, beforeDispatch = null }) {
+  if (!TOKEN_VALUE.test(token || "")) fail("CREDENTIAL_INVALID");
+  const report = validateScopedCaptureLivenessReport(structuredClone(reportInput));
+  if (policy.stateRoot !== report.stateRoot || policy.releaseBindingHash !== report.releaseBindingHash
+    || policy.scope !== report.scope || await a6IssuancePolicyHash(policy) !== report.policyHash) fail("DELIVERY_POLICY_MISMATCH");
+  const directory = ownedDeliveryDirectory(report.stateRoot, false);
+  ensureDeliveryDirectory(directory);
+  const intent = deliveryIntent(report), { type: _type, ...expected } = intent;
+  const file = path.join(directory, `capture-liveness-${report.attemptId}.intent.json`);
+  const check = () => {
+    if (JSON.stringify(readProtectedJson(file, "liveness delivery intent")) !== JSON.stringify(intent)) fail("DELIVERY_INTENT_MISMATCH");
+  };
+  check();
+  const result = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, beforeDispatch });
+  check();
+  return result;
+}
+
 /**
  * Post one journalled payload and read it back. An existing intent, including
  * a process interruption before POST returned, can only read the exact result.
  */
 export async function deliverScopedCaptureLivenessReport({ report: reportInput, policy, token, directory,
-  fetchImpl = globalThis.fetch, now = new Date() }) {
+  fetchImpl = globalThis.fetch, now = new Date(), beforeDispatch = null }) {
   if (!TOKEN_VALUE.test(token || "")) fail("CREDENTIAL_INVALID");
   const report = validateScopedCaptureLivenessReport(structuredClone(reportInput));
-  const expected = { attemptId: report.attemptId, policyHash: report.policyHash, completedAt: report.completedAt,
-    outcome: report.outcome, payloadSha256: digest(JSON.stringify(report)) };
+  const intent = deliveryIntent(report), { type: _type, ...expected } = intent;
   if (policy.stateRoot !== report.stateRoot || policy.releaseBindingHash !== report.releaseBindingHash
     || policy.scope !== report.scope || await a6IssuancePolicyHash(policy) !== report.policyHash) fail("DELIVERY_POLICY_MISMATCH");
   directory ??= ownedDeliveryDirectory(report.stateRoot);
   ensureDeliveryDirectory(directory);
   const intentFile = path.join(directory, `capture-liveness-${report.attemptId}.intent.json`);
   const receiptFile = path.join(directory, `capture-liveness-${report.attemptId}.confirmed.json`);
-  const intent = { type: "scoped-capture-liveness-delivery-intent", ...expected };
   let existing = fs.existsSync(intentFile);
   if (!existing) {
     try { await verifyScopedCaptureLiveness(report, { policy, now }); }
@@ -231,9 +257,9 @@ export async function deliverScopedCaptureLivenessReport({ report: reportInput, 
   }
   const saved = readProtectedJson(intentFile, "liveness delivery intent");
   if (JSON.stringify(saved) !== JSON.stringify(intent)) fail("DELIVERY_INTENT_MISMATCH");
-  const post = existing ? null : await postScopedCaptureLivenessReport({ report, policy, token, fetchImpl, now });
+  const post = existing ? null : await postScopedCaptureLivenessReport({ report, policy, token, fetchImpl, now, beforeDispatch });
   if (post?.status === "REFUSED") return { status: "HOLD", reason: "POST_REFUSED", httpStatus: post.httpStatus };
-  const readback = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl });
+  const readback = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, beforeDispatch });
   if (readback.receipt) {
     const evidence = { type: "scoped-capture-liveness-delivery-confirmation", observedAt: new Date().toISOString(), ...readback.receipt };
     try { writeDeliveryEvidence(receiptFile, evidence); }

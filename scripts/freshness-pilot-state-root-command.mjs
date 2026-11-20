@@ -335,6 +335,13 @@ export async function runPilotRegistrationBase({ renewalRoot, stageDirectory, no
 
 async function main(args) {
   const option = (name) => args.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
+  if (args[0] === "reconcile-window-zero" && args.length === 2 && option("renewal-root")) {
+    const { reconcileWindowZeroAnchorLiveness } = await import("./freshness-pilot-window-zero-anchor.mjs");
+    const receipt = await reconcileWindowZeroAnchorLiveness(option("renewal-root"));
+    process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
+    if (receipt.status !== "MATCHED") process.exitCode = 1;
+    return;
+  }
   if (args[0] === "prepare-base" && args.length === 3 && args.slice(1).every((argument) => argument.startsWith("--renewal-root=")
     || argument.startsWith("--stage="))) {
     const receipt = await runPilotRegistrationBase({ renewalRoot: option("renewal-root"), stageDirectory: option("stage") });
