@@ -57,8 +57,10 @@ describe("capture-liveness reporter", () => {
     const day = await renewedDay();
     const report = await buildScopedCaptureLivenessReport({ stateRoot: day.stateRoot, civilDate: day.civilDate, policy: day.policy,
       sourceGroups: MANIFEST.sourceGroups, releaseDirectories: [day.current] });
+    const directory = path.join(path.dirname(day.stateRoot), "test-delivery");
+    fs.mkdirSync(directory, { mode: 0o700 });
     let attempts = 0;
-    const deliver = () => deliverScopedCaptureLivenessReport({ report, policy: day.policy, token: "testing-only-".repeat(4),
+    const deliver = () => deliverScopedCaptureLivenessReport({ report, policy: day.policy, directory, token: "testing-only-".repeat(4),
       fetchImpl: async () => { attempts++; throw new Error("TEST_FORBIDS_TRANSPORT"); },
       beforeDispatch() { throw new Error("TEST_PERMIT_EXPIRED_AT_DISPATCH"); } });
     await expect(deliver()).rejects.toThrow("TEST_PERMIT_EXPIRED_AT_DISPATCH");
