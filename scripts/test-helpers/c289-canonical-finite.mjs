@@ -121,7 +121,11 @@ export async function runCanonicalFiniteFixture(input) {
       .replaceAll("inspectProtectedPreclaimObservationOrigin(", prefix + ".origin(")
       .replaceAll("assertObservedFiniteJournalContinuation(", prefix + ".finiteJournal(")
       .replaceAll("await dispatchProductionK1Presence(", "await " + prefix + ".dispatch(")
+      .replace("deliverScopedCaptureLivenessReport({ report, policy, token });",
+        "deliverScopedCaptureLivenessReport({ report, policy, token, fetchImpl: " + prefix + ".fetchLiveness });")
       .replaceAll("await loadVerifiedEnvironmentModule(", "await " + prefix + ".load(");
+    if (name === "freshness-pilot-day-state.mjs" && !copied.includes(prefix + ".fetchLiveness"))
+      throw new Error("C289_TEST_LIVENESS_TRANSPORT_NOT_INSTALLED");
     if(name==="freshness-pilot-preclaim-readiness.mjs")copied=copied.replace(
       "const grant = grantDiagnostic(config, now);", "const grant = "+prefix+".preclaimGrant(config, now);");
     if(name==="freshness-k1-retained-recovery.mjs")copied=copied.replace(

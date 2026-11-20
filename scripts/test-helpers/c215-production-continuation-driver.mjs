@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn,spawnSync } from "node:child_process";
@@ -66,6 +67,41 @@ export async function installC215RegistrationTestFault(file){
     console.error("C215_TEST_IPC_LOSS_AFTER_NATIVE_CLOSE");callback?.(null);return true;
   };
 }
+
+async function prepareTestLiveness(root, policyFile) {
+  assert.equal(os.homedir(), root);
+  assert.equal(fs.realpathSync(root), root);
+  assert.ok(root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep));
+  const directory = path.join(root, ".config", "catalystcash", "freshness");
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const credential = path.join(directory, "k1-capture-liveness-token"), token = "TEST-capture-liveness-".repeat(4);
+  if (!fs.existsSync(credential)) fs.writeFileSync(credential, token, { flag: "wx", mode: 0o600 });
+  assert.equal(fs.readFileSync(credential, "utf8"), token);
+  const file = path.join(root, "TEST-capture-liveness.sqlite"), initial = !fs.existsSync(file);
+  if (initial) fs.closeSync(fs.openSync(file, "wx", 0o600));
+  const { DatabaseSync } = await import("node:sqlite");
+  const database = new DatabaseSync(file);
+  if (initial) database.exec(fs.readFileSync(path.join(ROOT, "worker/migrations/0039_catalog_control_capture_liveness.sql"), "utf8"));
+  const db = { prepare(sql) {
+    return { bind(...args) {
+      const statement = database.prepare(sql);
+      return { async first() { return statement.get(...args) ?? null; },
+        async run() { return { meta: { changes: Number(statement.run(...args).changes) } }; } };
+    } };
+  } };
+  const count = () => database.prepare("SELECT COUNT(*) AS count FROM catalog_control_capture_liveness").get().count;
+  const { handleCatalogControlRoute } = await import("../../worker/src/routes/catalogControlRoutes.js");
+  const methods = [];
+  return { methods, count, opening: count(), close: () => database.close(), async fetch(url, init) {
+    assert.equal(new URL(url).origin, "https://api.catalystcash.app");
+    assert.equal(new URL(url).pathname, "/api/admin/catalog-control/capture-liveness");
+    methods.push(init.method);
+    const request = new Request(url, init);
+    return handleCatalogControlRoute({ request, url: new URL(url), env: { DB: db,
+      CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: token, CATALOG_A6_ISSUANCE_POLICY_JSON: fs.readFileSync(policyFile, "utf8") } });
+  } };
+}
+
 export async function runC215TestDriver(file,retainedDay=null){
   const f=await installC215TestData(file),c=f.context;
   if(retainedDay)f.retainedWorkerDatabase=retainedDay.database;
@@ -80,6 +116,7 @@ export async function runC215TestDriver(file,retainedDay=null){
   const seen=new WeakSet(),finiteObservations=new WeakMap(),flags={collects:0,dispatches:0,spawns:0,acks:0,cryptoCalls:0,missing:[],drift:false,expired:false,token:null};
   const external=hash(fs.readFileSync(c.anchor.descriptorFile)),config=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile));
   const renewalRoot = path.dirname(c.anchor.configFile);
+  let liveness = null;
   const adoptionPath = path.join(renewalRoot, "pilot-worker-expected-adoption.json");
   const testAdoptionKeyId = "catalystcash-worker-expected-adoption-v1";
   let predecessor, adoptionSigner;
@@ -101,13 +138,18 @@ export async function runC215TestDriver(file,retainedDay=null){
     flags.collects++;
     const current=readAnchorRenewalConfiguration(path.dirname(c.anchor.configFile)),dayState=day.readPilotDayState(current);
     const logical=externalOnly?null:await inspectPilotReadonlyLogicalState(current.stateRoot);
-    let observation=Object.freeze({testOnly:true});
+    const livenessBindings = liveness ? {
+      descriptorSha256: external, paths: { issuancePolicyFile: f.c217.policyFile },
+      local: { policyHash: hash(canonicalCatalogJson(JSON.parse(fs.readFileSync(f.c217.policyFile, "utf8")))) },
+    } : null;
+    let observation=Object.freeze({testOnly:true,...(livenessBindings ? {stableBindings:livenessBindings} : {})});
     if (f.currentFinite) {
       const journal=path.join(c.root,"TEST-integration-attempts.jsonl");
       const stat=fs.lstatSync(journal,{bigint:true}),bytes=fs.readFileSync(journal);
       const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.now()&&Date.now()<Date.parse(row.expiresAt));
       assert.ok(window);
       observation=Object.freeze({testOnly:true,stableBindings:{
+        ...livenessBindings,
         nativeLogicalStateSha256:logical?.logicalStateSha256??null,
         window:{status:"RECORDED_WINDOW_BOUND_METADATA",window,windows:f.currentFinite.records,
           recordSha256:sha256Canonical(window)},
@@ -250,6 +292,10 @@ export async function runC215TestDriver(file,retainedDay=null){
       assert.equal(value.environmentModuleSha256,hash(fs.readFileSync(value.environmentModule)));
       return {module:await import(pathToFileURL(path.join(f.graph,"freshness-pilot-environment.mjs")).href)};
     },
+    fetchLiveness(url, init) {
+      assert.ok(liveness);
+      return liveness.fetch(url, init);
+    },
     async dispatch(token){
       flags.token=token;flags.dispatches++;
       const request=day.readProductionK1PresenceDispatch(token);
@@ -268,6 +314,7 @@ export async function runC215TestDriver(file,retainedDay=null){
       const helper=await import("./c217-scoped-test-authority.mjs");
       if(retainedDay){f.c217=retainedDay.authority;f.c217=await helper.renewC217RetainedTestAuthority(f);}
       else f.c217=await helper.prepareC217SingleAuthorityTestData(c);
+      liveness = await prepareTestLiveness(c.root, f.c217.policyFile);
   }
   const workflow=f.fault==="SCOPED_OBSERVATION"?day.runProductionK1ObservedScopedDayWorkflow:
     f.fault.startsWith("ASSOCIATION_")?day.runProductionK1AssociatedDayWorkflow:day.runProductionK1DayWorkflow;
@@ -443,6 +490,15 @@ export async function runC215TestDriver(file,retainedDay=null){
   const ledger=fs.readFileSync(config.ledgerPath);
   const again=await workflow(path.dirname(c.anchor.configFile));
   assert.equal(again.canonicalClaimCreated,false);assert.equal(flags.dispatches,1);assert.deepEqual(fs.readFileSync(config.ledgerPath),ledger);
+  if (liveness) {
+    assert.deepEqual(liveness.methods, ["POST", "GET"]);
+    const after = liveness.count();
+    assert.equal(after, liveness.opening + 1);
+    console.log("C311_CANONICAL_TEST_CAPTURE_LIVENESS " + JSON.stringify({
+      signedAnchorReadback: true, retainedRows: after, actualNetworkCalls: 0, counted: false,
+    }));
+    liveness.close();
+  }
   if(f.currentFinite?.retainedNative){
     const {runRetainedFullFixture}=await import("./c290-retained-full-fixture.mjs");
     await runRetainedFullFixture(f,flags.retainedComparison);
