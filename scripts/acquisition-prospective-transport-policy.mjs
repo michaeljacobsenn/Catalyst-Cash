@@ -5,6 +5,8 @@ import { types } from "node:util";
 import { A6_C265_FINITE_CAPACITY_SHA256, A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
   validateAllTrailsDiagnosticWindow } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { isMicrosoftDiagnostic, MICROSOFT_DIAGNOSTIC_POLICY, MICROSOFT_DIAGNOSTIC_POLICY_SHA256,
+  validateMicrosoftDiagnosticWindow } from "./acquisition-microsoft-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA,
   validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256,
@@ -235,7 +237,8 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = isC265ScopedRenewal(input) ? validateC265ScopedRenewalWindow(input)
+  const window = isMicrosoftDiagnostic(input) ? validateMicrosoftDiagnosticWindow(input)
+    : isC265ScopedRenewal(input) ? validateC265ScopedRenewalWindow(input)
     : isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
     : input?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? validateBarkBoxDiagnosticWindow(input)
       : input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
@@ -303,6 +306,7 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_POLICY_SHA256;
   if (isC265ScopedRenewal(window)) return digest(canonical(c265ScopedRenewalTransport(window)));
   if (window.schemaVersion === 15) return window.sourceBasis
     ? digest(canonical({ ...C267_FINITE_TRANSPORT_POLICY, schemaVersion: 9,
@@ -320,13 +324,14 @@ export function prospectiveWindowPolicySha256(window) {
   return [5, 6].includes(window.schemaVersion) ? C237_TRANSPORT_POLICY_SHA256 : PROSPECTIVE_TRANSPORT_POLICY_SHA256;
 }
 export function prospectiveWindowTransportTarget(window, input) {
-  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+  if (isMicrosoftDiagnostic(window) || window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+    const policy = isMicrosoftDiagnostic(window) ? MICROSOFT_DIAGNOSTIC_POLICY : BARKBOX_DIAGNOSTIC_POLICY;
     const value = fields(input, ["phase", "initialUrl"]);
-    if (value.phase !== "integration" || value.initialUrl !== BARKBOX_DIAGNOSTIC_POLICY.initialUrl)
-      fail("only the fixed BarkBox diagnostic target is permitted");
-    return freeze({ ...value, method: BARKBOX_DIAGNOSTIC_POLICY.method,
-      maximumStarts: BARKBOX_DIAGNOSTIC_POLICY.maximumStarts, groupIndex: null,
-      allowedRedirectHosts: [new URL(BARKBOX_DIAGNOSTIC_POLICY.initialUrl).hostname] });
+    if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl)
+      fail(isMicrosoftDiagnostic(window) ? "only the fixed Microsoft diagnostic target is permitted"
+        : "only the fixed BarkBox diagnostic target is permitted");
+    return freeze({ ...value, method: policy.method, maximumStarts: policy.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [new URL(policy.initialUrl).hostname] });
   }
   if (window.schemaVersion === 7) {
     const value = fields(input, ["phase", "initialUrl"]);
@@ -344,13 +349,14 @@ export function prospectiveWindowTransportTarget(window, input) {
   return target;
 }
 export function validateProspectiveWindowTransportHop(window, input) {
-  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+  if (isMicrosoftDiagnostic(window) || window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
     const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
     if (value.method !== target.method || value.ordinal !== 1 || value.url !== target.initialUrl)
-      fail("BarkBox diagnostic requires one fixed HEAD without a redirect");
+      fail(isMicrosoftDiagnostic(window) ? "Microsoft diagnostic requires one fixed GET without a redirect"
+        : "BarkBox diagnostic requires one fixed HEAD without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: target.maximumStarts,
-      policySha256: BARKBOX_DIAGNOSTIC_POLICY_SHA256 });
+      policySha256: prospectiveWindowPolicySha256(window) });
   }
   if (window.schemaVersion === 7) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);

@@ -1143,3 +1143,14 @@ export async function createProspectiveBarkBoxDiagnosticCaptureUnder(input) {
   const module = await import("./acquisition-prospective-integration.mjs");
   return module.createTestBarkBoxDiagnosticCapture(prospectiveIntegrationServices, input);
 }
+
+export async function createProspectiveMicrosoftDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("Microsoft diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedMicrosoftDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+
+export async function createProspectiveMicrosoftDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestMicrosoftDiagnosticCapture(prospectiveIntegrationServices, input);
+}

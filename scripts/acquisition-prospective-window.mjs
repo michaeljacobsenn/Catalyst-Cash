@@ -10,6 +10,8 @@ import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_SCHEMA, validateBarkBoxDi
 import { C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_SCHEMA,
   C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA, completionSourceCapacity, isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalCapacity } from "./acquisition-c265-renewal-policy.mjs";
+import { isMicrosoftDiagnostic, validateMicrosoftDiagnosticWindow,
+  MICROSOFT_DIAGNOSTIC_CAPACITY } from "./acquisition-microsoft-diagnostic-policy.mjs";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState, prospectiveReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -45,6 +47,7 @@ function ledgerRows(bytes) {
 }
 
 function validateRecordedWindow(record) {
+  if (isMicrosoftDiagnostic(record)) return validateMicrosoftDiagnosticWindow(record);
   if (isC265ScopedRenewal(record)) return validateC265ScopedRenewalWindow(record);
   if (isCompletionSourceWindow(record)) return validateCancellationCompletionWindow(record);
   if (record?.schemaVersion === 7) return validateAllTrailsDiagnosticWindow(record);
@@ -53,6 +56,7 @@ function validateRecordedWindow(record) {
 }
 
 function sourceWindowCapacity(window) {
+  if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_CAPACITY;
   return isC265ScopedRenewal(window) ? c265ScopedRenewalCapacity(window.phaseMaxima.integration) : completionSourceCapacity(window);
 }
 
@@ -117,6 +121,17 @@ export function validateProspectiveWindowRecords(records) {
   const windows = records.map(validateRecordedWindow);
   const renewal = windows.find(isC265ScopedRenewal);
   const successorProgramme = windows.filter(window => window.schemaVersion === 15);
+  const microsoft = windows.find(isMicrosoftDiagnostic);
+  if (microsoft) {
+    if (windows.length !== 13 || windows[12] !== microsoft || renewal !== windows[11])
+      invalid("one exact Microsoft diagnostic after C321 required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 12)), prior = historical[11];
+    if (microsoft.refreshPredecessor.windowId !== prior.windowId
+      || microsoft.refreshPredecessor.recordSha256 !== digest(canonicalJson(prior))
+      || instant(microsoft.effectiveFrom) < instant(prior.expiresAt)
+      || historical.some(window => window.windowId === microsoft.windowId)) invalid("Microsoft diagnostic predecessor changed");
+    return Object.freeze(windows);
+  }
   if (renewal && !successorProgramme.length) {
     if (windows.length !== 12 || windows[11] !== renewal) invalid("one exact scoped renewal after C265 required");
     const historical = validateProspectiveWindowRecords(windows.slice(0, 11));
@@ -500,8 +515,9 @@ function windowState(windows, bytes, ledgerPath, now, file) {
     && expiryClock >= instant(item.window.effectiveFrom));
   const completion = bindings.findLast(item => (isCompletionSourceWindow(item.window) || isC265ScopedRenewal(item.window))
     && expiryClock >= instant(item.window.effectiveFrom));
+  const microsoft = bindings.find(item => isMicrosoftDiagnostic(item.window) && expiryClock >= instant(item.window.effectiveFrom));
   const c265Finite = finite?.window.schemaVersion === 15;
-  const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15) : completion ? [completion] : barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9, 15].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
+  const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15) : microsoft ? [microsoft] : completion ? [completion] : barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9, 15].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;
   const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
   const clockRollback = now.getTime() < expiryClock;
