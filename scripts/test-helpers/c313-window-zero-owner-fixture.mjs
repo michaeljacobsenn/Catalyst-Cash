@@ -20,7 +20,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   assert.ok(root.startsWith(fs.realpathSync(process.env.TMPDIR || "/tmp") + path.sep));
   assert.match(path.basename(root), /^prospective-integration-TEST-C285-/);
   assert.equal(recordedWindow.window.windowIndex, 0);
-  const journalPath = ledgerPath + ".prospective-integration-attempts.jsonl";
+  const journalPath = path.join(root, "TEST-integration-attempts.jsonl");
   const ledgerBefore = fs.readFileSync(ledgerPath), journalBefore = fs.readFileSync(journalPath);
   const proofRoot = path.join(native.stateRoot, "pilot-anchor-renewal", "capture-proofs");
   fs.mkdirSync(proofRoot, { recursive: true, mode: 0o700 });
@@ -62,9 +62,11 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   const launcherUrl = new URL("../freshness-anchor-launcher.mjs", import.meta.url);
   const originalOwner = fs.readFileSync(ownerUrl, "utf8");
   const originalLauncher = fs.readFileSync(launcherUrl, "utf8");
-  const owner = replace(originalOwner,
+  const admittedOwner = replace(originalOwner,
     'import { claimWindowZeroAnchorCapture } from "./freshness-pilot-window-zero-permit.mjs";',
     'const claimWindowZeroAnchorCapture = globalThis[Symbol.for("CatalystCash.C313.TEST_WINDOW_ZERO_GATE")];');
+  const owner = replace(admittedOwner, 'fileSnapshot(request.ledgerPath + ".prospective-integration-attempts.jsonl")',
+    "fileSnapshot(" + JSON.stringify(journalPath) + ")");
   const launcher = replace(originalLauncher,
     'const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });\n    let stdout = "", stderr = "", outputBytes',
     'const child = spawn(execPath, ["--import", ' + JSON.stringify(fileURLToPath(new URL("./c285-finite-full-preload.mjs", import.meta.url)))
