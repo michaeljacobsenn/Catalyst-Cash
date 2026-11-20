@@ -84,6 +84,15 @@ export function scopedCaptureLivenessAllowed(policy) {
   return plain(policy) && policy.schemaVersion === 2 && SCOPED_CAPTURE_LIVENESS_SCOPES.includes(policy.scope);
 }
 
+export const A6_SCOPED_CAPTURE_RELEASE_BINDING = "CATALOG_A6_SCOPED_CAPTURE_RELEASE_BINDING";
+
+export function a6ScopedCaptureReleasePin(policy) {
+  return scopedCaptureLivenessAllowed(policy)
+    && /^[a-f0-9]{40}$/.test(policy.appSnapshotCommit || "")
+    && HASH.test(policy.releaseBindingReceiptCanonicalHash || "")
+    ? `${policy.appSnapshotCommit}:${policy.releaseBindingReceiptCanonicalHash}` : null;
+}
+
 /** Structural validation only; what the POST route checks before anything is stored. */
 export function validateScopedCaptureLivenessReport(report) {
   if (!exact(report, REPORT_KEYS) || report.schemaVersion !== 1 || report.type !== "a6-scoped-capture-liveness-report"

@@ -101,6 +101,10 @@ export async function runK1WorkerRelease({
   const beforeUpload = async () => {
     await verifyStrictMigrations();
     assertK1ServingDeployment(await provider.readDeployment(), permit.predecessor.versionId, permit.predecessor.deploymentId);
+    if (delta.operating?.monitorEnabled === true
+      && releaseCanonical((await provider.readSchedules()).sort()) !== releaseCanonical([...expectedSchedules].sort())) {
+      throw new Error("K1_WORKER_MONITOR_TRIGGERS_DRIFT");
+    }
   };
 
   if (operation === "upload") {
@@ -133,12 +137,12 @@ export async function runK1WorkerRelease({
         return fresh;
       };
       // Reject the whole version/role shape before spending a reservation.
-      prepared("worker-" + permit.approvalId);
+      await prepared("worker-" + permit.approvalId);
       attemptId = reserveAttestation({ ...ledger, facts: live, currentFacts, now: ISO(clock()) }).attemptId;
       record(dir, "upload", { attemptId, permitSha256: permit.sha256 });
     }
 
-    const plan = prepared(attemptId);
+    const plan = await prepared(attemptId);
     recheckArtifact();
     if (!reconcile) requireAllowed(permit, operation, clock);
     const versionId = reconcile
@@ -157,7 +161,7 @@ export async function runK1WorkerRelease({
   const upload = read(dir, "upload");
   if (!staged || staged.permitSha256 !== permit.sha256 || upload?.attemptId !== staged.attemptId
     || upload.permitSha256 !== permit.sha256) throw new Error("K1_WORKER_VERIFIED_STAGE_REQUIRED");
-  const plan = prepared(staged.attemptId);
+  const plan = await prepared(staged.attemptId);
   await exactReadback(staged.versionId, plan);
 
   if (operation === "activate") {

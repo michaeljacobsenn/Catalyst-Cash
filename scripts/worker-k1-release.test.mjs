@@ -18,6 +18,14 @@ import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1
 import { runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 import { K1_PRE_BOOTSTRAP_READ_SQL, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
+import { a6AuthorityId, a6AuthorityLifecycleId } from "../shared/a6BoundedPilotAuthority.js";
+import { A6_C265_FINITE_SOURCE, A6_C265_RENEWED_FINITE_PILOT_DECISION,
+  a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
+import { catalogControlA6AuthorityInternals } from "../worker/src/routes/catalogControlA6Authority.js";
+import { runCatalogControlScopedOccurrenceScheduled } from "../worker/src/routes/catalogControlScheduled.js";
+import { makeTwoCardPolicy, signingMaterial, signTestStandingPolicy } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
+import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
 
 const NOW = Date.parse("2026-01-01T13:00:00.000Z");
 const CREDS = "disposable-test-provider-value-" + "s".repeat(15);
@@ -35,8 +43,36 @@ const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime
 const keyring = { test: publicKey.export({ format: "pem", type: "spki" }) };
 const pack = body => ({ body, keyId: "test", signature: sign("sha256", Buffer.from(releaseCanonical(body)),
   { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url") });
+const policy = await makeTwoCardPolicy(await signingMaterial(), { now: new Date(NOW), owner: "test-owner" });
+const source = { recordSha256: "e".repeat(64), artifactSha256: "e".repeat(64),
+  ledgerSha256: "e".repeat(64), journalSha256: "e".repeat(64),
+  ledgerBytes: A6_C265_FINITE_SOURCE.ledgerBytes + 256, journalBytes: A6_C265_FINITE_SOURCE.journalBytes + 1024,
+  starts: 1368, journalRequests: 484, maximumSourceStarts: 1,
+  lastSettledAt: "2026-01-01T12:00:00.000Z", requiredThrough: "2026-01-02T00:00:00.000Z" };
+const capacity = a6C265RenewedFiniteCapacity(source);
+const baseline = { baselineStarts: source.starts, baselineLines: source.starts, baselineSha256: source.ledgerSha256 };
+const starts = Array.from({ length: 8 }, (_, i) => new Date(NOW - 60_000 + i * 86_400_000).toISOString());
+const acquisitionWindow = { ...finitePilotWindowsForTest({ ...baseline, starts })[0], ...baseline,
+  schemaVersion: 15, approvalDecision: A6_C265_RENEWED_FINITE_PILOT_DECISION, sourceBasis: source,
+  sourceRecordSha256: source.recordSha256, capacityPolicySha256: hashCatalogValueSync(capacity),
+  operatingCeilingBefore: capacity.operatingCeiling, operatingCeiling: source.starts + 56, globalCeiling: capacity.globalCeiling };
+const choiceARemainingStarts = capacity.globalCeiling - source.starts - capacity.reservationStarts;
+policy.ledgerPath = capacity.ledgerPath;
+Object.assign(policy.allocation, { schemaVersion: 6, capacity, acquisitionWindow, ledgerPath: policy.ledgerPath,
+  ledgerPrefixSha256: source.ledgerSha256, ledgerPrefixRecords: source.starts, ledgerPrefixStarts: source.starts,
+  globalConsumedStarts: source.starts, futurePilotStarts: 20, futureGroupStarts: [10, 10], choiceARemainingStarts,
+  globalCeiling: capacity.globalCeiling });
+Object.assign(policy.budget, { baselineStarts: source.starts, pilotMaxStarts: 20, sourceGroupMaxStarts: 10,
+  choiceARemainingStarts, globalCeiling: capacity.globalCeiling });
+policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(NOW), owner: "test-owner" });
+const ISSUANCE_POLICY = "CATALOG_A6_ISSUANCE_POLICY_JSON";
+const MONITOR_BINDING = "CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING";
+const LEGACY_APP = "CATALOG_CONTROL_APP_SNAPSHOT_COMMIT";
+const LEGACY_RECEIPT = "CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH";
 
-function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = false, badVersion = false, denyStrict = false, native = false } = {}) {
+function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = false, badVersion = false,
+  denyStrict = false, native = false, actualSchedules = schedules,
+  operating = { issuancePolicy: policy, monitorEnabled: true } } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-k1-release-")));
   t.onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
   const bundleDir = path.join(root, ".release-bundle", "worker");
@@ -55,21 +91,30 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
       { name: "CF_VERSION_METADATA", type: "version_metadata" },
       { name: "EXISTING_ROLE", type: "secret_text" },
       { name: "CATALOG_RECORD_CONTROL_RELEASE_ID", type: "plain_text", text: "old-fixture" },
+      { name: LEGACY_APP, type: "plain_text", text: "b".repeat(40) },
+      { name: LEGACY_RECEIPT, type: "plain_text", text: "b".repeat(64) },
+      { name: "CATALOG_SIGNING_KEY_ID", type: "plain_text", text: policy.roles.appSignerKeyId },
     ],
   };
-  if (native) predecessor.bindings.push(...K1_WORKER_RELEASE_ROLES.map(name => ({ name, type: "secret_text" })));
+  if (native) predecessor.bindings.push(...K1_WORKER_RELEASE_ROLES.map(name => ({ name, type: "secret_text" })),
+    { name: ISSUANCE_POLICY, type: "plain_text", text: releaseCanonical(policy) },
+    { name: A6_SCOPED_CAPTURE_RELEASE_BINDING, type: "plain_text", text: a6ScopedCaptureReleasePin(policy) },
+    { name: MONITOR_BINDING, type: "plain_text", text: "30 13 * * *,30 14 * * *" });
   const cohort = [...a6PilotScope("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY").recordIds];
   const cohortHash = hashCatalogValueSync([...cohort].sort());
-  const selectionHash = "b".repeat(64), authorityId = "test-authority", authorityEpoch = 1;
+  const { selectionHash } = policy;
+  const authorityEpoch = native ? 2 : 1;
+  const authorityId = a6AuthorityId(a6AuthorityLifecycleId(policy), authorityEpoch);
   const assignment = { authorityId, authorityEpoch, cohort, cohortHash, denominator: 341, owner: "test-owner", selectionHash,
     timeZone: "America/New_York", windowEnd: "2026-01-08", windowStart: "2026-01-01",
     assignmentIdentity: hashCatalogValueSync([authorityId, authorityEpoch, selectionHash, cohortHash]),
     inventoryBinding: { recordInventory: CURRENT_REWARDS_RECORD_INVENTORY, authorityId, authorityEpoch, selectionHash, cohortHash,
-      authorityHash: "c".repeat(64), manifestDigest: "d".repeat(64), appSnapshotCommit: COMMIT } };
+      authorityHash: "c".repeat(64), manifestDigest: policy.manifestDigest, appSnapshotCommit: policy.appSnapshotCommit } };
   const delta = { assignment,
     recordControl: { releaseId: "test-release", bundleCanonicalHash: "1".repeat(64), manifestBytesHash: "2".repeat(64),
       planCanonicalHash: "3".repeat(64), controlContractHash: "4".repeat(64), enforcementBundleHash: "5".repeat(64) },
     roleSecrets: native ? {} : Object.fromEntries(K1_WORKER_RELEASE_ROLES.map((name, i) => [name, ("disposable-different-" + i).repeat(3)])),
+    operating: native ? null : operating,
   };
   const nativeRequest = native ? {
     predecessorPacketSha256: "7".repeat(64),
@@ -106,6 +151,7 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     assert.equal(options.redirect, "error");
     assert.equal(options.headers.Authorization, "Bearer " + CREDS);
     if (options.method === "GET") {
+      if (request.pathname.endsWith("/schedules")) return ok({ schedules: actualSchedules.map(cron => ({ cron })) });
       if (request.pathname.endsWith("/deployments")) return ok({ deployments: [serving] });
       if (request.pathname.endsWith("/versions")) return ok(successor ? [successor] : []);
       if (request.pathname.endsWith(IDS.predecessor)) return ok(predecessor);
@@ -162,7 +208,8 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
   const run = (operation, extra = {}) => runK1WorkerRelease({ root, permit, delta, provider, operation, facts, nativeRequest, clock: () => ms,
     verifyMigrationStatus: () => { migrationChecks++; if (denyStrict) throw new Error("strict migration fixture refusal"); },
     readRollbackState: () => durable, ...extra });
-  return { root, permit, body, delta, facts, mutations, run, nativeRequest, clock: time => { ms = time; }, migrationChecks: () => migrationChecks,
+  return { root, permit, body, delta, facts, mutations, run, nativeRequest, stagedVersion: () => successor,
+    clock: time => { ms = time; }, migrationChecks: () => migrationChecks,
     alterDurable: value => { durable = value; } };
 }
 
@@ -170,6 +217,16 @@ test("signed artifact and role delta traverse single writes and exact authentica
   const v = fixture(t);
   assert.equal((await v.run("upload")).state, "STAGED_HELD");
   assert.deepEqual(v.mutations, ["upload"]);
+  const env = Object.fromEntries(v.stagedVersion().bindings.filter(row => row.type === "plain_text").map(row => [row.name, row.text]));
+  assert.deepEqual(JSON.parse(env[ISSUANCE_POLICY]), policy);
+  assert.equal(env[LEGACY_APP], "b".repeat(40));
+  assert.equal(env[LEGACY_RECEIPT], "b".repeat(64));
+  assert.equal(catalogControlA6AuthorityInternals.hasCaptureReleaseBinding(env, policy), true);
+  assert.equal(catalogControlA6AuthorityInternals.hasCaptureReleaseBinding({ ...env, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: "" }, policy), false);
+  const monitor = ({ now }) => ({ ok: true, tickAt: now.toISOString() });
+  assert.deepEqual(await runCatalogControlScopedOccurrenceScheduled({
+    cron: "30 14 * * *", scheduledTime: Date.parse("2026-01-01T14:30:00.000Z"),
+  }, env, { monitorScopedOccurrences: (_, options) => monitor(options) }), { ok: true, tickAt: "2026-01-01T14:30:00.000Z" });
   const attempt = activeReleaseAttempt({ root: v.root, destination: "worker" });
   assert.equal(attempt.workerPermitSha256, v.permit.sha256);
   assert.throws(() => confirmPublish({ root: v.root, destination: "worker", attemptId: attempt.attemptId,
@@ -182,6 +239,33 @@ test("signed artifact and role delta traverse single writes and exact authentica
   assert.equal(v.migrationChecks(), 3);
   assert.equal(v.facts().publishedLedger.worker.state, "CONFIRMED");
   assert.ok(v.facts().consumedNonces.length);
+});
+
+test("a permit cannot install unknown operating settings or inauthentic standing approval", async t => {
+  const tampered = structuredClone(policy);
+  tampered.standingPolicy.reviewerAuthorization.signatureBase64 = Buffer.alloc(64).toString("base64");
+  for (const operating of [
+    { issuancePolicy: policy, monitorEnabled: true, cron: "0 0 * * *" },
+    { issuancePolicy: { ...policy, appSnapshotCommit: "b".repeat(40) }, monitorEnabled: true },
+    { issuancePolicy: tampered, monitorEnabled: true },
+    null,
+  ]) {
+    const v = fixture(t, { operating });
+    await assert.rejects(v.run("upload"), /OPERATING_BINDINGS_REFUSED/);
+    assert.equal(activeReleaseAttempt({ root: v.root, destination: "worker" }), null);
+    assert.deepEqual(v.mutations, []);
+  }
+});
+
+test("a held monitor adds no opt-in and an unsigned monitor change refuses before staging", async t => {
+  const v = fixture(t, { operating: { issuancePolicy: policy, monitorEnabled: false } });
+  await assert.rejects(v.run("upload", { delta: { ...v.delta, operating: { issuancePolicy: policy, monitorEnabled: true } } }),
+    /EXACT_BINDING_DELTA_REFUSED/);
+  await v.run("upload");
+  assert.ok(!v.stagedVersion().bindings.some(row => row.name === MONITOR_BINDING));
+  const drift = fixture(t, { actualSchedules: schedules.slice(0, 3) });
+  await assert.rejects(drift.run("upload"), /MONITOR_TRIGGERS_DRIFT/);
+  assert.deepEqual(drift.mutations, []);
 });
 
 test("an unknown version write is recoverable only by exact tag and may never be repeated", async t => {
@@ -285,6 +369,8 @@ test("native handoff preserves roles and accepts only the current registered tup
   assert.equal(attestation.verifiedAt, unbound.original.verifiedAt);
   assert.notEqual(attestation.nonce, unbound.original.nonce);
   await v.run("upload", { facts });
+  assert.equal(v.stagedVersion().bindings.find(row => row.name === ISSUANCE_POLICY)?.text, releaseCanonical(policy));
+  assert.equal(v.stagedVersion().bindings.find(row => row.name === MONITOR_BINDING)?.text, "30 13 * * *,30 14 * * *");
   const activation = await v.run("activate", { facts });
   const adoptionHash = "1".repeat(64);
   const continuityHash = "2".repeat(64);

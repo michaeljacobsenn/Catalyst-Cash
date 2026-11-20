@@ -8,6 +8,7 @@ import {
   a6IssuancePolicyHash,
 } from "../../../shared/a6BoundedPilotAuthority.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { a6PilotScopeDecision } from "../../../shared/a6PilotScopes.js";
 import { RateLimiter } from "../lib/aiQuota.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 
@@ -178,6 +179,16 @@ export async function makePolicy(material, { standingPolicy = null, now = new Da
   };
 }
 
+export async function makeTwoCardPolicy(material, { now = new Date(), owner } = {}) {
+  const policy = await makePolicy(material, { standingPolicy: {}, now });
+  policy.scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
+  policy.allocation.groupConsumedStarts = [0, 0];
+  policy.allocation.futureGroupStarts = [25, 25];
+  policy.budget.sourceGroupMaxStarts = 25;
+  policy.standingPolicy = await signTestStandingPolicy(policy, { now, owner });
+  return policy;
+}
+
 export async function makeRoleAuthorization({ authority, policy, material, role, issuedAt, expiresAt, nonce }) {
   const isReviewer = role === "reviewer";
   const core = {
@@ -199,7 +210,7 @@ export async function makeRoleAuthorization({ authority, policy, material, role,
     releaseBindingHash: authority.releaseBindingHash,
     scope: authority.scope,
     closedAggregates: true,
-    decision: "AUTHORIZE_EXACT_TEN_RECORD_CAPTURE",
+    decision: a6PilotScopeDecision(authority.scope),
     signatureAlgorithm: "Ed25519",
     nonce: nonce || (isReviewer ? "reviewer" : "judge") + "-nonce-00000001",
     issuedAt,

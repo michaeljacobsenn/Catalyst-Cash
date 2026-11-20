@@ -25,6 +25,7 @@ import {
   verifyCatalogEnvelopeSignature,
 } from "../../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { getMissingA6AuthorityIssuanceBindings } from "../lib/runtimeConfig.js";
 import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
 import { evaluateControlStatus, getCatalogControlReadiness } from "./catalogControlReadiness.js";
@@ -37,6 +38,7 @@ import {
   makePolicy,
   makeRoleAuthorization,
   makeStandingPolicy,
+  makeTwoCardPolicy,
   realRateLimiterBinding,
   signingMaterial,
 } from "./catalogControlA6AuthorityTestSupport.js";
@@ -178,6 +180,17 @@ describe("A6 bounded-pilot authority", () => {
     vi.mocked(evaluateControlStatus)
       .mockReturnValueOnce({ catalogReady: true, captureReady: false, releaseBindingCurrent: true });
     const response = await callRoute({ material, policy, authority });
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "a6_authority_release_not_current" });
+  });
+
+  it("requires scoped capture evidence for the guarded K1 binding even with a ready legacy heartbeat", async () => {
+    const material = await signingMaterial();
+    const policy = await makeTwoCardPolicy(material);
+    const authority = await makeAuthority(material, policy);
+    const env = { [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy),
+      CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: "b".repeat(40) };
+    const response = await callRoute({ material, policy, authority, env });
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({ error: "a6_authority_release_not_current" });
   });

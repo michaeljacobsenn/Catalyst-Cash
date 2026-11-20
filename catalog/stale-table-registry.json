@@ -373,6 +373,17 @@
     },
     {
       "path": "shared/a6ScopedCaptureLiveness.js",
+      "binding": "A6_SCOPED_CAPTURE_RELEASE_BINDING",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "This Worker binding name identifies the exact release pin for the approved two-card A6 capture policy. Its contents are permit-bound runtime configuration and contain no external catalog fact.",
+      "reviewedAt": "2026-11-19",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/a6ScopedCaptureLiveness.js",
       "binding": "RECEIPT_KEYS",
       "kind": "table",
       "scope": "auto",

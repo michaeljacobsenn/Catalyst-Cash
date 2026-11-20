@@ -29,8 +29,8 @@ try {
     throw new Error("K1_WORKER_EXACT_ARGUMENTS_REQUIRED");
   }
   if (!reconcile) assertK1PermitCurrent(permit);
-  const inputs = JSON.parse(readK1PrivateReleaseFile(inputsPath, 64 * 1024));
-  if (!exactKeys(inputs, ["assignment", "recordControl", "nativeRequest"])) {
+  const inputs = JSON.parse(readK1PrivateReleaseFile(inputsPath, 128 * 1024));
+  if (!exactKeys(inputs, ["assignment", "recordControl", "nativeRequest", "operating"])) {
     throw new Error("K1_WORKER_EXACT_INPUTS_REQUIRED");
   }
   const verifyProtectedHead = () => {
@@ -43,7 +43,7 @@ try {
   const roleSecrets = permit.nativeHandoff ? {} : Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
     ([name, file]) => [name, readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim()],
   ));
-  const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets };
+  const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets, operating: inputs.operating };
   const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
   const provider = createK1WorkerProvider({ permit, token });
   const verifyMigrationStatus = () => {

@@ -131,6 +131,8 @@ export async function handleCatalogControlA6AuthorityWitness({ request, url, env
     if (!runtimeVersion || !recordControl || !/^[a-f0-9]{64}$/.test(publicCatalogCanonicalHash)) invalid();
     const encoded = String(env?.CATALOG_A6_ISSUANCE_POLICY_JSON || "").trim();
     const policy = encoded ? catalogControlA6AuthorityInternals.loadPolicy(env) : null;
+    if (catalogControlA6AuthorityInternals.usesScopedCaptureReleaseBinding(env)
+      && (!policy || !catalogControlA6AuthorityInternals.hasCaptureReleaseBinding(env, policy))) invalid();
     const lifecycleId = policy ? a6AuthorityLifecycleId(policy) : null;
     const records = await snapshot(env?.DB, lifecycleId);
     const state = await observe(records, policy, now, pinnedKeys);

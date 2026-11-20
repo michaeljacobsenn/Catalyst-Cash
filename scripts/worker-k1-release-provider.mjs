@@ -1,6 +1,9 @@
 // Cloudflare requests are version-scoped. A mutation is sent once, and an
 // unknown response must be reconciled through authenticated reads.
 import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+import { a6AuthorityId, a6AuthorityLifecycleId, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
+import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
 import { catalogControlScopedOccurrenceInternals } from "../worker/src/routes/catalogControlScopedOccurrence.js";
 import { exactKeys, releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
 
@@ -9,6 +12,9 @@ const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 const HASH = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ASSIGNMENT = "CATALOG_CONTROL_SCOPED_STANDING_CONFIG";
+const ISSUANCE_POLICY = "CATALOG_A6_ISSUANCE_POLICY_JSON";
+const MONITOR = "CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING";
+const MONITOR_CRONS = "30 13 * * *,30 14 * * *";
 const RECORD_CONTROL = Object.freeze({
   releaseId: "CATALOG_RECORD_CONTROL_RELEASE_ID",
   bundleCanonicalHash: "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
@@ -84,19 +90,69 @@ function versionSettings(version) {
   return Object.fromEntries(VERSION_SETTINGS.filter(key => version[key] !== undefined).map(key => [key, version[key]]));
 }
 
-export function k1WorkerDeltaDigest({ recordControl, assignment, roleSecrets }) {
-  return digest({ recordControl, assignment, roleSecrets: Object.fromEntries(Object.entries(roleSecrets)
+export function k1WorkerDeltaDigest({ recordControl, assignment, roleSecrets, operating }) {
+  return digest({ recordControl, assignment, operating, roleSecrets: Object.fromEntries(Object.entries(roleSecrets)
     .map(([name, text]) => [name, releaseHash(text)])) });
 }
 
-export function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag }) {
+async function operatingBindings(permit, priorBindings, { operating, assignment }) {
+  const fail = () => { throw new Error("K1_WORKER_OPERATING_BINDINGS_REFUSED"); };
+  const text = name => {
+    const binding = priorBindings.find(row => row.name === name);
+    if (binding && binding.type !== "plain_text") fail();
+    return binding?.text;
+  };
+  let policyText;
+  let monitorEnabled;
+  if (permit.nativeHandoff) {
+    if (operating !== null) fail();
+    policyText = text(ISSUANCE_POLICY);
+    const inherited = text(MONITOR);
+    if (inherited !== undefined && inherited !== MONITOR_CRONS) fail();
+    monitorEnabled = inherited === MONITOR_CRONS;
+  } else {
+    if (!exactKeys(operating, ["issuancePolicy", "monitorEnabled"]) || typeof operating.monitorEnabled !== "boolean"
+      || [ISSUANCE_POLICY, MONITOR, A6_SCOPED_CAPTURE_RELEASE_BINDING].some(name =>
+        priorBindings.some(binding => binding.name === name))) fail();
+    policyText = releaseCanonical(operating.issuancePolicy);
+    monitorEnabled = operating.monitorEnabled;
+  }
+  if (typeof policyText !== "string" || Buffer.byteLength(policyText) > 64 * 1024) fail();
+  let policy;
+  try { policy = validateA6IssuancePolicy(JSON.parse(policyText)); } catch { fail(); }
+  const scopedPin = a6ScopedCaptureReleasePin(policy);
+  if (!scopedPin || policyText !== releaseCanonical(policy)
+    || policy.allocation.schemaVersion !== 6 || policy.allocation.acquisitionWindow.schemaVersion !== 15
+    || policy.appSnapshotCommit !== assignment.inventoryBinding.appSnapshotCommit
+    || policy.manifestDigest !== assignment.inventoryBinding.manifestDigest
+    || policy.selectionHash !== assignment.selectionHash
+    || policy.standingPolicy.ownerPrincipalId !== assignment.owner
+    || assignment.authorityId !== a6AuthorityId(a6AuthorityLifecycleId(policy), assignment.authorityEpoch)
+    || (!permit.nativeHandoff && assignment.authorityEpoch !== 1)
+    || (permit.nativeHandoff && text(A6_SCOPED_CAPTURE_RELEASE_BINDING) !== scopedPin)
+    || Date.parse(permit.expiresAt) > Math.min(...[
+      policy.standingPolicy.windowEnd, policy.standingPolicy.reviewerAuthorization?.expiresAt,
+      policy.standingPolicy.judgeAuthorization?.expiresAt,
+    ].map(Date.parse))) fail();
+  try {
+    await validateA6CaptureStandingPolicy(policy.standingPolicy, {
+      subject: policy, officialRoleKeys: policy.roleKeys, now: new Date(permit.effectiveAt),
+    });
+  } catch { fail(); }
+  if (permit.nativeHandoff) return [];
+  const bindings = { [ISSUANCE_POLICY]: policyText, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: scopedPin,
+    ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}) };
+  return Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text }));
+}
+
+export async function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag }) {
   assertK1Predecessor(permit, predecessor);
   if (!Buffer.isBuffer(module) || releaseHash(module) !== permit.moduleSha256 || !/^k1-[0-9a-f-]{36}$/.test(tag)) {
     throw new Error("K1_WORKER_VERSION_PAYLOAD_REFUSED");
   }
   const priorBindings = k1VersionBindingFacts(predecessor.bindings);
   const rolesToAdd = permit.nativeHandoff ? [] : K1_WORKER_RELEASE_ROLES;
-  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets"]) || !exactKeys(delta.roleSecrets, rolesToAdd)
+  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating"]) || !exactKeys(delta.roleSecrets, rolesToAdd)
     || !exactKeys(delta.recordControl, Object.keys(RECORD_CONTROL)) || Object.entries(delta.recordControl).some(([key, value]) =>
       typeof value !== "string" || (key === "releaseId" ? !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value) : !HASH.test(value)))
     || rolesToAdd.some(name => typeof delta.roleSecrets[name] !== "string" || delta.roleSecrets[name].length < 43
@@ -114,6 +170,7 @@ export function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag
   }
   const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
   publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
+  publicDelta.push(...await operatingBindings(permit, priorBindings, delta));
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
   const updated = new Set([...publicDelta, ...privateDelta].map(binding => binding.name));
   const retained = priorBindings.filter(binding => !updated.has(binding.name));

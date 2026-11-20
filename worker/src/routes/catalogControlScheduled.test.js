@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING } from "../../../shared/a6ScopedCaptureLiveness.js";
 
 function makeDependencies(overrides = {}) {
   return {
@@ -16,6 +17,20 @@ function makeDependencies(overrides = {}) {
 }
 
 describe("catalog-control scheduled orchestration", () => {
+  it("records the guarded K1 tick while holding unadopted notification transport", async () => {
+    const dependencies = makeDependencies({
+      monitorScopedOccurrences: vi.fn(async () => ({ ok: true, observations: [{ occurrence: "daily:2026-11-25" }] })),
+      dispatchScopedOccurrenceNotices: vi.fn(),
+    });
+    const env = { DB: {}, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: "a".repeat(40) + ":" + "b".repeat(64),
+      CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *,30 14 * * *" };
+    const result = await runCatalogControlScheduled({ cron: "30 14 * * *", scheduledTime: Date.parse("2026-11-25T14:30:00Z") },
+      env, dependencies);
+    expect(result.scopedOccurrence).toMatchObject({ ok: true, notices: { error: "scoped_notice_email_not_adopted" } });
+    expect(dependencies.monitorScopedOccurrences).toHaveBeenCalledOnce();
+    expect(dependencies.dispatchScopedOccurrenceNotices).not.toHaveBeenCalled();
+    expect(dependencies.publishLatestPublicCatalog).not.toHaveBeenCalled();
+  });
   it("runs the dead-man on every cron without running daily maintenance", async () => {
     const dependencies = makeDependencies();
     const env = { DB: {} };

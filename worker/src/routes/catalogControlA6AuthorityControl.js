@@ -219,7 +219,8 @@ export async function handleCatalogControlA6AuthorityControlRoute({ request, url
     ]);
     const evaluation = evaluateControlStatus(status, new Date(),
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27), expectedCatalogControlBindingFromEnv(env));
-    if (!readiness.ready || !((evaluation.captureReady && evaluation.releaseBindingCurrent)
+    if (!readiness.ready || !((!catalogControlA6AuthorityInternals.usesScopedCaptureReleaseBinding(env)
+      && evaluation.captureReady && evaluation.releaseBindingCurrent)
       || (await catalogControlA6AuthorityInternals.captureLivenessAlternative(env, policy)))) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
