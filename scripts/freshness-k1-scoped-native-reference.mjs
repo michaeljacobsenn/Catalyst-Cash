@@ -657,7 +657,8 @@ export async function prepareOriginalWindowZeroRetainedFullBaseline({comparison,
   if(original.profile||!original.nativeContext.finiteHttps
     ||original.sqlModel.expected.tables.find(table=>table.name==="attempts")?.rows.length!==1)fail();
   const baseline=freeze({stateRoot:original.stateRoot,expectedSql:original.sqlModel.expected,
-    nativeContext:original.nativeContext,appSnapshotCommit:original.appSnapshotCommit});
+    nativeContext:original.nativeContext,appSnapshotCommit:original.appSnapshotCommit,
+    discoveredSurfaceIds:original.sqlModel.recordedCommitPreview.arguments[1].discoveredSurfaceIds});
   return prepareReferenceNamespace({baseline,beforeFiles:copy(files),registration:null,kind:"RETAINED_FULL",witnessSnapshotRoot});
 }
 function prepareRetainedFullBaseline(input,historical){
