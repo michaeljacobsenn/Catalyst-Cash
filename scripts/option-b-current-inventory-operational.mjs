@@ -230,9 +230,27 @@ function assertAdmissionProductCompatibility(tuple) {
       "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520"],
     "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
       "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
+    "shared/a6ScopedCaptureLiveness.js": ["d916afeb1c0762e3cbdc59929b3cd1338205a2714847c769f94b16bbb96c9be9",
+      "1b80142f957eaf41fe3b048030791f382161c8bffe34bb19fcc217c1ef777054"],
+    "worker/src/routes/catalogControlA6Authority.js": ["b5d34496b962b24a4cd8eb209f8bc8a61415c8be9238d030acb8fbb9a54880af",
+      "9dcd3a36e5a22d0c5f51aa338b078e3368af28ce7a5ac483c1772135860d3cae"],
+    "worker/src/routes/catalogControlA6Authority.test.js": ["f31b34d6c1fc1a88d31b60fa017b1223569b8aaf525fbd9d543662092bfcc4a7",
+      "b4225813025630fc03e83dcdb9e28be453d7e9ced8b208813c05e71a23583e6a"],
+    "worker/src/routes/catalogControlA6AuthorityControl.js": ["52fdd4cef5e158e3ac2c9e68a4cf3b647c91b689ef592ae765195e10b668866d",
+      "22ac16ccde6f85b675bf1fc58372a8cc85d4cb018472ccec03f2b6651696aa6d"],
+    "worker/src/routes/catalogControlA6AuthorityTestSupport.js": ["147479458e5ec7a8727dd9ab53b0268950e314d5708baa10cad29f5e8d7dd6ac",
+      "89be3f3dde24f614869fdde9c2669d633d32aa5a977dd28f8bbabec1bff26117"],
+    "worker/src/routes/catalogControlA6AuthorityWitness.js": ["6b162b1fa9c8a48f295562a261655f290287933239d0f522340065b48cd51f18",
+      "7eb3a0c13ef3417ff7c5314eb23e2d1f520e1fec0ed1ddd39c9cf463aa36dd7d"],
+    "worker/src/routes/catalogControlA6AuthorityWitness.test.js": ["4e148d8c3fbfdc38aa5ec75e55b6f82fe1e4af4d78953b1849931c1a98bd40ab",
+      "f51fefb89b868736315c4d06d25f23c8eed554f29700ae8a540bcbaf65695d3d"],
+    "worker/src/routes/catalogControlScheduled.js": ["667efd5d19f5ec1ef650cb7c567a6c2b50b7b124cca54ff3ef6dcf27d66a4492",
+      "ae0b0e11fca72c63907fe8e287e5a5c203d85a44b898c02b58cacc12a17d6081"],
+    "worker/src/routes/catalogControlScheduled.test.js": ["d184ef4fd65711373c3f0d692c99eb5af2113dbe04141bc8f0818c0ffc2304ca",
+      "87c73e53b66c53f5257c6511618dfd73526be56f743b73632b2b571462ae41a8"],
   };
-  // PR62 integrated the exact stale-fixture boundary test. Admit only these two
-  // immutable versions; all other product and test bytes remain exact.
+  // PR62 integrated the exact stale-fixture boundary test. Admit only that exact test pair and the Worker operating-binding pairs above.
+  // All other product and test bytes remain exact.
   pairs["src/modules/publicWelcomeBonusCatalog.test.js"] = [
     "fcb9599084ca1e83a6e85ab67fc23eae3eeb76682983c0ed91142a6f53416ccb",
     "448b1d0ce0dd1f5458201418dc9b54630dec070ddbb19a2ff45cdf38ec90554d",
@@ -244,6 +262,7 @@ function assertAdmissionProductCompatibility(tuple) {
     normalized[name] = app[name];
   }
   if (!same(app, normalized)) fail("ADMISSION_OTHER_PRODUCT_BYTES_CHANGED");
+  return Object.keys(pairs).length;
 }
 /** Only an in-process receipt from complete genuine reconstruction permits these exact product pairs. */
 export function verifyCurrent341ProductionCompatibility({ receipt, manifest, checkout, implementation }) {
@@ -252,8 +271,8 @@ export function verifyCurrent341ProductionCompatibility({ receipt, manifest, che
     || bound.applicationRoot !== checkout
     || implementation !== ROOT || manifest.testDerivation !== undefined) fail("ADMISSION_RECONSTRUCTION_RECEIPT_REQUIRED");
   verifyExactTuple({ tuple: bound.tuple, applicationRoot: checkout, implementationRoot: ROOT, runtimeRoot: bound.runtimeRoot });
-  assertAdmissionProductCompatibility(bound.tuple);
-  return Object.freeze({ productBytesCompatible: true, exactAdmissionPairs: 4, operationalAuthorization: false });
+  const exactAdmissionPairs = assertAdmissionProductCompatibility(bound.tuple);
+  return Object.freeze({ productBytesCompatible: true, exactAdmissionPairs, operationalAuthorization: false });
 }
 function acceptedSourceCloseout(pin) {
   if (typeof pin.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(pin.sha256)) fail("ADMISSION_SOURCE_CLOSEOUT_HELD");

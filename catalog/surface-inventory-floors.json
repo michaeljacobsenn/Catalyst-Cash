@@ -4,15 +4,15 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "72d0a60d3affaa415891e438d4cc38d055c4247d18b1481a6ff2b99b30c3255d",
-  "acceptedCoverageUnitCount": 15962,
-  "acceptedCoverageUnitHash": "821511ade2fbdd3c03dfe4642b3f7b5ac38d5aa8c52f761fa7dd1cbd08f24af6",
+  "acceptedInventoryHash": "1f6cd72038089b46fd8826742b91141df327a0f0cca693d1d5646d7ee9b2aa90",
+  "acceptedCoverageUnitCount": 15963,
+  "acceptedCoverageUnitHash": "251404066cc6fda5b5944fe2a7c6115b96bde676389b41c7d2fec3b0ac81d779",
   "acceptedFactUnitCount": 2554,
   "acceptedFactUnitHash": "155efe9197bfaf666def29d01988b75c424209ff8a964b8197fea649f4e62810",
-  "acceptedRoleBindingHash": "f4d0bf730188aa084d939e67a48a24dd4f93bb705a33b5af5257a22004c812ed",
+  "acceptedRoleBindingHash": "82b9c90e6a261590bc4803cbae01e711a76e43822b8499169eb30d24c11f1ea8",
   "acceptedRoleCounts": {
     "ASSET": 790,
-    "CANONICAL_DETERMINISTIC": 3938,
+    "CANONICAL_DETERMINISTIC": 3939,
     "CANONICAL_FACT": 2554,
     "DERIVED": 6588,
     "REPLICA": 2092
@@ -2188,9 +2188,9 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1800,
-      "minimumSignalCount": 169,
-      "minimumCoverageUnitCount": 846,
+      "minimumEntityCount": 1801,
+      "minimumSignalCount": 170,
+      "minimumCoverageUnitCount": 847,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
         "_aTWJ2Qsl9b0Zd0A",
@@ -3004,6 +3004,7 @@
         "yKUdZgJ91q8HkDuW",
         "YLF_vMLl_3RbBkiH",
         "yLxx5__wInBrCNyo",
+        "Ym4dubt47PbzeEOI",
         "YnZL4Dee6zm5MwY0",
         "ypbmKZlAhh7n0yp_",
         "yPQ8pghdkDvF-Nj2",
@@ -3041,10 +3042,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "caffb76c18f81c1d64a4101064872f829f58a70e9d37047a256aa477405eef9b",
+      "acceptedRoleBindingHash": "88c9e804ae3e8cee390211074c681deaa6ed048eeb34eadd002e7f97a76ba707",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 825,
+        "CANONICAL_DETERMINISTIC": 826,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -3197,6 +3198,21 @@
                 "CfyWCC00wt_BKV2S"
               ],
               "acceptedValueHash": "bd2025b603c0ef7bb7e0c4385b074c60604aacb72fe8fcf516e03a45da275900"
+            }
+          ]
+        },
+        {
+          "signal": "claim:shared/a6ScopedCaptureLiveness.js#A6_SCOPED_CAPTURE_RELEASE_BINDING",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "shared/a6ScopedCaptureLiveness.js",
+              "path": "shared/a6ScopedCaptureLiveness.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "3cdbdc8b28932dc7204887caa579aef2f3da796e6c1defe8c8a2f3eba764a375"
             }
           ]
         },
@@ -4522,7 +4538,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "43aae2bfcf515f0997a11d19f6ff738e8043d8ff5082ba0b301bcfcbd0a13e71"
+              "acceptedValueHash": "4088c07e5f08ce3b95b426a9ae1a99ce3b0a4a4d46d2c2fe45a8451a55d8b45f"
             }
           ]
         },
@@ -23935,7 +23951,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "5e65ae368d6c6242f41933b8b8fba38e8c5f34a00d7e98c712e5f1ba167150eb"
+              "acceptedValueHash": "bd06fd34ab80656fb5f209da55f6802850da1143944d01334b806a9c6ec9b65f"
             }
           ]
         },

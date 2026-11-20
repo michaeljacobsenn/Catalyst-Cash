@@ -139,10 +139,10 @@ async function operatingBindings(permit, priorBindings, { operating, assignment 
       subject: policy, officialRoleKeys: policy.roleKeys, now: new Date(permit.effectiveAt),
     });
   } catch { fail(); }
-  if (permit.nativeHandoff) return [];
+  if (permit.nativeHandoff) return { bindings: [], monitorEnabled };
   const bindings = { [ISSUANCE_POLICY]: policyText, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: scopedPin,
     ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}) };
-  return Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text }));
+  return { bindings: Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text })), monitorEnabled };
 }
 
 export async function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag }) {
@@ -170,7 +170,8 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
   }
   const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
   publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
-  publicDelta.push(...await operatingBindings(permit, priorBindings, delta));
+  const operating = await operatingBindings(permit, priorBindings, delta);
+  publicDelta.push(...operating.bindings);
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
   const updated = new Set([...publicDelta, ...privateDelta].map(binding => binding.name));
   const retained = priorBindings.filter(binding => !updated.has(binding.name));
@@ -181,7 +182,7 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
       modules: [{ name: "index.js", content_type: "application/javascript+module", content_base64: module.toString("base64") }],
       bindings: [...explicitInheritance, ...publicDelta, ...privateDelta].sort(compareNames) },
     bindingsSha256: k1VersionBindingDigest([...retained, ...publicDelta, ...privateDelta]),
-    runtimeSha256: digest(settings), tag,
+    runtimeSha256: digest(settings), tag, monitorEnabled: operating.monitorEnabled,
   };
 }
 

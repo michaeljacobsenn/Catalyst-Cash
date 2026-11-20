@@ -98,10 +98,10 @@ export async function runK1WorkerRelease({
     if (typeof verifyMigrationStatus !== "function") throw new Error("K1_WORKER_STRICT_MIGRATION_CHECK_REQUIRED");
     await verifyMigrationStatus();
   };
-  const beforeUpload = async () => {
+  const beforeMutation = async plan => {
     await verifyStrictMigrations();
     assertK1ServingDeployment(await provider.readDeployment(), permit.predecessor.versionId, permit.predecessor.deploymentId);
-    if (delta.operating?.monitorEnabled === true
+    if (plan.monitorEnabled
       && releaseCanonical((await provider.readSchedules()).sort()) !== releaseCanonical([...expectedSchedules].sort())) {
       throw new Error("K1_WORKER_MONITOR_TRIGGERS_DRIFT");
     }
@@ -119,7 +119,8 @@ export async function runK1WorkerRelease({
       }
     } else {
       if (oldClaim) throw new Error("K1_WORKER_UPLOAD_ALREADY_CLAIMED");
-      await beforeUpload();
+      // Reject the whole version/role shape before spending a reservation.
+      await beforeMutation(await prepared("worker-" + permit.approvalId));
       requireAllowed(permit, operation, clock);
       const live = facts();
       assertK1WorkerArtifact(permit, live, live.attestation?.actor);
@@ -136,8 +137,6 @@ export async function runK1WorkerRelease({
           || fresh.attestation.preparedLaneProofSha256 !== live.attestation.preparedLaneProofSha256) throw new Error("K1_WORKER_RELEASE_PREFLIGHT_CHANGED");
         return fresh;
       };
-      // Reject the whole version/role shape before spending a reservation.
-      await prepared("worker-" + permit.approvalId);
       attemptId = reserveAttestation({ ...ledger, facts: live, currentFacts, now: ISO(clock()) }).attemptId;
       record(dir, "upload", { attemptId, permitSha256: permit.sha256 });
     }
@@ -175,7 +174,7 @@ export async function runK1WorkerRelease({
       }
     } else {
       if (claimed) throw new Error("K1_WORKER_ACTIVATION_ALREADY_CLAIMED");
-      await beforeUpload();
+      await beforeMutation(plan);
       recheckArtifact();
       requireAllowed(permit, operation, clock);
       record(dir, "activate", { attemptId: staged.attemptId, permitSha256: permit.sha256 });

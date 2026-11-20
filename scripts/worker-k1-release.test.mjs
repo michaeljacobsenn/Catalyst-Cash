@@ -355,6 +355,10 @@ test("rollback refuses migration drift after activation before claiming or sendi
 });
 
 test("native handoff preserves roles and accepts only the current registered tuple and presence request", async t => {
+  const drift = fixture(t, { native: true, actualSchedules: schedules.slice(0, 3) });
+  await assert.rejects(drift.run("upload"), /MONITOR_TRIGGERS_DRIFT/);
+  assert.equal(activeReleaseAttempt({ root: drift.root, destination: "worker" }), null);
+  assert.deepEqual(drift.mutations, []);
   const v = fixture(t, { native: true });
   const request = v.nativeRequest;
   await assert.rejects(v.run("upload", { nativeRequest: { ...request, presenceAttemptSha256: "9".repeat(64) } }),

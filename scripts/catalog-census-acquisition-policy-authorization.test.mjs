@@ -83,8 +83,7 @@ describe("exact C249 capacity classification", () => {
 
 describe("exact C265 finite capacity classification", () => {
   it("adds seven deterministic units to retained v51 with no fact or unit removal", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v52.1.json");
-    const { artifact } = read(DEFAULT_ARTIFACT_PATH), predecessor = read(V52_CHAIN_POLICY.artifactPath);
+    const { artifact } = read("catalog/census-role-migration-v52.1.json"), predecessor = read(V52_CHAIN_POLICY.artifactPath);
     expect(artifact.artifactCanonicalHash).toBe(V52_AUTHORIZED_HASH);
     expect(validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: predecessor.artifact,
       predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read })).toEqual([]);
@@ -99,4 +98,16 @@ describe("exact C265 finite capacity classification", () => {
     expect(validateAcquisitionPolicyCensusAuthorization(rehash(changed)))
       .toEqual(["ACQUISITION_POLICY_CENSUS_EXACT_AUTHORIZATION_MISMATCH"]);
   });
+});
+
+it("retains v52 facts and adds only the guarded Worker scoped binding name", () => {
+  expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v53.1.json");
+  const { artifact } = read(DEFAULT_ARTIFACT_PATH), predecessor = read("catalog/census-role-migration-v52.1.json");
+  expect(validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: predecessor.artifact,
+    predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read })).toEqual([]);
+  expect(artifact.reconciliation).toMatchObject({ addedUnitCount: 1, removedUnitCount: 0, mappedUnitCount: 2,
+    identityMappedUnitCount: 0, collapsedSourceUnitCount: 0 });
+  expect(artifact.targetSnapshot.factUnitHash).toBe(artifact.sourceSnapshot.factUnitHash);
+  expect(artifact.additions).toMatchObject([{ target: { role: "CANONICAL_DETERMINISTIC", surfaceId: "APP_RUNTIME_CONFIG",
+    signal: "claim:shared/a6ScopedCaptureLiveness.js#A6_SCOPED_CAPTURE_RELEASE_BINDING" } }]);
 });

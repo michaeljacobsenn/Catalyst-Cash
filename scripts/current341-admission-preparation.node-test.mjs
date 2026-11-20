@@ -117,7 +117,7 @@ test("a caller cannot mint or copy the genuine production compatibility receipt"
 });
 test("a genuine receipt does not admit mutated product or manifest bytes",{skip:!mounted,timeout:180000},async()=>{
   const receipt=await check(bytes);
-  assert.equal(verifyCurrent341ProductionCompatibility({receipt,manifest,checkout:applicationRoot,implementation:ROOT}).exactAdmissionPairs,4);
+  assert.equal(verifyCurrent341ProductionCompatibility({receipt,manifest,checkout:applicationRoot,implementation:ROOT}).exactAdmissionPairs,13);
   const changed=JSON.parse(bytes);changed.accounting.grantedStarts=1;
   assert.throws(()=>verifyCurrent341ProductionCompatibility({receipt,manifest:changed,checkout:applicationRoot,implementation:ROOT}),/ADMISSION_RECONSTRUCTION_RECEIPT_REQUIRED/);
   for(const relative of ["shared/a6PilotAllocation.js","src/modules/publicWelcomeBonusCatalog.test.js"]){
