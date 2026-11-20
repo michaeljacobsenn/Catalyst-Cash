@@ -465,7 +465,7 @@ export function readPilotEnvironmentDescriptor(root) {
 }
 
 /** The reviewed proof spec, read once as a regular file and held to the descriptor's pin. */
-function readPinnedProofSpec({ file, sha256: pinned }) {
+export function readPinnedProofSpec({ file, sha256: pinned }) {
   existingFile(file, "proofSpec.file");
   const bytes = fs.readFileSync(file);
   if (sha256(bytes) !== pinned) fail("PILOT_PROOF_SPEC_PIN_MISMATCH", file);
@@ -832,7 +832,7 @@ const pickScope = (fields) => Object.fromEntries(EVENT_SCOPE_FIELDS.map((name) =
  * the renewal hands each binding to; the key never leaves the runtime's key object.
  */
 export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentialId, principalId, trustPolicy, stateRoot,
-  appSnapshotCommit, releaseBindingHash, now = new Date() }) {
+  appSnapshotCommit, releaseBindingHash, expectedPublicKey = null, now = new Date() }) {
   if (!/^[a-f0-9]{64}$/.test(releaseBindingHash || "")) fail("RECORD_JUDGE_CUSTODY_REFUSED", "the governed release binding hash is required");
   const [auth, tooling, proofAuth] = await Promise.all(["lib/official-host-role-auth.mjs", "lib/authenticated-role-tooling.mjs",
     "lib/record-release-proof-auth.mjs"].map((name) => runtimeImport(runtimeRoot, name)));
@@ -841,7 +841,8 @@ export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentia
   try {
     context = tooling.loadOfficialHostSigningContext({ role: "judge", credentialPath, trustPolicy, stateRoot, forbiddenRoots: [stateRoot] });
   } catch (error) { fail("RECORD_JUDGE_CUSTODY_REFUSED", `${error?.code || "custody"}: ${String(error?.message || error).slice(0, 200)}`); }
-  if (context.trustedKey.credentialId !== credentialId || context.trustedKey.principalId !== principalId) {
+  if (context.trustedKey.credentialId !== credentialId || context.trustedKey.principalId !== principalId
+    || expectedPublicKey !== null && context.trustedKey.publicKeySpkiBase64 !== expectedPublicKey) {
     fail("RECORD_JUDGE_CUSTODY_REFUSED", "the referenced credential is not the configured record-judge identity");
   }
   const at = now.getTime();

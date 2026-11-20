@@ -7,8 +7,10 @@ import { launchAnchorCapture } from "./freshness-anchor-launcher.mjs";
 import { assertK1OriginalFiniteFullStartSuffix } from "./freshness-k1-full-starts.mjs";
 import { inspectOriginalFullHttpsInputTrace } from "./freshness-k1-original-full-input-contract.mjs";
 import { assertOriginalFullPredictionConnection } from "./freshness-k1-full-prediction-connection.mjs";
-import { k1ManagedInventory } from "./freshness-pilot-day-state.mjs";
-import { readPilotEnvironmentDescriptor, productionCaptureCommand, trustPolicies } from "./freshness-pilot-environment.mjs";
+import { captureLivenessCredential, k1ManagedInventory } from "./freshness-pilot-day-state.mjs";
+import { readPilotEnvironmentDescriptor, productionCaptureCommand, readPinnedProofSpec, recordJudgeCustody, trustPolicies } from "./freshness-pilot-environment.mjs";
+import { assertAnchorCaptureMetered, assertOriginalPilotAnchorReceipt } from "./freshness-pilot-anchor-build.mjs";
+import { snapshotRecordJudgeSigningRequest } from "./freshness-record-signing-reservation.mjs";
 import { assertFiniteJournalContinuation } from "./freshness-pilot-protected-context.mjs";
 import { inspectPilotReadonlyLogicalState, inspectPilotReadonlyRetentionBoundary } from "./freshness-pilot-readonly-snapshot.mjs";
 import { claimWindowZeroAnchorCapture } from "./freshness-pilot-window-zero-permit.mjs";
@@ -19,6 +21,7 @@ const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const same = (left, right) => canonicalCatalogJson(left) === canonicalCatalogJson(right);
 const fail = code => { throw Object.assign(new Error("window-zero FULL: " + code), { code }); };
 const owners = new WeakMap();
+const signingAssemblies = new WeakMap();
 const fileLimit = 16 * 1024 * 1024;
 
 function fileSnapshot(file) {
@@ -165,12 +168,114 @@ async function compareSettledCapture(owner, result, descriptor) {
     logicalStateSha256: logicalAfter.logicalStateSha256, inputsSha256, comparedTables: comparison.comparedTables,
     comparedArtifacts: comparison.artifactCount, executionAuthority: false, dayClaimAllowed: false, counted: false };
   claim.finish(outcome);
-  return Object.freeze(outcome);
+  return { outcome: Object.freeze(outcome), comparison, assertClosed, filesAfter };
 }
 
-/** Fixed command. It stops at the compared FULL and can never run SCOPED. */
-export async function runWindowZeroAnchorCapture(input) {
-  const claim = await claimWindowZeroAnchorCapture(input), { request } = claim;
+/** A single genuine in-process binding. A saved receipt or cloned token cannot start signing. */
+export function takeWindowZeroSigningAssembly(token, comparison) {
+  const owner = signingAssemblies.get(token);
+  if (!owner || owner.comparison !== comparison) fail("WINDOW_ZERO_SIGNING_ASSEMBLY_REQUIRED");
+  signingAssemblies.delete(token);
+  owner.verify();
+  return owner;
+}
+
+async function signAndReportWindowZeroAnchor(owner, descriptor, settled) {
+  const { claim, request } = owner, { outcome, comparison } = settled;
+  const policy = claim.basis.policy;
+  const role = policy.roleKeys.judge, assigned = descriptor.recordJudge;
+  if (role.credentialId !== assigned.credentialId || policy.roles.judgePrincipalId !== assigned.principalId
+    || policy.releaseBinding !== descriptor.governedRelease.binding || policy.stateRoot !== request.stateRoot)
+    fail("WINDOW_ZERO_SIGNING_POLICY_MISMATCH");
+  const verify = () => { settled.assertClosed(); claim.verifyAfterCapture(outcome); };
+  const verifyBeforeSign = () => {
+    verify();
+    if (!same(inventory(request.stateRoot), settled.filesAfter)) fail("WINDOW_ZERO_SIGNING_ROOT_CHANGED");
+  };
+  verifyBeforeSign();
+  const credential = await captureLivenessCredential();
+  if (credential.identity !== claim.credential?.identity) fail("WINDOW_ZERO_LIVENESS_CREDENTIAL_CHANGED");
+  const manifest = JSON.parse(fs.readFileSync(descriptor.capture.boundedPilotManifest, "utf8"));
+  const proofSpec = readPinnedProofSpec(descriptor.proofSpec);
+  const generatedAt = new Date().toISOString(), stagingDirectory = descriptor.anchors.stagingDirectory;
+  const { deriveOriginalFullComparedUnsignedAssembly, assembleOriginalWindowZeroAnchor } = await import("./freshness-k1-full-native-views.mjs");
+  const preview = await deriveOriginalFullComparedUnsignedAssembly({ comparison, generatedAt, evaluationClocks: Array(12).fill(generatedAt),
+    proofSpec, guidance: descriptor.guidance, stagingDirectory });
+  const metering = assertAnchorCaptureMetered({ ledgerPath: request.ledgerPath, beforeBytesSha256: owner.ledger.sha256,
+    expectedHosts: claim.config.expectedHosts, expectedSourceCount: 2, maximumStarts: 4 });
+  const token = Object.freeze({});
+  const deferred = [];
+  const signed = new Set();
+  let tail = Promise.resolve(), custody = null;
+  const signRecordJudge = input => {
+    const item = snapshotRecordJudgeSigningRequest(input);
+    const operation = tail.then(async () => {
+      verifyBeforeSign();
+      if (signed.size !== item.index || item.index < 0 || item.index > 1 || signed.has(item.binding.recordId)
+        || !preview.recordIds.includes(item.binding.recordId) || item.binding.sources.length !== 1
+        || !request.sourceIds.includes(item.binding.sources[0].sourceId) || item.approvedAt !== generatedAt
+        || item.binding.surfaceId !== "REWARDS_CATALOG" || item.resolution.errors.length || item.resolution.warnings.length
+        || digest(JSON.stringify(item.bridge.document)) !== preview.unsignedBridgeHash)
+        fail("WINDOW_ZERO_SIGNING_REQUEST_MISMATCH");
+      const reservationSha256 = preserve(claim.outcomeDirectory, "anchor.sign-" + item.index + ".intent.json", {
+        type: "window-zero-record-judge-signing-reservation", recordId: item.binding.recordId,
+        bindingSha256: digest(canonicalCatalogJson(item.binding)), generatedAt, attemptId: outcome.attemptId,
+        captureInputsSha256: outcome.inputsSha256, executionAuthority: false,
+      });
+      custody ??= await recordJudgeCustody({ runtimeRoot: request.runtimeRoot, ...assigned, stateRoot: request.stateRoot,
+        trustPolicy: trustPolicies(descriptor.watcherEnvironment).officialHostTrustPolicy, appSnapshotCommit: descriptor.appSnapshotCommit,
+        releaseBindingHash: policy.releaseBindingHash, expectedPublicKey: role.publicKeySpkiBase64 });
+      verifyBeforeSign();
+      const acknowledgement = await custody.sign({ ...item, proofAttemptId: outcome.attemptId });
+      signed.add(item.binding.recordId);
+      preserve(claim.outcomeDirectory, "anchor.sign-" + item.index + ".outcome.json", {
+        type: "window-zero-record-judge-signing-outcome", recordId: item.binding.recordId, reservationSha256,
+        acknowledgementSha256: digest(canonicalCatalogJson(acknowledgement)), executionAuthority: false,
+      });
+      return acknowledgement;
+    });
+    deferred.push(operation);
+    tail = operation;
+    return operation;
+  };
+  verifyBeforeSign();
+  preserve(claim.outcomeDirectory, "anchor.signing.intent.json", {
+    type: "window-zero-anchor-signing-intent", attemptId: outcome.attemptId, inputsSha256: outcome.inputsSha256,
+    generatedAt, recordIds: preview.recordIds, unsignedBridgeHash: preview.unsignedBridgeHash, maximumSignatures: 2,
+    executionAuthority: false,
+  });
+  signingAssemblies.set(token, { comparison, verify, signRecordJudge, metering, inputs: {
+    generatedAt, evaluationClocks: Array(22).fill(generatedAt), proofSpec, guidance: descriptor.guidance, stagingDirectory,
+  } });
+  let receipt;
+  try { receipt = await assembleOriginalWindowZeroAnchor(comparison, token); }
+  finally { signingAssemblies.delete(token); await Promise.allSettled(deferred); }
+  assertOriginalPilotAnchorReceipt(receipt);
+  verify();
+  if (signed.size !== 2 || receipt.bindingCount !== 2 || receipt.readerAccepted !== true) fail("WINDOW_ZERO_SIGNED_ANCHOR_REFUSED");
+  preserve(claim.outcomeDirectory, "anchor.signing.outcome.json", {
+    type: "window-zero-signed-anchor-outcome", attemptId: outcome.attemptId, captureInputsSha256: outcome.inputsSha256,
+    receipt, executionAuthority: false,
+  });
+  const { buildWindowZeroScopedCaptureLiveness, deliverScopedCaptureLivenessReport } = await import("./freshness-capture-liveness-report.mjs");
+  const report = await buildWindowZeroScopedCaptureLiveness({ attemptId: outcome.attemptId, receipt, policy, sourceGroups: manifest.sourceGroups });
+  verify();
+  const currentCredential = await captureLivenessCredential();
+  if (currentCredential.identity !== credential.identity) fail("WINDOW_ZERO_LIVENESS_CREDENTIAL_CHANGED");
+  verify();
+  const result = await deliverScopedCaptureLivenessReport({ report, policy,
+    token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim() });
+  verify();
+  if (result.status !== "MATCHED") fail("WINDOW_ZERO_LIVENESS_DELIVERY_HELD");
+  const readbackSha256 = preserve(claim.outcomeDirectory, "anchor.liveness.outcome.json", {
+    type: "window-zero-initial-worker-liveness-outcome", attemptId: outcome.attemptId,
+    captureInputsSha256: outcome.inputsSha256, receipt: result.receipt, executionAuthority: false,
+  });
+  return Object.freeze({ ...outcome, state: "INITIAL_LIVENESS_MATCHED", signedRecords: signed.size, readbackSha256 });
+}
+
+async function executeWindowZeroAnchor(input, completeLiveness) {
+  const claim = await claimWindowZeroAnchorCapture(input, { requireLiveness: completeLiveness }), { request } = claim;
   const descriptor = readPilotEnvironmentDescriptor(input.root);
   const ledger = fileSnapshot(request.ledgerPath), journal = fileSnapshot(request.ledgerPath + ".prospective-integration-attempts.jsonl");
   const filesBefore = inventory(request.stateRoot), logicalBefore = await inspectPilotReadonlyLogicalState(request.stateRoot);
@@ -187,6 +292,13 @@ export async function runWindowZeroAnchorCapture(input) {
       inherited: { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME ?? "" },
       timeoutMs: descriptor.capture.timeoutMs, maximumStarts: 4, preloadByArgument: true, originalWindowZero: request });
     preserve(claim.outcomeDirectory, "anchor.raw-child.json", { result, executionAuthority: false, counted: false });
-    return await compareSettledCapture(owner, result, descriptor);
+    const settled = await compareSettledCapture(owner, result, descriptor);
+    return completeLiveness ? await signAndReportWindowZeroAnchor(owner, descriptor, settled) : settled.outcome;
   } finally { owners.delete(request); }
 }
+
+/** Fixed command. It stops at the compared FULL and can never run SCOPED. */
+export function runWindowZeroAnchorCapture(input) { return executeWindowZeroAnchor(input, false); }
+
+/** The actual initial anchor route under the separately dated permit. */
+export function runWindowZeroAnchorWorkflow(input) { return executeWindowZeroAnchor(input, true); }

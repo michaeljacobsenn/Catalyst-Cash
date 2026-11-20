@@ -87,6 +87,34 @@ function locateRelease(receipt, searchDirectories) {
   return fail("RELEASE_NOT_FOUND", `release ${receipt.releaseId} is in none of ${candidates.length} candidate directories`);
 }
 
+function succeededCaptureLiveness(common, attemptId, receipt, sourceGroups, releaseDirectories) {
+  if (typeof receipt?.directory !== "string" || !path.isAbsolute(receipt.directory) || typeof receipt.releaseId !== "string"
+    || typeof receipt.bundleCanonicalHash !== "string") fail("OUTCOME_RECEIPT_INVALID");
+  const directory = locateRelease(receipt, releaseDirectories);
+  const bridge = readProtectedJson(path.join(directory, "receipt-bridge.json"), "receipt bridge", { private: false });
+  const acknowledgements = embeddedArtifact(bridge, "judge-acknowledgements.json");
+  const bindings = embeddedArtifact(bridge, "receipt-bindings.json");
+  if (!Array.isArray(acknowledgements) || !Array.isArray(bindings) || acknowledgements.length !== bindings.length) fail("RECEIPT_BRIDGE_INCOMPLETE");
+  const records = bindings.map((binding, index) => ({ recordId: binding.recordId, acknowledgement: acknowledgements[index],
+    semanticProof: semanticProofOf(binding) }));
+  return { ...common, attemptId, outcome: "SUCCEEDED", completedAt: receipt.generatedAt,
+    sourceGroups: structuredClone(sourceGroups), records, failure: null };
+}
+
+/** An initial signed anchor has no ordinary daily claim or daily outcome file. */
+export async function buildWindowZeroScopedCaptureLiveness({ attemptId, receipt, policy: policyInput, sourceGroups }) {
+  const { assertOriginalPilotAnchorReceipt } = await import("./freshness-pilot-anchor-build.mjs");
+  assertOriginalPilotAnchorReceipt(receipt);
+  const policy = validateA6IssuancePolicy(policyInput);
+  if (!scopedCaptureLivenessAllowed(policy) || receipt.stateRoot !== policy.stateRoot
+    || receipt.appSnapshotCommit !== policy.appSnapshotCommit || !TOKEN.test(attemptId || "") || receipt.bindingCount !== 2)
+    fail("WINDOW_ZERO_CAPTURE_CONTEXT_INVALID");
+  const common = { schemaVersion: 1, type: "a6-scoped-capture-liveness-report", scope: policy.scope,
+    policyHash: await a6IssuancePolicyHash(policy), releaseBindingHash: policy.releaseBindingHash,
+    appSnapshotCommit: policy.appSnapshotCommit, stateRoot: policy.stateRoot };
+  return succeededCaptureLiveness(common, attemptId, receipt, sourceGroups, []);
+}
+
 /**
  * The report for one civil day's renewal outcome. `policy` is the issuance policy the Worker is
  * configured with; `sourceGroups` the pilot manifest's (they must hash to the policy's).
@@ -106,18 +134,7 @@ export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, p
     const attemptId = TOKEN.test(outcome.meteredAttemptId || "") ? outcome.meteredAttemptId : `anchor-failed-${civilDate}`;
     return { ...common, attemptId, outcome: "FAILED", completedAt: claim.claimedAt, sourceGroups: null, records: [], failure: { stoppedAt } };
   }
-  const receipt = outcome.receipt;
-  if (typeof receipt?.directory !== "string" || !path.isAbsolute(receipt.directory) || typeof receipt.releaseId !== "string"
-    || typeof receipt.bundleCanonicalHash !== "string") fail("OUTCOME_RECEIPT_INVALID");
-  const directory = locateRelease(receipt, releaseDirectories);
-  const bridge = readProtectedJson(path.join(directory, "receipt-bridge.json"), "receipt bridge", { private: false });
-  const acknowledgements = embeddedArtifact(bridge, "judge-acknowledgements.json");
-  const bindings = embeddedArtifact(bridge, "receipt-bindings.json");
-  if (!Array.isArray(acknowledgements) || !Array.isArray(bindings) || acknowledgements.length !== bindings.length) fail("RECEIPT_BRIDGE_INCOMPLETE");
-  const records = bindings.map((binding, index) => ({ recordId: binding.recordId, acknowledgement: acknowledgements[index],
-    semanticProof: semanticProofOf(binding) }));
-  return { ...common, attemptId: outcome.meteredAttemptId, outcome: "SUCCEEDED", completedAt: outcome.receipt.generatedAt,
-    sourceGroups: structuredClone(sourceGroups), records, failure: null };
+  return succeededCaptureLiveness(common, outcome.meteredAttemptId, outcome.receipt, sourceGroups, releaseDirectories);
 }
 
 /** Verify locally with the Worker's own verifier, then POST. `fetchImpl` is injected only by tests. */

@@ -1365,7 +1365,7 @@ export async function refreshOriginalProductionContinuation(handle) {
   owner.productionObservation = next; assertProductionContinuationCurrent(owner);
 }
 
-async function captureLivenessCredential() {
+export async function captureLivenessCredential() {
   const { K1_WORKER_RELEASE_ROLE_FILES } = await import("./worker-k1-release-provider.mjs");
   const file = path.join(os.homedir(), ".config", "catalystcash", "freshness",
     K1_WORKER_RELEASE_ROLE_FILES.CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN);

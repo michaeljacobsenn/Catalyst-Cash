@@ -186,7 +186,7 @@ function privateDirectory(directory, create = false) {
 }
 
 /** Reserves the only initial FULL capture. An intent is never recycled. */
-export async function claimWindowZeroAnchorCapture(input) {
+export async function claimWindowZeroAnchorCapture(input, { requireLiveness = false } = {}) {
   const g2 = await preparedG2(input);
   const { permit, receipt, journal, registeredRoot } = g2;
   const { bindings, stage } = receipt.preflight;
@@ -197,6 +197,8 @@ export async function claimWindowZeroAnchorCapture(input) {
   const { readAnchorRenewalConfiguration } = await import("./freshness-pilot-anchor-renewal.mjs");
   const config = readAnchorRenewalConfiguration(bindings.renewalRoot);
   if (config.configSha256 !== bindings.configSha256 || config.stateRoot !== bindings.stateRoot) fail("WINDOW_ZERO_CAPTURE_CONFIG_CHANGED");
+  const credential = requireLiveness
+    ? await (await import("./freshness-pilot-day-state.mjs")).captureLivenessCredential() : null;
   const { readAcquisitionLedger } = await import("./acquisition-grant-ledger.mjs");
   const openingStarts = readAcquisitionLedger(config.ledgerPath).starts;
   const sourceUrls = registeredRoot.selected.map(row => {
@@ -229,11 +231,12 @@ export async function claimWindowZeroAnchorCapture(input) {
   const claimSha256 = digest(intentBytes);
   const { readWindowZeroCaptureBasis } = await import("./freshness-pilot-protected-context.mjs");
   const basis = readWindowZeroCaptureBasis(permit.preflight);
+  let finished = null;
   const verifyCaptureBasis = () => {
     permit.verifyPermitCurrent(); g2.recheckReceipts(); basis.verifyFixedInputs();
     if (!intentBytes.equals(readK1PrivateReleaseFile(anchorFile, 64 * 1024))) fail("WINDOW_ZERO_ANCHOR_CLAIM_CHANGED");
   };
-  return { request: Object.freeze(request), config, basis, expectedRoot: registeredRoot.logicalStateSha256,
+  return { request: Object.freeze(request), config, basis, credential, expectedRoot: registeredRoot.logicalStateSha256,
     ledgerSha256: permit.preflight.ledgerSha256, journalSha256: permit.preflight.journalSha256,
     startedAt: at, childClaim: JSON.stringify({ ...input, claimSha256 }), outcomeDirectory: journal.directory,
     recordedWindow: Object.freeze({ status: "RECORDED_WINDOW_BOUND_METADATA", recordSha256: permit.preflight.windowRecordSha256, window: basis.window }),
@@ -247,6 +250,12 @@ export async function claimWindowZeroAnchorCapture(input) {
     finish(outcome) {
       verifyCaptureBasis();
       writeExclusive(outcomeFile, { ...outcome, type: "window-zero-anchor-outcome", claimSha256 });
+      finished = { outcome, sha256: digest(readK1PrivateReleaseFile(outcomeFile, 64 * 1024)) };
+    },
+    verifyAfterCapture(outcome) {
+      verifyCaptureBasis();
+      if (!finished || finished.outcome !== outcome || digest(readK1PrivateReleaseFile(outcomeFile, 64 * 1024)) !== finished.sha256)
+        fail("WINDOW_ZERO_ANCHOR_OUTCOME_CHANGED");
     } };
 }
 

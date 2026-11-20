@@ -216,6 +216,7 @@ export async function collectWindowZeroAnchorPreflight(input) {
   guard.watch(path.join(selectionRoot, "scoped-run.json"));
   const scoped = scopedRunConfiguration(selectionRoot);
   const policy = validateA6IssuancePolicy(guard.json(scoped.policyFile));
+  if (guard.watch(descriptor.proofSpec.file).sha256 !== descriptor.proofSpec.sha256) fail("WINDOW_ZERO_PROOF_SPEC_MISMATCH");
   const releaseBinding = guard.watch(descriptor.governedRelease.binding, false);
   if (scoped.owner !== config.ownerPrincipalId || scoped.epoch !== config.ownerEpoch
     || policy.scope !== SCOPE || policy.stateRoot !== config.stateRoot || policy.ledgerPath !== config.ledgerPath
@@ -297,7 +298,7 @@ export async function collectWindowZeroAnchorPreflight(input) {
       manifestFile: stage.manifestFile, manifestDigest: stage.manifestDigest, selectionHash: stage.selectionHash },
     executionAuthority: false, claimAllowed: false, launchAllowed: false });
   windowZeroPreflights.set(result, { recheck, capture: Object.freeze({
-    window: snapshot(window.window), allocation: snapshot(policy.allocation), verifyFixedInputs: recheckFixed,
+    window: snapshot(window.window), allocation: snapshot(policy.allocation), policy: snapshot(policy), verifyFixedInputs: recheckFixed,
   }) });
   return result;
 }

@@ -95,7 +95,8 @@ export async function runCanonicalFiniteFixture(input) {
     if (process.env.C313_WINDOW_ZERO_OWNER === "1") {
       const { runWindowZeroOwnerFixture } = await import("./c313-window-zero-owner-fixture.mjs");
       return runWindowZeroOwnerFixture({ root, native, packaged, records, ledgerPath, observedPages,
-        recordedWindow: input.recordedWindow, renewal, stageDirectory: selectedStage.directory, config, registeredRoot: observed });
+        recordedWindow: input.recordedWindow, renewal, stageDirectory: selectedStage.directory, config, registeredRoot: observed,
+        tuple, pilotFile, selectedStage, configFile, descriptorFile, watcherEnvironment, publicPin });
     }
     return { counted: false };
   }

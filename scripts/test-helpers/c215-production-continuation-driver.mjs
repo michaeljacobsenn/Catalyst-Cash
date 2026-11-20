@@ -68,7 +68,7 @@ export async function installC215RegistrationTestFault(file){
   };
 }
 
-async function prepareTestLiveness(root, policyFile) {
+export async function prepareTestLiveness(root, policyFile) {
   assert.equal(os.homedir(), root);
   assert.equal(fs.realpathSync(root), root);
   assert.ok(root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep));

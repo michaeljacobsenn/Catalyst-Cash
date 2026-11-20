@@ -5,7 +5,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {sha256Canonical} from "../catalog-maintenance-adapter-contracts.mjs";
 const sha=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
-export async function prepareC217SingleAuthorityTestData(c){
+export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false } = {}){
   // The existing TEST data hook must precede policy/capacity imports; never cache live expired capacity as fixture data.
   const {buildA6AuthorityCore,createA6RolePacket,assembleA6AuthorityRequest}=await import("../a6-authority-issuance.mjs");
   const {initializeA6AuthorityRevocationFloor}=await import("../a6-authority-revocation-floor.mjs");
@@ -54,6 +54,7 @@ export async function prepareC217SingleAuthorityTestData(c){
     windowStart:c.currentFinite?new Date(Date.now()-60000).toISOString():capacity.effectiveFrom,
     windowEnd:c.currentFinite?new Date(Date.now()+(c.currentFinite.canonicalSecondDay?7*86400000:3600000)).toISOString():capacity.expiresAt,
     maxRenewals:c.currentFinite?.canonicalSecondDay?8:1});
+  if (policyOnly) return { policy };
   const core=buildA6AuthorityCore(policy,{now});
   const reviewerPacket=await createA6RolePacket({policy,authorityCore:core,role:"reviewer",context:contexts.reviewer,now});
   const judgePacket=await createA6RolePacket({policy,authorityCore:core,role:"judge",context:contexts.judge,reviewerPacket,now});

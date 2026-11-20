@@ -161,26 +161,18 @@ export async function deriveOriginalFullPredictedRetentionPins(options) {
   }));
 }
 
-/** Fixed conditional assembly over the compared predicted SQL, never a live-owner continuation or signer. */
-export async function deriveOriginalFullComparedUnsignedAssembly(options) {
-  if (arguments.length !== 1) fail();
-  const { handle, data: copied } = parameters(options, "comparison", ["generatedAt", "evaluationClocks", "proofSpec", "guidance", "stagingDirectory"]);
-  if (Object.hasOwn(copied, "runtimeRootHash")) fail();
-  const data = JSON.parse(JSON.stringify(copied));
+async function withComparedAnchorInputs(handle, data, operation) {
   const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
   const compared = readOriginalFullComparedModel(handle), root = compared.stateRoot;
   if (!iso(data.generatedAt) || data.generatedAt < compared.completedAt
     || Date.parse(data.generatedAt) - Date.parse(compared.completedAt) > 60000
     || typeof data.stagingDirectory !== "string" || !path.isAbsolute(data.stagingDirectory)
     || path.resolve(data.stagingDirectory) !== data.stagingDirectory || !data.stagingDirectory.startsWith(root + path.sep)) fail();
-  clockVector(data.evaluationClocks, 12);
-  if (data.evaluationClocks.some(at => at < compared.completedAt || at > data.generatedAt)) fail();
+  if (data.evaluationClocks.some(at => !iso(at) || at < compared.completedAt || at > data.generatedAt)) fail();
   const { A6_PILOT_SCOPES, isExactA6PilotScope } = await import("../shared/a6PilotScopes.js");
   const { buildPilotEnvironmentAssemblyInputs, registeredSources, sourceForRecord } = await import("./freshness-pilot-environment.mjs");
   const { validatePilotProofSpec } = await import("./freshness-pilot-proof-spec.mjs");
   const { PILOT_GUIDANCE_CONTRACT_VERSION } = await import("./freshness-pilot-bootstrap.mjs");
-  const { snapshotRecordJudgeSigningRequest } = await import("./freshness-record-signing-reservation.mjs");
-  const { assemblePilotAnchorFromPublishedAttempt } = await import("./freshness-pilot-anchor-build.mjs");
   const proofSpec = validatePilotProofSpec(data.proofSpec), scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
   const recordIds = A6_PILOT_SCOPES[scope].recordIds;
   return withModel(compared.sqlModel.expected, { ...compared.nativeContext, assemblyClocks: data.evaluationClocks }, root, async (ledger, control) => {
@@ -206,6 +198,20 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
     const inputs = buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
       descriptor: { anchors: { stagingDirectory: data.stagingDirectory }, guidance: data.guidance }, proofSpec,
       meteredAttemptId: compared.attemptId, releaseDate: data.generatedAt.slice(0, 10) });
+    return operation({ inputs, compared, plan, recordIds, cohortSourceIds });
+  });
+}
+
+/** Fixed conditional assembly over the compared predicted SQL, never a live-owner continuation or signer. */
+export async function deriveOriginalFullComparedUnsignedAssembly(options) {
+  if (arguments.length !== 1) fail();
+  const { handle, data: copied } = parameters(options, "comparison", ["generatedAt", "evaluationClocks", "proofSpec", "guidance", "stagingDirectory"]);
+  if (Object.hasOwn(copied, "runtimeRootHash")) fail();
+  const data = JSON.parse(JSON.stringify(copied));
+  clockVector(data.evaluationClocks, 12);
+  const { snapshotRecordJudgeSigningRequest } = await import("./freshness-record-signing-reservation.mjs");
+  const { assemblePilotAnchorFromPublishedAttempt } = await import("./freshness-pilot-anchor-build.mjs");
+  return withComparedAnchorInputs(handle, data, async ({ inputs, compared, plan, recordIds, cohortSourceIds }) => {
     const requests = [], promises = [], holdCode = "K1_FULL_UNSIGNED_ASSEMBLY_TEST_HELD";
     const signRecordJudge = request => {
       const pending = (async () => { requests.push(snapshotRecordJudgeSigningRequest(request));
@@ -232,6 +238,22 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
       nativeAssemblyReached: true, unsignedBindings: 2, recordIds: [...recordIds].sort(), unsignedBridgeHash: bridgeHash,
       evaluationClockInputs: 12, heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
       completeSqlAndFiles: false, inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, captureAllowed: false };
+  });
+}
+
+/** Reuse the native assembly only for the exact comparison bound by its live window-zero owner. */
+export async function assembleOriginalWindowZeroAnchor(comparison, authorization) {
+  if (arguments.length !== 2) fail();
+  const { takeWindowZeroSigningAssembly } = await import("./freshness-pilot-window-zero-anchor.mjs");
+  const signing = takeWindowZeroSigningAssembly(authorization, comparison);
+  const { assemblePilotAnchorFromPublishedAttempt, pilotAnchorReceipt } = await import("./freshness-pilot-anchor-build.mjs");
+  return withComparedAnchorInputs(comparison, signing.inputs, async ({ inputs, compared }) => {
+    signing.verify();
+    const assembly = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: compared.appSnapshotCommit,
+      generatedAt: signing.inputs.generatedAt, signRecordJudge: signing.signRecordJudge });
+    signing.verify();
+    return pilotAnchorReceipt({ ...assembly, metering: signing.metering, stateRoot: compared.stateRoot,
+      generatedAt: signing.inputs.generatedAt });
   });
 }
 

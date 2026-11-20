@@ -7,7 +7,7 @@ import path from "node:path";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 import { readAcquisitionLedger } from "../acquisition-grant-ledger.mjs";
-import { runWindowZeroAnchorCapture } from "../freshness-pilot-window-zero-anchor.mjs";
+import { runWindowZeroAnchorCapture, runWindowZeroAnchorWorkflow } from "../freshness-pilot-window-zero-anchor.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const replace = (text, before, after) => {
@@ -16,7 +16,7 @@ const replace = (text, before, after) => {
 };
 
 export async function runWindowZeroOwnerFixture({ root, native, packaged, records, ledgerPath, observedPages, recordedWindow,
-  renewal, stageDirectory, config, registeredRoot }) {
+  renewal, stageDirectory, config, registeredRoot, tuple, pilotFile, selectedStage, configFile, descriptorFile, watcherEnvironment, publicPin }) {
   assert.ok(root.startsWith(fs.realpathSync(process.env.TMPDIR || "/tmp") + path.sep));
   assert.match(path.basename(root), /^prospective-integration-TEST-C285-/);
   assert.equal(recordedWindow.window.windowIndex, 0);
@@ -41,12 +41,31 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     testClockOffsetMs: Number(process.env.C291_TEST_CLOCK_OFFSET_MS ?? 0),
     substitutionsFile: path.join(root, "C313-child-source-substitutions.json") }), { mode: 0o600, flag: "wx" });
   const symbol = Symbol.for("CatalystCash.C313.TEST_WINDOW_ZERO_GATE");
+  const signedMode = process.env.C314_SIGNED_WINDOW_ZERO === "1", priorHome = process.env.HOME;
+  let policy = null, liveness = null;
+  if (signedMode) {
+    process.env.HOME = root;
+    const { prepareC217SingleAuthorityTestData } = await import("./c217-scoped-test-authority.mjs");
+    const { prepareTestLiveness } = await import("./c215-production-continuation-driver.mjs");
+    ({ policy } = await prepareC217SingleAuthorityTestData({ root, tuple, productionRuntimeRootHash: packaged.runtimeRootHash,
+      currentFinite: { records }, operationalAuthorization: false, authorizedStarts: 0, counted: false, anchor: {
+        stateRoot: native.stateRoot, runtimeRoot: packaged.runtimeRoot, ledgerPath, manifestFile: pilotFile,
+        manifestDigest: selectedStage.manifestDigest, selectionHash: selectedStage.selectionHash, configFile, descriptorFile,
+        watcherEnvironment, trustDirectory: native.trust.provisioned.directoryPath, scopedOwner: { admissionKeys: { "catalog-p256-2026-07-30": publicPin } },
+      } }, { policyOnly: true }));
+    const policyFile = path.join(root, "C314-TEST-standing-policy.json");
+    fs.writeFileSync(policyFile, JSON.stringify(policy), { flag: "wx", mode: 0o600 });
+    liveness = await prepareTestLiveness(root, policyFile);
+    globalThis[symbol.description + ".fetch"] = liveness.fetch;
+  }
   let claimed = false, settled = false, childPid;
-  globalThis[symbol] = async input => {
+  globalThis[symbol] = async (input, { requireLiveness }) => {
     assert.deepEqual(input, { root: renewal, stageDirectory });
     assert.equal(claimed, false, "C313_TEST_PRIOR_INTENT");
     claimed = true;
-    return { request, config, expectedRoot: registeredRoot.logicalStateSha256, ledgerSha256: hash(ledgerBefore),
+    const credential = requireLiveness
+      ? await (await import("../freshness-pilot-day-state.mjs")).captureLivenessCredential() : null;
+    return { request, config, basis: { policy }, credential, expectedRoot: registeredRoot.logicalStateSha256, ledgerSha256: hash(ledgerBefore),
       journalSha256: hash(journalBefore), startedAt: new Date().toISOString(), recordedWindow, outcomeDirectory,
       childClaim: "EXPLICIT_OFFLINE_TEST_ADMISSION",
       verifyBeforeDispatch() {
@@ -54,6 +73,10 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
         assert.deepEqual(fs.readFileSync(journalPath), journalBefore);
       },
       assertChildPid(pid) { assert.ok(Number.isSafeInteger(pid) && pid > 0); childPid ??= pid; assert.equal(pid, childPid); },
+      verifyAfterCapture(outcome) {
+        assert.equal(settled, true);
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outcomeDirectory, "anchor.outcome.json"))), outcome);
+      },
       finish(outcome) {
         assert.equal(settled, false);
         settled = true;
@@ -62,13 +85,16 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   };
   const ownerUrl = new URL("../freshness-pilot-window-zero-anchor.mjs", import.meta.url);
   const launcherUrl = new URL("../freshness-anchor-launcher.mjs", import.meta.url);
+  const viewsUrl = new URL("../freshness-k1-full-native-views.mjs", import.meta.url);
   const originalOwner = fs.readFileSync(ownerUrl, "utf8");
   const originalLauncher = fs.readFileSync(launcherUrl, "utf8");
   const admittedOwner = replace(originalOwner,
     'import { claimWindowZeroAnchorCapture } from "./freshness-pilot-window-zero-permit.mjs";',
     'const claimWindowZeroAnchorCapture = globalThis[Symbol.for("CatalystCash.C313.TEST_WINDOW_ZERO_GATE")];');
-  const owner = replace(admittedOwner, 'fileSnapshot(request.ledgerPath + ".prospective-integration-attempts.jsonl")',
+  let owner = replace(admittedOwner, 'fileSnapshot(request.ledgerPath + ".prospective-integration-attempts.jsonl")',
     "fileSnapshot(" + JSON.stringify(journalPath) + ")");
+  if (signedMode) owner = replace(owner, 'token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim() });',
+    'token: readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim(), fetchImpl: globalThis["CatalystCash.C313.TEST_WINDOW_ZERO_GATE.fetch"] });');
   const launcher = replace(originalLauncher,
     'if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);\n    const child = spawn(execPath, nodeArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });',
     'if (production) owner.assertPilotK1OriginalFullProductionLaunch(request);\n    const child = spawn(execPath, ["--import", ' + JSON.stringify(fileURLToPath(new URL("./c285-finite-full-preload.mjs", import.meta.url)))
@@ -76,6 +102,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
       + ', C285_FINITE_FULL_DESCRIPTOR: '
       + JSON.stringify(childFixture) + ' }, stdio: ["ignore", "pipe", "pipe", "ipc"] });');
   const testOwner = ownerUrl.href + "?explicit-c313-test", testLauncher = launcherUrl.href + "?explicit-c313-test";
+  const testViews = viewsUrl.href + "?explicit-c314-test";
   const overlays = new Map([[testOwner, owner], [testLauncher, launcher]]);
   // Use a separate owner URL and redirect only the launcher's private return to it.
   const hooks = registerHooks({
@@ -83,6 +110,8 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
       const resolved = next(specifier, context);
       if (context.parentURL === testLauncher && resolved.url === ownerUrl.href) return { ...resolved, url: testOwner };
       if (context.parentURL === testOwner && resolved.url === launcherUrl.href) return { ...resolved, url: testLauncher };
+      if (signedMode && context.parentURL === testOwner && resolved.url === viewsUrl.href) return { ...resolved, url: testViews };
+      if (signedMode && context.parentURL === testViews && resolved.url === ownerUrl.href) return { ...resolved, url: testOwner };
       return resolved;
     },
     load(url, context, next) {
@@ -92,10 +121,12 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   });
   try {
     // This unchanged production entry must hold before any fixture path I/O.
-    await assert.rejects(runWindowZeroAnchorCapture({ root: "/unconfigured", stageDirectory: "/unconfigured" }), /WINDOW_ZERO_PERMIT_NOT_ADOPTED/);
-    const { runWindowZeroAnchorCapture: run } = await import(testOwner);
+    const fixed = signedMode ? runWindowZeroAnchorWorkflow : runWindowZeroAnchorCapture;
+    await assert.rejects(fixed({ root: "/unconfigured", stageDirectory: "/unconfigured" }), /WINDOW_ZERO_PERMIT_NOT_ADOPTED/);
+    const overlay = await import(testOwner);
+    const run = signedMode ? overlay.runWindowZeroAnchorWorkflow : overlay.runWindowZeroAnchorCapture;
     const result = await run({ root: renewal, stageDirectory });
-    assert.equal(result.state, "CAPTURE_COMPARED");
+    assert.equal(result.state, signedMode ? "INITIAL_LIVENESS_MATCHED" : "CAPTURE_COMPARED");
     assert.equal(result.comparedTables, 23); assert.equal(result.comparedArtifacts, 8);
     assert.equal(result.starts, 2); assert.equal(result.counted, false); assert.equal(settled, true);
     const captured = fs.readFileSync(ledgerPath);
@@ -104,9 +135,22 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     assert.deepEqual(network.map(row => [row.type, row.starts]), [["DNS", 1368], ["HTTPS", 1368], ["DNS", 1369], ["HTTPS", 1369]]);
     await assert.rejects(run({ root: renewal, stageDirectory }), /C313_TEST_PRIOR_INTENT/);
     assert.deepEqual(fs.readFileSync(ledgerPath), captured);
+    if (signedMode) {
+      assert.equal(result.signedRecords, 2);
+      assert.equal(liveness.count(), 1);
+      assert.deepEqual(liveness.methods, ["POST", "GET"]);
+      assert.equal(fs.existsSync(path.join(native.stateRoot, "pilot-anchor-renewal", "anchor-days")), false);
+    }
     console.log("C313_WINDOW_ZERO_OWNER_CAPTURE_COMPARED " + JSON.stringify({ ...result, actualNetworkCalls: 0,
       authoritySubstitution: true, originalOwnerPhases: true, protectedDailyClaim: false, replayRefused: true,
       ownerSourceSha256: hash(originalOwner), launcherSourceSha256: hash(originalLauncher), counted: false }));
     return result;
-  } finally { hooks.deregister(); delete globalThis[symbol]; }
+  } finally {
+    hooks.deregister();
+    delete globalThis[symbol];
+    delete globalThis[symbol.description + ".fetch"];
+    liveness?.close();
+    if (priorHome === undefined) delete process.env.HOME;
+    else process.env.HOME = priorHome;
+  }
 }
