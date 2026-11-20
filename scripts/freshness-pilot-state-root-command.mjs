@@ -341,14 +341,17 @@ async function main(args) {
     process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
     return;
   }
-  if (args[0] === "prepare-window-zero" && args.length === 3 && option("renewal-root") && option("stage")) {
-    const receipt = await runWindowZeroStateRootPreparation({ renewalRoot: option("renewal-root"), stageDirectory: option("stage") });
+  if (["prepare-window-zero", "capture-window-zero"].includes(args[0]) && args.length === 3 && option("renewal-root") && option("stage")) {
+    const root = option("renewal-root"), stageDirectory = option("stage");
+    const receipt = args[0] === "prepare-window-zero"
+      ? await runWindowZeroStateRootPreparation({ renewalRoot: root, stageDirectory })
+      : await (await import("./freshness-pilot-window-zero-anchor.mjs")).runWindowZeroAnchorCapture({ root, stageDirectory });
     process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
     return;
   }
   if (args[0] !== "prepare" || args.slice(1).some((argument) => !argument.startsWith("--renewal-root=")
     && !argument.startsWith("--stage=") && argument !== "--rebootstrap")) {
-    fail("STATE_ROOT_USAGE", "prepare-base|prepare|prepare-window-zero --renewal-root=<absolute dir> --stage=<absolute dir> [--rebootstrap]");
+    fail("STATE_ROOT_USAGE", "prepare-base|prepare|prepare-window-zero|capture-window-zero --renewal-root=<absolute dir> --stage=<absolute dir> [--rebootstrap]");
   }
   const receipt = await runPilotStateRootPreparation({ renewalRoot: option("renewal-root"), stageDirectory: option("stage"),
     rebootstrap: args.includes("--rebootstrap") });

@@ -194,7 +194,7 @@ export function preparePilotK1TestChallenge(input) {
 }
 
 
-function k1ManagedInventory(root) {
+export function k1ManagedInventory(root) {
   const rows = new Map(); let total = 0;
   const fields = stat => ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key]));
   const walk = file => {

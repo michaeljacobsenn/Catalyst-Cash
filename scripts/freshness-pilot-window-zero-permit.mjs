@@ -1,7 +1,7 @@
 // An initial Worker observation attests identity and absence only. This
 // separately dated permit binds one anchor-only attempt to that observation's
 // fixed basis. It cannot be consumed by the normal daily selector.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -62,15 +62,18 @@ async function readWindowZeroAnchorPermit(input) {
   const { collectWindowZeroAnchorPreflight, assertWindowZeroPreflightCurrent } = await import("./freshness-pilot-protected-context.mjs");
   const preflight = await collectWindowZeroAnchorPreflight({ root, stageDirectory });
   const inspection = await verifyPermit(JSON.parse(bytes), preflight, WINDOW_ZERO_PERMIT_KEYS, () => new Date());
-  const verifyCurrent = () => {
+  const verifyPermitCurrent = () => {
     if (!bytes.equals(readK1PrivateReleaseFile(file, 64 * 1024))) fail("WINDOW_ZERO_PERMIT_CHANGED");
     const now = Date.now();
     if (now < Date.parse(inspection.effectiveFrom) || now >= Date.parse(inspection.expiresAt))
       fail("WINDOW_ZERO_PERMIT_NOT_CURRENT");
+  };
+  const verifyCurrent = () => {
+    verifyPermitCurrent();
     assertWindowZeroPreflightCurrent(preflight);
   };
   verifyCurrent();
-  return { inspection, preflight, permitSha256: digest(bytes), verifyCurrent };
+  return { inspection, preflight, permitSha256: digest(bytes), verifyCurrent, verifyPermitCurrent };
 }
 
 /** Fixed production preflight. Literal empty trust holds before any I/O. */
@@ -100,16 +103,16 @@ function windowZeroJournal({ preflight, permitSha256, verifyCurrent }, create) {
   const stat = fs.lstatSync(directory);
   if (fs.realpathSync(directory) !== directory || !stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077))
     fail("WINDOW_ZERO_JOURNAL_UNSAFE");
-  const recheck = () => {
-    verifyCurrent();
+  const verifyIdentity = () => {
     const current = fs.lstatSync(directory);
     if (current.dev !== stat.dev || current.ino !== stat.ino || current.mode !== stat.mode
       || current.uid !== stat.uid || fs.realpathSync(directory) !== directory) fail("WINDOW_ZERO_JOURNAL_CHANGED");
   };
+  const recheck = () => { verifyCurrent(); verifyIdentity(); };
   const common = { permitSha256, windowRecordSha256: preflight.windowRecordSha256,
     ledgerSha256: preflight.ledgerSha256, journalSha256: preflight.journalSha256 };
   recheck();
-  return { directory, recheck, common };
+  return { directory, recheck, verifyIdentity, common };
 }
 
 /** Own one G2 preparation. A partial prior attempt requires read-only reconciliation. */
@@ -134,10 +137,10 @@ export async function claimWindowZeroG2(input) {
   } });
 }
 
-/** Recover the sole original preparation under the same dated permit and current native root. */
-export async function readWindowZeroPreparedG2(input) {
+async function preparedG2(input) {
   const permit = await readWindowZeroAnchorPermit(input);
-  const { directory, recheck, common } = windowZeroJournal(permit, false);
+  const journal = windowZeroJournal(permit, false);
+  const { directory, recheck, common } = journal;
   const intentFile = path.join(directory, "g2.intent.json"), outcomeFile = path.join(directory, "g2.outcome.json");
   const intentBytes = readK1PrivateReleaseFile(intentFile, 64 * 1024);
   const outcomeBytes = readK1PrivateReleaseFile(outcomeFile, 64 * 1024);
@@ -152,12 +155,133 @@ export async function readWindowZeroPreparedG2(input) {
     fail("WINDOW_ZERO_G2_RECONCILIATION_REQUIRED");
   const { inspectPreparedWindowZeroRoot } = await import("./freshness-pilot-state-root-command.mjs");
   const observed = await inspectPreparedWindowZeroRoot(permit.preflight, outcome.receipt);
-  recheck();
-  if (canonicalCatalogJson(observed) !== canonicalCatalogJson(outcome.registeredRoot)
-    || !intentBytes.equals(readK1PrivateReleaseFile(intentFile, 64 * 1024))
-    || !outcomeBytes.equals(readK1PrivateReleaseFile(outcomeFile, 64 * 1024))) fail("WINDOW_ZERO_G2_ROOT_CHANGED");
-  return Object.freeze({ preflight: permit.preflight, permitSha256: permit.permitSha256,
-    intentSha256: outcome.intentSha256, outcomeSha256: digest(outcomeBytes), executionAuthority: false });
+  const recheckReceipts = () => {
+    journal.verifyIdentity();
+    if (!intentBytes.equals(readK1PrivateReleaseFile(intentFile, 64 * 1024))
+      || !outcomeBytes.equals(readK1PrivateReleaseFile(outcomeFile, 64 * 1024))) fail("WINDOW_ZERO_G2_ROOT_CHANGED");
+  };
+  recheck(); recheckReceipts();
+  if (canonicalCatalogJson(observed) !== canonicalCatalogJson(outcome.registeredRoot)) fail("WINDOW_ZERO_G2_ROOT_CHANGED");
+  return { permit, journal, receipt: Object.freeze({ preflight: permit.preflight, permitSha256: permit.permitSha256,
+    intentSha256: outcome.intentSha256, outcomeSha256: digest(outcomeBytes), executionAuthority: false }),
+    registeredRoot: outcome.registeredRoot, recheckReceipts };
+}
+
+/** Recover the sole original preparation under the same dated permit and current native root. */
+export async function readWindowZeroPreparedG2(input) {
+  return (await preparedG2(input)).receipt;
+}
+
+function privateDirectory(directory, create = false) {
+  if (create) {
+    try {
+      fs.mkdirSync(directory, { mode: 0o700 });
+      const parent = fs.openSync(path.dirname(directory), fs.constants.O_RDONLY);
+      try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+    } catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
+  const status = fs.lstatSync(directory);
+  if (!status.isDirectory() || fs.realpathSync(directory) !== directory || status.uid !== process.getuid() || (status.mode & 0o077))
+    fail("WINDOW_ZERO_CAPTURE_DIRECTORY_INVALID");
+}
+
+/** Reserves the only initial FULL capture. An intent is never recycled. */
+export async function claimWindowZeroAnchorCapture(input) {
+  const g2 = await preparedG2(input);
+  const { permit, receipt, journal, registeredRoot } = g2;
+  const { bindings, stage } = receipt.preflight;
+  const runtimeRoot = path.join(stage.directory, "runtime");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(runtimeRoot);
+  if (packaged.runtimeRootHash !== stage.candidate.rootHash) fail("WINDOW_ZERO_CAPTURE_RUNTIME_CHANGED");
+  const { readAnchorRenewalConfiguration } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const config = readAnchorRenewalConfiguration(bindings.renewalRoot);
+  if (config.configSha256 !== bindings.configSha256 || config.stateRoot !== bindings.stateRoot) fail("WINDOW_ZERO_CAPTURE_CONFIG_CHANGED");
+  const { readAcquisitionLedger } = await import("./acquisition-grant-ledger.mjs");
+  const openingStarts = readAcquisitionLedger(config.ledgerPath).starts;
+  const sourceUrls = registeredRoot.selected.map(row => {
+    if (row.sourceUrls.length !== 1) fail("WINDOW_ZERO_CAPTURE_SOURCE_MISMATCH");
+    return { sourceId: row.sourceId, url: row.sourceUrls[0] };
+  }).sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+  const at = new Date().toISOString();
+  const renewalJournal = path.join(config.stateRoot, "pilot-anchor-renewal");
+  const proofs = path.join(renewalJournal, "capture-proofs");
+  const nonce = randomBytes(32).toString("hex");
+  const request = { schemaVersion: 1, domain: "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1",
+    runtimeRoot, runtimeRootHash: packaged.runtimeRootHash, stateRoot: config.stateRoot, ledgerPath: config.ledgerPath,
+    proofPath: path.join(proofs, "accounting-proof-" + at.replaceAll(":", "") + "-" + nonce.slice(0, 8) + ".json"),
+    sourceIds: sourceUrls.map(row => row.sourceId), sourceUrls, nonce, openingStarts,
+    observationProtocolHash: packaged.observationProtocolHash };
+  const intent = { type: "window-zero-anchor-intent", at, parentPid: process.pid, ...journal.common,
+    g2OutcomeSha256: receipt.outcomeSha256, request };
+  const anchorFile = path.join(journal.directory, "anchor.intent.json");
+  const childFile = path.join(journal.directory, "anchor.child.json");
+  const outcomeFile = path.join(journal.directory, "anchor.outcome.json");
+  journal.recheck(); g2.recheckReceipts();
+  if ([anchorFile, childFile, outcomeFile].some(file => fs.lstatSync(file, { throwIfNoEntry: false })))
+    fail("WINDOW_ZERO_ANCHOR_RECONCILIATION_REQUIRED");
+  privateDirectory(renewalJournal, true);
+  privateDirectory(proofs, true);
+  journal.recheck(); g2.recheckReceipts();
+  try { writeExclusive(anchorFile, intent); }
+  catch (error) { if (error.code === "EEXIST") fail("WINDOW_ZERO_ANCHOR_RECONCILIATION_REQUIRED"); throw error; }
+  const intentBytes = readK1PrivateReleaseFile(anchorFile, 64 * 1024);
+  const claimSha256 = digest(intentBytes);
+  const { readWindowZeroCaptureBasis } = await import("./freshness-pilot-protected-context.mjs");
+  const basis = readWindowZeroCaptureBasis(permit.preflight);
+  const verifyCaptureBasis = () => {
+    permit.verifyPermitCurrent(); g2.recheckReceipts(); basis.verifyFixedInputs();
+    if (!intentBytes.equals(readK1PrivateReleaseFile(anchorFile, 64 * 1024))) fail("WINDOW_ZERO_ANCHOR_CLAIM_CHANGED");
+  };
+  return { request: Object.freeze(request), config, basis, expectedRoot: registeredRoot.logicalStateSha256,
+    ledgerSha256: permit.preflight.ledgerSha256, journalSha256: permit.preflight.journalSha256,
+    startedAt: at, childClaim: JSON.stringify({ ...input, claimSha256 }), outcomeDirectory: journal.directory,
+    recordedWindow: Object.freeze({ status: "RECORDED_WINDOW_BOUND_METADATA", recordSha256: permit.preflight.windowRecordSha256, window: basis.window }),
+    verifyCaptureBasis, verifyBeforeDispatch() { journal.recheck(); verifyCaptureBasis(); },
+    assertChildPid(pid) {
+      verifyCaptureBasis();
+      const expected = { type: "window-zero-anchor-child", claimSha256, pid };
+      if (canonicalCatalogJson(JSON.parse(readK1PrivateReleaseFile(childFile, 1024))) !== canonicalCatalogJson(expected))
+        fail("WINDOW_ZERO_ANCHOR_CHILD_CHANGED");
+    },
+    finish(outcome) {
+      verifyCaptureBasis();
+      writeExclusive(outcomeFile, { ...outcome, type: "window-zero-anchor-outcome", claimSha256 });
+    } };
+}
+
+/** The original IPC child consumes its own marker before a scheduler or socket is installed. */
+export async function claimWindowZeroAnchorChild(request, encoded) {
+  if (typeof encoded !== "string" || Buffer.byteLength(encoded) > 4096 || !process.connected || process.env.NODE_OPTIONS)
+    fail("WINDOW_ZERO_ANCHOR_CHILD_REFUSED");
+  const input = JSON.parse(encoded);
+  if (!exact(input, ["root", "stageDirectory", "claimSha256"]) || !HASH.test(input.claimSha256 || ""))
+    fail("WINDOW_ZERO_ANCHOR_CHILD_REFUSED");
+  const g2 = await preparedG2({ root: input.root, stageDirectory: input.stageDirectory });
+  const { permit, journal, receipt } = g2;
+  const anchorFile = path.join(journal.directory, "anchor.intent.json"), childFile = path.join(journal.directory, "anchor.child.json");
+  const anchorBytes = readK1PrivateReleaseFile(anchorFile, 64 * 1024), intent = JSON.parse(anchorBytes);
+  if (!exact(intent, ["type", "at", "parentPid", ...Object.keys(journal.common), "g2OutcomeSha256", "request"])
+    || intent.type !== "window-zero-anchor-intent" || digest(anchorBytes) !== input.claimSha256 || intent.parentPid !== process.ppid
+    || intent.g2OutcomeSha256 !== receipt.outcomeSha256 || time(intent.at) < time(permit.inspection.effectiveFrom)
+    || time(intent.at) > Date.now() || Object.entries(journal.common).some(([key, expected]) => intent[key] !== expected)
+    || canonicalCatalogJson(intent.request) !== canonicalCatalogJson(request)
+    || fs.lstatSync(path.join(journal.directory, "anchor.outcome.json"), { throwIfNoEntry: false }))
+    fail("WINDOW_ZERO_ANCHOR_CHILD_REFUSED");
+  const { readWindowZeroCaptureBasis } = await import("./freshness-pilot-protected-context.mjs");
+  const basis = readWindowZeroCaptureBasis(permit.preflight);
+  journal.recheck(); g2.recheckReceipts();
+  try { writeExclusive(childFile, { type: "window-zero-anchor-child", claimSha256: input.claimSha256, pid: process.pid }); }
+  catch (error) { if (error.code === "EEXIST") fail("WINDOW_ZERO_ANCHOR_RECONCILIATION_REQUIRED"); throw error; }
+  const childBytes = readK1PrivateReleaseFile(childFile, 1024);
+  const verify = () => {
+    permit.verifyPermitCurrent(); g2.recheckReceipts(); basis.verifyFixedInputs();
+    if (!anchorBytes.equals(readK1PrivateReleaseFile(anchorFile, 64 * 1024))
+      || !childBytes.equals(readK1PrivateReleaseFile(childFile, 1024))) fail("WINDOW_ZERO_ANCHOR_CHILD_CHANGED");
+  };
+  verify();
+  return Object.freeze({ preflight: permit.preflight, window: basis.window, allocation: basis.allocation,
+    registeredRoot: g2.registeredRoot, verify });
 }
 
 /** This TEST route can validate a disposable packet and never install trust. */

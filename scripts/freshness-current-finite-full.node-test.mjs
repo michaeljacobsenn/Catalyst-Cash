@@ -59,7 +59,8 @@ function comparisonFiles(root) {
   return entries;
 }
 function programme(){
-  const firstDayOffset = process.env.C287_SCOPED_NATIVE === "1" || process.env.C289_CANONICAL_FINITE === "1" ? 86400000 : 0;
+  const daily = process.env.C287_SCOPED_NATIVE === "1" || process.env.C289_CANONICAL_FINITE === "1";
+  const firstDayOffset = daily && process.env.C313_WINDOW_ZERO_OWNER !== "1" ? 86400000 : 0;
   const starts=Array.from({length:8},(_v,index)=>new Date(Date.now()-firstDayOffset-60000+index*86400000).toISOString());
   const value=finitePilotWindowsForTest({starts,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256})[0];
   return a6FinitePilotProgrammeWindows({...value,schemaVersion:15,approvalDecision:A6_C265_FINITE_PILOT_DECISION,
@@ -157,7 +158,7 @@ async function fixture(){
   if (process.env.C289_CANONICAL_FINITE === "1") {
     const { runCanonicalFiniteFixture } = await import("./test-helpers/c289-canonical-finite.mjs");
     const result = await runCanonicalFiniteFixture({ root, native, packaged, pilot, pilotFile, records, tuple,
-      ledgerPath, release: base.release, applicationRoot: app, nativePreparation, bootstrapReceipt: bootstrap.receipt,
+      ledgerPath, release: base.release, applicationRoot: app, nativePreparation, bootstrapReceipt: bootstrap.receipt, recordedWindow,
       observedPages: Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,observed[index].toString("base64")])) });
     assert.equal(result.counted, false);
     return;

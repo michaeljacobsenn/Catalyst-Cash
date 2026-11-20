@@ -87,7 +87,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/catalog-typed-record-adapters.mjs": { algorithm: "sha256", encoding: "hex", digest: "243a4fa744e290c769351562240ec2f5137763f065e6fa34c39cb800ff6e1fa2" },
   "scripts/executable-runtime-inputs.mjs": { algorithm: "sha256", encoding: "hex", digest: "16cb5e4c0e715a0942d5b49b606ac995c3bcd9a8f3d48a04e486e67f0beeb743" },
   "scripts/disposable-governed-tuple.mjs": { algorithm: "sha256", encoding: "hex", digest: "90e51a092874f73199092430febb7a6734946a2939820ed3aae397aed205b172" },
-  "scripts/freshness-anchor-launcher.mjs": { algorithm: "sha256", encoding: "hex", digest: "d595f5a64931859592c3f73a9132b99796b74d9ac0ad923109b716033efd682f" },
+  "scripts/freshness-anchor-launcher.mjs": { algorithm: "sha256", encoding: "hex", digest: "9af5b3e79a8b28f41d02ab6a1cae9723241204439abaa890f9560c3f59afed48" },
   "scripts/freshness-budget-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "e82d92bef1685eea5a0f60c7a8ef60a7c03e7137b126326abec38e41f75f4d4a" },
   "scripts/freshness-calendar-owner.mjs": { algorithm: "sha256", encoding: "hex", digest: "e2659716735ec489bde2a589b8fe512167d9b0887f21b4daca8881ef740c1cf8" },
   "scripts/freshness-counted-inventory.mjs": { algorithm: "sha256", encoding: "hex", digest: "8b950fe9ee072d13bdfa81ba598c90bc951e069bce2e8b9122d9c324277f591a" },
@@ -105,15 +105,16 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-readonly-snapshot.mjs": { algorithm: "sha256", encoding: "hex", digest: "162a1cdd59b23f68e9a269bb9a7d4888d1f01d549f690e9bfd366c00c553e5bf" },
   "scripts/freshness-k1-full-starts.mjs": { algorithm: "sha256", encoding: "hex", digest: "2449145213438690256bd1231333441578efff3386cc2812a3139b104f788838" },
   "scripts/freshness-k1-retained-recovery.mjs": { algorithm: "sha256", encoding: "hex", digest: "569bf80a0281068e6d172af44b127f0bb58491efd2e24444a40b86402968d879" },
-  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "24db0e943453c019a0c96b434b76c6d6d7b8f917525eab64493f0044cc06c2c4" },
+  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "b02dcaa588c75a2b03d57588a5ca02ac23a2e32d4f94a09778263581a250b2de" },
   "scripts/freshness-pilot-environment-loader.mjs": { algorithm: "sha256", encoding: "hex", digest: "0dc7ea9c10eef390706acbb727a1ca853073311b852c29cb0e0cffa62c96db98" },
   "scripts/freshness-pilot-environment.mjs": { algorithm: "sha256", encoding: "hex", digest: "b9f8f43fb381ae66410008205a81fa8f04790202072145221142d701b26e4a9b" },
   "scripts/freshness-pilot-plan-projection.mjs": { algorithm: "sha256", encoding: "hex", digest: "61c68f8541065b5918c16848048664d7d77a3b5ddc4b7c401eb79886c7125dd0" },
   "scripts/freshness-pilot-preclaim-readiness.mjs": { algorithm: "sha256", encoding: "hex", digest: "11f69a096b35bee1401267da863c2450d35477bcaa89f60aaa7c5f97c3e49231" },
   "scripts/freshness-pilot-proof-spec.mjs": { algorithm: "sha256", encoding: "hex", digest: "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86" },
-  "scripts/freshness-pilot-protected-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "81c05de64b459517da939e3a5aade62d874e650ffadd29f919792ec656769a06" },
-  "scripts/freshness-pilot-state-root-command.mjs": { algorithm: "sha256", encoding: "hex", digest: "944efec24ddb48fed0d5bb17dbc760fa528c63d86d06207b32fdb6783309e9ac" },
-  "scripts/freshness-pilot-window-zero-permit.mjs": { algorithm: "sha256", encoding: "hex", digest: "9fea9ca6b862b772cf1ee09b95aa367d5e64882b365e5848df07a3f88ad64e84" },
+  "scripts/freshness-pilot-protected-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "6a67649a849ceaf4cb9ed79aa655250c42f51cbd5364683b6d611cae2f30bd3e" },
+  "scripts/freshness-pilot-state-root-command.mjs": { algorithm: "sha256", encoding: "hex", digest: "0b7aa41bfb20bdfabdcd33a817eefa977bcf18fb6abf4b0d40ab8ef05e19e8b9" },
+  "scripts/freshness-pilot-window-zero-anchor.mjs": { algorithm: "sha256", encoding: "hex", digest: "c480172c57e483939d1fa8b86746411486af314c5a6ff21c6f3deee94d942cd4" },
+  "scripts/freshness-pilot-window-zero-permit.mjs": { algorithm: "sha256", encoding: "hex", digest: "076d1d6ed253cf23630e8e8c043af913f27cd520a3c3da985ee6ccddd4368751" },
   "scripts/freshness-pilot-record-release.mjs": { algorithm: "sha256", encoding: "hex", digest: "29da94cb9bfc696ca720660bf3c86113b70f6486feb7b9cea63afe3bec48293b" },
   "scripts/freshness-pilot-registration-source.mjs": { algorithm: "sha256", encoding: "hex", digest: "4b4fc408edb2ef965e003aa4d55c8554b906c33667741542b44c8056b61c8d33" },
   "scripts/freshness-pilot-state-root.mjs": { algorithm: "sha256", encoding: "hex", digest: "8e8a74a96dc8dc369880d6078f022eac34765497e41e55712fb7477e16701634" },
@@ -232,7 +233,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "48e7c8529db1d5c0cd285221d10693ada1290f9d5b43ec36ea8c6d6c72b367d9";
+const SELF_SHA256 = "c4cba14933d3c4e0e7f7328669189209e92170b540c2fea3f4543d7fada7226c";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
@@ -261,6 +262,52 @@ export async function createRecordedFullCapture(services, input) {
   return installNativeFullCapture(prepared.services, {
     ...prepared, ownedFull: true, ownedSourceUrls: input.request.sourceUrls,
   });
+}
+
+async function prepareRecordedWindowZeroCapture(services, request, adoption, encoded) {
+  const { claimWindowZeroAnchorChild } = await import("./freshness-pilot-window-zero-permit.mjs");
+  const child = await claimWindowZeroAnchorChild(request, encoded);
+  const { bindings, stage } = child.preflight;
+  const { readPilotEnvironmentDescriptor } = await import("./freshness-pilot-environment.mjs");
+  const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+  const descriptor = readPilotEnvironmentDescriptor(bindings.renewalRoot);
+  if (bindings.renewalRoot !== adoption.renewalRoot || child.preflight.approvalReceiptSha256 !== adoption.approvalReceiptSha256
+    || descriptor.descriptorSha256 !== bindings.descriptorSha256 || bindings.stateRoot !== request.stateRoot
+    || request.ledgerPath !== APPROVED_ACQUISITION_LEDGER || request.runtimeRoot !== path.join(stage.directory, "runtime")
+    || descriptor.runtime.root !== request.runtimeRoot || stage.candidate.rootHash !== request.runtimeRootHash
+    || process.env.WATCHER_STATE_DIR !== request.stateRoot || process.env.CC_REPO !== descriptor.runtime.applicationCheckout
+    || Object.entries(descriptor.watcherEnvironment).some(([name, value]) => process.env[name] !== value))
+    refuse("original window-zero descriptor differs");
+  const { resolveRecordedProspectiveWindow } = await import("./acquisition-prospective-window.mjs");
+  const { assertC265FiniteAllocationPrefix } = await import("./acquisition-prospective-integration.mjs");
+  const { finiteProgrammeMatchesAllocation } = await import("./freshness-pilot-protected-context.mjs");
+  const load = name => import(pathToFileURL(path.join(request.runtimeRoot, "lib", name)).href);
+  const { CatalogLedger, hashJson } = await load("control-plane.mjs");
+  const verify = () => { implementation(); child.verify(); return request.runtimeRootHash; };
+  const configuration = {
+    ledgerPath: request.ledgerPath, journalPath: request.ledgerPath + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    qualification: false, finite: true, checkIdentity: verify,
+    verifyBinding(window) {
+      const binding = { status: "RECORDED_WINDOW_BOUND_METADATA", window, windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS };
+      if (window.windowIndex !== 0 || hashJsonValue(window) !== child.preflight.windowRecordSha256
+        || !finiteProgrammeMatchesAllocation(binding, child.allocation)) refuse("original window-zero finite allocation changed");
+      assertC265FiniteAllocationPrefix(child.allocation, binding, original(request.ledgerPath));
+    },
+  };
+  verify();
+  configuration.verifyBinding(resolveRecordedProspectiveWindow(original(request.ledgerPath), {
+    ledgerPath: request.ledgerPath, now: new Date(),
+  }).window);
+  if (services.readAcquisitionLedger(request.ledgerPath).starts !== request.openingStarts)
+    refuse("original window-zero opening count changed");
+  return { services, root: request.stateRoot, configuration, staged: { runtime: request.runtimeRoot, verify }, CatalogLedger, hashJson,
+    nativeVerify(ledger) {
+      verify();
+      if (!(ledger instanceof CatalogLedger) || ledger.stateRoot !== request.stateRoot
+        || ledger.watcherTransportRuntimePackageRootHash !== request.runtimeRootHash)
+        refuse("original window-zero ledger differs");
+    } };
 }
 
 /** Compare a compiled adoption against the root of a validated finite record chain. */
@@ -299,6 +346,11 @@ export async function prepareRecordedNativeCapture(services, input, domain) {
     refuse("original production FULL private request required");
   const adoption = assertK1RecordedNativeAdoption(adoptions, RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
     hash(original(path.join(ROOT, consumer))));
+  const windowZeroClaim = process.env.CC_K1_WINDOW_ZERO_ANCHOR_CLAIM;
+  if (windowZeroClaim !== undefined) {
+    if (!full) refuse("window-zero never admits SCOPED");
+    return prepareRecordedWindowZeroCapture(services, request, adoption, windowZeroClaim);
+  }
   const { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG } = await import("./freshness-pilot-anchor-renewal.mjs");
   const { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE } = await import("./freshness-pilot-environment.mjs");
   const config = readAnchorRenewalConfiguration(adoption.renewalRoot);

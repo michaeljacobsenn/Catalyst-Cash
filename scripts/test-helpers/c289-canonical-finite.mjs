@@ -73,7 +73,7 @@ export async function runCanonicalFiniteFixture(input) {
   const descriptorFile = path.join(renewal, "pilot-environment.json");
   for (const [file, value] of [[configFile, config], [descriptorFile, descriptor]])
     fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-  if (process.env.C312_G2_NATIVE_READBACK_ONLY === "1") {
+  if (process.env.C312_G2_NATIVE_READBACK_ONLY === "1" || process.env.C313_WINDOW_ZERO_OWNER === "1") {
     const { inspectPreparedWindowZeroRoot, STATE_ROOT_COMMAND_TYPE } = await import("../freshness-pilot-state-root-command.mjs");
     const descriptorSha256 = hash(fs.readFileSync(descriptorFile));
     const preflight = { bindings: { renewalRoot: renewal, stateRoot: native.stateRoot, descriptorSha256 }, stage: selectedStage };
@@ -92,6 +92,11 @@ export async function runCanonicalFiniteFixture(input) {
     finally { fs.rmdirSync(lock); }
     console.log("C312_GENUINE_G2_ROOT_READBACK " + JSON.stringify({ denominator: 341, selected: 2, refused: 2,
       logicalStateSha256: observed.logicalStateSha256, mode: "NETWORK_DENIED_TEST", counted: false }));
+    if (process.env.C313_WINDOW_ZERO_OWNER === "1") {
+      const { runWindowZeroOwnerFixture } = await import("./c313-window-zero-owner-fixture.mjs");
+      return runWindowZeroOwnerFixture({ root, native, packaged, records, ledgerPath, observedPages,
+        recordedWindow: input.recordedWindow, renewal, stageDirectory: selectedStage.directory, config, registeredRoot: observed });
+    }
     return { counted: false };
   }
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,

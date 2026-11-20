@@ -158,9 +158,17 @@ export function consumeWindowZeroStageBasis(receipt, data) {
 
 /** Recheck the original read-only preflight without admitting caller data as authority. */
 export function assertWindowZeroPreflightCurrent(preflight) {
-  const recheck = windowZeroPreflights.get(preflight);
-  if (!recheck) fail("WINDOW_ZERO_PREFLIGHT_ORIGIN_REQUIRED");
-  recheck();
+  const original = windowZeroPreflights.get(preflight);
+  if (!original) fail("WINDOW_ZERO_PREFLIGHT_ORIGIN_REQUIRED");
+  original.recheck();
+}
+
+/** Original fixed basis for the metered child. The acquisition code owns ledger appends. */
+export function readWindowZeroCaptureBasis(preflight) {
+  const original = windowZeroPreflights.get(preflight);
+  if (!original) fail("WINDOW_ZERO_PREFLIGHT_ORIGIN_REQUIRED");
+  original.recheck();
+  return original.capture;
 }
 
 /** Actual read-only preflight for the native anchor owner, before any claim or secret custody. */
@@ -180,13 +188,14 @@ export async function collectWindowZeroAnchorPreflight(input) {
     || descriptor.descriptorSha256 !== descriptorBytes.sha256 || config.stateRoot !== descriptor.stateRoot
     || config.appSnapshotCommit !== descriptor.appSnapshotCommit || descriptor.acceptance.scope !== SCOPE
     || !isExactA6PilotScope(SCOPE, descriptor.cohort.recordIds)) fail("WINDOW_ZERO_CONFIGURATION_INVALID");
-  const ledger = guard.watch(config.ledgerPath), window = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
+  const accountingGuard = protectedInputs();
+  const ledger = accountingGuard.watch(config.ledgerPath), window = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
   if (window.status !== "RECORDED_WINDOW_BOUND_METADATA" || window.lapseWitnessed || window.lapseRecordingRequired
     || window.window?.schemaVersion !== 15 || window.window.windowIndex !== 0
     || window.window.phaseMaxima.anchor !== 4 || window.window.phaseMaxima.scoped !== 0)
     fail("WINDOW_ZERO_NOT_CURRENT");
   const journalPath = config.ledgerPath + ".prospective-integration-attempts.jsonl";
-  const journal = guard.watch(journalPath);
+  const journal = accountingGuard.watch(journalPath);
   assertFiniteLedgerUnlocked(config.ledgerPath);
   const accounting = inspectC265FinitePilotAccounting(window.windows, ledger.bytes, journalPath);
   assertFiniteAccountingObservation(config.ledgerPath, accounting, new Date());
@@ -226,7 +235,7 @@ export async function collectWindowZeroAnchorPreflight(input) {
       if (guard.watch(path.join(checkout, name), false).sha256 !== expected.sha256) fail("WINDOW_ZERO_CLOSURE_CHANGED");
   }
   directory(stageDirectory);
-  const stageInventory = guard.tree(stageDirectory);
+  guard.tree(stageDirectory);
   const { selectionHash, ...plannedStage } = guard.json(path.join(stageDirectory, "selection.json"));
   if (!plannedStage.productionPackage || selectionHash !== policy.selectionHash
     || hash(JSON.stringify(plannedStage, null, 2) + "\n") !== selectionHash
@@ -260,16 +269,21 @@ export async function collectWindowZeroAnchorPreflight(input) {
   try { stage = await verifyWindowZeroExecutableSelection(stageDirectory, stageBasis); }
   finally { windowZeroStageBases.delete(stageBasis); }
   await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys });
-  const recheck = () => {
+  const recheckFixed = () => {
     guard.verify();
     adoption.verifyCurrent();
-    if (guard.tree(stageDirectory) !== stageInventory) fail("WINDOW_ZERO_STAGE_CHANGED");
     const now = new Date(), { signature: _signature, ...unsignedWitness } = worker.witness;
     validateUnsignedAuthorityWitness(unsignedWitness, { now });
     if (now.getTime() >= Math.min(Date.parse(policy.standingPolicy.reviewerAuthorization.expiresAt),
       Date.parse(policy.standingPolicy.judgeAuthorization.expiresAt))) fail("WINDOW_ZERO_STANDING_EXPIRED");
-    assertFiniteAccountingObservation(config.ledgerPath, accounting, now);
     noDailySelection();
+    if (now.getTime() < Date.parse(window.window.effectiveFrom) || now.getTime() >= Date.parse(window.window.expiresAt))
+      fail("WINDOW_ZERO_NOT_CURRENT");
+  };
+  const recheck = () => {
+    recheckFixed();
+    accountingGuard.verify();
+    assertFiniteAccountingObservation(config.ledgerPath, accounting, new Date());
     const current = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
     if (current.status !== "RECORDED_WINDOW_BOUND_METADATA" || current.lapseWitnessed || current.lapseRecordingRequired
       || current.recordSha256 !== window.recordSha256) fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
@@ -282,7 +296,9 @@ export async function collectWindowZeroAnchorPreflight(input) {
     stage: { candidate: stage.candidate, app: stage.app, directory: stage.directory,
       manifestFile: stage.manifestFile, manifestDigest: stage.manifestDigest, selectionHash: stage.selectionHash },
     executionAuthority: false, claimAllowed: false, launchAllowed: false });
-  windowZeroPreflights.set(result, recheck);
+  windowZeroPreflights.set(result, { recheck, capture: Object.freeze({
+    window: snapshot(window.window), allocation: snapshot(policy.allocation), verifyFixedInputs: recheckFixed,
+  }) });
   return result;
 }
 
