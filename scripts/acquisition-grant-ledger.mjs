@@ -1164,3 +1164,13 @@ export async function createProspectiveC324FifthRedirectCaptureUnder(input) {
   const module = await import("./acquisition-prospective-integration.mjs");
   return module.createTestC324FifthRedirectCapture(prospectiveIntegrationServices, input);
 }
+
+export async function createProspectiveFabFitFunDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("FabFitFun diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedFabFitFunDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveFabFitFunDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestFabFitFunDiagnosticCapture(prospectiveIntegrationServices, input);
+}

@@ -17,6 +17,8 @@ import { C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, isC323SourceSuccess
   validatePartialSourceSuccessor } from "./acquisition-c323-source-successor-policy.mjs";
 import { C324_DIAGNOSTIC_CAPACITY, isC324FifthRedirectDiagnostic,
   validateC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
+import { C326_DIAGNOSTIC_CAPACITY, isC326FabFitFunDiagnostic,
+  validateC326FabFitFunDiagnostic } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState, prospectiveReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -52,6 +54,7 @@ function ledgerRows(bytes) {
 }
 
 function validateRecordedWindow(record) {
+  if (isC326FabFitFunDiagnostic(record)) return validateC326FabFitFunDiagnostic(record);
   if (isC324FifthRedirectDiagnostic(record)) return validateC324FifthRedirectDiagnostic(record);
   if (isPartialSourceSuccessor(record)) return validatePartialSourceSuccessor(record);
   if (isMicrosoftDiagnostic(record)) return validateMicrosoftDiagnosticWindow(record);
@@ -63,6 +66,7 @@ function validateRecordedWindow(record) {
 }
 
 function sourceWindowCapacity(window) {
+  if (isC326FabFitFunDiagnostic(window)) return C326_DIAGNOSTIC_CAPACITY;
   if (isC324FifthRedirectDiagnostic(window)) return C324_DIAGNOSTIC_CAPACITY;
   if (isPartialSourceSuccessor(window)) return partialSourceCapacity(window);
   if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_CAPACITY;
@@ -137,6 +141,17 @@ export function validateProspectiveWindowRecords(records) {
   const partial = windows.find(isC323SourceSuccessor);
   const diagnosticFifth = windows.find(isC324FifthRedirectDiagnostic);
   const successor = windows.find(isC325SourceSuccessor);
+  const fabfitfun = windows.find(isC326FabFitFunDiagnostic);
+  if (fabfitfun) {
+    if (windows.length !== 17 || windows[16] !== fabfitfun || successor !== windows[15])
+      invalid("one exact FabFitFun diagnostic after C325 required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 16)), prior = historical[15];
+    if (fabfitfun.refreshPredecessor.windowId !== prior.windowId
+      || fabfitfun.refreshPredecessor.recordSha256 !== digest(canonicalJson(prior))
+      || instant(fabfitfun.effectiveFrom) < instant(prior.expiresAt)
+      || historical.some(window => window.windowId === fabfitfun.windowId)) invalid("C326 predecessor changed");
+    return Object.freeze(windows);
+  }
   if (successor && !successorProgramme.length) {
     if (windows.length !== 16 || windows[15] !== successor || diagnosticFifth !== windows[14])
       invalid("one exact source successor after C324 required");
@@ -415,7 +430,8 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     if (++observedStarts > (sourceCeiling ?? (owner.schemaVersion === 8 ? 1361 : owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling))) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
-  const capacityOwner = windows.findLast(window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isPartialSourceSuccessor(window))
+  const capacityOwner = windows.findLast(window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window)
+    || isPartialSourceSuccessor(window) || isC326FabFitFunDiagnostic(window))
     || windows.find(candidate => [8, 9].includes(candidate.schemaVersion))
     || windows.find(candidate => [5, 6].includes(candidate.schemaVersion));
   const reservation = capacityOwner ? windowReservation(snapshot, rows, capacityOwner) : binding.reservation;
@@ -568,8 +584,9 @@ function windowState(windows, bytes, ledgerPath, now, file) {
     && expiryClock >= instant(item.window.effectiveFrom));
   const microsoft = bindings.find(item => isMicrosoftDiagnostic(item.window) && expiryClock >= instant(item.window.effectiveFrom));
   const fifth = bindings.find(item => isC324FifthRedirectDiagnostic(item.window) && expiryClock >= instant(item.window.effectiveFrom));
+  const fabfitfun = bindings.find(item => isC326FabFitFunDiagnostic(item.window) && expiryClock >= instant(item.window.effectiveFrom));
   const c265Finite = finite?.window.schemaVersion === 15;
-  const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15)
+  const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15) : fabfitfun ? [fabfitfun]
     : isC325SourceSuccessor(completion?.window) ? [completion]
       : fifth ? [fifth] : isC323SourceSuccessor(completion?.window) ? [completion] : microsoft ? [microsoft] : completion ? [completion] : barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9, 15].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;

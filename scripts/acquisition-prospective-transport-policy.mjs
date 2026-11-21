@@ -18,6 +18,8 @@ import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPAC
 
 import { C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256, isC324FifthRedirectDiagnostic,
   validateC324DiagnosticHop, validateC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
+import { C326_DIAGNOSTIC_POLICY, C326_DIAGNOSTIC_POLICY_SHA256, isC326FabFitFunDiagnostic,
+  validateC326FabFitFunDiagnostic } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
 import { isC325SourceSuccessor, isPartialSourceSuccessor, partialSourceTransport, validatePartialSourceSuccessor,
   validateC325MicrosoftHop } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
@@ -241,7 +243,8 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = isC324FifthRedirectDiagnostic(input) ? validateC324FifthRedirectDiagnostic(input)
+  const window = isC326FabFitFunDiagnostic(input) ? validateC326FabFitFunDiagnostic(input)
+    : isC324FifthRedirectDiagnostic(input) ? validateC324FifthRedirectDiagnostic(input)
     : isPartialSourceSuccessor(input) ? validatePartialSourceSuccessor(input)
     : isMicrosoftDiagnostic(input) ? validateMicrosoftDiagnosticWindow(input)
     : isC265ScopedRenewal(input) ? validateC265ScopedRenewalWindow(input)
@@ -312,6 +315,7 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (isC326FabFitFunDiagnostic(window)) return C326_DIAGNOSTIC_POLICY_SHA256;
   if (isC324FifthRedirectDiagnostic(window)) return C324_DIAGNOSTIC_POLICY_SHA256;
   if (isPartialSourceSuccessor(window)) return digest(canonical(partialSourceTransport(window)));
   if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_POLICY_SHA256;
@@ -332,6 +336,12 @@ export function prospectiveWindowPolicySha256(window) {
   return [5, 6].includes(window.schemaVersion) ? C237_TRANSPORT_POLICY_SHA256 : PROSPECTIVE_TRANSPORT_POLICY_SHA256;
 }
 export function prospectiveWindowTransportTarget(window, input) {
+  if (isC326FabFitFunDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl"]), policy = C326_DIAGNOSTIC_POLICY;
+    if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl) fail("only the C326 diagnostic target is permitted");
+    return freeze({ ...value, method: policy.method, maximumStarts: policy.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [new URL(policy.initialUrl).hostname] });
+  }
   if (isC324FifthRedirectDiagnostic(window)) {
     const value = fields(input, ["phase", "initialUrl"]), policy = C324_DIAGNOSTIC_POLICY;
     if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl) fail("only the C324 diagnostic target is permitted");
@@ -364,6 +374,14 @@ export function prospectiveWindowTransportTarget(window, input) {
   return target;
 }
 export function validateProspectiveWindowTransportHop(window, input) {
+  if (isC326FabFitFunDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+    const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
+    if (value.ordinal !== 1 || value.method !== target.method || value.url !== target.initialUrl)
+      fail("C326 requires one fixed HEAD without a redirect");
+    return freeze({ ...value, groupIndex: null, maximumStarts: target.maximumStarts,
+      policySha256: C326_DIAGNOSTIC_POLICY_SHA256, executionAuthority: false });
+  }
   if (isC324FifthRedirectDiagnostic(window)) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
     safeUrl(value.url);
