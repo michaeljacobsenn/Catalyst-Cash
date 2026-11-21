@@ -19,7 +19,7 @@ const MANIFEST = "runtime-package-manifest-v19.1.json";
 const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
-  "scripts/acquisition-c323-source-successor-policy.mjs": "3825c4c01528ef4a0174845abd200383f49a8e497bfd3166516b844dc40f4800",
+  "scripts/acquisition-c323-source-successor-policy.mjs": "ba5d136ce8b287b50aff36eb7979a082843faa181b1e6adf1614a01440112e7c",
   "scripts/acquisition-microsoft-diagnostic-policy.mjs": "20fada316586ae35902944811466411a30d1f5190c5280ab142298db327f7f70",
   "catalog/option-b-pilot-manifest.json": "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a",
   "catalog/pilot-real-page-registration.json": "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf",
@@ -33,9 +33,9 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
   "scripts/acquisition-c265-renewal-policy.mjs": "210e58be668ea47e5a7e87afed0414fdf961c84dd39b4ee4cb773ca6d3563e15",
   "scripts/cancellation-source-renewal.mjs": "f625debb79a1391b0837d2aa1402f7a80a40f4e1be58d57769fd33a2166c9cff",
-  "scripts/acquisition-prospective-integration.mjs": "dc0d92795b26f342b1a9cbc8a5360ec2df72e48c57ce6937bdc3c5f6cb0d1956",
-  "scripts/acquisition-prospective-transport-policy.mjs": "280ddcc2aa20cfa50b2014d9dca219d8651450bcdbb2e11023916a841a40c051",
-  "scripts/acquisition-prospective-window.mjs": "d6e35ff50e38e68ab52bec81759bd26ce4043e086a90c545c29f574e6e5f2a4d",
+  "scripts/acquisition-prospective-integration.mjs": "d5c961037379ecd93ec3ceeae157efb1da3251ae7411e2515d9ee5eb165cf8d9",
+  "scripts/acquisition-prospective-transport-policy.mjs": "61cb9b5dc4efad7bccd22c95519ea425454980a0883520352f9056363b38d524",
+  "scripts/acquisition-prospective-window.mjs": "a803e11b74b6b226786e949763324497cad4d0861d0c2aa3885443d896750cca",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
   "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
@@ -54,13 +54,13 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.mjs": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
   "scripts/runtime-patches/source-visible-html.patch": "07ef86e404da49f129d74d9cd47ca95a8b7468c581321b6d7b1d41352dcc073a",
   "scripts/runtime-patches/source-visible-html.pins.json": "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8",
-  "shared/a6FreshnessCapacity.js": "6910b98f14a6189961861b5d242e87c6737faa05faf998ded46c90645d7ee7d9",
+  "shared/a6FreshnessCapacity.js": "44b8613e045bbaf6cfdf3c9e80082d84ea979355bc60189be6e56f8752893c6c",
   "shared/a6PilotAllocation.js": "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "99f783fcac994565677fde92e08d6f9c103b539f085de3c2e093efdacc64ca83";
+const SELF_SHA256 = "162f13dcda8dfeb5b40bca61209460cc19a9e00036c26c7119362e75c6ba9383";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

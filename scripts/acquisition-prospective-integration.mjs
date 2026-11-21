@@ -29,8 +29,9 @@ import { requireRecordedCompletionOperatorContext } from "./prospective-cancella
 import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
 import { C323_STOPPED_SUCCESSOR, C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256,
   isC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
-import { C322_CONSUMED_DIAGNOSTIC, isC323SourceSuccessor,
-  normalizeC323FirstMicrosoftQuerySpace } from "./acquisition-c323-source-successor-policy.mjs";
+import { C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, isC323SourceSuccessor, isC325SourceSuccessor,
+  isPartialSourceSuccessor, normalizeC323FirstMicrosoftQuerySpace,
+  normalizeC325FifthMicrosoftQuerySpace } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
@@ -194,7 +195,7 @@ function writeDiagnosticReceipt(file, value) {
 }
 const isLocationDiagnostic = window => isMicrosoftDiagnostic(window) || isC324FifthRedirectDiagnostic(window)
   || [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
-const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isC323SourceSuccessor(window);
+const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isPartialSourceSuccessor(window);
 const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isBoundSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
@@ -282,6 +283,7 @@ function journalState(file, binding, rows) {
   const finite = windows.find(window => window.schemaVersion === 15);
   const renewal = windows.find(isC265ScopedRenewal), microsoft = windows.find(isMicrosoftDiagnostic);
   const partial = windows.find(isC323SourceSuccessor), fifth = windows.find(isC324FifthRedirectDiagnostic);
+  const afterFifth = windows.find(isC325SourceSuccessor);
   if (renewal) {
     const original = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, original.journalBytes);
     const renewedEnd = microsoft?.refreshPredecessor.journalPrefixBytes ?? finite?.sourceBasis?.journalBytes ?? bytes?.length;
@@ -312,6 +314,11 @@ function journalState(file, binding, rows) {
     const prior = C323_STOPPED_SUCCESSOR, prefix = bytes?.subarray(0, prior.journalBytes);
     if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
       refuse("C324 requires the exact C323 durable STOP prefix");
+  }
+  if (afterFifth) {
+    const prior = C324_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C325 requires the exact C324 diagnostic STOP prefix");
   }
   if (finite) {
     const source = finite.sourceBasis ?? A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
@@ -679,11 +686,6 @@ function journalState(file, binding, rows) {
       || starts.filter(row => row.acquisition.windowId === microsoft.windowId).length !== 1
       || !privateFile(file + diagnosticSpec(microsoft).suffix).length)
       refuse("C323 cannot replace the exact consumed diagnostic");
-    const claims = claimsFor(state, partial);
-    if (claims.length && claims[0].initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl
-      || claims.length > 1 && (!claims[0].done || !healthAccepted(claims[0].settlement?.status)
-        || isStopped(partial) && claims[0].stopStatus !== undefined && claims[0].stopStatus !== 403))
-      refuse("C323 Microsoft-first settlement order changed");
   }
   if (fifth) {
     const priorClaims = claimsFor(state, partial), terminal = priorClaims[0];
@@ -695,6 +697,22 @@ function journalState(file, binding, rows) {
     const receipt = readDiagnosticReceipt(file + diagnosticSpec(fifth).suffix, true);
     if (receipt && !claimsFor(state, fifth).some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
       refuse("orphan C324 terminal receipt requires reconciliation");
+  }
+  if (afterFifth) {
+    const prior = C324_CONSUMED_DIAGNOSTIC, claims = claimsFor(state, fifth), settlement = claims[0]?.settlement;
+    if (!isStopped(fifth) || claims.length !== 1 || !claims[0].done || claims[0].stopStatus !== 302
+      || settlement?.type !== "DIAGNOSTIC_RESPONSE" || settlement.ordinal !== 5 || settlement.status !== 302
+      || settlement.nextUrl !== null || settlement.receiptSha256 !== prior.receiptSha256
+      || starts.filter(row => row.acquisition.windowId === fifth.windowId).length !== 5
+      || digest(readDiagnosticReceipt(file + diagnosticSpec(fifth).suffix)) !== prior.receiptSha256)
+      refuse("C325 cannot replace the exact consumed fifth diagnostic");
+  }
+  for (const window of windows.filter(isPartialSourceSuccessor)) {
+    const claims = claimsFor(state, window), first = claims[0];
+    if (first && first.initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl
+      || claims.length > 1 && (!first.done || !healthAccepted(first.settlement?.status)
+        || isStopped(window) && first.stopStatus !== undefined && first.stopStatus !== 403))
+      refuse("Microsoft-first settlement order changed");
   }
   if (completion) {
     const refreshClaims = claimsFor(state, refresh), diagnosticClaims = claimsFor(state, barkBox);
@@ -758,9 +776,9 @@ function journalState(file, binding, rows) {
       || sourceResults.retained.length + 1 + sourceResults.settled.length !== 137)
       refuse("C265 source union must remain complete and settled before finite programme");
     if (renewal) {
-      const terminalSource = partial ?? renewal;
+      const terminalSource = afterFifth ?? partial ?? renewal;
       const claims = claimsFor(state, terminalSource);
-      const targets = (partial ? partial.partialPlan : renewal.renewalPlan).targets;
+      const targets = (terminalSource.partialPlan ?? terminalSource.renewalPlan).targets;
       if (isStopped(terminalSource) || claims.length !== targets.length
         || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))
         || Math.max(...claims.map(claim => Date.parse(claim.settlement.at))) !== Date.parse(finite.sourceBasis.lastSettledAt))
@@ -851,10 +869,10 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (isBoundSourceWindow(binding.window)
       && [...state.claims].some(([owner, claim]) => owner !== attemptId && !claim.done))
       refuse("another completion attempt is unfinished");
-    if (isC323SourceSuccessor(binding.window) && initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl) {
+    if (isPartialSourceSuccessor(binding.window) && initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl) {
       const first = claimsFor(state, binding.window)[0];
       if (first?.initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl || !first.done || !healthAccepted(first.settlement?.status))
-        refuse("C323 other targets require the Microsoft terminal settlement first");
+        refuse("other targets require the Microsoft terminal settlement first");
     }
     if (requiresWixLast(binding.window)) {
       if (initialUrl === C260_WIX_URL && !wixLastReady(state, binding.window))
@@ -936,9 +954,10 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       && binding.status === "RECORDED_WINDOW_BOUND_METADATA";
     if ((!configuration.diagnostic || diagnosticCanContinue) && [301, 302, 303, 307, 308].includes(status)) {
       const rawLocation = response.headers.get("location");
-      const normalizationWindow = fifthDiagnostic ? binding.windows[13] : binding.window;
-      const location = normalizeC323FirstMicrosoftQuerySpace({ window: normalizationWindow, phase, initialUrl,
-        method: target.method, ordinal: meta.ordinal, status, location: rawLocation }) ?? rawLocation;
+      const normalizationWindow = fifthDiagnostic || isC325SourceSuccessor(binding.window) ? binding.windows[13] : binding.window;
+      const redirect = { phase, initialUrl, method: target.method, url: meta.url, ordinal: meta.ordinal, status, location: rawLocation };
+      const location = normalizeC323FirstMicrosoftQuerySpace({ ...redirect, window: normalizationWindow })
+        ?? normalizeC325FifthMicrosoftQuerySpace({ ...redirect, window: binding.window }) ?? rawLocation;
       const completion = isBoundSourceWindow(binding.window) || fifthDiagnostic;
       if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
@@ -1178,7 +1197,7 @@ export function validateCompletionAdoptionMetadata(records, adoptions, consumerB
   if (adoption.recordSha256 !== digest(canonical(record)) || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
     || adoption.consumerSha256 !== digest(consumerBytes) || adoption.operatorSha256 !== digest(operatorBytes)
     || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)
-    || ((isC265ScopedRenewal(record) || isC323SourceSuccessor(record))
+    || ((isC265ScopedRenewal(record) || isPartialSourceSuccessor(record))
       && adoption.priorArtifactSha256 !== A6_C265_FINITE_SOURCE.artifactSha256)) {
     refuse("completion adoption pin mismatch");
   }
@@ -1420,7 +1439,7 @@ export function inspectSettledCancellationCompletion(records, ledgerBytes, journ
 /** Verify a scoped renewal's spent, complete journal. This grants no future STARTs. */
 export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journalPath) {
   const windows = validateProspectiveWindowRecords(records), window = windows.at(-1);
-  const partial = isC323SourceSuccessor(window);
+  const partial = isPartialSourceSuccessor(window);
   if (!isC265ScopedRenewal(window) && !partial) refuse("exact scoped renewal history required");
   const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
   const journal = privateFile(journalPath);

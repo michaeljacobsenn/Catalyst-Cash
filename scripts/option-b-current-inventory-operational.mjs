@@ -225,7 +225,7 @@ function assertAdmissionProductCompatibility(tuple) {
   const implementation = Object.fromEntries(Object.entries(tuple.implementation.files).filter(([name]) => isProduct(name)));
   const pairs = {
     "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
-      "6910b98f14a6189961861b5d242e87c6737faa05faf998ded46c90645d7ee7d9"],
+      "44b8613e045bbaf6cfdf3c9e80082d84ea979355bc60189be6e56f8752893c6c"],
     "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
       "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520"],
     "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",

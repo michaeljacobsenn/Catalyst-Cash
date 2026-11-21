@@ -428,15 +428,23 @@ export const A6_C323_SOURCE_CAPACITY = Object.freeze({
   integrationMaximum: 234, integrationMaximumFinalStarts: 1607,
   operatingCeiling: 1663, globalCeiling: 1746, reservationStarts: 103, reserveStarts: 31,
 });
+export const A6_C324_DIAGNOSTIC_RECORD_SHA256 = "5582bed51be1b099dc6e23a9ba86059d9995e2d9561af7e2620afd519849897a";
+export const A6_C325_SOURCE_CAPACITY = Object.freeze({
+  integrationMaximum: 234, integrationMaximumFinalStarts: 1617,
+  operatingCeiling: 1673, globalCeiling: 1756, reservationStarts: 103, reserveStarts: 31,
+});
 export function a6C265RenewedFiniteCapacity(basis) {
   const partial = basis && Object.hasOwn(basis, "diagnosticRecordSha256");
   dataObject(basis, ["recordSha256", "artifactSha256", "ledgerSha256", "ledgerBytes", "journalSha256",
     "journalBytes", "starts", "journalRequests", "maximumSourceStarts", "lastSettledAt", "requiredThrough",
     ...(partial ? ["diagnosticRecordSha256"] : [])]);
   const prior = A6_C265_FINITE_SOURCE;
-  const selected = partial ? A6_C323_SOURCE_CAPACITY : a6C265ScopedRenewalCapacity(basis.maximumSourceStarts);
-  if (partial && (basis.diagnosticRecordSha256 !== A6_C322_DIAGNOSTIC_RECORD_SHA256
-    || basis.maximumSourceStarts !== 240 || basis.starts < 1508)) fail("c323_finite_source_basis_invalid");
+  const later = partial && basis.diagnosticRecordSha256 === A6_C324_DIAGNOSTIC_RECORD_SHA256;
+  const selected = later ? A6_C325_SOURCE_CAPACITY
+    : partial ? A6_C323_SOURCE_CAPACITY : a6C265ScopedRenewalCapacity(basis.maximumSourceStarts);
+  if (partial && (later ? basis.maximumSourceStarts !== 250 || basis.starts < 1518
+    : basis.diagnosticRecordSha256 !== A6_C322_DIAGNOSTIC_RECORD_SHA256
+      || basis.maximumSourceStarts !== 240 || basis.starts < 1508)) fail("c323_finite_source_basis_invalid");
   if (!["recordSha256", "artifactSha256", "ledgerSha256", "journalSha256"].every(key => validHash(basis[key]) && basis[key] !== prior[key])
     || !Number.isSafeInteger(basis.starts) || basis.starts <= prior.starts || basis.starts > selected.integrationMaximumFinalStarts
     || !Number.isSafeInteger(basis.ledgerBytes) || basis.ledgerBytes <= prior.ledgerBytes || basis.ledgerBytes > 2 * 1024 * 1024
