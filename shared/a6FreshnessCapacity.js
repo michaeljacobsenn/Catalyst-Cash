@@ -433,18 +433,26 @@ export const A6_C325_SOURCE_CAPACITY = Object.freeze({
   integrationMaximum: 234, integrationMaximumFinalStarts: 1617,
   operatingCeiling: 1673, globalCeiling: 1756, reservationStarts: 103, reserveStarts: 31,
 });
+export const A6_C326_DIAGNOSTIC_RECORD_SHA256 = "fd67447763d5144fb5a8015bf3cfb7a44873228f69431592cea09f9817388e28";
+export const A6_C327_SOURCE_CAPACITY = Object.freeze({
+  integrationMaximum: 191, integrationMaximumFinalStarts: 1620,
+  operatingCeiling: 1676, globalCeiling: 1759, reservationStarts: 103, reserveStarts: 31,
+});
+const retainedSourceCapacity = new Map([
+  [A6_C322_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C323_SOURCE_CAPACITY, maximumSourceStarts: 240, minimumClose: 1508 }],
+  [A6_C324_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C325_SOURCE_CAPACITY, maximumSourceStarts: 250, minimumClose: 1518 }],
+  [A6_C326_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C327_SOURCE_CAPACITY, maximumSourceStarts: 253, minimumClose: 1536 }],
+]);
 export function a6C265RenewedFiniteCapacity(basis) {
   const partial = basis && Object.hasOwn(basis, "diagnosticRecordSha256");
   dataObject(basis, ["recordSha256", "artifactSha256", "ledgerSha256", "ledgerBytes", "journalSha256",
     "journalBytes", "starts", "journalRequests", "maximumSourceStarts", "lastSettledAt", "requiredThrough",
     ...(partial ? ["diagnosticRecordSha256"] : [])]);
   const prior = A6_C265_FINITE_SOURCE;
-  const later = partial && basis.diagnosticRecordSha256 === A6_C324_DIAGNOSTIC_RECORD_SHA256;
-  const selected = later ? A6_C325_SOURCE_CAPACITY
-    : partial ? A6_C323_SOURCE_CAPACITY : a6C265ScopedRenewalCapacity(basis.maximumSourceStarts);
-  if (partial && (later ? basis.maximumSourceStarts !== 250 || basis.starts < 1518
-    : basis.diagnosticRecordSha256 !== A6_C322_DIAGNOSTIC_RECORD_SHA256
-      || basis.maximumSourceStarts !== 240 || basis.starts < 1508)) fail("c323_finite_source_basis_invalid");
+  const retained = retainedSourceCapacity.get(basis.diagnosticRecordSha256);
+  if (partial && (!retained || basis.maximumSourceStarts !== retained.maximumSourceStarts || basis.starts < retained.minimumClose))
+    fail("c323_finite_source_basis_invalid");
+  const selected = partial ? retained.capacity : a6C265ScopedRenewalCapacity(basis.maximumSourceStarts);
   if (!["recordSha256", "artifactSha256", "ledgerSha256", "journalSha256"].every(key => validHash(basis[key]) && basis[key] !== prior[key])
     || !Number.isSafeInteger(basis.starts) || basis.starts <= prior.starts || basis.starts > selected.integrationMaximumFinalStarts
     || !Number.isSafeInteger(basis.ledgerBytes) || basis.ledgerBytes <= prior.ledgerBytes || basis.ledgerBytes > 2 * 1024 * 1024

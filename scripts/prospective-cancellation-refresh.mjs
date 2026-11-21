@@ -13,7 +13,7 @@ import { inspectSettledCancellationCompletion, inspectC265ScopedRenewalSettlemen
 import { assertCancellationSourceRenewalMatches, inspectCancellationRenewalArtifact } from "./cancellation-source-renewal.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { A6_C265_FINITE_SOURCE, a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
-import { isPartialSourceSuccessor, partialSourceCapacity, partialSourcePredecessor,
+import { isC327SourceSuccessor, isPartialSourceSuccessor, partialSourceCapacity, partialSourcePredecessor,
   partialSourceTransport } from "./acquisition-c323-source-successor-policy.mjs";
 import { c265ScopedRenewalTransport, isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
@@ -123,9 +123,24 @@ function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, pre
   const partial = predecessor !== null;
   const plan = partial ? window.partialPlan : window?.renewalPlan;
   if (observedNow > Date.parse(plan?.requiredThrough)) refuse("scoped renewal horizon elapsed");
-  const scoped = inspectCancellationRenewalArtifact({ catalogBytes, contractBytes, artifactBytes: previousArtifactBytes },
-    plan?.requiredThrough, replacementBytes);
   const artifact = JSON.parse(replacementBytes);
+  let scoped;
+  if (isC327SourceSuccessor(window)) {
+    const baseline = records[11].renewalPlan.baseline;
+    if (hash(previousArtifactBytes) !== baseline.artifactSha256 || hash(catalogBytes) !== baseline.catalogSha256
+      || hash(contractBytes) !== baseline.contractSha256) refuse("C327 exact original source artifact inputs changed");
+    const { links, groups, freshnessSlaDays } = readCancellationInputs(catalogBytes, contractBytes);
+    const checked = validateObservationArtifact(artifact, links, groups, { requireComplete: true, enforceFreshness: true,
+      enforceHealth: true, freshnessSlaDays, now: new Date(plan.requiredThrough) });
+    if (checked.errors.length || settled.observations.length !== 137 || artifact.observations.length !== 137)
+      refuse("C327 replacement is not current, healthy and complete");
+    // The C327 journal validates each exact target, redirect and retained predecessor before this projection.
+    scoped = { replacementSha256: hash(replacementBytes), retainedCount: settled.retainedSourceCount,
+      refreshedCount: settled.acquiredSourceCount };
+  } else {
+    scoped = inspectCancellationRenewalArtifact({ catalogBytes, contractBytes, artifactBytes: previousArtifactBytes },
+      plan?.requiredThrough, replacementBytes);
+  }
   const generatedAt = Date.parse(artifact.generatedAt);
   if (generatedAt !== Math.max(...settled.observations.map(row => Date.parse(row.settledAt)))
     || new Date(generatedAt).toISOString() !== artifact.generatedAt || generatedAt > observedNow)
@@ -151,7 +166,8 @@ function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, pre
   return Object.freeze({ type: partial ? "c323-partial-source-union-closeout" : "c265-scoped-renewal-union-closeout",
     planSha256: partial ? hashCatalogValueSync(plan) : plan.planSha256, sourceBasis,
     artifactSha256: scoped.replacementSha256, targetCount: scoped.retainedCount + scoped.refreshedCount,
-    retainedCount: partial ? 2 : scoped.retainedCount, refreshedCount: partial ? 135 : scoped.refreshedCount,
+    retainedCount: partial ? settled.retainedSourceCount : scoped.retainedCount,
+    refreshedCount: partial ? settled.acquiredSourceCount : scoped.refreshedCount,
     recordSha256: settled.recordSha256, ledgerSha256: settled.ledgerSha256, journalSha256: settled.journalSha256,
     ledgerByteLength: settled.ledgerByteLength, journalByteLength: settled.journalByteLength,
     baselineStarts: settled.baselineStarts, sourceStarts: settled.sourceStarts,

@@ -20,8 +20,9 @@ import { C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256, isC324FifthRedir
   validateC324DiagnosticHop, validateC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
 import { C326_DIAGNOSTIC_POLICY, C326_DIAGNOSTIC_POLICY_SHA256, isC326FabFitFunDiagnostic,
   validateC326FabFitFunDiagnostic } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
-import { isC325SourceSuccessor, isPartialSourceSuccessor, partialSourceTransport, validatePartialSourceSuccessor,
-  validateC325MicrosoftHop } from "./acquisition-c323-source-successor-policy.mjs";
+import { C327_FABFITFUN_REDIRECT, isC325SourceSuccessor, isC327SourceSuccessor, isPartialSourceSuccessor,
+  partialSourceTransport, validatePartialSourceSuccessor, validateC325MicrosoftHop,
+  validateC327FabFitFunHop } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
 
 const freeze = value => {
@@ -411,6 +412,7 @@ export function validateProspectiveWindowTransportHop(window, input) {
     || value.ordinal > target.maximumStarts || !target.allowedRedirectHosts.includes(url.hostname)
     || (value.ordinal === 1 && value.url !== target.initialUrl)) fail("request differs from owning window");
   if (isC325SourceSuccessor(window) && value.initialUrl === C324_DIAGNOSTIC_POLICY.initialUrl) validateC325MicrosoftHop(value);
+  if (isC327SourceSuccessor(window) && value.initialUrl === C327_FABFITFUN_REDIRECT.initialUrl) validateC327FabFitFunHop(value);
   return freeze({ ...value, groupIndex: target.groupIndex, maximumStarts: target.maximumStarts,
     policySha256: prospectiveWindowPolicySha256(window), executionAuthority: false });
 }
