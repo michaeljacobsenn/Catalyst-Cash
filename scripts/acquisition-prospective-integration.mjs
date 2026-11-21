@@ -27,6 +27,8 @@ import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLET
   C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
+import { C323_STOPPED_SUCCESSOR, C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256,
+  isC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
 import { C322_CONSUMED_DIAGNOSTIC, isC323SourceSuccessor,
   normalizeC323FirstMicrosoftQuerySpace } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
@@ -37,6 +39,7 @@ export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_ALLTRAILS_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_BARKBOX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_MICROSOFT_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_C324_FIFTH_REDIRECT_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_COMPLETION_ADOPTIONS = Object.freeze([]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -123,7 +126,7 @@ const locationHasControlsOrSpace = raw => [...raw].some(character => character.c
 // Public output deliberately suppresses every path segment as well as query/userinfo/fragment.
 function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY, baseUrl = policy.initialUrl) {
   const strict = policy === BARKBOX_DIAGNOSTIC_POLICY || policy === C261_WIX_TERMINAL_POLICY
-    || policy === MICROSOFT_DIAGNOSTIC_POLICY;
+    || policy === MICROSOFT_DIAGNOSTIC_POLICY || policy === C324_DIAGNOSTIC_POLICY;
   const bytes = raw === null ? null : Buffer.from(raw, "utf8"), hasLocation = raw !== null;
   let reason = status === 0 ? "TRANSPORT_OUTCOME_UNKNOWN" : "MISSING_LOCATION", safeLocation = null;
   if (hasLocation) {
@@ -189,7 +192,8 @@ function writeDiagnosticReceipt(file, value) {
   if (!readDiagnosticReceipt(file).equals(bytes)) refuse("diagnostic private receipt identity differs");
   return digest(bytes);
 }
-const isLocationDiagnostic = window => isMicrosoftDiagnostic(window) || [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
+const isLocationDiagnostic = window => isMicrosoftDiagnostic(window) || isC324FifthRedirectDiagnostic(window)
+  || [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
 const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isC323SourceSuccessor(window);
 const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isBoundSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
@@ -202,6 +206,9 @@ const wixTerminalDiagnostic = (window, initialUrl, status, nextUrl) => requiresW
 const diagnosticSpec = window => requiresWixLast(window)
   ? { policy: C261_WIX_TERMINAL_POLICY, hash: C261_WIX_TERMINAL_POLICY_SHA256,
     suffix: ".wix-terminal-location-private.json", type: "WIX_TERMINAL_LOCATION_PRIVATE_RECEIPT" }
+  : isC324FifthRedirectDiagnostic(window)
+  ? { policy: C324_DIAGNOSTIC_POLICY, hash: C324_DIAGNOSTIC_POLICY_SHA256,
+    suffix: ".microsoft-fifth-redirect-private.json", type: "C324_FIFTH_REDIRECT_PRIVATE_RECEIPT" }
   : isMicrosoftDiagnostic(window)
   ? { policy: MICROSOFT_DIAGNOSTIC_POLICY, hash: MICROSOFT_DIAGNOSTIC_POLICY_SHA256,
     suffix: ".microsoft-get-location-private.json", type: "MICROSOFT_GET_DIAGNOSTIC_PRIVATE_RECEIPT" }
@@ -274,7 +281,7 @@ function journalState(file, binding, rows) {
   const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
   const finite = windows.find(window => window.schemaVersion === 15);
   const renewal = windows.find(isC265ScopedRenewal), microsoft = windows.find(isMicrosoftDiagnostic);
-  const partial = windows.find(isC323SourceSuccessor);
+  const partial = windows.find(isC323SourceSuccessor), fifth = windows.find(isC324FifthRedirectDiagnostic);
   if (renewal) {
     const original = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, original.journalBytes);
     const renewedEnd = microsoft?.refreshPredecessor.journalPrefixBytes ?? finite?.sourceBasis?.journalBytes ?? bytes?.length;
@@ -300,6 +307,11 @@ function journalState(file, binding, rows) {
     const prior = C322_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
     if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
       refuse("C323 requires the exact C322 diagnostic STOP prefix");
+  }
+  if (fifth) {
+    const prior = C323_STOPPED_SUCCESSOR, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C324 requires the exact C323 durable STOP prefix");
   }
   if (finite) {
     const source = finite.sourceBasis ?? A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
@@ -578,7 +590,7 @@ function journalState(file, binding, rows) {
           && claim.stopStatus !== item.status) refuse("hard stop not durably recorded");
         if (item.nextUrl !== null) {
           if (state.stopped || claim.stopStatus !== undefined || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
-          if (isBoundSourceWindow(eventBinding.window)
+          if ((isBoundSourceWindow(eventBinding.window) || isC324FifthRedirectDiagnostic(eventBinding.window))
             && state.requests.some(row => row.acquisition.attemptId === item.attemptId && row.acquisition.url === item.nextUrl))
             refuse("repeated completion redirect");
           validateProspectiveWindowTransportHop(eventBinding.window, { phase: claim.phase, initialUrl: claim.initialUrl,
@@ -593,6 +605,7 @@ function journalState(file, binding, rows) {
           claim.body = item;
           if (["anchor", "scoped"].includes(claim.phase)) claim.bodies.push({ ...item, pass: claim.pass });
         } else if (isLocationDiagnostic(eventBinding.window)
+          && !(isC324FifthRedirectDiagnostic(eventBinding.window) && item.nextUrl !== null)
           || wixTerminalDiagnostic(eventBinding.window, claim.initialUrl, item.status, item.nextUrl)) {
           if (eventKind !== "DIAGNOSTIC_RESPONSE" || item.nextUrl !== null || claim.stopStatus !== item.status)
             refuse("diagnostic response must be terminal");
@@ -671,6 +684,17 @@ function journalState(file, binding, rows) {
       || claims.length > 1 && (!claims[0].done || !healthAccepted(claims[0].settlement?.status)
         || isStopped(partial) && claims[0].stopStatus !== undefined && claims[0].stopStatus !== 403))
       refuse("C323 Microsoft-first settlement order changed");
+  }
+  if (fifth) {
+    const priorClaims = claimsFor(state, partial), terminal = priorClaims[0];
+    const requests = state.requests.filter(row => row.acquisition.windowId === partial.windowId);
+    if (!isStopped(partial) || priorClaims.length !== 1 || terminal?.initialUrl !== C324_DIAGNOSTIC_POLICY.initialUrl
+      || !terminal.done || terminal.stopStatus !== 302 || terminal.settlement?.status !== 302
+      || terminal.settlement.ordinal !== 5 || terminal.settlement.nextUrl !== null || requests.length !== 5)
+      refuse("C324 requires the reconciled C323 fifth 302 STOP");
+    const receipt = readDiagnosticReceipt(file + diagnosticSpec(fifth).suffix, true);
+    if (receipt && !claimsFor(state, fifth).some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
+      refuse("orphan C324 terminal receipt requires reconciliation");
   }
   if (completion) {
     const refreshClaims = claimsFor(state, refresh), diagnosticClaims = claimsFor(state, barkBox);
@@ -838,8 +862,12 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
       if (initialUrl !== C260_WIX_URL && history.starts >= completionSourceCapacity(binding.window).untouchedMaximum)
         refuse("Wix-last untouched aggregate ceiling");
     }
-    if (isLocationDiagnostic(binding.window) && (phase !== "integration" || initialUrl !== diagnosticSpec(binding.window).policy.initialUrl
-      || state.requests.some(row => row.acquisition.windowId === binding.window.windowId))) refuse("diagnostic permits one fixed request only");
+    if (isLocationDiagnostic(binding.window)) {
+      const policy = diagnosticSpec(binding.window).policy;
+      if (phase !== "integration" || initialUrl !== policy.initialUrl
+        || state.requests.filter(row => row.acquisition.windowId === binding.window.windowId).length >= policy.maximumStarts)
+        refuse("diagnostic fixed request limit reached");
+    }
     if (binding.window.schemaVersion === 3 && (phase !== "integration" || A6_INTEGRATION_SETTLED_TARGETS.includes(initialUrl)))
       refuse("target already settled or successor phase held");
     const claim = state.claims.get(attemptId);
@@ -903,11 +931,15 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (!state.pending || canonical(state.pending) !== canonical(record)) refuse("response ownership changed");
     let nextUrl = null;
     const status = response?.status || 0;
-    if (!configuration.diagnostic && [301, 302, 303, 307, 308].includes(status)) {
+    const fifthDiagnostic = isC324FifthRedirectDiagnostic(binding.window);
+    const diagnosticCanContinue = fifthDiagnostic && meta.ordinal < C324_DIAGNOSTIC_POLICY.maximumStarts
+      && binding.status === "RECORDED_WINDOW_BOUND_METADATA";
+    if ((!configuration.diagnostic || diagnosticCanContinue) && [301, 302, 303, 307, 308].includes(status)) {
       const rawLocation = response.headers.get("location");
-      const location = normalizeC323FirstMicrosoftQuerySpace({ window: binding.window, phase, initialUrl,
+      const normalizationWindow = fifthDiagnostic ? binding.windows[13] : binding.window;
+      const location = normalizeC323FirstMicrosoftQuerySpace({ window: normalizationWindow, phase, initialUrl,
         method: target.method, ordinal: meta.ordinal, status, location: rawLocation }) ?? rawLocation;
-      const completion = isBoundSourceWindow(binding.window);
+      const completion = isBoundSourceWindow(binding.window) || fifthDiagnostic;
       if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
           const candidate = new URL(location, meta.url).toString();
@@ -935,9 +967,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const lockFd = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
     try { fs.fsyncSync(lockFd); } finally { fs.closeSync(lockFd); }
     const wixTerminal = wixTerminalDiagnostic(binding.window, initialUrl, status, nextUrl);
-    if (configuration.diagnostic || wixTerminal) {
+    if ((configuration.diagnostic && (!fifthDiagnostic || nextUrl === null)) || wixTerminal) {
       const spec = diagnosticSpec(binding.window);
-      const location = diagnosticLocation(response?.headers.get("location") ?? null, status, spec.policy, wixTerminal ? meta.url : undefined);
+      const location = diagnosticLocation(response?.headers.get("location") ?? null, status, spec.policy, wixTerminal || fifthDiagnostic ? meta.url : undefined);
       const receiptSha256 = writeDiagnosticReceipt(journalPath + spec.suffix, {
         type: spec.type, ...base,
         diagnosticPolicySha256: spec.hash,
@@ -1307,6 +1339,38 @@ export function validateMicrosoftDiagnosticAdoption(input, record, consumerBytes
 export function createTestMicrosoftDiagnosticCapture(services, input) {
   const { configuration, initialUrl } = testProspectiveConfiguration(input);
   if (initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed Microsoft diagnostic URL required");
+  return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
+}
+
+/** Fixed C324 issuer. Its empty registry stays held before operational reads. */
+export function createRecordedC324FifthRedirectCapture(services, input) {
+  fields(input, []);
+  const record = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1);
+  if (!isC324FifthRedirectDiagnostic(record) || RECORDED_C324_FIFTH_REDIRECT_ADOPTIONS.length !== 1)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "C324 diagnostic approval/adoption not recorded");
+  validateProspectiveWindowRecords(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+  const adoption = RECORDED_C324_FIFTH_REDIRECT_ADOPTIONS[0];
+  const consumer = fileURLToPath(new URL("./prospective-microsoft-fifth-redirect-diagnostic.mjs", import.meta.url));
+  const verifyBinding = selected => validateC324DiagnosticAdoption(adoption, selected, privateFile(consumer, false, false));
+  verifyBinding(record);
+  return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+    journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, diagnostic: true, verifyBinding,
+    qualification: false }, C324_DIAGNOSTIC_POLICY.initialUrl);
+}
+export function validateC324DiagnosticAdoption(input, record, consumerBytes) {
+  const adoption = fields(input, ["recordSha256", "approvalReceiptSha256", "diagnosticPolicySha256", "consumerSha256"]);
+  validateProspectiveWindowTransportBinding(record);
+  if (!isC324FifthRedirectDiagnostic(record) || adoption.recordSha256 !== digest(canonical(record))
+    || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adoption.diagnosticPolicySha256 !== C324_DIAGNOSTIC_POLICY_SHA256 || !Buffer.isBuffer(consumerBytes)
+    || adoption.consumerSha256 !== digest(consumerBytes)) refuse("C324 diagnostic adoption binding changed");
+  return Object.freeze({ executionAuthority: false, metadataMatches: true });
+}
+export function createTestC324FifthRedirectCapture(services, input) {
+  const { configuration, initialUrl } = testProspectiveConfiguration(input);
+  if (initialUrl !== C324_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed C324 Microsoft diagnostic target required");
   return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
 }
 

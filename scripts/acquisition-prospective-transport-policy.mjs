@@ -16,6 +16,8 @@ import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPAC
   C263_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS,
   isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
 
+import { C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256, isC324FifthRedirectDiagnostic,
+  validateC324DiagnosticHop, validateC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
 import { c323SourceTransport, isC323SourceSuccessor, validateC323SourceSuccessor } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
 
@@ -238,7 +240,8 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = isC323SourceSuccessor(input) ? validateC323SourceSuccessor(input)
+  const window = isC324FifthRedirectDiagnostic(input) ? validateC324FifthRedirectDiagnostic(input)
+    : isC323SourceSuccessor(input) ? validateC323SourceSuccessor(input)
     : isMicrosoftDiagnostic(input) ? validateMicrosoftDiagnosticWindow(input)
     : isC265ScopedRenewal(input) ? validateC265ScopedRenewalWindow(input)
     : isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
@@ -308,6 +311,7 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
+  if (isC324FifthRedirectDiagnostic(window)) return C324_DIAGNOSTIC_POLICY_SHA256;
   if (isC323SourceSuccessor(window)) return digest(canonical(c323SourceTransport(window)));
   if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_POLICY_SHA256;
   if (isC265ScopedRenewal(window)) return digest(canonical(c265ScopedRenewalTransport(window)));
@@ -327,6 +331,12 @@ export function prospectiveWindowPolicySha256(window) {
   return [5, 6].includes(window.schemaVersion) ? C237_TRANSPORT_POLICY_SHA256 : PROSPECTIVE_TRANSPORT_POLICY_SHA256;
 }
 export function prospectiveWindowTransportTarget(window, input) {
+  if (isC324FifthRedirectDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl"]), policy = C324_DIAGNOSTIC_POLICY;
+    if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl) fail("only the C324 diagnostic target is permitted");
+    return freeze({ ...value, method: policy.method, maximumStarts: policy.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [...new Set(policy.hops.map(item => item.host))] });
+  }
   if (isMicrosoftDiagnostic(window) || window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
     const policy = isMicrosoftDiagnostic(window) ? MICROSOFT_DIAGNOSTIC_POLICY : BARKBOX_DIAGNOSTIC_POLICY;
     const value = fields(input, ["phase", "initialUrl"]);
@@ -353,6 +363,11 @@ export function prospectiveWindowTransportTarget(window, input) {
   return target;
 }
 export function validateProspectiveWindowTransportHop(window, input) {
+  if (isC324FifthRedirectDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+    safeUrl(value.url);
+    return validateC324DiagnosticHop(value);
+  }
   if (isMicrosoftDiagnostic(window) || window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
     const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
