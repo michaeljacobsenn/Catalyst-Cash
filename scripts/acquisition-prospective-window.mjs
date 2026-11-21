@@ -12,6 +12,8 @@ import { C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_SCHEMA,
 import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalCapacity } from "./acquisition-c265-renewal-policy.mjs";
 import { isMicrosoftDiagnostic, validateMicrosoftDiagnosticWindow,
   MICROSOFT_DIAGNOSTIC_CAPACITY } from "./acquisition-microsoft-diagnostic-policy.mjs";
+import { C322_CONSUMED_DIAGNOSTIC, C323_SOURCE_CAPACITY, isC323SourceSuccessor,
+  validateC323SourceSuccessor } from "./acquisition-c323-source-successor-policy.mjs";
 import { validateApprovedLedgerBaseline } from "./acquisition-approved-extension.mjs";
 import { freshnessReservationState, prospectiveReservationState } from "./acquisition-freshness-reservation.mjs";
 import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
@@ -47,6 +49,7 @@ function ledgerRows(bytes) {
 }
 
 function validateRecordedWindow(record) {
+  if (isC323SourceSuccessor(record)) return validateC323SourceSuccessor(record);
   if (isMicrosoftDiagnostic(record)) return validateMicrosoftDiagnosticWindow(record);
   if (isC265ScopedRenewal(record)) return validateC265ScopedRenewalWindow(record);
   if (isCompletionSourceWindow(record)) return validateCancellationCompletionWindow(record);
@@ -56,6 +59,7 @@ function validateRecordedWindow(record) {
 }
 
 function sourceWindowCapacity(window) {
+  if (isC323SourceSuccessor(window)) return C323_SOURCE_CAPACITY;
   if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_CAPACITY;
   return isC265ScopedRenewal(window) ? c265ScopedRenewalCapacity(window.phaseMaxima.integration) : completionSourceCapacity(window);
 }
@@ -98,10 +102,12 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
   if (window.schemaVersion === 15) {
     const source = window.sourceBasis ?? A6_C265_FINITE_SOURCE;
     const sourceEnd = source.ledgerBytes;
+    const diagnostic = source.diagnosticRecordSha256 ? C322_CONSUMED_DIAGNOSTIC : null;
     if (snapshot.length < sourceEnd || snapshot[sourceEnd - 1] !== 10
       || digest(snapshot.subarray(0, sourceEnd)) !== source.ledgerSha256
+      || (diagnostic && digest(snapshot.subarray(0, diagnostic.ledgerBytes)) !== diagnostic.ledgerSha256)
       || (window.sourceBasis && (sourceEnd !== prefix.length
-        || rows.slice(A6_C265_FINITE_SOURCE.starts, source.starts)
+        || rows.slice(diagnostic?.starts ?? A6_C265_FINITE_SOURCE.starts, source.starts)
           .some(row => row.acquisition?.recordSha256 !== source.recordSha256))))
       fail("ACQUISITION_GRANT_CONTINUITY_FAILED", "C265 exact immutable ledger prefix changed");
   }
@@ -122,7 +128,19 @@ export function validateProspectiveWindowRecords(records) {
   const renewal = windows.find(isC265ScopedRenewal);
   const successorProgramme = windows.filter(window => window.schemaVersion === 15);
   const microsoft = windows.find(isMicrosoftDiagnostic);
-  if (microsoft) {
+  const partial = windows.find(isC323SourceSuccessor);
+  if (partial && !successorProgramme.length) {
+    if (windows.length !== 14 || windows[13] !== partial || microsoft !== windows[12])
+      invalid("one exact partial source successor after C322 required");
+    const historical = validateProspectiveWindowRecords(windows.slice(0, 13)), diagnostic = historical[12];
+    if (partial.refreshPredecessor.windowId !== diagnostic.windowId
+      || partial.refreshPredecessor.recordSha256 !== digest(canonicalJson(diagnostic))
+      || canonicalJson(partial.partialPlan.targets) !== canonicalJson(historical[11].renewalPlan.targets.slice(2))
+      || instant(partial.effectiveFrom) < instant(diagnostic.expiresAt)
+      || historical.some(window => window.windowId === partial.windowId)) invalid("C323 partial source predecessor changed");
+    return Object.freeze(windows);
+  }
+  if (microsoft && !partial) {
     if (windows.length !== 13 || windows[12] !== microsoft || renewal !== windows[11])
       invalid("one exact Microsoft diagnostic after C321 required");
     const historical = validateProspectiveWindowRecords(windows.slice(0, 12)), prior = historical[11];
@@ -143,16 +161,19 @@ export function validateProspectiveWindowRecords(records) {
     return Object.freeze(windows);
   }
   if (successorProgramme.length) {
-    const prefixLength = renewal ? 12 : 11;
+    const prefixLength = partial ? 14 : renewal ? 12 : 11;
     if (windows.length !== prefixLength + 8 || successorProgramme.length !== 8
       || windows.slice(0, prefixLength).some(window => window.schemaVersion === 15))
       invalid("exact source prefix and complete eight-window C265 programme required");
     const historical = validateProspectiveWindowRecords(windows.slice(0, prefixLength)), source = historical.at(-1);
     const first = successorProgramme[0], expected = a6FinitePilotProgrammeWindows(first), basis = first.sourceBasis;
     const sourceIdentity = digest(canonicalJson(source));
-    const sourceMatches = renewal ? Boolean(basis && isC265ScopedRenewal(source)
-      && basis.recordSha256 === sourceIdentity && basis.requiredThrough === source.renewalPlan.requiredThrough
-      && basis.maximumSourceStarts === source.phaseMaxima.integration
+    const plan = partial ? source.partialPlan : source.renewalPlan;
+    const sourceMatches = renewal ? Boolean(basis && plan
+      && basis.recordSha256 === sourceIdentity && basis.requiredThrough === plan.requiredThrough
+      && (partial ? basis.diagnosticRecordSha256 === C322_CONSUMED_DIAGNOSTIC.recordSha256
+        && basis.maximumSourceStarts === 240
+        : !Object.hasOwn(basis, "diagnosticRecordSha256") && basis.maximumSourceStarts === source.phaseMaxima.integration)
       && instant(basis.lastSettledAt) >= instant(source.effectiveFrom) && instant(basis.lastSettledAt) < instant(source.expiresAt))
       : !basis && source.schemaVersion === C265_COMPLETION_SCHEMA && sourceIdentity === A6_C265_FINITE_SOURCE.recordSha256;
     if (!sourceMatches || instant(first.approvedAt) < instant(source.expiresAt)
@@ -364,7 +385,7 @@ export function inspectProspectiveWindowStartHistory(record, bytes, ledgerPath, 
     if (++observedStarts > (sourceCeiling ?? (owner.schemaVersion === 8 ? 1361 : owner.schemaVersion === 7 ? 1124 : owner.schemaVersion === 5 ? 1139 : owner.schemaVersion === 4 ? 913 : owner.schemaVersion === 3 ? 1121 : owner.operatingCeiling))) invalid("historical START exceeds its own operating ceiling");
     lastAt = at;
   }
-  const capacityOwner = windows.findLast(window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window))
+  const capacityOwner = windows.findLast(window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isC323SourceSuccessor(window))
     || windows.find(candidate => [8, 9].includes(candidate.schemaVersion))
     || windows.find(candidate => [5, 6].includes(candidate.schemaVersion));
   const reservation = capacityOwner ? windowReservation(snapshot, rows, capacityOwner) : binding.reservation;
@@ -513,11 +534,11 @@ function windowState(windows, bytes, ledgerPath, now, file) {
   const allTrails = bindings.find(item => item.window.schemaVersion === 7 && expiryClock >= instant(item.window.effectiveFrom));
   const barkBox = bindings.find(item => item.window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
     && expiryClock >= instant(item.window.effectiveFrom));
-  const completion = bindings.findLast(item => (isCompletionSourceWindow(item.window) || isC265ScopedRenewal(item.window))
+  const completion = bindings.findLast(item => (isCompletionSourceWindow(item.window) || isC265ScopedRenewal(item.window) || isC323SourceSuccessor(item.window))
     && expiryClock >= instant(item.window.effectiveFrom));
   const microsoft = bindings.find(item => isMicrosoftDiagnostic(item.window) && expiryClock >= instant(item.window.effectiveFrom));
   const c265Finite = finite?.window.schemaVersion === 15;
-  const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15) : microsoft ? [microsoft] : completion ? [completion] : barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9, 15].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
+  const eligible = c265Finite ? bindings.filter(item => item.window.schemaVersion === 15) : isC323SourceSuccessor(completion?.window) ? [completion] : microsoft ? [microsoft] : completion ? [completion] : barkBox ? [barkBox] : finite ? bindings.filter(item => [2, 6, 9, 15].includes(item.window.schemaVersion)) : refresh ? [refresh] : allTrails ? [allTrails] : capacitySource ? [capacitySource] : diagnostic ? [diagnostic] : successor ? bindings.filter(item => item.window.schemaVersion !== 1) : bindings;
   const binding = eligible.find(item => expiryClock < instant(item.window.expiresAt)) || eligible.at(-1), window = binding.window;
   const witnessed = witnesses.get(window.windowId), expired = !!witnessed || expiryClock >= instant(window.expiresAt);
   const clockRollback = now.getTime() < expiryClock;

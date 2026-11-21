@@ -27,6 +27,8 @@ import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLET
   C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
+import { C322_CONSUMED_DIAGNOSTIC, isC323SourceSuccessor,
+  normalizeC323FirstMicrosoftQuerySpace } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
@@ -188,7 +190,7 @@ function writeDiagnosticReceipt(file, value) {
   return digest(bytes);
 }
 const isLocationDiagnostic = window => isMicrosoftDiagnostic(window) || [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
-const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window);
+const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isC323SourceSuccessor(window);
 const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isBoundSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
@@ -272,6 +274,7 @@ function journalState(file, binding, rows) {
   const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
   const finite = windows.find(window => window.schemaVersion === 15);
   const renewal = windows.find(isC265ScopedRenewal), microsoft = windows.find(isMicrosoftDiagnostic);
+  const partial = windows.find(isC323SourceSuccessor);
   if (renewal) {
     const original = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, original.journalBytes);
     const renewedEnd = microsoft?.refreshPredecessor.journalPrefixBytes ?? finite?.sourceBasis?.journalBytes ?? bytes?.length;
@@ -292,6 +295,11 @@ function journalState(file, binding, rows) {
         || event.status !== 302 || event.ordinal !== 1)
       || response.at !== stop.at || response.attemptId !== stop.attemptId || response.nextUrl !== null)
       refuse("Microsoft diagnostic requires the exact durable C321 STOP");
+  }
+  if (partial) {
+    const prior = C322_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C323 requires the exact C322 diagnostic STOP prefix");
   }
   if (finite) {
     const source = finite.sourceBasis ?? A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
@@ -651,6 +659,19 @@ function journalState(file, binding, rows) {
     if (receipt && !diagnosticClaims.some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
       refuse("orphan Microsoft diagnostic receipt requires reconciliation");
   }
+  if (partial) {
+    const prior = C322_CONSUMED_DIAGNOSTIC, diagnostic = claimsFor(state, microsoft);
+    if (!isStopped(microsoft) || diagnostic.length !== 1 || !diagnostic[0].done
+      || diagnostic[0].settlement?.status !== 302 || diagnostic[0].settlement?.receiptSha256 !== prior.receiptSha256
+      || starts.filter(row => row.acquisition.windowId === microsoft.windowId).length !== 1
+      || !privateFile(file + diagnosticSpec(microsoft).suffix).length)
+      refuse("C323 cannot replace the exact consumed diagnostic");
+    const claims = claimsFor(state, partial);
+    if (claims.length && claims[0].initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl
+      || claims.length > 1 && (!claims[0].done || !healthAccepted(claims[0].settlement?.status)
+        || isStopped(partial) && claims[0].stopStatus !== undefined && claims[0].stopStatus !== 403))
+      refuse("C323 Microsoft-first settlement order changed");
+  }
   if (completion) {
     const refreshClaims = claimsFor(state, refresh), diagnosticClaims = claimsFor(state, barkBox);
     const diagnostic = diagnosticClaims[0];
@@ -713,8 +734,10 @@ function journalState(file, binding, rows) {
       || sourceResults.retained.length + 1 + sourceResults.settled.length !== 137)
       refuse("C265 source union must remain complete and settled before finite programme");
     if (renewal) {
-      const claims = claimsFor(state, renewal);
-      if (isStopped(renewal) || claims.length !== renewal.renewalPlan.targets.length
+      const terminalSource = partial ?? renewal;
+      const claims = claimsFor(state, terminalSource);
+      const targets = (partial ? partial.partialPlan : renewal.renewalPlan).targets;
+      if (isStopped(terminalSource) || claims.length !== targets.length
         || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))
         || Math.max(...claims.map(claim => Date.parse(claim.settlement.at))) !== Date.parse(finite.sourceBasis.lastSettledAt))
         refuse("scoped renewal union must remain complete and settled before finite programme");
@@ -804,6 +827,11 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (isBoundSourceWindow(binding.window)
       && [...state.claims].some(([owner, claim]) => owner !== attemptId && !claim.done))
       refuse("another completion attempt is unfinished");
+    if (isC323SourceSuccessor(binding.window) && initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl) {
+      const first = claimsFor(state, binding.window)[0];
+      if (first?.initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl || !first.done || !healthAccepted(first.settlement?.status))
+        refuse("C323 other targets require the Microsoft terminal settlement first");
+    }
     if (requiresWixLast(binding.window)) {
       if (initialUrl === C260_WIX_URL && !wixLastReady(state, binding.window))
         refuse("Wix requires " + completionOrdinaryUrls(binding.window).length + " settled targets");
@@ -876,7 +904,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     let nextUrl = null;
     const status = response?.status || 0;
     if (!configuration.diagnostic && [301, 302, 303, 307, 308].includes(status)) {
-      const location = response.headers.get("location");
+      const rawLocation = response.headers.get("location");
+      const location = normalizeC323FirstMicrosoftQuerySpace({ window: binding.window, phase, initialUrl,
+        method: target.method, ordinal: meta.ordinal, status, location: rawLocation }) ?? rawLocation;
       const completion = isBoundSourceWindow(binding.window);
       if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
@@ -1116,7 +1146,8 @@ export function validateCompletionAdoptionMetadata(records, adoptions, consumerB
   if (adoption.recordSha256 !== digest(canonical(record)) || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
     || adoption.consumerSha256 !== digest(consumerBytes) || adoption.operatorSha256 !== digest(operatorBytes)
     || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)
-    || (isC265ScopedRenewal(record) && adoption.priorArtifactSha256 !== A6_C265_FINITE_SOURCE.artifactSha256)) {
+    || ((isC265ScopedRenewal(record) || isC323SourceSuccessor(record))
+      && adoption.priorArtifactSha256 !== A6_C265_FINITE_SOURCE.artifactSha256)) {
     refuse("completion adoption pin mismatch");
   }
   return Object.freeze({ selectedRecordSha256: adoption.recordSha256,
@@ -1325,16 +1356,19 @@ export function inspectSettledCancellationCompletion(records, ledgerBytes, journ
 /** Verify a scoped renewal's spent, complete journal. This grants no future STARTs. */
 export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journalPath) {
   const windows = validateProspectiveWindowRecords(records), window = windows.at(-1);
-  if (!isC265ScopedRenewal(window)) refuse("exact scoped renewal history required");
+  const partial = isC323SourceSuccessor(window);
+  if (!isC265ScopedRenewal(window) && !partial) refuse("exact scoped renewal history required");
   const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
   const journal = privateFile(journalPath);
   const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
   const state = journalState(journalPath, { windows, window }, rows);
-  const claims = [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
+  const claims = claimsFor(state, window);
+  const planned = (partial ? window.partialPlan : window.renewalPlan).targets;
   if (state.stopped || state.pending || !privateFile(journalPath).equals(journal)
-    || history.cumulativeScopedStarts !== 0 || claims.length !== window.renewalPlan.targets.length
+    || history.cumulativeScopedStarts !== 0 || claims.length !== planned.length
     || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))) refuse("scoped renewal is not completely and healthily settled");
-  const observations = claims.map(claim => {
+  const retained = partial ? claimsFor(state, windows[11]).slice(0, 2) : [];
+  const observations = [...retained, ...claims].map(claim => {
     const { settlement } = claim;
     const requests = state.requests.filter(row => row.acquisition.attemptId === settlement.attemptId);
     const redirectHosts = requests.map(row => row.host);
@@ -1343,9 +1377,9 @@ export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journal
       finalUrl: privateMax ? null : settlement.finalUrl,
       ...(privateMax ? { privateProvenanceSha256: digest(canonical(requests.at(-1))) } : {}),
       finalHost: redirectHosts.at(-1), redirectCount: redirectHosts.length - 1, redirectHosts,
-      settledAt: settlement.at, windowExpiresAt: window.expiresAt };
+      settledAt: settlement.at, windowExpiresAt: retained.includes(claim) ? windows[11].expiresAt : window.expiresAt };
   });
-  return Object.freeze({ type: "c265-scoped-renewal-settlement", observations,
+  return Object.freeze({ type: partial ? "c323-partial-source-settlement" : "c265-scoped-renewal-settlement", observations,
     recordSha256: history.recordSha256, ledgerSha256: digest(ledgerBytes), journalSha256: digest(journal),
     ledgerByteLength: ledgerBytes.length, journalByteLength: journal.length,
     baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });

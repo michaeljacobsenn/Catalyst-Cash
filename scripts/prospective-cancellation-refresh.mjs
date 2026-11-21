@@ -13,7 +13,10 @@ import { inspectSettledCancellationCompletion, inspectC265ScopedRenewalSettlemen
 import { assertCancellationSourceRenewalMatches, inspectCancellationRenewalArtifact } from "./cancellation-source-renewal.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { A6_C265_FINITE_SOURCE, a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
+import { C322_CONSUMED_DIAGNOSTIC, C323_SOURCE_CAPACITY, c323SourceTransport,
+  isC323SourceSuccessor } from "./acquisition-c323-source-successor-policy.mjs";
 import { c265ScopedRenewalTransport, isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 import { BARKBOX_DIAGNOSTIC_POLICY } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { cancellationLinksHash, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl,
   validateObservationArtifact, writeCancellationObservationArtifactAtomically } from "./catalog-cancellation-link-audit.mjs";
@@ -24,7 +27,8 @@ const LINKS_HASH = "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56b
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = message => { throw new Error("prospective cancellation refresh: " + message); };
 const completionOperators = new WeakMap();
-const policyFor = window => (isC265ScopedRenewal(window) ? c265ScopedRenewalTransport(window)
+const policyFor = window => (isC323SourceSuccessor(window) ? c323SourceTransport(window)
+  : isC265ScopedRenewal(window) ? c265ScopedRenewalTransport(window)
   : cancellationCompletionTransportPolicy(window)) ?? PROSPECTIVE_TRANSPORT_POLICY;
 
 // Only the fixed operator creates a context. The issuer checks it under the ledger lock before each START.
@@ -115,7 +119,8 @@ export function verifySettledCancellationUnion({ records, ledgerBytes, journalPa
 
 function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, previousArtifactBytes, replacementBytes, observedNow }, settled) {
   if (!Number.isSafeInteger(observedNow)) refuse("scoped renewal clock invalid");
-  const plan = records.at(-1)?.renewalPlan;
+  const window = records.at(-1), partial = isC323SourceSuccessor(window);
+  const plan = partial ? window.partialPlan : window?.renewalPlan;
   if (observedNow > Date.parse(plan?.requiredThrough)) refuse("scoped renewal horizon elapsed");
   const scoped = inspectCancellationRenewalArtifact({ catalogBytes, contractBytes, artifactBytes: previousArtifactBytes },
     plan?.requiredThrough, replacementBytes);
@@ -130,16 +135,22 @@ function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, pre
     if (observation?.observedAt !== row.settledAt) refuse("scoped renewal observation clock differs from settlement");
     verifyCompletionObservation(observation, row, observedNow);
   }
+  const sourceStarts = partial ? settled.baselineStarts - A6_C265_FINITE_SOURCE.starts : settled.sourceStarts;
+  const maximumSourceStarts = partial
+    ? C322_CONSUMED_DIAGNOSTIC.starts - A6_C265_FINITE_SOURCE.starts + C323_SOURCE_CAPACITY.integrationMaximum
+    : plan.accounting.maximumStarts;
   const sourceBasis = Object.freeze({ recordSha256: settled.recordSha256, artifactSha256: scoped.replacementSha256,
     ledgerSha256: settled.ledgerSha256, ledgerBytes: settled.ledgerByteLength, journalSha256: settled.journalSha256,
     journalBytes: settled.journalByteLength, starts: settled.baselineStarts,
-    journalRequests: A6_C265_FINITE_SOURCE.journalRequests + settled.sourceStarts,
-    maximumSourceStarts: plan.accounting.maximumStarts, lastSettledAt: artifact.generatedAt,
+    journalRequests: A6_C265_FINITE_SOURCE.journalRequests + sourceStarts,
+    maximumSourceStarts, lastSettledAt: artifact.generatedAt,
+    ...(partial ? { diagnosticRecordSha256: C322_CONSUMED_DIAGNOSTIC.recordSha256 } : {}),
     requiredThrough: plan.requiredThrough });
   a6C265RenewedFiniteCapacity(sourceBasis);
-  return Object.freeze({ type: "c265-scoped-renewal-union-closeout", planSha256: plan.planSha256, sourceBasis,
+  return Object.freeze({ type: partial ? "c323-partial-source-union-closeout" : "c265-scoped-renewal-union-closeout",
+    planSha256: partial ? hashCatalogValueSync(plan) : plan.planSha256, sourceBasis,
     artifactSha256: scoped.replacementSha256, targetCount: scoped.retainedCount + scoped.refreshedCount,
-    retainedCount: scoped.retainedCount, refreshedCount: scoped.refreshedCount,
+    retainedCount: partial ? 2 : scoped.retainedCount, refreshedCount: partial ? 135 : scoped.refreshedCount,
     recordSha256: settled.recordSha256, ledgerSha256: settled.ledgerSha256, journalSha256: settled.journalSha256,
     ledgerByteLength: settled.ledgerByteLength, journalByteLength: settled.journalByteLength,
     baselineStarts: settled.baselineStarts, sourceStarts: settled.sourceStarts,
@@ -288,10 +299,22 @@ async function refreshScopedRenewal({ records, catalogPath, contractPath, observ
   const catalogBytes = readRegular(catalogPath), contractBytes = readRegular(contractPath);
   const previousArtifactBytes = readRegular(observationPath);
   if (fs.lstatSync(ledgerPath + ".lock", { throwIfNoEntry: false })) refuse("scoped renewal ledger busy");
-  const plan = assertCancellationSourceRenewalMatches(records.at(-1).renewalPlan, { catalogBytes, contractBytes,
-    artifactBytes: previousArtifactBytes, ledgerBytes: readRegular(ledgerPath), journalBytes: readRegular(journalPath),
-    closeoutBytes: readRegular(closeoutPath), adoptionBytes: readRegular(adoptionPath),
-  }, now());
+  const window = records.at(-1), partial = isC323SourceSuccessor(window);
+  const ledgerAtOpen = readRegular(ledgerPath), journalAtOpen = readRegular(journalPath);
+  let plan;
+  if (partial) {
+    const prior = C322_CONSUMED_DIAGNOSTIC, baseline = records[11].renewalPlan.baseline;
+    if (hash(ledgerAtOpen) !== prior.ledgerSha256 || hash(journalAtOpen) !== prior.journalSha256
+      || hash(previousArtifactBytes) !== baseline.artifactSha256 || hash(catalogBytes) !== baseline.catalogSha256
+      || hash(contractBytes) !== baseline.contractSha256)
+      refuse("partial successor exact recorded inputs changed");
+    plan = window.partialPlan;
+  } else {
+    plan = assertCancellationSourceRenewalMatches(window.renewalPlan, { catalogBytes, contractBytes,
+      artifactBytes: previousArtifactBytes, ledgerBytes: ledgerAtOpen, journalBytes: journalAtOpen,
+      closeoutBytes: readRegular(closeoutPath), adoptionBytes: readRegular(adoptionPath),
+    }, now());
+  }
   const checkBoundInputs = () => {
     checkIdentity();
     if (now() >= Date.parse(plan.requiredThrough)) refuse("scoped renewal horizon elapsed");
@@ -325,7 +348,7 @@ export async function refreshRecordedCancellationObservations() {
   try {
     if (arguments.length) refuse("production accepts no overrides");
     const selected = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1);
-    const scopedRenewal = isC265ScopedRenewal(selected);
+    const scopedRenewal = isC265ScopedRenewal(selected) || isC323SourceSuccessor(selected);
     const completion = isCompletionSourceWindow(selected) || scopedRenewal;
     const policy = policyFor(selected);
     const first = policy.targets.find(target => target.phase === "integration").initialUrl;
@@ -379,7 +402,7 @@ export async function refreshTestCancellationObservations(input) {
   };
   const paths = { catalogPath: path.join(root, "TEST-catalog.json"), contractPath: path.join(root, "TEST-surface-contract.json"),
     observationPath: path.join(root, "TEST-cancellation-observations.json") };
-  if (isC265ScopedRenewal(input.records?.at(-1))) {
+  if (isC265ScopedRenewal(input.records?.at(-1)) || isC323SourceSuccessor(input.records?.at(-1))) {
     return refreshScopedRenewal({ ...paths, records: input.records, firstCapture, capture, now: clock,
       qualification: true, checkIdentity, ledgerPath: path.join(root, "TEST-acquisition-ledger.jsonl"),
       journalPath: path.join(root, "TEST-integration-attempts.jsonl"),

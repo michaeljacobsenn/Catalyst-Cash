@@ -69,7 +69,7 @@ function assertProductCompatibility(tuple) {
     // every other product entry (including its mode and inventory) must still compare equal.
     const pairs = {
       "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
-        "9a9833e44a503b86f1e5188f31f6db8bc435fc0f7f1b8cc355ba754e7cdc3f56"],
+        "6910b98f14a6189961861b5d242e87c6737faa05faf998ded46c90645d7ee7d9"],
       "shared/a6PilotAllocation.js": ["3c0a2d1a4750e073d2be5efd1d2f9c3f5d4c9452c9a47c46e6add898c5c9aba9",
         "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520"],
       "src/modules/publicWelcomeBonusCatalog.test.js": ["fcb9599084ca1e83a6e85ab67fc23eae3eeb76682983c0ed91142a6f53416ccb",

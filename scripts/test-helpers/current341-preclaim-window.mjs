@@ -16,7 +16,8 @@ const MODULES = ["shared/a6FreshnessCapacity.js", "shared/catalogValueHash.js", 
   "scripts/a6-bounded-watcher-admission.mjs", "scripts/acquisition-grant-ledger.mjs", "scripts/acquisition-prospective-window.mjs",
   "scripts/acquisition-prospective-transport-policy.mjs", "scripts/acquisition-alltrails-diagnostic-policy.mjs",
   "scripts/acquisition-barkbox-diagnostic-policy.mjs", "scripts/acquisition-cancellation-completion-policy.mjs",
-  "scripts/acquisition-c265-renewal-policy.mjs", "scripts/acquisition-microsoft-diagnostic-policy.mjs"];
+  "scripts/acquisition-c265-renewal-policy.mjs", "scripts/acquisition-microsoft-diagnostic-policy.mjs",
+  "scripts/acquisition-c323-source-successor-policy.mjs"];
 function capture(file) {
   if (fs.realpathSync(file) !== file) fail("PRIVATE_FILE_REQUIRED");
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
