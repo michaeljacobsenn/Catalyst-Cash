@@ -9,6 +9,7 @@ import { canonicalCatalogJson as canonical } from "../shared/catalogEnvelopeSign
 import { A6_PILOT_SCOPES } from "../shared/a6PilotScopes.js";
 import { PILOT_RECORD_RELEASE_ARTIFACT_NAMES, writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { predictK1ProductionRecordReservation as productionReserve, predictK1ProductionSigningJournalAppend as productionAppend, predictK1TestRecordReservation as reserve, predictK1TestSigningJournalAppend as append,
+  predictK1RetainedProductionSigningJournalAppend as retainedAppend,
   predictK1TestSignedReleaseWrite as releaseWrite, assertK1TestSigningFiles as compare } from "./freshness-k1-signing-files.mjs";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const ids = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds;
@@ -198,4 +199,36 @@ it("C215 fixed production-scope models preserve TEST refusal and never grant aut
   unqualified(compare(journalModel, inventory()));
   const foreign = { ...row, dayOwnership: records[0].dayOwnership };
   assert.throws(() => productionAppend({ stateRoot: root, before: inventory(), previousText: JSON.stringify(row) + "\n", row: foreign }));
+});
+
+it.each(["MATCH","incomplete-prior","same-day-new-attempt","reused-presence","TEST-history","clock-regression","replay-signed"])("C292 retains prior completed signing days and refuses %s",fault=>{
+  const appendRow=(r,predict=retainedAppend)=>{
+    const previousText=fs.existsSync(journalFile())?fs.readFileSync(journalFile(),"utf8"):"";
+    const input={stateRoot:root,before:inventory(),previousText,row:r},model=predict(input);
+    fs.appendFileSync(journalFile(),JSON.stringify(r)+"\n",{mode:0o600});unqualified(compare(model,inventory()));
+  };
+  const first=records.map(r=>({...structuredClone(r),dayOwnership:{...r.dayOwnership,scope:"K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY"}}));
+  const second=first.map(r=>({...structuredClone(r),civilDate:"2026-10-26",attemptId:"full-"+crypto.randomUUID(),
+    dayOwnership:{...r.dayOwnership,claimToken:crypto.randomUUID(),k1Nonce:hash("TEST next presence")}}));
+  second[1].attemptId=second[0].attemptId;second[1].dayOwnership=structuredClone(second[0].dayOwnership);
+  const persist=r=>{const model=productionReserve({stateRoot:root,before:inventory(),record:r});
+    fs.mkdirSync(path.dirname(recordFile(r)),{recursive:true,mode:0o700});fs.writeFileSync(recordFile(r),canonical(r)+"\n",{flag:"wx",mode:0o600});unqualified(compare(model,inventory()));};
+  [...first,...second].forEach(persist);
+  first.forEach((r,i)=>{appendRow(signingRow(r,"SIGNING_REQUESTED",1+i*2),productionAppend);
+    if(!(fault==="incomplete-prior"&&i===1))appendRow(signingRow(r,"SIGNED",2+i*2),productionAppend);});
+  const row=signingRow(second[0],"SIGNING_REQUESTED",86400001),prefix=fs.readFileSync(journalFile(),"utf8");
+  assert.throws(()=>productionAppend({stateRoot:root,before:inventory(),previousText:prefix,row}));
+  if(fault==="same-day-new-attempt")row.civilDate=first[0].civilDate;
+  if(fault==="reused-presence")row.dayOwnership={...row.dayOwnership,k1Nonce:first[0].dayOwnership.k1Nonce};
+  if(fault==="TEST-history")row.dayOwnership={...row.dayOwnership,scope:"TEST_OWNERSHIP_ONLY"};
+  if(fault==="clock-regression")row.at=at(0);
+  if(!["MATCH","replay-signed"].includes(fault)){
+    assert.throws(()=>retainedAppend({stateRoot:root,before:inventory(),previousText:prefix,row}));
+    assert.equal(fs.readFileSync(journalFile(),"utf8"),prefix);return;
+  }
+  appendRow(row);appendRow(signingRow(second[0],"SIGNED",86400002));
+  appendRow(signingRow(second[1],"SIGNING_REQUESTED",86400003));appendRow(signingRow(second[1],"SIGNED",86400004));
+  assert.equal(fs.readFileSync(journalFile(),"utf8").trim().split("\n").length,8);
+  if(fault==="replay-signed")assert.throws(()=>retainedAppend({stateRoot:root,before:inventory(),
+    previousText:fs.readFileSync(journalFile(),"utf8"),row:signingRow(second[0],"SIGNED",86400005)}));
 });

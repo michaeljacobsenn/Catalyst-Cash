@@ -2,19 +2,26 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bindProspectiveCapture, testProspectiveConfiguration } from "./acquisition-prospective-integration.mjs";
-import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
 import { installSharedAdmittedTransportGuard } from "./acquisition-accounted-consumers.mjs";
 export const RECORDED_PROSPECTIVE_FULL_ADOPTIONS = Object.freeze([]);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
+const NATIVE_VERIFIER_SHA256 = "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const refuse = message => { throw Object.assign(new Error("prospective FULL: " + message), { code: "ACQUISITION_WINDOW_REFUSED" }); };
 const IMPLEMENTATION_PINS = Object.freeze({
-  "scripts/catalog-census-acquisition-policy-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "94dab6f20567b1f1e8d6b2b47d7c772ed91556904486abe4857f2decb63b9b6d" },
-  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "72bf5790986c6dbcbf2f03e63c7d0154b6bce9fa066746f7db38459b8af03c56" },
+  "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b" },
+  "scripts/acquisition-c324-fifth-redirect-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4" },
+  "scripts/acquisition-c323-source-successor-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9" },
+  "scripts/acquisition-microsoft-diagnostic-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "20fada316586ae35902944811466411a30d1f5190c5280ab142298db327f7f70" },
+  "scripts/freshness-scoped-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "fc4f4bdea33c90a2276b08b6aa0f43e007f24ef4222a9cc572061ef76e296cb6" },
+  "scripts/catalog-census-acquisition-policy-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "09e107bb2078fd2d56b04290caf11feb4bac5ccbaedc36cbf2ce35c3e268a39f" },
+  "scripts/acquisition-prospective-scoped.mjs": { algorithm: "sha256", encoding: "hex", digest: "f088f8f2390c5853b4edfed96a6c918f0175246dec45e9e2d194b4ff230b5dc2" },
   "scripts/a6-authority-cli.mjs": { algorithm: "sha256", encoding: "hex", digest: "4d5d4c3577969b2043aba72faed697102799862c28296ea7e8ff9bcb9dab8ea1" },
   "scripts/a6-authority-issuance.mjs": { algorithm: "sha256", encoding: "hex", digest: "656f962d1fc83ce905aadcf40babea9de569958bbc547d6c59a2a9951a620b65" },
   "scripts/a6-authority-revocation-floor.mjs": { algorithm: "sha256", encoding: "hex", digest: "f3ec3faac6002384989c4520f9f4aaaae30954a8ac110bf01f6e7f2bb358845d" },
@@ -24,20 +31,22 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-alltrails-diagnostic-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "f75e8e2f6e6e4631c4d1b91f974acada741c1e98ecd164863de269c35d6c553f" },
   "scripts/acquisition-barkbox-diagnostic-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "690db26705761f30d93db2ff9aaf0868df0ab8895849c69209a0338638dc1a27" },
   "scripts/acquisition-cancellation-completion-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "9a9b9293ee15ce24304a969edd2d4f85700e3ec737a4c05b64f1a62a1e37ecd9" },
-  "scripts/prospective-cancellation-refresh.mjs": { algorithm: "sha256", encoding: "hex", digest: "71bb994b1a094b6728e53967ab4ef3bef110c40453be131172f026596bf227c1" },
+  "scripts/prospective-cancellation-refresh.mjs": { algorithm: "sha256", encoding: "hex", digest: "b0222e9975e79e963bdcde3160a33fdef744c945e9d9d8fea4f4642efe86d20f" },
   "scripts/acquisition-accounted-consumers.mjs": { algorithm: "sha256", encoding: "hex", digest: "8847573b8c354a4cce26d6317314c5d36509b5f413ceb7be95ddf856fe25bf34" },
   "scripts/acquisition-approved-extension.mjs": { algorithm: "sha256", encoding: "hex", digest: "cc02e9c12d4b2a688408ecd930d3c2e6e545d1b81c17db7e41277d499696829f" },
   "scripts/acquisition-freshness-reservation.mjs": { algorithm: "sha256", encoding: "hex", digest: "8719b04013577d2df56520d3633750ee9a5500522761529ab9fa5a6621e9da52" },
-  "scripts/acquisition-grant-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "07930dff147e87ba3f3025c2341890f0c8f7f7f08db0a0415a58a3ac09927483" },
+  "scripts/acquisition-grant-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "a98db0d5b12705b5a6a5e4cbbfd1844ed9ad0b6e4431d0f88b1bf5c41d5cc2b2" },
   "scripts/acquisition-prospective-body.mjs": { algorithm: "sha256", encoding: "hex", digest: "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f" },
-  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "e00212d5f1fb0414c2b16a493a96f889e0f3eda75ccf56b5d3b0f082cc10e7af" },
-  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "b74fba73caef1963de1195ce997a6d7c29d93631ae051c9ebc6a2e44a618627f" },
-  "scripts/acquisition-prospective-transport-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "4165fec519a611687e63ae8d731d32af70fe9f10f27641526d24324885298c0c" },
-  "scripts/acquisition-prospective-window.mjs": { algorithm: "sha256", encoding: "hex", digest: "c671c5c3b7dc1b2b23495f5f9008284c3ddbf3b59a41301e442e752fd4a4adeb" },
+  "scripts/acquisition-c265-renewal-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "210e58be668ea47e5a7e87afed0414fdf961c84dd39b4ee4cb773ca6d3563e15" },
+  "scripts/cancellation-source-renewal.mjs": { algorithm: "sha256", encoding: "hex", digest: "f625debb79a1391b0837d2aa1402f7a80a40f4e1be58d57769fd33a2166c9cff" },
+  "scripts/acquisition-prospective-integration.mjs": { algorithm: "sha256", encoding: "hex", digest: "67d7a3fe028ef4b35dad6516ddf4fa207a4dce6d7191c6de4a5924496a1fcc3d" },
+  "scripts/acquisition-prospective-registration.mjs": { algorithm: "sha256", encoding: "hex", digest: "5f46f1b5c429b60be9af5b329a9ef52aa7c2749fd9f5e96faf04e4ff7000234c" },
+  "scripts/acquisition-prospective-transport-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "d612afaa24c3a6b231489f48657e1f99e2bd69ff6d7f04d39b235a601d338314" },
+  "scripts/acquisition-prospective-window.mjs": { algorithm: "sha256", encoding: "hex", digest: "b55d1dd81e8edf57d1102a3dc1c46e577973eb3dafd9be2848927ddde791bbff" },
   "scripts/bounded-dispatch-proof.mjs": { algorithm: "sha256", encoding: "hex", digest: "e17cb50a35290cb9fc28ed2f25a817cd08c6be60313ab03fc10388fba7dbc319" },
   "scripts/bounded-pilot-entry.mjs": { algorithm: "sha256", encoding: "hex", digest: "e016deda6d1eef5abd38589f151158919692dcc590e4ade9c8df45fc1b9ad263" },
   "scripts/bounded-scoped-provenance.mjs": { algorithm: "sha256", encoding: "hex", digest: "5f54ed91e027722277da27c4a8833009ed1748541e12a484a85ce18f5f9af0fd" },
-  "scripts/bounded-scoped-selector-execution.mjs": { algorithm: "sha256", encoding: "hex", digest: "b24e321f71d44c007ee807bea79272b785c1675ab402e0d39fe4d9e23066f16f" },
+  "scripts/bounded-scoped-selector-execution.mjs": { algorithm: "sha256", encoding: "hex", digest: "e87247fe2e4de40bcbe047db53b66c6f82d2bc19e359e285c1f32d15de55afbf" },
   "scripts/bounded-scoped-selector-result.mjs": { algorithm: "sha256", encoding: "hex", digest: "45c0b8a72fb32f1cd52f8b57d67037b297efe013decedf137d4b5650ad03f347" },
   "scripts/catalog-cancellation-link-audit.mjs": { algorithm: "sha256", encoding: "hex", digest: "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40" },
   "scripts/catalog-census-finite-pilot-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "4411b734b8ce0777a918246edc76fbe46f372b6172a2e57b7ddbf716cd5c6f03" },
@@ -75,14 +84,14 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/catalog-semantic-table-registry.mjs": { algorithm: "sha256", encoding: "hex", digest: "632cf8c4cfff6fb571937e85a29d0455e2fd90aaf7348abcd5b7d78c979fc132" },
   "scripts/catalog-standing-policy.mjs": { algorithm: "sha256", encoding: "hex", digest: "65c700717e54ba4cd47b3109493de133f187819a0916dca744656195df9bcd21" },
   "scripts/catalog-standing-release.mjs": { algorithm: "sha256", encoding: "hex", digest: "6eae077478a36076f6413774e0e5b9d4715d435b6ecdb062e71a21b35007600f" },
-  "scripts/catalog-supersession-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "857b170845ef83f895aa53710fb993db047d47238b278a32687c46d5845a013f" },
+  "scripts/catalog-supersession-authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "6770a54a5c5b9971895098c58058e5665b5c9fbfb80548a187285fcde938707f" },
   "scripts/catalog-surface-census.mjs": { algorithm: "sha256", encoding: "hex", digest: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb" },
   "scripts/catalog-surface-discovery.mjs": { algorithm: "sha256", encoding: "hex", digest: "522be94e7b5d5bc0f8ca71bebbe12032dad24e11d8a054d112ac1ea49e6c100b" },
   "scripts/catalog-surface-inventory.mjs": { algorithm: "sha256", encoding: "hex", digest: "68cc73d66f884a7f290e1601cd610fb9dd6833ab3ebabb8cdce2d976892b9bd0" },
   "scripts/catalog-typed-record-adapters.mjs": { algorithm: "sha256", encoding: "hex", digest: "243a4fa744e290c769351562240ec2f5137763f065e6fa34c39cb800ff6e1fa2" },
-  "scripts/executable-runtime-inputs.mjs": { algorithm: "sha256", encoding: "hex", digest: "4f7b98b9b21130ce250c23276609dd5860f3b9fd51ac7454b1a556d3f18ecab0" },
-  "scripts/disposable-governed-tuple.mjs": { algorithm: "sha256", encoding: "hex", digest: "c1acfea945a727dcd847bc4565e25175b78ca29f9bf738bbb0711b79ca9eee3a" },
-  "scripts/freshness-anchor-launcher.mjs": { algorithm: "sha256", encoding: "hex", digest: "2982d62e064359101107d97ed25ec332050278afefea3d9273d78f2df1649839" },
+  "scripts/executable-runtime-inputs.mjs": { algorithm: "sha256", encoding: "hex", digest: "16cb5e4c0e715a0942d5b49b606ac995c3bcd9a8f3d48a04e486e67f0beeb743" },
+  "scripts/disposable-governed-tuple.mjs": { algorithm: "sha256", encoding: "hex", digest: "90e51a092874f73199092430febb7a6734946a2939820ed3aae397aed205b172" },
+  "scripts/freshness-anchor-launcher.mjs": { algorithm: "sha256", encoding: "hex", digest: "9af5b3e79a8b28f41d02ab6a1cae9723241204439abaa890f9560c3f59afed48" },
   "scripts/freshness-budget-ledger.mjs": { algorithm: "sha256", encoding: "hex", digest: "e82d92bef1685eea5a0f60c7a8ef60a7c03e7137b126326abec38e41f75f4d4a" },
   "scripts/freshness-calendar-owner.mjs": { algorithm: "sha256", encoding: "hex", digest: "e2659716735ec489bde2a589b8fe512167d9b0887f21b4daca8881ef740c1cf8" },
   "scripts/freshness-counted-inventory.mjs": { algorithm: "sha256", encoding: "hex", digest: "8b950fe9ee072d13bdfa81ba598c90bc951e069bce2e8b9122d9c324277f591a" },
@@ -93,17 +102,23 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-exact-tuple.mjs": { algorithm: "sha256", encoding: "hex", digest: "f69ce59819b22c8854b5d37e388102d7674ebdb169a23d4c9a48d7f15ff35d76" },
   "scripts/freshness-notification-outbox.mjs": { algorithm: "sha256", encoding: "hex", digest: "1a7898c22de3b096e6a3c19bda111e5916c31855176a4449aa2848339777fd8a" },
   "scripts/native/freshness-k1-supervisor.jxa.js": { algorithm: "sha256", encoding: "hex", digest: "1cea23bc95c84f2fb4ea74dba06a6b2cf8fc4ba40ac7b1670595e666399dcd9f" },
-  "scripts/freshness-k1-presence.mjs": { algorithm: "sha256", encoding: "hex", digest: "a43b49b27964949a5af20304c7bb7e70c1b577562da824c6b82e275708c81d60" },
+  "scripts/freshness-k1-presence.mjs": { algorithm: "sha256", encoding: "hex", digest: "a7813d05bdb021343017858254829e125e583965229f40000c595bb5f409f8b6" },
   "scripts/freshness-pilot-anchor-build.mjs": { algorithm: "sha256", encoding: "hex", digest: "ad503e959623553ffab7bb17544c7e792e1c024144642da2780400dee77965c2" },
   "scripts/freshness-pilot-anchor-renewal.mjs": { algorithm: "sha256", encoding: "hex", digest: "2b89d30aa544a225f2122cd6ad2f15db0452bfc68a65b1e831aeb2a0f31baa75" },
   "scripts/freshness-pilot-bootstrap.mjs": { algorithm: "sha256", encoding: "hex", digest: "21f864862e97dbd090d35b5c5323b178c8ee405f24a983ee32be3b223483ee1e" },
   "scripts/freshness-pilot-readonly-snapshot.mjs": { algorithm: "sha256", encoding: "hex", digest: "162a1cdd59b23f68e9a269bb9a7d4888d1f01d549f690e9bfd366c00c553e5bf" },
-  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "b5dd6fc06662ad4691b434e0d731c844cfba4ffdec5aafae1174d505d660fafd" },
+  "scripts/freshness-k1-full-starts.mjs": { algorithm: "sha256", encoding: "hex", digest: "2449145213438690256bd1231333441578efff3386cc2812a3139b104f788838" },
+  "scripts/freshness-k1-retained-recovery.mjs": { algorithm: "sha256", encoding: "hex", digest: "9878d763b1436afdc9472126eb80da29740e701aad2a898a8a5971c30bdbc0c6" },
+  "scripts/freshness-pilot-day-state.mjs": { algorithm: "sha256", encoding: "hex", digest: "5e421f4b4855cc228b5732fa3305518a0536fd5da24324e026a86228caa00744" },
   "scripts/freshness-pilot-environment-loader.mjs": { algorithm: "sha256", encoding: "hex", digest: "0dc7ea9c10eef390706acbb727a1ca853073311b852c29cb0e0cffa62c96db98" },
-  "scripts/freshness-pilot-environment.mjs": { algorithm: "sha256", encoding: "hex", digest: "fc98fc5324d56d2f22d793e246377efbdb17f3cdc7a74e69c2fce7a63757bea5" },
+  "scripts/freshness-pilot-environment.mjs": { algorithm: "sha256", encoding: "hex", digest: "e6e0732d8ce165612d92f24ab3d100aacfddeae890f435a766a91534296614c6" },
   "scripts/freshness-pilot-plan-projection.mjs": { algorithm: "sha256", encoding: "hex", digest: "61c68f8541065b5918c16848048664d7d77a3b5ddc4b7c401eb79886c7125dd0" },
   "scripts/freshness-pilot-preclaim-readiness.mjs": { algorithm: "sha256", encoding: "hex", digest: "11f69a096b35bee1401267da863c2450d35477bcaa89f60aaa7c5f97c3e49231" },
   "scripts/freshness-pilot-proof-spec.mjs": { algorithm: "sha256", encoding: "hex", digest: "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86" },
+  "scripts/freshness-pilot-protected-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "1b5c68146f30a0dcac1bd883206aa1c2af5c8c5948d41a0d32706708f64c689e" },
+  "scripts/freshness-pilot-state-root-command.mjs": { algorithm: "sha256", encoding: "hex", digest: "a3a33ede2e20f39b17ee7f81c3f4d8c416a400ff0436a95d67a7c7c0d4840ff5" },
+  "scripts/freshness-pilot-window-zero-anchor.mjs": { algorithm: "sha256", encoding: "hex", digest: "8d7de54355983b0a4b602f4c31b3643fc357885b3564908e52c406e24b18fd75" },
+  "scripts/freshness-pilot-window-zero-permit.mjs": { algorithm: "sha256", encoding: "hex", digest: "19c730bcebe4aba4c4bb2176c733318b40df0015ca2f5ad3e653b838498fef02" },
   "scripts/freshness-pilot-record-release.mjs": { algorithm: "sha256", encoding: "hex", digest: "29da94cb9bfc696ca720660bf3c86113b70f6486feb7b9cea63afe3bec48293b" },
   "scripts/freshness-pilot-registration-source.mjs": { algorithm: "sha256", encoding: "hex", digest: "4b4fc408edb2ef965e003aa4d55c8554b906c33667741542b44c8056b61c8d33" },
   "scripts/freshness-pilot-state-root.mjs": { algorithm: "sha256", encoding: "hex", digest: "8e8a74a96dc8dc369880d6078f022eac34765497e41e55712fb7477e16701634" },
@@ -116,11 +131,11 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/frozen-pilot-application.mjs": { algorithm: "sha256", encoding: "hex", digest: "fa5ecaeaae57856184fd079effb3755f8aeeb5ee88490bea7977cd4009e0f595" },
   "scripts/generate-rewards-evidence-receipt.mjs": { algorithm: "sha256", encoding: "hex", digest: "111fc2f45916eed72fb79a5f7d611d4cfd12c88a6c31f9c9c9cb7374c18c6cbc" },
   "scripts/native-reviewed-candidate-custody.mjs": { algorithm: "sha256", encoding: "hex", digest: "5642889301e076513b20468de22113b8b6c4a1e987a00ceef150da9e2777b3bf" },
-  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "cf9ba458e950c1105975fd075cf61d744d5555c22edbb330e895e80f8245bf4a" },
+  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "feadc84d3f26b1120afcf7376a69d8bbe6fec5016e3f13bd62103b48884521b1" },
   "scripts/option-b-installation-contract.mjs": { algorithm: "sha256", encoding: "hex", digest: "931beb49cc73ab46ecad8d1259c25cae4d1227a08a8b5a99e03a2ac9e121300f" },
   "scripts/option-b-pilot-package-successor.mjs": { algorithm: "sha256", encoding: "hex", digest: "40b76915b838d37cec055b426f78cbe984ce3af01d2b865aad059699e003ea43" },
   "scripts/option-b-pilot-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ac63fb4223ace8a30a9d171e180044f33282feee5a3808f4f021a9e32ea70bb" },
-  "scripts/option-b-protected-selection.mjs": { algorithm: "sha256", encoding: "hex", digest: "018dc624e3c50ece64f95538fb64f54b371bbe1d43c58a39fcc2a15b52e2d140" },
+  "scripts/option-b-protected-selection.mjs": { algorithm: "sha256", encoding: "hex", digest: "4c6633fa01c7760e204002cf2527ef8524ef73d64aa415461bce852e4c109925" },
   "scripts/prepare-freshness-runtime.mjs": { algorithm: "sha256", encoding: "hex", digest: "641a3c221aa7814d41e6260ac7d3ead105d48bfc8829504457a33a860105b169" },
   "scripts/record-proof-native-verifier.mjs": { algorithm: "sha256", encoding: "hex", digest: "14339db4d8e10d893accb78e5534d480353a04103b04dc73f060e309c58b2319" },
   "scripts/rewards-evidence-accounted-acquisition.mjs": { algorithm: "sha256", encoding: "hex", digest: "f979155d4adab0f7a58989c1c8b56ec8c599385fb155007dfb2db2aff79be06f" },
@@ -136,19 +151,22 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/rewards-native-record-consumer-compiler.mjs": { algorithm: "sha256", encoding: "hex", digest: "c01c87720eb3d147c71732724594f3d1870d8446173bc0ad7dfbd12e3d42a708" },
   "scripts/rewards-record-consumer-preparation.mjs": { algorithm: "sha256", encoding: "hex", digest: "fe75b06f89b0f2ee40bd3024c1ab9c1a820baad8a9526c525d6f8b329caf1c02" },
   "scripts/runtime-patches/bounded-executable.patch": { algorithm: "sha256", encoding: "hex", digest: "406b92cd96e0479c0b335e1b8fea75ea11cd3806c576acee0c9c7f5911f1dafa" },
-  "scripts/runtime-patches/bounded-executable/authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "45748b6caae20bdb915175b62f2a86489fffc7edae6ece937aa21f4e52304fcc" },
+  "scripts/runtime-patches/bounded-executable/authorization.mjs": { algorithm: "sha256", encoding: "hex", digest: "782e29cbc38abec76a7bc14a03e4d53a10ece2f4a398f13e0d8a65fd76d5367e" },
   "scripts/runtime-patches/bounded-executable/campaign.mjs": { algorithm: "sha256", encoding: "hex", digest: "7b3389697d7cc46e0b2eda30f3c81dea04f0745c1db84b0035d99c7bad3a2201" },
   "scripts/runtime-patches/bounded-executable/offline-network.mjs": { algorithm: "sha256", encoding: "hex", digest: "fe94427507ea1d0b333666605a68ad9622e5e273c178c215b73e4a4852a45cf7" },
   "scripts/runtime-patches/bounded-executable/revocation-floor.mjs": { algorithm: "sha256", encoding: "hex", digest: "a91482aea15c9a4402ece6f1651e0a6825db7e3695cf31ea44688b01d7417130" },
   "scripts/runtime-patches/bounded-pilot.patch": { algorithm: "sha256", encoding: "hex", digest: "89d662cf024ab193a3c6b7e0eefcee0f2b0d72e4c31d344f04157321cd7c0e8c" },
   "scripts/runtime-patches/diagnostic-bounds.patch": { algorithm: "sha256", encoding: "hex", digest: "ddde408904b601fa767b48b32fa8391a3ab45d9c13347d0b6ef4b18b64ca8b5a" },
   "scripts/runtime-patches/diagnostic-bounds.pins.json": { algorithm: "sha256", encoding: "hex", digest: "09563a3ac4809af7edf25d2d7fd1b02b0dcf1c8a9442d43a36217b66cfe58560" },
-  "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "44d16113213dc3163dda86f4fcb4a655186dd9af311fde6f71cce11bc230d9f9" },
-  "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "6aef2d06cdffed8cb8a389ec42af5cbddc02242c6414b6d28490a4b913b38f2f" },
+  "scripts/freshness-k1-native-source-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "982b77692d27157b312995d8576d4063250fc13f0eb4c61274a5a40180d250b8" },
+  "scripts/freshness-k1-production-full-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "d878d7c87c0972001788293e9efb769d4f07c867ab058c9d0453f56f8cefb8cd" },
+  "scripts/runtime-patches/full-window-run.mjs": { algorithm: "sha256", encoding: "hex", digest: "75d302c96830fe006075ec5ec8af67acf0f9af4e402e27b7dff8ff0c10ed688e" },
+  "scripts/runtime-patches/full-window-run.pins.json": { algorithm: "sha256", encoding: "hex", digest: "7803ead3424bd35e3e88c7486b7090583a2a73cd225f6a529d67b99fb0892b41" },
   "scripts/runtime-patches/pilot-anchor-capture.mjs": { algorithm: "sha256", encoding: "hex", digest: "f8abe30a79945af1289aecb773fcf7c8a3f960837fdee34e6bd3c8397cf5adef" },
   "scripts/runtime-patches/pilot-anchor-capture.patch": { algorithm: "sha256", encoding: "hex", digest: "14cebb56d798bd8b139e49854e37e657052d62e314a5ce87af7900ea69673dbd" },
   "scripts/runtime-patches/pilot-anchor-capture.pins.json": { algorithm: "sha256", encoding: "hex", digest: "f5ae1b287f3aee59461289b1ca75630ee87fe074cf65eb47786adad13f244fcd" },
   "scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs": { algorithm: "sha256", encoding: "hex", digest: "019550c4aec48077820f3c9f83256bd5d41bc0011c4db03432047d7efc9c9752" },
+  "scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs": { algorithm: "sha256", encoding: "hex", digest: "babc0e5d5e45b338fde6395d18db611a5c7c7d72e0574a2aa16ed0dd46f337fc" },
   "scripts/runtime-patches/record-proof-rendered.mjs": { algorithm: "sha256", encoding: "hex", digest: "d33a864479eabc37e9aa3a37ad3f22642fcbd9fff0a085f68634750a60b0151d" },
   "scripts/runtime-patches/record-proof-rendered.patch": { algorithm: "sha256", encoding: "hex", digest: "0a30e3c3f5bde3b6fac00dfcc8640f70b2fcec5a670d78e3e84ab0d9c4f5b8ff" },
   "scripts/runtime-patches/record-proof-rendered.pins.json": { algorithm: "sha256", encoding: "hex", digest: "feaf651dda65f24ad50448f716da00b9687760d4ec912ed7e0a5a04e37fe0e6b" },
@@ -159,25 +177,31 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.pins.json": { algorithm: "sha256", encoding: "hex", digest: "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8" },
   "scripts/scan-generated-content.mjs": { algorithm: "sha256", encoding: "hex", digest: "c3bfb8a82ad1f664808a8283e0a7ae0c57af396eb48e4bf3712095fdc04e162f" },
   "scripts/test-helpers/a6-standing-test-signer.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ad08ecd6457bbf65329d6dfb8a232c5309e303a0278468196ef7a47dc0f367f" },
-  "scripts/test-helpers/current341-test-derivative.mjs": { algorithm: "sha256", encoding: "hex", digest: "34f5614632a2c3df59fd4a1abcd2a30c3a2375eaa0a458477609c7ab7df01baa" },
+  "scripts/test-helpers/current341-test-derivative.mjs": { algorithm: "sha256", encoding: "hex", digest: "e5e936a83697f8c7e9a6ea87453fa6396e9d283affa870833009c66fb79eb6d4" },
   "scripts/test-helpers/current884-accounting-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "072b5d4722d9c24af09eb4a139e64114c83e746931d3008c53425d150910c697" },
   "scripts/test-helpers/current884-anchor-fixture.mjs": { algorithm: "sha256", encoding: "hex", digest: "f7d3d682eced2b4d7707f88c543232ef1764c5edd7e37c7e80ef3e8c180b6851" },
   "scripts/test-helpers/current884-runtime-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "bd1651141fa3d8d26df78d3e755ecb3d90127c25ee4c5fbd8c67a9c5aec02910" },
-  "scripts/test-helpers/current884-test-data.mjs": { algorithm: "sha256", encoding: "hex", digest: "a04f1f4d1e24cbf34d5fcfca13db48e1dbd3d5890adeffc64795b5523e6f9852" },
+  "scripts/test-helpers/current884-test-data.mjs": { algorithm: "sha256", encoding: "hex", digest: "4485cf13c1ee65bd332742a9e098cb03a0066e3dce2a0619ab271a2ff4a8b3d5" },
   "scripts/test-helpers/current884-test-ledger-continuity.mjs": { algorithm: "sha256", encoding: "hex", digest: "c190cc30832e69c0c098104d23ba4d197d4693a27d29daf8b52dc06dac1d458f" },
   "scripts/test-helpers/disposable-native-rewards.mjs": { algorithm: "sha256", encoding: "hex", digest: "49bcd4f697da0e34f008ad3dd33c7c14f1f1893e1a9278fefba100b77851e719" },
-  "scripts/test-helpers/governed-pilot-release.mjs": { algorithm: "sha256", encoding: "hex", digest: "7ed41896bbc7714ece5c8f8df8fc521e01489f8346f4a353e17f7f82561362fa" },
+  "scripts/test-helpers/governed-pilot-release.mjs": { algorithm: "sha256", encoding: "hex", digest: "6167860fd73d024289b39f619e22b4541c40294f498c49a932c24f5e16fa6a69" },
   "scripts/test-helpers/historical-pilot-inventory.mjs": { algorithm: "sha256", encoding: "hex", digest: "9fa08c537af622b9a638fec99f712183e8985b935887460f801ae65bc479b762" },
   "scripts/test-helpers/provisioned-host-trust.mjs": { algorithm: "sha256", encoding: "hex", digest: "b2958497a6378dbaf03ad04c28d58cd389ad9d3e40ecaf174dc7902a73643ca8" },
   "scripts/test-helpers/scoped-authority-pair.mjs": { algorithm: "sha256", encoding: "hex", digest: "174d8d129e1294a133afc62169de9fe20397aa08521f2bf6e14ea84bc2bd5f1f" },
   "scripts/test-helpers/scoped-qualification-bootstrap.mjs": { algorithm: "sha256", encoding: "hex", digest: "f44c3e06dc0cb3b20b6bbdd7fca3008080642205de7a828ad4e280ceb33d08f5" },
+  "scripts/freshness-capture-liveness-report.mjs": { algorithm: "sha256", encoding: "hex", digest: "f08659afae32dcbc48fb430e3d630466f6b826862b23cc0814a311793110cd3c" },
+  "scripts/freshness-notification-credential.mjs": { algorithm: "sha256", encoding: "hex", digest: "d9a13b2f835ddeb256fb164878726570e5046a9a4e8a9b99bd0eaaa555c18843" },
+  "scripts/worker-k1-release-permit.mjs": { algorithm: "sha256", encoding: "hex", digest: "e41ba231877556af9aa04c1ac445138fb4d3efc4be731b104560ce6d1616d3b7" },
+  "scripts/worker-k1-release-provider.mjs": { algorithm: "sha256", encoding: "hex", digest: "e838855b0cbc13843aa18a37bd6e5380a0fc4b06c31fc06ada4972a00f807d67" },
+  "shared/a6ScopedCaptureLiveness.js": { algorithm: "sha256", encoding: "hex", digest: "1b80142f957eaf41fe3b048030791f382161c8bffe34bb19fcc217c1ef777054" },
+  "worker/src/routes/catalogControlCaptureLiveness.js": { algorithm: "sha256", encoding: "hex", digest: "deb1e28ca48b92d02b8f76ce65d3cf7885c0198f2d97d2111e1425da16cb7604" },
   "shared/a6AuthorityRevocation.js": { algorithm: "sha256", encoding: "hex", digest: "952eda509e053e0f5eddc3a723ae6cf80310a0579d9b9410fe9bb55d2450e3a4" },
   "shared/a6BoundedPilotAuthority.js": { algorithm: "sha256", encoding: "hex", digest: "9d2b389e2cf7b156c5b70429956a493d3f303603a2ef6c56a400d4c90e75552d" },
   "shared/a6CaptureStandingPolicy.js": { algorithm: "sha256", encoding: "hex", digest: "595e5c667373b0d63d582d8cf9ad81aa69f7c539048c27d503ac72f19bcdcf3c" },
   "shared/a6CompilerAttestation.js": { algorithm: "sha256", encoding: "hex", digest: "e1607ed43aa8af4c4927040d0a9153dc1f419b104bdd74e7e53232ee756dfa72" },
   "shared/a6CompilerDeliveryCapability.js": { algorithm: "sha256", encoding: "hex", digest: "f7227245549358b388ad210f4a855b83e4624286fe2f4ce7329aecc901fcf8a4" },
-  "shared/a6FreshnessCapacity.js": { algorithm: "sha256", encoding: "hex", digest: "aa1e3d1a82e1e9fc96bf775337949ef860da6abe7f6252ee31517a9c721d91a8" },
-  "shared/a6PilotAllocation.js": { algorithm: "sha256", encoding: "hex", digest: "9c1b0fa9f036917d9829ac82849ed863f60e576bcb4bece7c0fd7020d62de815" },
+  "shared/a6FreshnessCapacity.js": { algorithm: "sha256", encoding: "hex", digest: "944faebe60222ea0f7fa3b97eae519a3e70b4a45cb55954a570c1e1c4893a0f2" },
+  "shared/a6PilotAllocation.js": { algorithm: "sha256", encoding: "hex", digest: "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520" },
   "shared/a6PilotInventory.js": { algorithm: "sha256", encoding: "hex", digest: "fb5c20e4b5fe8d76540efeb629cdf3c4deccaaee79114c58e2916612222fb6be" },
   "shared/a6PilotScopes.js": { algorithm: "sha256", encoding: "hex", digest: "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a" },
   "shared/a6ScopedInventoryBinding.js": { algorithm: "sha256", encoding: "hex", digest: "fedfc4bb8e490dd70d8e5b240a1337b5f45da453d0dfb28fea90f91c2ed7ba4b" },
@@ -208,17 +232,28 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/rewardsEvidenceReceipt.js": { algorithm: "sha256", encoding: "hex", digest: "3d907647b79171e1e23bb3870b05e9895dddb42c3d10965c70dc04191b97a7a0" },
   "src/modules/rewardsEvidenceRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "c7838c26008830076670552c049a30cbe853782c3f9b0255043bc1d09e29df4b" },
   "src/modules/rewardsRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "5a9617543ab7ac5d727169dcbfd234266aeffbc26a6e8d49817d99b44b203e64" },
-  "scripts/freshness-anchor-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "6cc5312b752229297cb8127e22aa5072da4249ecb9493f1936a89c36b99a9ec7" },
+  "scripts/freshness-anchor-accounting-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "353f897c2f3bcd7ae0158c727515fcf69312b6a9266cbce7586fe30ad0c43427" },
   "scripts/freshness-k1-original-startup-preload.mjs": { algorithm: "sha256", encoding: "hex", digest: "fd463e10a5ac9362569f12f30e789d1f044da8568aa0a9312ab2b24ec3d9a9c2" },
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "47f92177f1896fb23e1654a4d07d0f0f31941dac2ab72f4781ee03a8dd97a745";
+const SELF_SHA256 = "d5ce1c06ab1fc952cebdca3760379044e842ccd8f68c8ce4be981e3ecc3eaa47";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
   return fs.readFileSync(file);
 };
+function capturedPrivateInput(file) {
+  const identity = () => {
+    const stat = fs.lstatSync(file, { bigint: true });
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid())
+      || stat.mode & 0o022n) refuse("protected original FULL input required");
+    return ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])).join("|");
+  };
+  const before = identity(), bytes = original(file);
+  if (identity() !== before) refuse("original FULL input changed during read");
+  return { file, bytes, identity: before };
+}
 function implementation() {
   for (const [name, pin] of Object.entries(IMPLEMENTATION_PINS))
     if (hash(original(path.join(ROOT, name))) !== pin.digest) refuse("implementation closure drift: " + name);
@@ -226,13 +261,252 @@ function implementation() {
     () => 'const SELF_SHA256 = "' + 'SELF";').trimEnd() + "\n";
   if (hash(self) !== SELF_SHA256) refuse("FULL issuer drift");
 }
-export function createRecordedFullCapture() {
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_FULL_ADOPTIONS.length)
-    throw Object.assign(new Error("prospective FULL: explicit authenticated adoption not recorded"), { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
-  refuse("production FULL adoption remains held");
+export async function createRecordedFullCapture(services, input) {
+  const prepared = await prepareRecordedNativeCapture(services, input, "FULL");
+  return installNativeFullCapture(prepared.services, {
+    ...prepared, ownedFull: true, ownedSourceUrls: input.request.sourceUrls,
+  });
 }
-async function stage(root, checkIdentity) {
+
+async function prepareRecordedWindowZeroCapture(services, request, adoption, encoded) {
+  const { claimWindowZeroAnchorChild } = await import("./freshness-pilot-window-zero-permit.mjs");
+  const child = await claimWindowZeroAnchorChild(request, encoded);
+  const { bindings, stage } = child.preflight;
+  const { readPilotEnvironmentDescriptor } = await import("./freshness-pilot-environment.mjs");
+  const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+  const descriptor = readPilotEnvironmentDescriptor(bindings.renewalRoot);
+  if (bindings.renewalRoot !== adoption.renewalRoot || child.preflight.approvalReceiptSha256 !== adoption.approvalReceiptSha256
+    || descriptor.descriptorSha256 !== bindings.descriptorSha256 || bindings.stateRoot !== request.stateRoot
+    || request.ledgerPath !== APPROVED_ACQUISITION_LEDGER || request.runtimeRoot !== path.join(stage.directory, "runtime")
+    || descriptor.runtime.root !== request.runtimeRoot || stage.candidate.rootHash !== request.runtimeRootHash
+    || process.env.WATCHER_STATE_DIR !== request.stateRoot || process.env.CC_REPO !== descriptor.runtime.applicationCheckout
+    || Object.entries(descriptor.watcherEnvironment).some(([name, value]) => process.env[name] !== value))
+    refuse("original window-zero descriptor differs");
+  const { resolveRecordedProspectiveWindow } = await import("./acquisition-prospective-window.mjs");
+  const { assertC265FiniteAllocationPrefix } = await import("./acquisition-prospective-integration.mjs");
+  const { finiteProgrammeMatchesAllocation } = await import("./freshness-pilot-protected-context.mjs");
+  const load = name => import(pathToFileURL(path.join(request.runtimeRoot, "lib", name)).href);
+  const { CatalogLedger, hashJson } = await load("control-plane.mjs");
+  const verify = () => { implementation(); child.verify(); return request.runtimeRootHash; };
+  const configuration = {
+    ledgerPath: request.ledgerPath, journalPath: request.ledgerPath + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    qualification: false, finite: true, checkIdentity: verify,
+    verifyBinding(window) {
+      const binding = { status: "RECORDED_WINDOW_BOUND_METADATA", window, windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS };
+      if (window.windowIndex !== 0 || hashJsonValue(window) !== child.preflight.windowRecordSha256
+        || !finiteProgrammeMatchesAllocation(binding, child.allocation)) refuse("original window-zero finite allocation changed");
+      assertC265FiniteAllocationPrefix(child.allocation, binding, original(request.ledgerPath));
+    },
+  };
+  verify();
+  configuration.verifyBinding(resolveRecordedProspectiveWindow(original(request.ledgerPath), {
+    ledgerPath: request.ledgerPath, now: new Date(),
+  }).window);
+  if (services.readAcquisitionLedger(request.ledgerPath).starts !== request.openingStarts)
+    refuse("original window-zero opening count changed");
+  return { services, root: request.stateRoot, configuration, staged: { runtime: request.runtimeRoot, verify }, CatalogLedger, hashJson,
+    nativeVerify(ledger) {
+      verify();
+      if (!(ledger instanceof CatalogLedger) || ledger.stateRoot !== request.stateRoot
+        || ledger.watcherTransportRuntimePackageRootHash !== request.runtimeRootHash)
+        refuse("original window-zero ledger differs");
+    } };
+}
+
+/** Compare a compiled adoption against the root of a validated finite record chain. */
+export function assertK1RecordedNativeAdoption(adoptions, records, consumerSha256) {
+  const programme = validateProspectiveWindowRecords(records).find(record => record.schemaVersion === 15 && record.windowIndex === 0);
+  const adoption = adoptions[0];
+  if (!programme || adoptions.length !== 1 || !adoption
+    || Object.keys(adoption).sort().join() !== "approvalReceiptSha256,consumerSha256,programmeRootRecordSha256,renewalRoot,schemaVersion"
+    || adoption.schemaVersion !== 1 || typeof adoption.renewalRoot !== "string"
+    || !path.isAbsolute(adoption.renewalRoot) || fs.realpathSync(adoption.renewalRoot) !== adoption.renewalRoot
+    || ["approvalReceiptSha256", "consumerSha256", "programmeRootRecordSha256"].some(key => !/^[a-f0-9]{64}$/.test(adoption[key]))
+    || adoption.consumerSha256 !== consumerSha256
+    || adoption.programmeRootRecordSha256 !== hashJsonValue(programme)
+    || adoption.approvalReceiptSha256 !== programme.approvalReceiptSha256)
+    refuse("exact original finite programme and consumer adoption required");
+  return adoption;
+}
+
+/** Shared held verifier for the fixed FULL and SCOPED consumers. Returned data cannot mint authority. */
+export async function prepareRecordedNativeCapture(services, input, domain) {
+  const full = domain === "FULL";
+  if (!full && domain !== "SCOPED") refuse("original native domain required");
+  const adoptions = full ? RECORDED_PROSPECTIVE_FULL_ADOPTIONS
+    : (await import("./acquisition-prospective-scoped.mjs")).RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS;
+  const consumer = full ? "scripts/freshness-anchor-accounting-preload.mjs" : "scripts/freshness-scoped-accounting-preload.mjs";
+  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !adoptions.length)
+    throw Object.assign(new Error("prospective FULL: explicit authenticated adoption not recorded"), { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+  implementation();
+  if (!input || Object.keys(input).join() !== "request" || !process.connected
+    || process.env.NODE_OPTIONS || Object.keys(process.env).some(key => key.startsWith("CC_") && /TEST|PROFILE|OVERLAY/.test(key)))
+    refuse("original production FULL private request required");
+  const request = JSON.parse(JSON.stringify(input.request));
+  if (JSON.stringify(request) !== process.env[full ? "CC_K1_ORIGINAL_FULL_PRODUCTION" : "CC_K1_ORIGINAL_SCOPED_PRODUCTION"]
+    || request.domain !== (full ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_SCOPED_PRODUCTION_OBSERVATION_V1")
+    || process.argv[1] !== path.join(request.runtimeRoot, "run.mjs"))
+    refuse("original production FULL private request required");
+  const adoption = assertK1RecordedNativeAdoption(adoptions, RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
+    hash(original(path.join(ROOT, consumer))));
+  const windowZeroClaim = process.env.CC_K1_WINDOW_ZERO_ANCHOR_CLAIM;
+  if (windowZeroClaim !== undefined) {
+    if (!full) refuse("window-zero never admits SCOPED");
+    return prepareRecordedWindowZeroCapture(services, request, adoption, windowZeroClaim);
+  }
+  const { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG } = await import("./freshness-pilot-anchor-renewal.mjs");
+  const { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE } = await import("./freshness-pilot-environment.mjs");
+  const config = readAnchorRenewalConfiguration(adoption.renewalRoot);
+  const descriptor = readPilotEnvironmentDescriptor(adoption.renewalRoot);
+  const identities = path.join(os.homedir(), ".config/catalystcash/catalog-control-v19-identities");
+  const selectionRoot = path.join(identities, "bounded-selection");
+  const { readExecutableSelectionContext } = await import("./option-b-protected-selection.mjs");
+  const selection = await readExecutableSelectionContext(selectionRoot), authority = selection.authority;
+  if (config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED" || config.expectedSourceCount !== 2
+    || config.maximumStarts !== 4 || descriptor.scopedRun.selectionRoot !== selectionRoot
+    || descriptor.runtime.root !== request.runtimeRoot || descriptor.runtime.rootHash !== request.runtimeRootHash
+    || descriptor.stateRoot !== request.stateRoot || config.stateRoot !== request.stateRoot || config.ledgerPath !== request.ledgerPath
+    || config.appSnapshotCommit !== authority.appSnapshotCommit || descriptor.appSnapshotCommit !== authority.appSnapshotCommit
+    || authority.releaseBinding !== descriptor.governedRelease.binding || authority.releaseBundle !== descriptor.governedRelease.bundle
+    || hashJsonValue(authority.watcherEnvironment) !== hashJsonValue(descriptor.watcherEnvironment)
+    || Object.entries(authority.watcherEnvironment).some(([name, value]) => process.env[name] !== value)
+    || selection.mode !== "SUPERVISED" || authority.schemaVersion !== 3 || authority.allocation?.schemaVersion !== 6
+    || authority.allocation.acquisitionWindow?.schemaVersion !== 15
+    || authority.scope !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
+    || request.runtimeRoot !== path.join(selection.stage.directory, "runtime")
+    || request.runtimeRootHash !== selection.stage.candidate.rootHash
+    || request.stateRoot !== authority.stateRoot || request.ledgerPath !== authority.ledgerPath)
+    refuse("original finite protected selection differs");
+  const load = name => import(pathToFileURL(path.join(request.runtimeRoot, "lib", name)).href);
+  const { verifyBoundedPilotAuthorization } = await load("bounded-pilot-authorization.mjs");
+  await verifyBoundedPilotAuthorization(authority);
+  const { scopedRunConfiguration } = await import("./freshness-maintenance-bridge.mjs");
+  const scoped = scopedRunConfiguration(selectionRoot);
+  if (scoped.owner !== config.ownerPrincipalId || scoped.epoch !== config.ownerEpoch)
+    refuse("original finite owner and epoch differ");
+  const policyBytes = original(scoped.policyFile);
+  const { readAuthenticatedScopedContext } = await import("./freshness-scoped-admission.mjs");
+  const { PINNED_CATALOG_PUBLIC_KEYS } = await import("../shared/catalogSigningKeys.js");
+  await readAuthenticatedScopedContext({ assignment: { selectionHash: authority.selectionHash, cohort: descriptor.cohort.recordIds },
+    owner: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, now: new Date().toISOString(),
+    trusted: { authority, policy: JSON.parse(policyBytes), floorRoot: path.join(authority.stateRoot, "a6-authority-revocations"),
+      cohort: descriptor.cohort.recordIds, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS } });
+  const { validateA6PilotAllocation } = await import("../shared/a6PilotAllocation.js");
+  validateA6PilotAllocation(authority.allocation, authority);
+  const { APPROVED_ACQUISITION_LEDGER } = await import("./acquisition-approved-extension.mjs");
+  if (request.ledgerPath !== APPROVED_ACQUISITION_LEDGER) refuse("fixed cumulative ledger required");
+  const { resolveRecordedProspectiveWindow } = await import("./acquisition-prospective-window.mjs");
+  const { assertC265FiniteAllocationPrefix } = await import("./acquisition-prospective-integration.mjs");
+  const { finiteProgrammeMatchesAllocation } = await import("./freshness-pilot-protected-context.mjs");
+  const { verifyA6RuntimeRevocationFloor, withA6ActiveAuthority } = await load("a6-authority-revocation-floor.mjs");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const packaged = await readK1ProductionFullPackage(request.runtimeRoot);
+  if (packaged.runtimeRootHash !== request.runtimeRootHash || packaged.observationProtocolHash !== request.observationProtocolHash)
+    refuse("original finite packaged runtime differs");
+  const pointer = capturedPrivateInput(path.join(selectionRoot, "current.json"));
+  const authorityInput = capturedPrivateInput(selection.pointer.authorityFile);
+  const fixedInputs = [path.join(adoption.renewalRoot, ANCHOR_RENEWAL_CONFIG), path.join(adoption.renewalRoot, PILOT_ENVIRONMENT_FILE),
+    path.join(selectionRoot, "scoped-run.json"), scoped.policyFile].map(capturedPrivateInput);
+  fixedInputs.push(pointer, authorityInput);
+  if (hash(fixedInputs[0].bytes) !== config.configSha256 || hash(fixedInputs[1].bytes) !== descriptor.descriptorSha256
+    || hash(pointer.bytes) !== selection.pointerSha256 || hash(authorityInput.bytes) !== selection.authorityBytesSha256
+    || hashJsonValue(scopedRunConfiguration(selectionRoot)) !== hashJsonValue(scoped) || !original(scoped.policyFile).equals(policyBytes))
+    refuse("original finite setup inputs changed");
+  const verifierBytes = original(path.join(request.runtimeRoot, "lib/runtime-package-integrity.mjs"));
+  if (hash(verifierBytes) !== NATIVE_VERIFIER_SHA256) refuse("original verifier drift");
+  const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
+  const floorRoot = path.join(authority.stateRoot, "a6-authority-revocations");
+  const verify = () => {
+    implementation();
+    if (fixedInputs.some(input => {
+      const current = capturedPrivateInput(input.file);
+      return current.identity !== input.identity || !current.bytes.equals(input.bytes);
+    })
+      || Date.now() < Date.parse(authority.validFrom) || Date.now() >= Date.parse(authority.validUntil)
+      || verifier.verifyRuntimePackageIntegrity({ root: request.runtimeRoot }).rootHash !== request.runtimeRootHash)
+      refuse("original finite selection or validity changed");
+    verifyA6RuntimeRevocationFloor({ root: floorRoot, authority });
+    return request.runtimeRootHash;
+  };
+  const { CatalogLedger, hashJson } = await load("control-plane.mjs");
+  const nativeVerify = ledger => {
+    verify();
+    if (!(ledger instanceof CatalogLedger) || ledger.stateRoot !== request.stateRoot
+      || ledger.watcherTransportRuntimePackageRootHash !== request.runtimeRootHash)
+      refuse("original private native ledger required");
+  };
+  const guardedServices = { ...services, withLedgerLock(file, operation, options) {
+    return withA6ActiveAuthority({ root: floorRoot, authority }, () => services.withLedgerLock(file, operation, options));
+  } };
+  const configuration = {
+    ledgerPath: request.ledgerPath, journalPath: request.ledgerPath + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow,
+    now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    qualification: false, finite: true, checkIdentity: verify,
+    verifyBinding(window) {
+      if (!finiteProgrammeMatchesAllocation({ status: "RECORDED_WINDOW_BOUND_METADATA", window,
+        windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS }, authority.allocation))
+        refuse("signed and recorded finite programmes differ");
+      assertC265FiniteAllocationPrefix(authority.allocation,
+        { window, windows: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS }, original(request.ledgerPath));
+    },
+  };
+  if (!full) {
+    const contextFile = process.env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH;
+    const occurrence = capturedPrivateInput(contextFile);
+    if (path.dirname(path.dirname(contextFile)) !== request.stateRoot
+      || !path.basename(path.dirname(contextFile)).startsWith(".scoped-context-")
+      || path.basename(contextFile) !== "context.json"
+      || hashJsonValue(JSON.parse(occurrence.bytes)) !== hashJsonValue(request.scopedOccurrence)
+      || request.scopedOccurrence.owner !== config.ownerPrincipalId
+      || request.scopedOccurrence.ownerEpoch !== config.ownerEpoch
+      || request.scopedOccurrence.authorityHash !== hash(authorityInput.bytes)
+      || request.scopedOccurrence.selectionHash !== authority.selectionHash
+      || request.scopedOccurrence.authorityEpoch !== authority.authorityEpoch)
+      refuse("original finite SCOPED occurrence differs");
+    fixedInputs.push(occurrence);
+  }
+  verify();
+  const initial = resolveRecordedProspectiveWindow(original(request.ledgerPath), {
+    ledgerPath: request.ledgerPath, now: new Date(),
+  });
+  if (!finiteProgrammeMatchesAllocation(initial, authority.allocation))
+    refuse("current recorded finite programme required");
+  configuration.verifyBinding(initial.window);
+  if (services.readAcquisitionLedger(request.ledgerPath).starts !== request.openingStarts) refuse("original opening count changed");
+  return { root: request.stateRoot, configuration,
+    staged: { runtime: request.runtimeRoot, verify }, nativeVerify, CatalogLedger, hashJson,
+    authority, descriptor, request, services: guardedServices };
+
+}
+function hashJsonValue(value) {
+  return hash(JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item));
+}
+async function stage(root, checkIdentity, packagedRuntime) {
   implementation(); checkIdentity();
+  if (packagedRuntime !== undefined) {
+    if (packagedRuntime !== path.join(root, "production-package", "runtime"))
+      refuse("private TEST package required");
+    const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+    const packaged = await readK1ProductionFullPackage(packagedRuntime);
+    const identity = fs.lstatSync(packagedRuntime);
+    const verifierBytes = original(path.join(packagedRuntime, "lib/runtime-package-integrity.mjs"));
+    if (hash(verifierBytes) !== NATIVE_VERIFIER_SHA256) refuse("original verifier drift");
+    const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
+    const verify = () => {
+      implementation(); checkIdentity();
+      const current = fs.lstatSync(packagedRuntime);
+      if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino
+        || fs.realpathSync(packagedRuntime) !== packagedRuntime || (current.mode & 0o777) !== 0o700
+        || verifier.verifyRuntimePackageIntegrity({ root: packagedRuntime }).rootHash !== packaged.runtimeRootHash)
+        refuse("fixed TEST package inventory drift");
+      return packaged.runtimeRootHash;
+    };
+    verify();
+    return { runtime: packagedRuntime, verify };
+  }
   const pins = JSON.parse(original(path.join(ROOT, "scripts/runtime-patches/full-window-run.pins.json")));
   const archiveBytes = original(path.join(ROOT, "scripts/runtime-patches/base-runtime.json.gz"));
   if (hash(archiveBytes) !== "760ec279a8f5ced002c702966ac9a220cdaef84d2705a11942d8bc0c799f8988") refuse("original archive drift");
@@ -241,7 +515,7 @@ async function stage(root, checkIdentity) {
   const { fullWindowTransform, FULL_WINDOW_CONTEXT } = await import("./runtime-patches/full-window-run.mjs");
   const archive = JSON.parse(zlib.gunzipSync(archiveBytes));
   const verifierBytes = Buffer.from(archive.find(([name]) => name === "lib/runtime-package-integrity.mjs")[1], "base64");
-  if (hash(verifierBytes) !== "7332985025c7a528a2c1aa70cdc4927f10a7eabab61560818039c04f4e9e97bd") refuse("original verifier drift");
+  if (hash(verifierBytes) !== NATIVE_VERIFIER_SHA256) refuse("original verifier drift");
   const verifier = await import("data:text/javascript;base64," + verifierBytes.toString("base64"));
   if (!fs.existsSync(runtime)) {
     if (fs.existsSync(base) || fs.existsSync(prepared)) refuse("partial FULL staging retained");
@@ -276,9 +550,10 @@ async function stage(root, checkIdentity) {
   return { runtime, verify };
 }
 export async function createTestFullCapture(services, input, prepareScoped = null) {
-  const { nativeRuntimeRoot, ...windowInput } = input;
+  const { nativeRuntimeRoot, packagedRuntime, ownedFull = false, ...windowInput } = input;
+  if (typeof ownedFull !== "boolean") refuse("boolean original FULL ownership required");
   const { configuration } = testProspectiveConfiguration(windowInput);
-  const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity);
+  const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity, packagedRuntime);
   // The path names an existing exact accepted verifier; no caller-selected code/root is trusted.
   const { verifyAcceptedNativeRuntimeRoot } = await import("./rewards-native-record-consumer-compiler.mjs");
   staged.verify(); const nativeRoot = verifyAcceptedNativeRuntimeRoot(nativeRuntimeRoot);
@@ -289,12 +564,40 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
       || fs.realpathSync(ledger.stateRoot) !== ledger.stateRoot || !ledger.stateRoot.startsWith(root + path.sep))
       refuse("original native ledger class, producer root and private state required");
   };
+  return installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson, prepareScoped, ownedFull });
+}
+export async function installNativeFullCapture(services, { root, configuration, staged, nativeVerify, CatalogLedger, hashJson,
+  prepareScoped = null, ownedFull = false, ownedSourceUrls = null }) {
   const scoped = prepareScoped ? await prepareScoped({ root, configuration, runtimeRoot: staged.runtime,
     verifyPackage: staged.verify, nativeVerify, CatalogLedger, hashJson }) : null;
+  const openingBytes = ownedFull ? original(configuration.ledgerPath) : null;
+  let committedBytes = openingBytes;
+  const ledgerIdentity = ownedFull ? fs.lstatSync(configuration.ledgerPath) : null;
+  let phase = "UNBOUND", fullAttemptId = null, appendedStarts = 0;
+  const checkOwnedLedger = () => {
+    if (!ownedFull) return;
+    const named = fs.lstatSync(configuration.ledgerPath);
+    if (named.dev !== ledgerIdentity.dev || named.ino !== ledgerIdentity.ino || named.uid !== ledgerIdentity.uid
+      || named.mode !== ledgerIdentity.mode || named.nlink !== 1 || !original(configuration.ledgerPath).equals(committedBytes))
+      refuse("owned FULL ledger changed");
+  };
+  const captureServices = ownedFull ? { ...services, appendRecord(file, record) {
+    if (phase !== "BOUND" || appendedStarts >= 4 || file !== configuration.ledgerPath || record.acquisition?.phase !== "anchor")
+      refuse("original FULL owned allowance exhausted");
+    checkOwnedLedger();
+    services.appendRecord(file, record);
+    committedBytes = Buffer.concat([committedBytes, Buffer.from(JSON.stringify(record) + "\n")]);
+    appendedStarts++;
+    checkOwnedLedger();
+  } } : services;
+  const captureConfiguration = ownedFull ? { ...configuration, checkBeforeStart() {
+    if (phase !== "BOUND" || appendedStarts >= 4) refuse("original FULL owned allowance required before DNS");
+    checkOwnedLedger(); configuration.checkBeforeStart?.();
+  } } : configuration;
   const release = services.registerScheduler();
   const guard = installSharedAdmittedTransportGuard({ label: "prospective-full",
     codes: { unadmitted: "ACQUISITION_WINDOW_TRANSPORT_REFUSED", concurrent: "ACQUISITION_WINDOW_CONCURRENT" },
-    inProcessOnly: true, registrationServices: services });
+    inProcessOnly: configuration.qualification, registrationServices: services });
   let closed = false, active = false;
   try {
     staged.verify();
@@ -307,12 +610,18 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
         active = true;
         try { return await scoped.observe(args, operation, guard); } finally { active = false; }
       }
+      if (scoped) refuse("the installed SCOPED consumer cannot run FULL");
       if (closed || active || typeof runAttemptId !== "string" || !runAttemptId || typeof sourceRegistryHash !== "string"
         || sourceRegistryHash !== ledger.getMeta("registry_hash")
         || hashJson(ledger.sourceSnapshot(source.sourceId)?.registry) !== hashJson(source)
         || source.fetchMode !== "HTTP" || source.urls?.length !== 1 || source.urls[0].role !== "PRIMARY") refuse("one original FULL source context required");
       const sourceId = source.sourceId, sourceIdentity = hashJson(source);
       const verifyAttempt = () => {
+        if (ownedFull && (phase !== "BOUND" || runAttemptId !== fullAttemptId)) refuse("original owned FULL attempt required");
+        if (ownedSourceUrls && (!ownedSourceUrls.some(row => row.sourceId === sourceId && row.url === source.urls[0].url)
+          || ownedSourceUrls.length !== 2 || new Set(ownedSourceUrls.map(row => row.sourceId)).size !== 2))
+          refuse("original owned FULL sources differ");
+        checkOwnedLedger();
         const current = ledger.getAttempt(runAttemptId), liveSource = ledger.sourceSnapshot(sourceId);
         if (sourceRegistryHash !== ledger.getMeta("registry_hash") || !liveSource?.active
           || hashJson(liveSource.registry) !== sourceIdentity || hashJson(source) !== sourceIdentity)
@@ -324,7 +633,7 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
       verifyAttempt();
       active = true;
       try {
-        const capture = bindProspectiveCapture(services, configuration, source.urls[0].url, {
+        const capture = bindProspectiveCapture(captureServices, captureConfiguration, source.urls[0].url, {
           phase: "anchor", anchor: true, sourceId: source.sourceId, runAttemptId, guard,
           verify: () => { nativeVerify(ledger); verifyAttempt(); }, contextMatches: identity => hook.currentFullIdentity() === identity,
           run: operation,
@@ -336,9 +645,34 @@ export async function createTestFullCapture(services, input, prepareScoped = nul
       } finally { active = false; }
     } });
     staged.verify();
-    const run = await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href);
-    return Object.freeze({ runtimeRoot: staged.runtime, runtimeRootHash: staged.verify(), observeSource: run.observeSource,
+    // The actual entry is evaluated by Node after its accounting preload completes.
+    // Importing it here in production would run main before the observer can bind.
+    const run = configuration.qualification ? await import(pathToFileURL(path.join(staged.runtime, "run.mjs")).href) : null;
+    const close = () => {
+      if (active) refuse("source still active");
+      if (!closed) { closed = true; phase = "CLOSED"; guard.restore(); release(); }
+    };
+    return Object.freeze({ runtimeRoot: staged.runtime, runtimeRootHash: staged.verify(),
+      ...(run ? { observeSource: run.observeSource } : {}),
       ...(scoped ? { campaign: scoped.campaign } : {}),
-      close() { if (active) refuse("source still active"); if (!closed) { closed = true; guard.restore(); release(); } } });
+      ...(ownedFull ? {
+        bindOwnedFullAttempt(attemptId) {
+          try {
+            if (closed || phase !== "UNBOUND" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(attemptId))
+              refuse("one original FULL attempt required");
+            services.withLedgerLock(configuration.ledgerPath, () => { checkOwnedLedger(); fullAttemptId = attemptId; phase = "BOUND"; });
+          } catch (error) { phase = "REFUSED"; throw error; }
+        },
+        closeOwnedFullAttempt() {
+          try {
+            if (phase !== "BOUND" || active) refuse("bound settled original FULL required");
+            services.withLedgerLock(configuration.ledgerPath, checkOwnedLedger);
+          } finally { close(); }
+        },
+        ownedFullState: () => Object.freeze({ phase, fullAttemptId,
+          attributionId: fullAttemptId?.slice(5).replaceAll("-", "") ?? null, appendedStarts, executionAuthority: false }),
+        restore: close,
+      } : {}),
+      close });
   } catch (error) { guard.restore(); release(); throw error; }
 }

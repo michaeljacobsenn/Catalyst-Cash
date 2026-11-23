@@ -13,7 +13,7 @@ const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 
 // Construct before admission. This adapter never creates a claim, runs execution,
 // or rewrites a compiler capability; reportScoped receives the real projection.
-export function createScopedWorkerPipeline({ context, authority, pilot, inventoryBinding = null, databaseRoot = null }) {
+export function createScopedWorkerPipeline({ context, authority, pilot, inventoryBinding = null, databaseRoot = null, resumeDatabase = null }) {
   const cohort = pilot.selectedRecords.map(row => row.recordId).sort();
   const date = context.occurrence.slice(6);
   const identity = digest(JSON.stringify([authority.authorityId, authority.authorityEpoch, context.selectionHash, context.cohortHash]));
@@ -28,10 +28,15 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
       || (info.mode & 0o077) || !databaseRoot.startsWith(fs.realpathSync(process.env.TMPDIR) + path.sep)
       || !path.basename(databaseRoot).startsWith("bounded-offline-current884-")) throw new Error("SCOPED_WORKER_PRIVATE_ROOT_REQUIRED");
     databaseFile = path.join(databaseRoot, "scoped-worker-test.sqlite");
-    const fd = fs.openSync(databaseFile, "wx", 0o600);
-    try { const { dev, ino, uid } = fs.fstatSync(fd); databaseIdentity = { dev, ino, uid }; }
-    finally { fs.closeSync(fd); }
+    if(resumeDatabase){
+      assert.equal(resumeDatabase.file,databaseFile);databaseIdentity={...resumeDatabase.identity};
+    }else{
+      const fd = fs.openSync(databaseFile, "wx", 0o600);
+      try { const { dev, ino, uid } = fs.fstatSync(fd); databaseIdentity = { dev, ino, uid }; }
+      finally { fs.closeSync(fd); }
+    }
   }
+  if(resumeDatabase&&!databaseFile)throw Error("SCOPED_WORKER_DATABASE_IDENTITY_CHANGED");
   const verifyDatabaseFile = () => {
     const info = fs.lstatSync(databaseFile);
     if (!info.isFile() || info.isSymbolicLink() || fs.realpathSync(databaseFile) !== databaseFile
@@ -42,7 +47,7 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
   if (databaseFile) verifyDatabaseFile();
   let closed = false;
   const database = new DatabaseSync(databaseFile || ":memory:");
-  for (const name of ["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql",
+  for (const name of resumeDatabase?[]:["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql",
     "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
     database.exec(fs.readFileSync(new URL(`../../worker/migrations/${name}`, import.meta.url), "utf8"));
   }
@@ -88,6 +93,7 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
     submissions.push(structuredClone(payload));
   };
   return { reportScoped, status, dispatch, snapshot, submissions, requests, webhookPosts, standing, env,
+    databaseReference:()=>{verifyDatabaseFile();return {file:databaseFile,identity:{...databaseIdentity}};},
     // The real production dispatcher, over the real alert lane, with only the webhook injected.
     dispatchNotices: (at) => dispatchScopedOccurrenceNotices(env, { now: new Date(at || `${date}T14:31:00.000Z`), fetchImpl: webhookFetch, standing }),
     alertRows: () => database.prepare("SELECT fingerprint, status FROM catalog_control_alert_outbox ORDER BY fingerprint").all(),

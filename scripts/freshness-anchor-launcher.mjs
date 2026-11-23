@@ -164,7 +164,7 @@ function launchOriginalStartupChild({ request, runtimeRoot, stateRoot, ledgerPat
 
 // Separate fixed FULL TEST exchange; preserves the terminal-only failed-startup protocol above.
 async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledgerPath, proofPath, entry, env, cwd, nodeArgs,
-  execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs, production = false }) {
+  execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs, production = false, windowZero = false }) {
   if (!request || request.schemaVersion !== 1 || request.domain !== (production ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY")
     || request.runtimeRoot !== runtimeRoot || request.stateRoot !== stateRoot || request.ledgerPath !== ledgerPath
     || request.proofPath !== proofPath || entry !== path.join(runtimeRoot, "run.mjs") || cwd !== runtimeRoot
@@ -172,11 +172,12 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 600000) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
   const encoded = JSON.stringify(request);
   if (Buffer.byteLength(encoded) > 4096) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
-  const owner = await import("./freshness-pilot-day-state.mjs");
+  const owner = windowZero ? await import("./freshness-pilot-window-zero-anchor.mjs") : await import("./freshness-pilot-day-state.mjs");
   if (production) {
     if (execPath !== process.execPath || Object.keys(env).some(key => /(?:CC_CURRENT884|CC_PROSPECTIVE_FULL_TEST|CC_K1_ORIGINAL_.*TEST|CC_ANCHOR_PAGE)/.test(key))) fail("ORIGINAL_PRODUCTION_FULL_LAUNCH_REFUSED");
-    await owner.revalidatePilotK1OriginalFullProductionLaunch(request);
+    const childClaim = await owner.revalidatePilotK1OriginalFullProductionLaunch(request);
     env.CC_K1_ORIGINAL_FULL_PRODUCTION = encoded;
+    if (windowZero) env.CC_K1_WINDOW_ZERO_ANCHOR_CLAIM = childClaim;
   } else { owner.assertPilotK1OriginalFullLaunch(request); env.CC_K1_ORIGINAL_FULL_TEST = encoded; }
   const pauseType = production ? "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST";
   const ackType = production ? "K1_ORIGINAL_FULL_RETENTION_OBSERVED_PRODUCTION" : "K1_ORIGINAL_FULL_RETENTION_OBSERVED_TEST";
@@ -231,7 +232,7 @@ async function launchOriginalFullChild({ request, runtimeRoot, stateRoot, ledger
       }
       if (message?.type === pauseType) {
         pauseCount++;
-        if (phase !== "WAITING_PAUSE" || pauseCount !== 1 || bytes > 4096) { stop("ORIGINAL_FULL_PAUSE_REFUSED"); return; }
+        if (phase !== "WAITING_PAUSE" || pauseCount !== 1 || bytes > (production ? 2 * 1024 * 1024 : 4096)) { stop("ORIGINAL_FULL_PAUSE_REFUSED"); return; }
         phase = "OBSERVING";
         pauseTask = owner.observePilotK1OriginalFullRetention(request, message, child.pid).then(() => {
           pauseFinished = true;
@@ -269,6 +270,7 @@ export function launchAnchorCapture({
   campaign = PILOT_ANCHOR_CAMPAIGN, watcherEnvironment = {}, cwd = runtimeRoot,
   timeoutMs = 600_000, execPath = process.execPath, inherited = process.env,
   maximumStarts, preloadByArgument = false, commandPrefix = [], originalStartupTest = null, originalFullTest = null, originalFullProduction = null,
+  originalWindowZero = null,
 }) {
   if (typeof entry !== "string" || !entry) fail("ANCHOR_CHILD_ENTRY_REQUIRED");
   if (fs.existsSync(proofPath) || fs.existsSync(capRefusalPath(proofPath)) || fs.existsSync(capLockPath(proofPath))) {
@@ -283,7 +285,10 @@ export function launchAnchorCapture({
   delete env.CC_K1_ORIGINAL_STARTUP_TEST;
   delete env.CC_K1_ORIGINAL_FULL_TEST;
   delete env.CC_K1_ORIGINAL_FULL_PRODUCTION;
-  if ([originalStartupTest, originalFullTest, originalFullProduction].filter(value => value !== null).length > 1) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
+  delete env.CC_K1_WINDOW_ZERO_ANCHOR_CLAIM;
+  if ([originalStartupTest, originalFullTest, originalFullProduction, originalWindowZero].filter(value => value !== null).length > 1) fail("ORIGINAL_FULL_LAUNCH_REFUSED");
+  if (originalWindowZero !== null) return launchOriginalFullChild({ request: originalWindowZero, production: true, windowZero: true,
+    runtimeRoot, stateRoot, ledgerPath, proofPath, entry, env, cwd, nodeArgs, execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs });
   if (originalFullProduction !== null) return launchOriginalFullChild({ request: originalFullProduction, production: true, runtimeRoot, stateRoot, ledgerPath,
     proofPath, entry, env, cwd, nodeArgs, execPath, commandPrefix, preloadByArgument, maximumStarts, timeoutMs });
   if (originalFullTest !== null) return launchOriginalFullChild({ request: originalFullTest, runtimeRoot, stateRoot, ledgerPath,

@@ -154,9 +154,27 @@ export async function verifyBoundedPilotAuthorization(authority, { offline = fal
     || !exact(authority.roleAuthorizations, ['judge', 'reviewer'])) fail('role trust principals invalid');
   // The standing keys are the ones the Worker-signed authority carries in its standing policy;
   // the official-host keys are passed only so a standing key can never be one of them.
-  if (authority.schemaVersion === 3) await validateA6CaptureStandingPolicy(authority.standingPolicy, {
-    subject: authority, officialRoleKeys: { reviewer: trustStore.reviewer, judge: trustStore.approver }, now,
-  });
+  if (authority.schemaVersion === 3) {
+    let standingNow = now;
+    if (restoreOnly) {
+      // Recovery checks the common signed validity interval. Actual execution
+      // always uses the current clock, and every signature and subject binding
+      // is verified below in either mode. No stored timestamp is rewritten.
+      const standing = authority.standingPolicy;
+      const authorizations = [standing?.reviewerAuthorization, standing?.judgeAuthorization,
+        authority.roleAuthorizations.reviewer, authority.roleAuthorizations.judge];
+      const from = Math.max(validFrom, Date.parse(standing?.windowStart),
+        ...authorizations.map(value => Date.parse(value?.issuedAt)));
+      const until = Math.min(validUntil, Date.parse(standing?.windowEnd),
+        ...authorizations.map(value => Date.parse(value?.expiresAt)));
+      if (!Number.isFinite(from) || !Number.isFinite(until) || from >= until || from > current)
+        fail('restore standing policy has no prior common signed validity interval');
+      standingNow = new Date(from);
+    }
+    await validateA6CaptureStandingPolicy(authority.standingPolicy, {
+      subject: authority, officialRoleKeys: { reviewer: trustStore.reviewer, judge: trustStore.approver }, now: standingNow,
+    });
+  }
   verifyRoleAuthorization(authority.roleAuthorizations.reviewer, { authority, trustedKey: trustStore.reviewer,
     role: 'REVIEWER', actor: 'catalog-independent-safety-net', capability: 'REVIEW_OFFICIAL_HOST', now, restoreOnly });
   verifyRoleAuthorization(authority.roleAuthorizations.judge, { authority, trustedKey: trustStore.approver,

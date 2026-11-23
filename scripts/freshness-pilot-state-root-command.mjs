@@ -37,7 +37,9 @@ import { verifyRuntime } from "./option-b-installation-contract.mjs";
 import { buildPilotBootstrapRecordRelease, pilotGuidance } from "./freshness-pilot-bootstrap.mjs";
 import { writePilotScopedRecordRelease } from "./freshness-pilot-record-release.mjs";
 import { buildCatalogRecordWatchPlan } from "./catalog-record-watch-plan.mjs";
-import { assertIsolatedFromFullCustody, prepareRegistrationBase, prepareScopedPilotStateRoot } from "./freshness-pilot-state-root.mjs";
+import { assertIsolatedFromFullCustody, PREPARATION_STEPS, prepareRegistrationBase, prepareScopedPilotStateRoot } from "./freshness-pilot-state-root.mjs";
+import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { FULL_RECORD_RELEASE_CUSTODY } from "./freshness-record-release-candidate.mjs";
 import { pilotCohortFromManifest } from "./freshness-pilot-plan-projection.mjs";
 
@@ -81,8 +83,60 @@ export const PRODUCTION_DEPENDENCIES = Object.freeze({
 /**
  * Prepare (or re-bootstrap) the pilot state root the descriptor names. Returns the receipt.
  */
-export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory, rebootstrap = false, now = new Date(),
-  allowGenerated = false, dependencies = {} }) {
+export function runPilotStateRootPreparation(input) {
+  return prepareStateRoot(input);
+}
+
+/** The fixed window-zero entry consumes the dated G2 operation once. */
+export async function runWindowZeroStateRootPreparation({ renewalRoot, stageDirectory }) {
+  const { claimWindowZeroG2 } = await import("./freshness-pilot-window-zero-permit.mjs");
+  const claim = await claimWindowZeroG2({ root: renewalRoot, stageDirectory });
+  const preparation = await prepareStateRoot({ renewalRoot, stageDirectory }, claim);
+  const registeredRoot = await inspectPreparedWindowZeroRoot(claim.preflight, preparation);
+  claim.finish(preparation, registeredRoot);
+  return preparation;
+}
+
+/** Native readback of the G2 facts. The original database remains closed. */
+export async function inspectPreparedWindowZeroRoot(preflight, preparation) {
+  const { bindings, stage } = preflight;
+  const descriptor = readPilotEnvironmentDescriptor(bindings.renewalRoot);
+  if (descriptor.descriptorSha256 !== bindings.descriptorSha256 || descriptor.stateRoot !== bindings.stateRoot
+    || preparation?.type !== STATE_ROOT_COMMAND_TYPE || preparation.mode !== "PREPARE"
+    || preparation.descriptorSha256 !== descriptor.descriptorSha256 || preparation.stateRoot !== descriptor.stateRoot
+    || preparation.appSnapshotCommit !== descriptor.appSnapshotCommit
+    || preparation.runtimeRootHash !== descriptor.runtime.rootHash || preparation.selectionHash !== stage.selectionHash
+    || preparation.manifestDigest !== stage.manifestDigest || preparation.acquisition !== "NONE" || preparation.signatures !== "NONE"
+    || preparation.registeredRecordRelease?.ready !== true
+    || JSON.stringify(preparation.steps) !== JSON.stringify(PREPARATION_STEPS)) fail("WINDOW_ZERO_G2_RECEIPT_MISMATCH");
+  const stateRoot = descriptor.stateRoot;
+  const assertUnlocked = () => {
+    if (fs.lstatSync(path.join(stateRoot, ".run-lock"), { throwIfNoEntry: false }))
+      fail("WINDOW_ZERO_G2_STATE_BUSY");
+  };
+  assertUnlocked();
+  const logical = await inspectPilotReadonlyLogicalState(stateRoot);
+  if (logical.logicalState.tables.find(table => table.name === "attempts")?.rows.length !== 0)
+    fail("WINDOW_ZERO_G2_STATE_NOT_INITIAL");
+  const native = await inspectPilotReadonlySelectedContext({
+    stateRoot, nativeRuntimeRoot: path.join(stage.directory, "native-verifier"),
+    watcherRuntimePackageRootHash: descriptor.runtime.rootHash, ...trustPolicies(descriptor.watcherEnvironment),
+  });
+  const { registration, selected, databaseSnapshot } = native;
+  const initialDb = logical.databaseSnapshot;
+  if (databaseSnapshot.databaseSha256 !== initialDb.databaseSha256 || databaseSnapshot.walSha256 !== initialDb.walSha256
+    || registration.recordDenominator !== 341 || registration.releaseId !== preparation.bootstrap?.releaseId
+    || registration.bundleCanonicalHash !== preparation.bootstrap?.bundleCanonicalHash
+    || registration.planCanonicalHash !== preparation.bootstrap?.planCanonicalHash
+    || JSON.stringify(selected.map(row => row.recordId).sort()) !== JSON.stringify([...descriptor.cohort.recordIds].sort())
+    || JSON.stringify(selected.map(row => row.sourceId).sort()) !== JSON.stringify(preparation.sourceIds))
+    fail("WINDOW_ZERO_G2_REGISTRATION_MISMATCH");
+  assertUnlocked();
+  return { logicalStateSha256: logical.logicalStateSha256, registration, selected };
+}
+
+async function prepareStateRoot({ renewalRoot, stageDirectory, rebootstrap = false, now = new Date(),
+  allowGenerated = false, dependencies = {} }, windowZero = null) {
   const d = { ...PRODUCTION_DEPENDENCIES, ...dependencies };
   if (typeof renewalRoot !== "string" || !path.isAbsolute(renewalRoot)) fail("STATE_ROOT_USAGE", "--renewal-root=<absolute dir>");
   if (typeof stageDirectory !== "string" || !path.isAbsolute(stageDirectory)) fail("STATE_ROOT_USAGE", "--stage=<absolute dir>");
@@ -93,13 +147,22 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
   // environment bind checks it when the day runs.)
   let checkout;
   try { checkout = fs.realpathSync(d.checkoutRoot); } catch { fail("PILOT_CHECKOUT_NOT_SNAPSHOT", "the checkout is unreadable"); }
-  try { d.verifyCheckout(checkout, descriptor.appSnapshotCommit, { allowGenerated }); }
+  const applicationRoot = windowZero ? descriptor.runtime.applicationCheckout : checkout;
+  try {
+    if (windowZero) {
+      const { bindings } = windowZero.preflight;
+      if (descriptor.descriptorSha256 !== bindings.descriptorSha256
+        || windowZero.preflight.stage.directory !== stageDirectory) fail("WINDOW_ZERO_G2_BINDING_CHANGED");
+      d.verifyCheckout(checkout, bindings.implementationCommit);
+      captureExactInputs(applicationRoot, descriptor.appSnapshotCommit);
+    } else d.verifyCheckout(checkout, descriptor.appSnapshotCommit, { allowGenerated });
+  }
   catch (error) { fail("PILOT_CHECKOUT_NOT_SNAPSHOT", message(error)); }
   if (!fs.existsSync(descriptor.runtime.applicationCheckout)) fail("PILOT_APPLICATION_CHECKOUT_MISSING", descriptor.runtime.applicationCheckout);
 
   // 2 — the inactive stage verifies, and its candidate runtime is the descriptor's runtime.
   let stage;
-  try { stage = await d.verifyStage(descriptor.scopedRun.selectorModule, stageDirectory); }
+  try { stage = windowZero ? windowZero.preflight.stage : await d.verifyStage(descriptor.scopedRun.selectorModule, stageDirectory); }
   catch (error) { fail("PILOT_STAGE_UNVERIFIED", message(error)); }
   if (stage?.candidate?.rootHash !== descriptor.runtime.rootHash) {
     fail("PILOT_RUNTIME_NOT_STAGED", "the descriptor's runtime is not the stage's candidate runtime");
@@ -156,6 +219,7 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
   }
 
   let ledger;
+  windowZero?.recheck();
   try {
     ({ ledger } = modules.ledger.openVerifiedRuntimeLedger(ledgerFile, { runtimePackageRoot: descriptor.runtime.root,
       ledgerOptions: trustPolicies(descriptor.watcherEnvironment) }));
@@ -189,10 +253,11 @@ export async function runPilotStateRootPreparation({ renewalRoot, stageDirectory
 
     // 7 — the bootstrap release from the snapshot's catalog plan and the stage's manifest.
     const generatedAt = now.toISOString();
-    const appPlan = await d.buildAppPlan({ root: checkout, generatedAt });
+    const appPlan = await d.buildAppPlan({ root: applicationRoot, generatedAt });
     const bootstrap = d.buildBootstrap({ appPlan, manifest, appSnapshotCommit: descriptor.appSnapshotCommit,
       generatedAt, hashJson: modules.control.hashJson,
       reconciliationVersion: modules.reconciliation.RECORD_DENOMINATOR_RECONCILIATION_VERSION });
+    windowZero?.recheck();
     const recordReleaseDirectory = d.writeRelease(bootstrapDirectory, bootstrap.release);
 
     // 8 — the reviewed preparation sequence, its children run from the staged runtime.
@@ -270,15 +335,34 @@ export async function runPilotRegistrationBase({ renewalRoot, stageDirectory, no
 
 async function main(args) {
   const option = (name) => args.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
+  if (args[0] === "reconcile-window-zero" && args.length === 2 && option("renewal-root")) {
+    const { reconcileWindowZeroAnchorLiveness } = await import("./freshness-pilot-window-zero-anchor.mjs");
+    const receipt = await reconcileWindowZeroAnchorLiveness(option("renewal-root"));
+    process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
+    if (receipt.status !== "MATCHED") process.exitCode = 1;
+    return;
+  }
   if (args[0] === "prepare-base" && args.length === 3 && args.slice(1).every((argument) => argument.startsWith("--renewal-root=")
     || argument.startsWith("--stage="))) {
     const receipt = await runPilotRegistrationBase({ renewalRoot: option("renewal-root"), stageDirectory: option("stage") });
     process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
     return;
   }
+  if (["prepare-window-zero", "capture-window-zero", "bootstrap-window-zero"].includes(args[0])
+    && args.length === 3 && option("renewal-root") && option("stage")) {
+    const root = option("renewal-root"), stageDirectory = option("stage");
+    let receipt;
+    if (args[0] === "prepare-window-zero") receipt = await runWindowZeroStateRootPreparation({ renewalRoot: root, stageDirectory });
+    else {
+      const { runWindowZeroAnchorCapture, runWindowZeroAnchorWorkflow } = await import("./freshness-pilot-window-zero-anchor.mjs");
+      receipt = await (args[0] === "capture-window-zero" ? runWindowZeroAnchorCapture : runWindowZeroAnchorWorkflow)({ root, stageDirectory });
+    }
+    process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
+    return;
+  }
   if (args[0] !== "prepare" || args.slice(1).some((argument) => !argument.startsWith("--renewal-root=")
     && !argument.startsWith("--stage=") && argument !== "--rebootstrap")) {
-    fail("STATE_ROOT_USAGE", "prepare-base|prepare --renewal-root=<absolute dir> --stage=<absolute dir> [--rebootstrap]");
+    fail("STATE_ROOT_USAGE", "prepare-base|prepare|prepare-window-zero|capture-window-zero|bootstrap-window-zero --renewal-root=<absolute dir> --stage=<absolute dir> [--rebootstrap]");
   }
   const receipt = await runPilotStateRootPreparation({ renewalRoot: option("renewal-root"), stageDirectory: option("stage"),
     rebootstrap: args.includes("--rebootstrap") });

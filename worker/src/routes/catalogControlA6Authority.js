@@ -22,7 +22,8 @@ import {
   parseBoundedHours,
   readRequestPayload,
 } from "./catalogControlSchema.js";
-import { scopedCaptureLivenessAllowed } from "../../../shared/a6ScopedCaptureLiveness.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin,
+  scopedCaptureLivenessAllowed } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { scopedCaptureLivenessReady } from "./catalogControlCaptureLiveness.js";
 
 function loadPolicy(env) {
@@ -42,15 +43,26 @@ export async function captureLivenessAlternative(env, policy, now = new Date()) 
   return (await scopedCaptureLivenessReady(env, policy, now)).ready === true;
 }
 
-function hasCaptureReleaseBinding(env, policy) {
+function hasFullCaptureReleaseBinding(env, policy) {
   return String(env?.CATALOG_CONTROL_APP_SNAPSHOT_COMMIT || "").trim() === policy.appSnapshotCommit
     && String(env?.CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH || "").trim()
       === policy.releaseBindingReceiptCanonicalHash
     && String(env?.CATALOG_SIGNING_KEY_ID || "").trim() === ACTIVE_CATALOG_SIGNING_KEY_ID;
 }
 
+function usesScopedCaptureReleaseBinding(env) {
+  return Object.hasOwn(env, A6_SCOPED_CAPTURE_RELEASE_BINDING);
+}
+
+function hasCaptureReleaseBinding(env, policy) {
+  if (!usesScopedCaptureReleaseBinding(env)) return hasFullCaptureReleaseBinding(env, policy);
+  const expected = a6ScopedCaptureReleasePin(policy);
+  return expected !== null && env[A6_SCOPED_CAPTURE_RELEASE_BINDING] === expected
+    && String(env.CATALOG_SIGNING_KEY_ID || "").trim() === ACTIVE_CATALOG_SIGNING_KEY_ID;
+}
+
 function hasCurrentReleaseBinding(env, policy) {
-  return hasCaptureReleaseBinding(env, policy)
+  return hasFullCaptureReleaseBinding(env, policy)
     && String(env?.CATALOG_CONTROL_ADAPTER_CURRENT || "").trim() === "true"
     && String(env?.CATALOG_CONTROL_ADAPTER_STATUS || "").trim() === "FULL_PASS";
 }
@@ -247,7 +259,8 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27),
       expectedCatalogControlBindingFromEnv(env),
     );
-    if (!readiness.ready || !(evaluation.captureReady || (await captureLivenessAlternative(env, policy)))) {
+    if (!readiness.ready || !((!usesScopedCaptureReleaseBinding(env) && evaluation.captureReady)
+      || (await captureLivenessAlternative(env, policy)))) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
   } catch (error) {
@@ -286,6 +299,7 @@ export const catalogControlA6AuthorityInternals = Object.freeze({
    enforceAuthorityRateLimit,
    captureLivenessAlternative,
    hasCaptureReleaseBinding,
+   usesScopedCaptureReleaseBinding,
    hasCurrentReleaseBinding,
   loadPolicy,
   findStoredAuthority,

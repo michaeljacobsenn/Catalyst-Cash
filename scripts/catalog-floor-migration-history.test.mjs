@@ -42,11 +42,16 @@ describe("exact historical floor interval preflight", () => {
     const result = preflight();
     expect(crypto.createHash("sha256").update(floorBytes).digest("hex")).toBe(policy.floor.rawSha256);
     expect(result.ok).toBe(true);
-    expect(result.entries).toHaveLength(15);
-    expect(result.entries.slice(-3).map(({ artifact }) => artifact.migrationId)).toEqual([
+    const historical = result.entries.slice(0, 15);
+    expect(historical).toHaveLength(15);
+    expect(historical.slice(-3).map(({ artifact }) => artifact.migrationId)).toEqual([
       "catalog-census-role-migration-v50.1",
       "catalog-census-role-migration-v51.1",
       "catalog-census-role-migration-v52.1",
+    ]);
+    expect(result.entries.slice(15).map(({ artifact }) => artifact.migrationId)).toEqual([
+      "catalog-census-role-migration-v53.1",
+      "catalog-census-role-migration-v54.1",
     ]);
     expect(result.retiredBaselinePolicy.listings).toHaveLength(31);
     expect(result.policy.listings).toHaveLength(12);

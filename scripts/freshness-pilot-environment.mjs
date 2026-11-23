@@ -27,6 +27,7 @@
 //
 // It owns no compiler, no accounting, no delegation logic and no signing policy: those stay in
 // the accepted modules it calls. It installs, schedules and activates nothing.
+import { readPilotRenewalCapturePlan } from "./runtime-patches/pilot-anchor/renewal-input-plan.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -192,7 +193,8 @@ export async function prepareOriginalPilotProductionFullEnvironment(environment)
     const evidence=Object.freeze({type:"ORIGINAL_PRODUCTION_FULL_CONFIGURATION_BINDING",stateRoot:stable.stateRoot,
       runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,observationProtocolHash:packaged.observationProtocolHash,
       policies:trustPolicies(state.descriptor.watcherEnvironment),governedBundleRoot:state.descriptor.governedRelease.bundle,
-      governedReceiptPath:state.descriptor.governedRelease.binding,appSnapshotCommit:stable.appSnapshotCommit});
+      governedReceiptPath:state.descriptor.governedRelease.binding,
+      governedMaxBundleAgeSeconds:state.descriptor.governedRelease.maxBundleAgeSeconds,appSnapshotCommit:stable.appSnapshotCommit});
     state.productionVerifier=verifier;state.metadata=Object.freeze({config:stable,runtimeRoot:packaged.runtimeRoot,runtimeRootHash:packaged.runtimeRootHash,
       observationProtocolHash:packaged.observationProtocolHash,sourceIds:Object.freeze(sourceIds),sourceUrls,latestBefore,
       databaseSha256:observed.observation.databaseSha256,openingStarts:readAcquisitionLedger(stable.ledgerPath).starts,fullEvidence:evidence});
@@ -463,7 +465,7 @@ export function readPilotEnvironmentDescriptor(root) {
 }
 
 /** The reviewed proof spec, read once as a regular file and held to the descriptor's pin. */
-function readPinnedProofSpec({ file, sha256: pinned }) {
+export function readPinnedProofSpec({ file, sha256: pinned }) {
   existingFile(file, "proofSpec.file");
   const bytes = fs.readFileSync(file);
   if (sha256(bytes) !== pinned) fail("PILOT_PROOF_SPEC_PIN_MISMATCH", file);
@@ -830,7 +832,7 @@ const pickScope = (fields) => Object.fromEntries(EVENT_SCOPE_FIELDS.map((name) =
  * the renewal hands each binding to; the key never leaves the runtime's key object.
  */
 export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentialId, principalId, trustPolicy, stateRoot,
-  appSnapshotCommit, releaseBindingHash, now = new Date() }) {
+  appSnapshotCommit, releaseBindingHash, expectedPublicKey = null, now = new Date() }) {
   if (!/^[a-f0-9]{64}$/.test(releaseBindingHash || "")) fail("RECORD_JUDGE_CUSTODY_REFUSED", "the governed release binding hash is required");
   const [auth, tooling, proofAuth] = await Promise.all(["lib/official-host-role-auth.mjs", "lib/authenticated-role-tooling.mjs",
     "lib/record-release-proof-auth.mjs"].map((name) => runtimeImport(runtimeRoot, name)));
@@ -839,7 +841,8 @@ export async function recordJudgeCustody({ runtimeRoot, credentialRef, credentia
   try {
     context = tooling.loadOfficialHostSigningContext({ role: "judge", credentialPath, trustPolicy, stateRoot, forbiddenRoots: [stateRoot] });
   } catch (error) { fail("RECORD_JUDGE_CUSTODY_REFUSED", `${error?.code || "custody"}: ${String(error?.message || error).slice(0, 200)}`); }
-  if (context.trustedKey.credentialId !== credentialId || context.trustedKey.principalId !== principalId) {
+  if (context.trustedKey.credentialId !== credentialId || context.trustedKey.principalId !== principalId
+    || expectedPublicKey !== null && context.trustedKey.publicKeySpkiBase64 !== expectedPublicKey) {
     fail("RECORD_JUDGE_CUSTODY_REFUSED", "the referenced credential is not the configured record-judge identity");
   }
   const at = now.getTime();
@@ -918,7 +921,8 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
   try {
     // The plan the pilot has registered is the plan its anchor proves against.
     let registered;
-    try { registered = modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date() }); }
+    try { registered = readPilotRenewalCapturePlan({ledger,recordControl:modules.recordControl,
+      hashJson:modules.control.hashJson,expectedAppCommit:descriptor.appSnapshotCommit}).registered; }
     catch (error) { fail("PILOT_PLAN_NOT_REGISTERED", String(error?.message || error).slice(0, 300)); }
     const plan = registered?.plan;
     if (!plain(plan) || !Array.isArray(plan.records)) fail("PILOT_PLAN_NOT_REGISTERED");
@@ -1167,7 +1171,7 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
     fs.renameSync(staged, current);
     if(promotionOperation){
       const receipt=Object.freeze({}),stat=fs.lstatSync(current,{bigint:true});
-      originalPromotionWrites.set(receipt,{operation:promotionOperation,staged,current,identity:["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]))});
+      originalPromotionWrites.set(receipt,{operation:promotionOperation,staged,current,supersededTo,identity:["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(key=>String(stat[key]))});
       await ownership.completePilotTestObservedPromotion(promotionOperation,receipt);
     }
   } catch (error) {

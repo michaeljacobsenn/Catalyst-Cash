@@ -8,13 +8,16 @@ import { types } from "node:util";
 import { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
 import { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE, trustPolicies } from "./freshness-pilot-environment.mjs";
 import { captureExactInputs, verifyExactTuple, EXACT_GENERATED_INPUTS } from "./freshness-exact-tuple.mjs";
-import { readExecutableSelectionContext } from "./option-b-protected-selection.mjs";
+import { readExecutableSelectionContext, verifyWindowZeroExecutableSelection } from "./option-b-protected-selection.mjs";
 import { readAuthenticatedScopedContext } from "./freshness-scoped-admission.mjs";
 import { readPilotDayState } from "./freshness-pilot-day-state.mjs";
 import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
-import { inspectPilotReadonlySelectedContext } from "./freshness-pilot-readonly-selected-context.mjs";
-import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX } from "./acquisition-prospective-window.mjs";
+import { inspectPilotReadonlySelectedContext, inspectPilotReadonlyRenewalContext } from "./freshness-pilot-readonly-selected-context.mjs";
+import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX,
+  RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
+import { A6_FINITE_PILOT_DESIGN, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
@@ -22,18 +25,22 @@ import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import { observeProductionK1Provider, inspectProductionK1ProviderObservationOrigin } from "./freshness-k1-presence.mjs";
 import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { validateUnsignedAuthorityWitness, authorityWitnessReasons } from "../worker/src/routes/catalogControlA6AuthorityWitnessSchema.js";
-import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
+import { a6AuthorityLifecycleId, a6IssuancePolicyHash, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
+import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
 const observations = new WeakMap();
+const windowZeroStageBases = new WeakMap();
+const windowZeroPreflights = new WeakMap();
 // The signed packet is external to the exact source closure, avoiding a final-tuple hash cycle.
 // Dedicated adoption keys require a separate human decision; Worker signing keys are not adoption keys.
 export const PINNED_PRECLAIM_WORKER_ADOPTION_KEYS = Object.freeze({
   "catalystcash-worker-expected-adoption-v1": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4AbuiQnDd-i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc_-KLJKxBSd25E2w",
 });
 export const PRECLAIM_WORKER_ADOPTION_FILE = "pilot-worker-expected-adoption.json";
+export const WINDOW_ZERO_WORKER_ADOPTION_FILE = "pilot-worker-window-zero-expected-adoption.json";
 export const PRECLAIM_WORKER_ADOPTION_KEY_ID = "catalystcash-worker-expected-adoption-v1";
 const ADOPTION_BINDING_FIELDS = ["renewalRoot", "stateRoot", "selectionRoot", "ownerPrincipalId", "ownerEpoch", "scope",
   "configSha256", "descriptorSha256", "implementationCommit", "implementationInputDigest", "appSnapshotCommit", "applicationInputDigest"];
@@ -58,11 +65,12 @@ function adoptionBindings(value) {
     if (typeof value[field] !== "string" || !/^[a-f0-9]{40}$/.test(value[field])) fail("WORKER_ADOPTION_BINDING_INVALID");
   return value;
 }
-function validateWorkerAdoption(packet, bindings, now) {
+function validateWorkerAdoption(packet, bindings, now, windowZero = false) {
   const fields = ["schemaVersion", "type", "adoptedAt", "expiresAt", "bindings", "expected", "review", "signature"];
+  const type = windowZero ? "pilot-worker-window-zero-expected-adoption" : "pilot-worker-expected-adoption";
   const successor = packet?.schemaVersion === 2;
   if (successor) fields.push("successorOf");
-  if (!exact(packet, fields) || ![1, 2].includes(packet.schemaVersion) || packet.type !== "pilot-worker-expected-adoption"
+  if (!exact(packet, fields) || ![1, 2].includes(packet.schemaVersion) || packet.type !== type || windowZero && successor
     || !same(adoptionBindings(packet.bindings), bindings) || !exact(packet.expected, WORKER_EXPECTED_FIELDS)
     || !exact(packet.review, ["independentReviewSha256", "humanDecisionSha256"])
     || Object.values(packet.review).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
@@ -76,28 +84,30 @@ function validateWorkerAdoption(packet, bindings, now) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime()) || from > now.getTime()
     || until <= now.getTime() || until <= from) fail("WORKER_ADOPTION_NOT_CURRENT");
   // Schema validation only: this constructed value is neither a witness nor an authenticated observation.
+  const authorityState = windowZero ? "ABSENT" : "ACTIVE";
   validateUnsignedAuthorityWitness({ schemaVersion: 1, type: "catalog-control-a6-authority-witness",
     challenge: "0".repeat(64), attestedAt: now.toISOString(), workerName: "catalystcash-api", ...packet.expected,
-    authorityState: "ACTIVE", decision: "HOLD", reasons: authorityWitnessReasons("ACTIVE"), executionAllowed: false }, { now });
+    authorityState, decision: "HOLD", reasons: authorityWitnessReasons(authorityState), executionAllowed: false }, { now });
   if (packet.expected.selection.scope !== bindings.scope
     || packet.expected.selection.appSnapshotCommit !== bindings.appSnapshotCommit) fail("WORKER_ADOPTION_BINDING_INVALID");
 }
-async function readWorkerAdoption(guard, root, bindings, pins) {
+async function readWorkerAdoption(guard, root, bindings, pins, windowZero = false) {
   bindings = adoptionBindings(bindings); pins = snapshot(pins);
   // Empty independent pins mean no packet read, credential resolution or network attempt.
   if (!Object.hasOwn(pins, PRECLAIM_WORKER_ADOPTION_KEY_ID)) return null;
-  const rootIdentity = identity(directory(root)), stored = guard.watch(path.join(root, PRECLAIM_WORKER_ADOPTION_FILE));
+  const file = path.join(root, windowZero ? WINDOW_ZERO_WORKER_ADOPTION_FILE : PRECLAIM_WORKER_ADOPTION_FILE);
+  const rootIdentity = identity(directory(root)), stored = guard.watch(file);
   if (stored.bytes.length > 64 * 1024) fail("WORKER_ADOPTION_PACKET_TOO_LARGE");
   const packet = snapshot(JSON.parse(stored.bytes));
   const before = new Date(), monotonic = process.hrtime.bigint();
-  validateWorkerAdoption(packet, bindings, before);
+  validateWorkerAdoption(packet, bindings, before, windowZero);
   // Private closure retains the exact packet and initial monotonic interval across later composition awaits.
   const verifyCurrent = () => {
-    guard.watch(path.join(root, PRECLAIM_WORKER_ADOPTION_FILE));
+    guard.watch(file);
     if (identity(directory(root)) !== rootIdentity) fail("PROTECTED_INPUT_CHANGED");
     const after = new Date(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
     if (after < before || Math.abs(after - before - elapsed) > 1000) fail("WORKER_ADOPTION_OBSERVATION_INTERRUPTED");
-    validateWorkerAdoption(packet, bindings, after);
+    validateWorkerAdoption(packet, bindings, after, windowZero);
   };
   const verified = await verifyCatalogEnvelopeSignature(packet, { pinnedKeys: pins });
   guard.verify(); verifyCurrent();
@@ -112,6 +122,204 @@ async function observeWithCurrentWorkerAdoption(adoption, observe) {
   adoption?.verifyCurrent();
   return result;
 }
+
+// Read-only initial Worker identity. An ABSENT witness cannot enter daily
+// preclaim and the expected-adoption signer cannot grant anchor execution.
+async function observeWindowZeroWorker(input, { pins, witness, mode }) {
+  const { root, bindings } = input;
+  const guard = protectedInputs();
+  if (bindings.renewalRoot !== root) fail("WORKER_ADOPTION_BINDING_INVALID");
+  const adoption = await readWorkerAdoption(guard, root, bindings, pins, true);
+  if (!adoption) fail("WORKER_ADOPTION_SIGNATURE_INVALID");
+  const observation = await observeWithCurrentWorkerAdoption(adoption,
+    () => witness({ root: bindings.selectionRoot, expected: adoption.value.expected }));
+  guard.verify();
+  if (observation.authenticated !== true || observation.authorityState !== "ABSENT" || observation.activeAuthorityCurrent !== false)
+    fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
+  return snapshot({ type: "window-zero-worker-readonly-observation", mode, adoption: adoption.value, observation,
+    executionAuthority: false, claimAllowed: false, launchAllowed: false });
+}
+
+export function collectWindowZeroWorkerPreflight(input) {
+  input = snapshot(input);
+  if (!exact(input, ["root", "bindings"])) fail("EXACT_INPUT_REQUIRED");
+  return observeWindowZeroWorker(input, { pins: PINNED_PRECLAIM_WORKER_ADOPTION_KEYS,
+    witness: observeWorkerAuthorityWitness, mode: "READ_ONLY_PRODUCTION_TRANSPORT" });
+}
+
+/** One private read-only binding for the inactive stage reconstruction. */
+export function consumeWindowZeroStageBasis(receipt, data) {
+  const basis = windowZeroStageBases.get(receipt);
+  if (!basis || basis.applicationRoot !== data.applicationRoot || basis.runtimeRoot !== data.runtimeRoot
+    || basis.manifestSha256 !== hash(data.bytes)) fail("WINDOW_ZERO_STAGE_BASIS_REQUIRED");
+  windowZeroStageBases.delete(receipt);
+  return basis;
+}
+
+/** Recheck the original read-only preflight without admitting caller data as authority. */
+export function assertWindowZeroPreflightCurrent(preflight) {
+  const original = windowZeroPreflights.get(preflight);
+  if (!original) fail("WINDOW_ZERO_PREFLIGHT_ORIGIN_REQUIRED");
+  original.recheck();
+}
+
+/** Original fixed basis for the metered child. The acquisition code owns ledger appends. */
+export function readWindowZeroCaptureBasis(preflight) {
+  const original = windowZeroPreflights.get(preflight);
+  if (!original) fail("WINDOW_ZERO_PREFLIGHT_ORIGIN_REQUIRED");
+  original.recheck();
+  return original.capture;
+}
+
+/** Actual read-only preflight for the native anchor owner, before any claim or secret custody. */
+export async function collectWindowZeroAnchorPreflight(input) {
+  input = snapshot(input);
+  if (!exact(input, ["root", "stageDirectory"])) fail("EXACT_INPUT_REQUIRED");
+  const { root, stageDirectory } = input;
+  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.some(record => record.schemaVersion === 15 && record.windowIndex === 0))
+    fail("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
+  const guard = protectedInputs();
+  directory(root);
+  const configBytes = guard.watch(path.join(root, ANCHOR_RENEWAL_CONFIG));
+  const descriptorBytes = guard.watch(path.join(root, PILOT_ENVIRONMENT_FILE));
+  const config = readAnchorRenewalConfiguration(root), descriptor = readPilotEnvironmentDescriptor(root);
+  if (config.schemaVersion !== 2 || config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED"
+    || config.expectedSourceCount !== 2 || config.maximumStarts !== 4 || config.configSha256 !== configBytes.sha256
+    || descriptor.descriptorSha256 !== descriptorBytes.sha256 || config.stateRoot !== descriptor.stateRoot
+    || config.appSnapshotCommit !== descriptor.appSnapshotCommit || descriptor.acceptance.scope !== SCOPE
+    || !isExactA6PilotScope(SCOPE, descriptor.cohort.recordIds)) fail("WINDOW_ZERO_CONFIGURATION_INVALID");
+  const accountingGuard = protectedInputs();
+  const ledger = accountingGuard.watch(config.ledgerPath), window = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
+  if (window.status !== "RECORDED_WINDOW_BOUND_METADATA" || window.lapseWitnessed || window.lapseRecordingRequired
+    || window.window?.schemaVersion !== 15 || window.window.windowIndex !== 0
+    || window.window.phaseMaxima.anchor !== 4 || window.window.phaseMaxima.scoped !== 0)
+    fail("WINDOW_ZERO_NOT_CURRENT");
+  const journalPath = config.ledgerPath + ".prospective-integration-attempts.jsonl";
+  const journal = accountingGuard.watch(journalPath);
+  assertFiniteLedgerUnlocked(config.ledgerPath);
+  const accounting = inspectC265FinitePilotAccounting(window.windows, ledger.bytes, journalPath);
+  assertFiniteAccountingObservation(config.ledgerPath, accounting, new Date());
+  const starts = window.history.phaseStarts;
+  if (accounting.pending || accounting.stopped || accounting.unsettledClaims !== 0 || accounting.scopedStarts !== 0
+    || accounting.ledgerSha256 !== ledger.sha256 || accounting.journalSha256 !== journal.sha256
+    || starts.anchor !== 0 || starts.scoped !== 0 || starts.registrationOnePay < 1 || starts.registrationPayPal < 1
+    || window.reservation.totalStarts + 4 > Math.min(window.window.operatingCeiling, window.window.globalCeiling)
+    || window.reservation.nonProgrammeStarts + 4 > window.reservation.generalCeiling)
+    fail("WINDOW_ZERO_ACCOUNTING_HELD");
+  const selectionRoot = descriptor.scopedRun.selectionRoot;
+  const noDailySelection = () => {
+    if (["current.json", ".selection.lock"].some(name =>
+      fs.lstatSync(path.join(selectionRoot, name), { throwIfNoEntry: false })))
+      fail("WINDOW_ZERO_LOCAL_SELECTION_PRESENT");
+  };
+  noDailySelection();
+  guard.watch(path.join(selectionRoot, "scoped-run.json"));
+  const scoped = scopedRunConfiguration(selectionRoot);
+  const policy = validateA6IssuancePolicy(guard.json(scoped.policyFile));
+  if (guard.watch(descriptor.proofSpec.file).sha256 !== descriptor.proofSpec.sha256) fail("WINDOW_ZERO_PROOF_SPEC_MISMATCH");
+  const releaseBinding = guard.watch(descriptor.governedRelease.binding, false);
+  if (scoped.owner !== config.ownerPrincipalId || scoped.epoch !== config.ownerEpoch
+    || policy.scope !== SCOPE || policy.stateRoot !== config.stateRoot || policy.ledgerPath !== config.ledgerPath
+    || policy.releaseBinding !== descriptor.governedRelease.binding || policy.releaseBundle !== descriptor.governedRelease.bundle
+    || policy.releaseBindingHash !== releaseBinding.sha256 || policy.appSnapshotCommit !== config.appSnapshotCommit
+    || !finiteProgrammeMatchesAllocation(window, policy.allocation))
+    fail("WINDOW_ZERO_POLICY_MISMATCH");
+  assertC265FiniteAllocationPrefix(policy.allocation, window, ledger.bytes);
+  const standing = await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys });
+  if (standing.ownerPrincipalId !== config.ownerPrincipalId || standing.ownerEpoch !== config.ownerEpoch)
+    fail("WINDOW_ZERO_POLICY_MISMATCH");
+  const implementation = captureExactInputs(ROOT, config.implementationCommit);
+  const application = captureExactInputs(descriptor.runtime.applicationCheckout, config.appSnapshotCommit);
+  if (implementation.digest !== config.implementationInputDigest) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
+  for (const [checkout, capture] of [[ROOT, implementation], [descriptor.runtime.applicationCheckout, application]]) {
+    for (const [name, expected] of Object.entries(capture.files))
+      if (guard.watch(path.join(checkout, name), false).sha256 !== expected.sha256) fail("WINDOW_ZERO_CLOSURE_CHANGED");
+  }
+  directory(stageDirectory);
+  guard.tree(stageDirectory);
+  const { selectionHash, ...plannedStage } = guard.json(path.join(stageDirectory, "selection.json"));
+  if (!plannedStage.productionPackage || selectionHash !== policy.selectionHash
+    || hash(JSON.stringify(plannedStage, null, 2) + "\n") !== selectionHash
+    || plannedStage.manifestDigest !== policy.manifestDigest || plannedStage.candidate?.rootHash !== descriptor.runtime.rootHash
+    || plannedStage.candidate.rootHash !== policy.runtimeRootHash || descriptor.capture.boundedPilotDigest !== plannedStage.manifestDigest
+    || descriptor.runtime.root !== path.join(stageDirectory, "runtime") || plannedStage.app?.applicationSnapshotCommit !== config.appSnapshotCommit
+    || plannedStage.app.checkout !== descriptor.runtime.applicationCheckout)
+    fail("WINDOW_ZERO_STAGE_MISMATCH");
+  const stagedManifest = guard.watch(plannedStage.manifestFile, false);
+  if (stagedManifest.sha256 !== guard.watch(descriptor.capture.boundedPilotManifest, false).sha256) fail("WINDOW_ZERO_STAGE_MISMATCH");
+  const bindings = { renewalRoot: root, stateRoot: config.stateRoot, selectionRoot, ownerPrincipalId: config.ownerPrincipalId,
+    ownerEpoch: config.ownerEpoch, scope: SCOPE, configSha256: config.configSha256, descriptorSha256: descriptor.descriptorSha256,
+    implementationCommit: config.implementationCommit, implementationInputDigest: implementation.digest,
+    appSnapshotCommit: config.appSnapshotCommit, applicationInputDigest: application.digest };
+  const adoption = await readWorkerAdoption(guard, root, bindings, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS, true);
+  const expected = adoption.value.expected;
+  const selection = Object.fromEntries(Object.keys(expected.selection).map(key =>
+    [key, key === "lifecycleId" ? a6AuthorityLifecycleId(policy) : policy[key]]));
+  if (!same(selection, expected.selection) || await a6IssuancePolicyHash(policy) !== expected.policyBindings.issuancePolicyHash)
+    fail("WINDOW_ZERO_WORKER_TUPLE_MISMATCH");
+  guard.verify();
+  const worker = await observeWithCurrentWorkerAdoption(adoption,
+    () => observeWorkerAuthorityWitness({ root: selectionRoot, expected }));
+  if (worker.authenticated !== true || worker.authorityState !== "ABSENT" || worker.activeAuthorityCurrent !== false)
+    fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
+  const stageBasis = Object.freeze({});
+  windowZeroStageBases.set(stageBasis, Object.freeze({ applicationRoot: descriptor.runtime.applicationCheckout,
+    runtimeRoot: descriptor.runtime.root, manifestSha256: stagedManifest.sha256, policy,
+    ledgerSha256: ledger.sha256, journalSha256: journal.sha256 }));
+  let stage;
+  try { stage = await verifyWindowZeroExecutableSelection(stageDirectory, stageBasis); }
+  finally { windowZeroStageBases.delete(stageBasis); }
+  await validateA6CaptureStandingPolicy(policy.standingPolicy, { subject: policy, officialRoleKeys: policy.roleKeys });
+  const recheckFixed = () => {
+    guard.verify();
+    adoption.verifyCurrent();
+    const now = new Date(), { signature: _signature, ...unsignedWitness } = worker.witness;
+    validateUnsignedAuthorityWitness(unsignedWitness, { now });
+    if (now.getTime() >= Math.min(Date.parse(policy.standingPolicy.reviewerAuthorization.expiresAt),
+      Date.parse(policy.standingPolicy.judgeAuthorization.expiresAt))) fail("WINDOW_ZERO_STANDING_EXPIRED");
+    noDailySelection();
+    if (now.getTime() < Date.parse(window.window.effectiveFrom) || now.getTime() >= Date.parse(window.window.expiresAt))
+      fail("WINDOW_ZERO_NOT_CURRENT");
+  };
+  const recheck = () => {
+    recheckFixed();
+    accountingGuard.verify();
+    assertFiniteAccountingObservation(config.ledgerPath, accounting, new Date());
+    const current = inspectRecordedProspectiveWindow(ledger.bytes, { ledgerPath: config.ledgerPath });
+    if (current.status !== "RECORDED_WINDOW_BOUND_METADATA" || current.lapseWitnessed || current.lapseRecordingRequired
+      || current.recordSha256 !== window.recordSha256) fail("WINDOW_ZERO_WORKER_NOT_INITIAL");
+  };
+  recheck();
+  const result = snapshot({ type: "window-zero-anchor-readonly-preflight", bindings, windowRecordSha256: window.recordSha256,
+    windowFrom: window.window.effectiveFrom, windowUntil: window.window.expiresAt,
+    approvalReceiptSha256: window.window.approvalReceiptSha256, ledgerSha256: ledger.sha256, journalSha256: journal.sha256,
+    workerAdoptionSha256: adoption.value.packetSha256, workerWitnessSha256: worker.witnessHash,
+    stage: { candidate: stage.candidate, app: stage.app, directory: stage.directory,
+      manifestFile: stage.manifestFile, manifestDigest: stage.manifestDigest, selectionHash: stage.selectionHash },
+    executionAuthority: false, claimAllowed: false, launchAllowed: false });
+  windowZeroPreflights.set(result, { recheck, capture: Object.freeze({
+    window: snapshot(window.window), allocation: snapshot(policy.allocation), policy: snapshot(policy), verifyFixedInputs: recheckFixed,
+  }) });
+  return result;
+}
+
+export function inspectWindowZeroWorkerPreflightForTest(input, dependencies) {
+  input = snapshot(input);
+  if (!exact(input, ["root", "bindings"])) fail("EXACT_INPUT_REQUIRED");
+  privateTestRoot(input.root);
+  const bindings = adoptionBindings(input.bindings);
+  if (!dependencies || types.isProxy(dependencies) || Object.getPrototypeOf(dependencies) !== Object.prototype)
+    fail("TEST_DEPENDENCIES_REQUIRED");
+  const fields = Object.getOwnPropertyDescriptors(dependencies);
+  if ([bindings.stateRoot, bindings.selectionRoot].some(root => !root.startsWith(input.root + path.sep))
+    || !exact(fields, ["pinnedKeys", "witness"])
+    || Object.values(fields).some(field => !field.enumerable || !Object.hasOwn(field, "value"))
+    || typeof fields.witness.value !== "function")
+    fail("PRIVATE_TEST_INPUTS_REQUIRED");
+  return observeWindowZeroWorker({ ...input, bindings }, { pins: snapshot(fields.pinnedKeys.value),
+    witness: fields.witness.value, mode: "TEST_PACKET_INSPECTION_ONLY" });
+}
+
 /** Confined packet-format/signature inspection; supplied TEST keys cannot enter production pins or a live handle. */
 export async function inspectPreclaimWorkerAdoptionForTest(input, dependencies) {
   input = snapshot(input);
@@ -271,8 +479,8 @@ function protectedInputs() {
     walk(root); return digest(rows);
   };
   return { watch, json: file => snapshot(JSON.parse(watch(file).bytes)),
-    externalIdentityDigest(managedRoot, acquisitionLedger = null, excludedFile = null) {
-      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && file !== acquisitionLedger && file !== excludedFile;
+    externalIdentityDigest(managedRoot, ...excludedFiles) {
+      const external = file => file !== managedRoot && !file.startsWith(managedRoot + path.sep) && !excludedFiles.includes(file);
       return digest({ files: [...files].filter(([file]) => external(file)).map(([file, row]) => [file, row.identity, row.sha256]),
         trees: [...trees].filter(([file]) => external(file)) });
     },
@@ -304,7 +512,20 @@ function localWorkerExpected(policy, local) {
       active: { authorityId: local.authority.id, authorityEpoch: local.authority.epoch, unsignedAuthorityHash: local.authorityHash } },
   };
 }
-async function inspect(input, dependencies, test, externalOnly = false) {
+// Compare a recorded window with the allocation from the already verified local authority.
+export function finiteProgrammeMatchesAllocation(window, allocation) {
+  if (window?.status !== "RECORDED_WINDOW_BOUND_METADATA" || window.window?.schemaVersion !== 15
+    || allocation?.schemaVersion !== 6 || allocation.acquisitionWindow?.schemaVersion !== 15) return false;
+  const recorded = window.windows?.filter(record => record.schemaVersion === 15);
+  try {
+    const signed = a6FinitePilotProgrammeWindows(allocation.acquisitionWindow);
+    return !!recorded && same(recorded, signed) && signed.some(record => same(record, window.window));
+  } catch {
+    return false;
+  }
+}
+
+async function inspect(input, dependencies, test, externalOnly = false, renewalInputs = false) {
   input = snapshot(input);
   if (!exact(input, test ? ["root", "implementationRoot", "nativeRuntimeRoot", "workerAnchorFile"] : ["root"])) fail("EXACT_INPUT_REQUIRED");
   const { root } = input; directory(root);
@@ -410,9 +631,10 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     guard.tree(nativeRoot);
     const policies = trustPolicies(descriptor.watcherEnvironment);
     for (const policy of Object.values(policies)) guard.watch(policy.trustStorePath, false);
-    selected = await inspectPilotReadonlySelectedContext({ stateRoot: descriptor.stateRoot, nativeRuntimeRoot: nativeRoot,
+    selected = await (renewalInputs?inspectPilotReadonlyRenewalContext:inspectPilotReadonlySelectedContext)({ stateRoot: descriptor.stateRoot, nativeRuntimeRoot: nativeRoot,
       watcherRuntimePackageRootHash: descriptor.runtime.rootHash, ...policies });
     guard.verify();
+    if (renewalInputs&&selected.renewalAppSnapshotCommit!==config.appSnapshotCommit)fail("RENEWAL_APPLICATION_BINDING_MISMATCH");
     if (selected.registration.controlContractHash !== descriptor.guidance.controlContractHash
       || selected.registration.enforcementBundleHash !== descriptor.guidance.enforcementBundleHash
       || !same(selected.selected.map(record => record.recordId).sort(), [...descriptor.cohort.recordIds].sort())
@@ -430,6 +652,21 @@ async function inspect(input, dependencies, test, externalOnly = false) {
   const window = testWindow
     ? readCurrent341PreclaimWindowForTest(dependencies.testWindow, { ledgerPath: config.ledgerPath })
     : inspectRecordedProspectiveWindow(ledgerBytes.bytes, { ledgerPath: config.ledgerPath });
+  let finiteAccounting = null, finiteJournalPath = null, finiteJournal = null;
+  if (!test && window.window?.schemaVersion === 15) {
+    finiteJournalPath = config.ledgerPath + ".prospective-integration-attempts.jsonl";
+    assertFiniteLedgerUnlocked(config.ledgerPath);
+    finiteJournal = guard.watch(finiteJournalPath);
+    finiteAccounting = inspectC265FinitePilotAccounting(window.windows, ledgerBytes.bytes, finiteJournalPath);
+    if (finiteAccounting.journalSha256 !== finiteJournal.sha256 || finiteAccounting.ledgerSha256 !== ledgerBytes.sha256)
+      fail("FINITE_ACCOUNTING_CAPTURE_MISMATCH");
+    assertFiniteAccountingObservation(config.ledgerPath, finiteAccounting, observedAt);
+    if (finiteAccounting.pending || finiteAccounting.stopped || finiteAccounting.unsettledClaims)
+      missing.add("FINITE_ACCOUNTING_REQUIRES_RECONCILIATION");
+    if (!finiteProgrammeMatchesAllocation(window, local?.authority.allocation))
+      missing.add("FINITE_SIGNED_ALLOCATION_MISMATCH");
+    else assertC265FiniteAllocationPrefix(local.authority.allocation, window, ledgerBytes.bytes);
+  }
   if (window.status === "HELD_NOT_RECORDED") missing.add("SOURCE_WINDOW_NOT_RECORDED");
   else if (!["RECORDED_WINDOW_BOUND_METADATA", "CONFINED_TEST_CURRENT_WINDOW_METADATA_ONLY"].includes(window.status))
     missing.add("SOURCE_WINDOW_NOT_CURRENT");
@@ -474,6 +711,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
   } else missing.add("WORKER_WITNESS_UNAVAILABLE");
   const verifyObservation = () => {
     guard.verify();
+    if (finiteJournalPath) assertFiniteAccountingObservation(config.ledgerPath, finiteAccounting, observedAt);
     const current = new Date(), elapsed = Number(process.hrtime.bigint() - observationMonotonic) / 1e6;
     if (current < observedAt || elapsed > 300000 || Math.abs(current - observedAt - elapsed) > 1000)
       fail("OBSERVATION_EXPIRED_OR_INTERRUPTED");
@@ -513,10 +751,12 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     local: local ? { authority: local.authority, authorityHash: local.authorityHash,
       floorSequence: local.floorSequence, floorControlHash: local.floorControlHash, policyHash: digest(policy) } : null,
     selected: selected ? { registration: selected.registration, records: selected.selected,
+      ...(selected.renewalInputPurpose?{renewalInputPurpose:selected.renewalInputPurpose,renewalInputBindingHash:selected.renewalInputBindingHash}:{}),
       officialHostTrustStoreCanonicalHash: selected.officialHostTrustStoreCanonicalHash,
       watcherTransportTrustStoreCanonicalHash: selected.watcherTransportTrustStoreCanonicalHash } : null,
     nativeLogicalStateSha256,
-    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window, workerExpected: anchors, workerAdoption,
+    ledger: { prefixSha256: ledgerBytes.sha256, starts: ledger.starts }, window,
+    ...(finiteAccounting === null ? {} : { finiteAccounting }), workerExpected: anchors, workerAdoption,
     provider: provider?.mode === "SOURCE_ADOPTED_READONLY_CAPABILITY" ? { providerRecordSha256: provider.providerRecordSha256,
       helperBinarySha256: provider.helperBinarySha256, capabilityBinarySha256: provider.capabilityBinarySha256,
       publicKeySpkiSha256: provider.publicKeySpkiSha256, approvalLaunchProfileSha256: provider.approvalLaunchProfileSha256,
@@ -532,7 +772,7 @@ async function inspect(input, dependencies, test, externalOnly = false) {
     authenticatedProductionProvider: provider?.providerAdopted === true, fullK1Qualified: false, meteredTransitionsQualified: false });
   verifyObservation();
   const associationIdentity = { inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath,
-      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)), applicationIdentity, implementationIdentity,
+      path.join(root, PRECLAIM_WORKER_ADOPTION_FILE), finiteJournalPath), applicationIdentity, implementationIdentity,
       rootEntries: associationRootEntries(root, config.stateRoot),
       // Independent adoption may replace its one packet. All other root identity and input bytes stay fixed.
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep))
@@ -540,9 +780,10 @@ async function inspect(input, dependencies, test, externalOnly = false) {
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)
         && file !== path.join(root, PRECLAIM_WORKER_ADOPTION_FILE)) };
   observations.set(observation, { verify: verifyObservation, mode: observation.mode, root, config: snapshot(config), stableBindingDigest: observation.stableBindingDigest,
+    finiteJournal: finiteJournalPath ? { ...finiteJournal, path: finiteJournalPath } : null,
     associationIdentitySha256: digest(associationIdentity),
     associationIdentityParts: Object.fromEntries(Object.entries(associationIdentity).map(([key,value]) => [key,digest(value)])),
-    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath), applicationIdentity, implementationIdentity,
+    transitionIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot, config.ledgerPath, finiteJournalPath), applicationIdentity, implementationIdentity,
       roots: [...rootState].filter(([file]) => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)),
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }),
     externalIdentitySha256: digest({ inputs: guard.externalIdentityDigest(config.stateRoot), applicationIdentity, implementationIdentity,
@@ -550,6 +791,70 @@ async function inspect(input, dependencies, test, externalOnly = false) {
       absent: [...absent].filter(file => file !== config.stateRoot && !file.startsWith(config.stateRoot + path.sep)) }) });
   return observation;
 }
+function assertFiniteLedgerUnlocked(ledgerPath) {
+  // lstat also refuses a dangling symlink at the lock path.
+  if (fs.lstatSync(ledgerPath + ".lock", { throwIfNoEntry: false })) fail("FINITE_ACCOUNTING_LOCK_HELD");
+}
+
+/** Read-only observation fence; a retained lock or future journal event requires reconciliation. */
+export function assertFiniteAccountingObservation(ledgerPath, accounting, observedAt) {
+  assertFiniteLedgerUnlocked(ledgerPath);
+  if (Date.parse(accounting.lastEventAt) > observedAt.getTime()) fail("FINITE_ACCOUNTING_CLOCK_ROLLBACK");
+}
+
+/** Comparison of independently captured journals. Only native-proven owned acquisitions can append. */
+export function assertFiniteJournalContinuation(before, after, expected = null) {
+  if (!before || !after || before.path !== after.path) fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+  if (!expected) {
+    if (before.identity !== after.identity || before.sha256 !== after.sha256) fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+    return;
+  }
+  // Appends can change size and times only. Replacing the inode, permission
+  // changes, or rewriting any existing bytes invalidates the original launch.
+  const inode = row => row.identity.split("|").filter((_value, index) => [0, 1, 5, 6, 7].includes(index)).join("|");
+  if (inode(before) !== inode(after) || !after.bytes.subarray(0, before.bytes.length).equals(before.bytes)
+    || after.bytes.length <= before.bytes.length) fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+  const events = after.bytes.subarray(before.bytes.length).toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const claimType = expected.phase === "anchor" ? "ANCHOR_CLAIM" : "SCOPED_CLAIM";
+  const outcomeType = expected.phase === "anchor" ? "ANCHOR_OUTCOME" : "SCOPED_OUTCOME";
+  const claims = events.filter(row => row.type === claimType);
+  const outcomes = events.filter(row => row.type === outcomeType);
+  const requests = events.filter(row => row.type === "REQUEST").map(row => row.record);
+  if (events.some(row => row.windowId !== expected.windowId || row.at > expected.pausedAt) || claims.length !== expected.sources.length
+    || outcomes.length !== claims.length || !same(requests, expected.starts)
+    || claims.some(claim => claim.runAttemptId !== expected.attemptId || !expected.sources.some(source =>
+      source.sourceId === claim.sourceId && source.url === claim.initialUrl)
+      || !outcomes.some(outcome => outcome.attemptId === claim.attemptId))
+    || events.some(row => !claims.some(claim => claim.attemptId === (row.type === "REQUEST" ? row.record.acquisition?.attemptId : row.attemptId))))
+    fail("FINITE_JOURNAL_CONTINUITY_REFUSED");
+  if (expected.nativeDocuments !== undefined) {
+    const native = expected.nativeDocuments;
+    if (!Array.isArray(native) || native.length !== claims.length
+      || new Set(native.map(row => row.sourceId)).size !== claims.length) fail("FINITE_JOURNAL_BODY_ASSOCIATION_REFUSED");
+    for (const claim of claims) {
+      const source = native.find(row => row.sourceId === claim.sourceId);
+      const outcome = outcomes.find(row => row.attemptId === claim.attemptId);
+      const bodies = events.filter(row => row.type === "RESPONSE_BODY" && row.attemptId === claim.attemptId);
+      if (!Array.isArray(source?.documents) || source.documents.length !== bodies.length
+        || !same(source.documents, outcome.documents) || bodies.some((body, index) => {
+          const document = source.documents[index];
+          return body.status !== 200 || body.complete !== true || body.nextUrl !== null
+            || document.phase !== (index === 0 ? "FIRST_PASS" : "CONFIRMATION_PASS")
+            || typeof document.receiptSha256 !== "string" || !/^[a-f0-9]{64}$/.test(document.receiptSha256)
+            || body.bytesSha256 !== document.bodySha256 || body.byteLength !== document.byteLength;
+        })) fail("FINITE_JOURNAL_BODY_ASSOCIATION_REFUSED");
+    }
+  }
+}
+
+/** Read-only check over original collector observations; a proposed append has no transport authority. */
+export function assertObservedFiniteJournalContinuation(before, after, expected = null) {
+  const previous = observations.get(before), current = observations.get(after);
+  if (!previous || !current || previous.root !== current.root) fail("ORIGINAL_OBSERVATION_REQUIRED");
+  assertFiniteLedgerUnlocked(current.config.ledgerPath);
+  assertFiniteJournalContinuation(previous.finiteJournal, current.finiteJournal, expected);
+}
+
 /** Read-only origin/unchanged-input proof, never a freshness lease, provider approval or day-owner constructor. */
 export function inspectProtectedPreclaimObservationOrigin(observation) {
   const stored = observations.get(observation);
@@ -595,18 +900,21 @@ export function projectProtectedPreclaimChallengeContext(observation) {
 
 /** Root-only original production facts for the original day writer. Data inspection creates no nonce or permit. */
 export async function collectProductionK1DayPreparation(root) {
-  const observation = await inspectProtectedPreclaimContext(root);
+  const observation = await inspect({root},{readSelection:readExecutableSelectionContext,pinnedKeys:PINNED_CATALOG_PUBLIC_KEYS,
+    witness:observeWorkerAuthorityWitness},false,false,true);
   return productionK1PreparationFacts(observation, false);
 }
 /** Fixed one-shot post-registration read. The original adoption and Worker verifiers remain authoritative. */
 export async function collectProductionK1RegisteredAssociation(root) {
   if (arguments.length !== 1) fail("EXACT_INPUT_REQUIRED");
-  return collectProductionK1ExternalPreparation(root);
+  const observation=await inspect({root},{readSelection:readExecutableSelectionContext,pinnedKeys:PINNED_CATALOG_PUBLIC_KEYS,
+    witness:observeWorkerAuthorityWitness},false,true,false);
+  return productionK1PreparationFacts(observation,true);
 }
 /** Root-only external facts during a private owner's already-observed native transition; no preclaim or execution authority. */
 export async function collectProductionK1ExternalPreparation(root) {
   const observation = await inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
-    witness: observeWorkerAuthorityWitness }, false, true);
+    witness: observeWorkerAuthorityWitness }, false, true, true);
   return productionK1PreparationFacts(observation, true);
 }
 function productionK1PreparationFacts(observation, externalOnly) {
@@ -624,10 +932,13 @@ function productionK1PreparationFacts(observation, externalOnly) {
     missing.add("PRODUCTION_PROVIDER_INCOMPLETE");
   if (b.window.status !== "RECORDED_WINDOW_BOUND_METADATA" || !b.window.window
     || b.window.lapseRecordingRequired || b.window.lapseWitnessed) missing.add("PRODUCTION_WINDOW_NOT_CURRENT");
+  if (b.window.window?.schemaVersion !== 15 || !b.finiteAccounting) missing.add("FINITE_PRODUCTION_ACCOUNTING_REQUIRED");
   const allowance = b.window.reservation, window = b.window.window, history = b.window.history;
   if (!allowance || !window || !history
     || allowance.totalStarts + config.maximumStarts > Math.min(window.operatingCeiling, window.globalCeiling)
     || allowance.nonProgrammeStarts + config.maximumStarts > allowance.generalCeiling
+    || !b.finiteAccounting
+    || b.finiteAccounting.programmeStarts - b.finiteAccounting.scopedStarts + config.maximumStarts > A6_FINITE_PILOT_DESIGN.generalMaximum
     || history.phaseStarts.anchor + config.maximumStarts > window.phaseMaxima.anchor)
     missing.add("PRODUCTION_FULL_ALLOWANCE_UNAVAILABLE");
   const expiry = [b.local?.authority.validUntil, b.window.window?.expiresAt, provider?.expiresAt]
@@ -635,8 +946,9 @@ function productionK1PreparationFacts(observation, externalOnly) {
   const validExpiry = expiry.every(Number.isFinite) ? Math.min(...expiry) : null;
   if (validExpiry === null || validExpiry <= Date.now()) missing.add("PRODUCTION_CONTEXT_EXPIRED");
   const { dayState, ...externalBindings } = b;
-  const associationContinuity = { ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
-    selected: b.selected ? { ...b.selected, registration: null } : null,
+  const { finiteAccounting: _finiteAccounting, ...stableTransitionBindings } = externalBindings;
+  const associationContinuity = { ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
+    selected: b.selected ? { ...b.selected, registration: null,renewalInputPurpose:null,renewalInputBindingHash:null } : null,
     workerExpected: b.workerExpected ? { ...b.workerExpected, recordControl: null } : null, workerAdoption: null,
     window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
       lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } };
@@ -647,7 +959,7 @@ function productionK1PreparationFacts(observation, externalOnly) {
       sourceWindowDigest: b.window.recordSha256, implementationCommit: b.implementationCommit,
       protectedContextDigest: observation.stableBindingDigest } : null,
     externalFactsSha256: digest(externalBindings), externalIdentitySha256: stored.externalIdentitySha256,
-    transitionFactsSha256: digest({ ...externalBindings, nativeLogicalStateSha256: null, ledger: null,
+    transitionFactsSha256: digest({ ...stableTransitionBindings, nativeLogicalStateSha256: null, ledger: null,
       window: { status: b.window.status, window: b.window.window ?? null, recordSha256: b.window.recordSha256 ?? null,
         lapseWitnessed: b.window.lapseWitnessed ?? null, lapseRecordingRequired: b.window.lapseRecordingRequired ?? null } }),
     transitionIdentitySha256: stored.transitionIdentitySha256,

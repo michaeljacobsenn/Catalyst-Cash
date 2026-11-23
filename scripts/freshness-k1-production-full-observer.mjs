@@ -282,7 +282,8 @@ export async function pauseK1ProductionOriginalFullRetention() {
   s.paused = true; s.phase = "WAITING_RETENTION_OBSERVATION";
   const message = { schemaVersion: 1, type: "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION", nonce: s.request.nonce,
     pid: process.pid, ppid: process.ppid, attemptId: s.attempt.attemptId, atRestRuntimeRootHash: s.request.runtimeRootHash,
-    observationProtocolHash: s.request.observationProtocolHash, inputPrefix: s.inputPrefix, pausedAt: new Date().toISOString(), executionAuthority: false };
+    observationProtocolHash: s.request.observationProtocolHash, inputPrefix: s.inputPrefix,
+    trace: copy(s.trace), inputTrace: copy(s.inputTrace), pausedAt: new Date().toISOString(), executionAuthority: false };
   await new Promise((resolve, reject) => {
     let done = false;
     const refuse = code => { s.error ??= code; process.exitCode = 79; };

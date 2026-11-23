@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { V50_AUTHORIZED_HASH, V50_CHAIN_POLICY, V51_AUTHORIZED_HASH, V51_CHAIN_POLICY, V52_AUTHORIZED_HASH, V52_CHAIN_POLICY, validateAcquisitionPolicyCensusAuthorization } from "./catalog-census-acquisition-policy-authorization.mjs";
+import { V50_AUTHORIZED_HASH, V50_CHAIN_POLICY, V51_AUTHORIZED_HASH, V51_CHAIN_POLICY, V52_AUTHORIZED_HASH, V52_CHAIN_POLICY, V54_CHAIN_POLICY, validateAcquisitionPolicyCensusAuthorization } from "./catalog-census-acquisition-policy-authorization.mjs";
 import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 
@@ -83,8 +83,7 @@ describe("exact C249 capacity classification", () => {
 
 describe("exact C265 finite capacity classification", () => {
   it("adds seven deterministic units to retained v51 with no fact or unit removal", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v52.1.json");
-    const { artifact } = read(DEFAULT_ARTIFACT_PATH), predecessor = read(V52_CHAIN_POLICY.artifactPath);
+    const { artifact } = read("catalog/census-role-migration-v52.1.json"), predecessor = read(V52_CHAIN_POLICY.artifactPath);
     expect(artifact.artifactCanonicalHash).toBe(V52_AUTHORIZED_HASH);
     expect(validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: predecessor.artifact,
       predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read })).toEqual([]);
@@ -99,4 +98,33 @@ describe("exact C265 finite capacity classification", () => {
     expect(validateAcquisitionPolicyCensusAuthorization(rehash(changed)))
       .toEqual(["ACQUISITION_POLICY_CENSUS_EXACT_AUTHORIZATION_MISMATCH"]);
   });
+});
+
+it("retains v52 facts and adds only the guarded Worker scoped binding name", () => {
+  const { artifact } = read("catalog/census-role-migration-v53.1.json");
+  const predecessor = read("catalog/census-role-migration-v52.1.json");
+  expect(validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: predecessor.artifact,
+    predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read })).toEqual([]);
+  expect(artifact.reconciliation).toMatchObject({ addedUnitCount: 1, removedUnitCount: 0, mappedUnitCount: 2,
+    identityMappedUnitCount: 0, collapsedSourceUnitCount: 0 });
+  expect(artifact.targetSnapshot.factUnitHash).toBe(artifact.sourceSnapshot.factUnitHash);
+  expect(artifact.additions).toMatchObject([{ target: { role: "CANONICAL_DETERMINISTIC", surfaceId: "APP_RUNTIME_CONFIG",
+    signal: "claim:shared/a6ScopedCaptureLiveness.js#A6_SCOPED_CAPTURE_RELEASE_BINDING" } }]);
+});
+
+it("accepts only the exact v54 acquisition-policy registrations over retained v53", () => {
+  expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v54.1.json");
+  const { artifact } = read(DEFAULT_ARTIFACT_PATH);
+  const predecessor = read(V54_CHAIN_POLICY.artifactPath);
+  expect(validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: predecessor.artifact,
+    predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read })).toEqual([]);
+  expect(artifact.reconciliation).toMatchObject({ addedUnitCount: 24, removedUnitCount: 0, mappedUnitCount: 2,
+    identityMappedUnitCount: 0, collapsedSourceUnitCount: 0 });
+  expect(artifact.targetSnapshot.factUnitHash).toBe(artifact.sourceSnapshot.factUnitHash);
+  expect(artifact.additions.every(({ target }) => target.role === "CANONICAL_DETERMINISTIC"
+    && target.surfaceId === "APP_RUNTIME_CONFIG")).toBe(true);
+  const altered = structuredClone(artifact);
+  altered.additions[0].target.role = "CANONICAL_FACT";
+  expect(validateAcquisitionPolicyCensusAuthorization(rehash(altered)))
+    .toEqual(["ACQUISITION_POLICY_CENSUS_EXACT_AUTHORIZATION_MISMATCH"]);
 });

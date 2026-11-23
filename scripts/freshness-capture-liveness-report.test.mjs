@@ -8,7 +8,7 @@ import { a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
 import { verifyScopedCaptureLiveness } from "../shared/a6ScopedCaptureLiveness.js";
 import { makePolicy, signingMaterial } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { buildScopedCaptureLivenessReport } from "./freshness-capture-liveness-report.mjs";
+import { buildScopedCaptureLivenessReport, deliverScopedCaptureLivenessReport } from "./freshness-capture-liveness-report.mjs";
 import { testBindings, testJudgeAcknowledgement } from "./test-helpers/scoped-capture-liveness-fixture.mjs";
 
 const MANIFEST = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest-two-record.json", import.meta.url), "utf8"));
@@ -53,6 +53,20 @@ async function renewedDay({ promoteTo = "current" } = {}) {
 }
 
 describe("capture-liveness reporter", () => {
+  it("rechecks the original owner at dispatch and sends nothing after its permit expires", async () => {
+    const day = await renewedDay();
+    const report = await buildScopedCaptureLivenessReport({ stateRoot: day.stateRoot, civilDate: day.civilDate, policy: day.policy,
+      sourceGroups: MANIFEST.sourceGroups, releaseDirectories: [day.current] });
+    const directory = path.join(path.dirname(day.stateRoot), "test-delivery");
+    fs.mkdirSync(directory, { mode: 0o700 });
+    let attempts = 0;
+    const deliver = () => deliverScopedCaptureLivenessReport({ report, policy: day.policy, directory, token: "testing-only-".repeat(4),
+      fetchImpl: async () => { attempts++; throw new Error("TEST_FORBIDS_TRANSPORT"); },
+      beforeDispatch() { throw new Error("TEST_PERMIT_EXPIRED_AT_DISPATCH"); } });
+    await expect(deliver()).rejects.toThrow("TEST_PERMIT_EXPIRED_AT_DISPATCH");
+    await expect(deliver()).rejects.toThrow("TEST_PERMIT_EXPIRED_AT_DISPATCH");
+    expect(attempts).toBe(0);
+  });
   it("finds the promoted release by its identity and builds a report the Worker's verifier accepts", async () => {
     const day = await renewedDay();
     const report = await buildScopedCaptureLivenessReport({ stateRoot: day.stateRoot, civilDate: day.civilDate, policy: day.policy,

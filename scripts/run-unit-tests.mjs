@@ -13,6 +13,12 @@ export const ISOLATED_UNIT_FILES = Object.freeze([
   "scripts/catalog-census-role-migration-supersession.test.mjs",
   // Historical v38 replay passed in isolation after exceeding its existing limit under contention.
   "scripts/catalog-census-v38-capture-liveness.test.mjs",
+  // PR #63 Verify (45105741605) exposed contention in these census and floor checks.
+  // They pass in isolation with their original assertions and time limits.
+  "scripts/catalog-census-v33-a6-standing-policy.test.mjs",
+  "scripts/catalog-census-v35-evaluator-identity.test.mjs",
+  "scripts/catalog-floor-migration-history.test.mjs",
+  "scripts/catalog-surface-floors.test.mjs",
   "scripts/rewards-evidence-audit-real-parent.integration.test.mjs",
   "scripts/source-group-release-integration.test.mjs",
   "src/modules/ota/optionBRecordConsumer.test.js",

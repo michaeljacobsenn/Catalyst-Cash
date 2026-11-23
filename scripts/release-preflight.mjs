@@ -436,6 +436,7 @@ export function gatherPreflightFacts({
   root = ROOT,
   destination,
   releaseRef = "origin/main",
+  workerPermitSha256 = null,
   attestationDir = attestationDirectory(root),
   runGit = git,
 } = {}) {
@@ -462,7 +463,11 @@ export function gatherPreflightFacts({
         relative === published || relative.startsWith(`${published}/`)));
 
   const deployableContent = resolveDeployableContent(root, destination);
-  const attestationPath = path.join(attestationDir, `${destination}-${head}.json`);
+  if (workerPermitSha256 !== null && (destination !== "worker" || !HASH_PATTERN.test(workerPermitSha256))) {
+    throw new Error("K1_WORKER_ATTESTATION_SCOPE_INVALID");
+  }
+  const attestationName = workerPermitSha256 ? `worker-${head}-${workerPermitSha256}.json` : `${destination}-${head}.json`;
+  const attestationPath = path.join(attestationDir, attestationName);
   let attestation = null;
   try {
     attestation = JSON.parse(fs.readFileSync(attestationPath, "utf8"));
@@ -635,10 +640,15 @@ export function reserveAttestation({
   attestationDir = attestationDirectory(root),
   now = new Date().toISOString(),
   maxAttestationAgeMs = 24 * 60 * 60 * 1000,
+  workerPermitSha256 = null,
   // Injected so a test can observe what the lock sees rather than what the
   // caller measured before waiting for it.
   currentFacts = () => gatherPreflightFacts({ root, destination, attestationDir }),
 } = {}) {
+  if (workerPermitSha256 !== null && (destination !== "worker" || !HASH_PATTERN.test(workerPermitSha256)
+    || facts.attestation?.workerPermitSha256 !== workerPermitSha256)) {
+    throw new Error("K1_WORKER_RESERVATION_SCOPE_INVALID");
+  }
   const ledgerPath = path.join(attestationDir, "published.json");
   return withLedgerLock(attestationDir, () => {
     const ledger = readLedger(ledgerPath);
@@ -709,6 +719,7 @@ export function reserveAttestation({
         state: "PENDING_RECONCILIATION",
         actor: facts.attestation.actor,
         nonce: facts.attestation.nonce,
+        ...(workerPermitSha256 && { workerPermitSha256 }),
       },
     };
     // Replay protection lasts the attestation's validity window rather than a
@@ -745,6 +756,7 @@ export function confirmPublish({
   attemptId,
   attestationDir = attestationDirectory(root),
   now = new Date().toISOString(),
+  workerPermitSha256 = null,
   currentFacts = () => gatherPreflightFacts({ root, destination, attestationDir }),
 } = {}) {
   // Not optional, and not defaulted. Confirming without one meant "confirm
@@ -766,6 +778,9 @@ export function confirmPublish({
       throw new Error(
         `attempt ${attemptId} does not match the reserved attempt ${pending.attemptId}`,
       );
+    }
+    if ((pending.workerPermitSha256 ?? null) !== workerPermitSha256) {
+      throw new Error("K1_WORKER_CONFIRM_REQUIRES_EXACT_PERMIT");
     }
     // Rechecked inside the lock against current state: a deploy that published
     // one commit must not be recorded against another.
@@ -791,6 +806,7 @@ export function confirmPublish({
       confirmedAt: now,
       state: "CONFIRMED",
       actor: pending.actor,
+      ...(pending.workerPermitSha256 && { workerPermitSha256: pending.workerPermitSha256 }),
     };
     writeLedger(ledgerPath, ledger);
     return { ledgerPath, attemptId: pending.attemptId };
@@ -818,6 +834,7 @@ export function abandonAttempt({
     if (pending.attemptId !== attemptId) {
       throw new Error(`attempt ${attemptId} does not match the unreconciled ${pending.attemptId}`);
     }
+    if (pending.workerPermitSha256) throw new Error("K1_WORKER_ABORT_REQUIRES_RECONCILIATION");
     const { pending: _dropped, ...confirmed } = entry;
     ledger.published[destination] = {
       ...confirmed,

@@ -1,0 +1,266 @@
+// Cloudflare requests are version-scoped. A mutation is sent once, and an
+// unknown response must be reconciled through authenticated reads.
+import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
+import { a6AuthorityId, a6AuthorityLifecycleId, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
+import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
+import { catalogControlScopedOccurrenceInternals } from "../worker/src/routes/catalogControlScopedOccurrence.js";
+import { exactKeys, releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
+
+const API = "https://api.cloudflare.com/client/v4";
+const MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
+const HASH = /^[0-9a-f]{64}$/;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const ASSIGNMENT = "CATALOG_CONTROL_SCOPED_STANDING_CONFIG";
+const ISSUANCE_POLICY = "CATALOG_A6_ISSUANCE_POLICY_JSON";
+const MONITOR = "CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING";
+const MONITOR_CRONS = "30 13 * * *,30 14 * * *";
+const RECORD_CONTROL = Object.freeze({
+  releaseId: "CATALOG_RECORD_CONTROL_RELEASE_ID",
+  bundleCanonicalHash: "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
+  manifestBytesHash: "CATALOG_RECORD_CONTROL_MANIFEST_BYTES_HASH",
+  planCanonicalHash: "CATALOG_RECORD_CONTROL_PLAN_CANONICAL_HASH",
+  controlContractHash: "CATALOG_RECORD_CONTROL_CONTRACT_HASH",
+  enforcementBundleHash: "CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
+});
+const VERSION_SETTINGS = ["compatibility_date", "compatibility_flags", "cache_options", "exports", "limits",
+  "package_dependencies", "placement", "usage_model"];
+export const K1_WORKER_RELEASE_ROLE_FILES = Object.freeze({
+  CATALOG_A6_AUTHORITY_TOKEN: "k1-a6-authority-token",
+  CATALOG_A6_AUTHORITY_CONTROL_TOKEN: "k1-a6-authority-control-token",
+  CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: "k1-capture-liveness-token",
+  CATALOG_CONTROL_SCOPED_REPORT_TOKEN: "k1-scoped-report-token",
+  CATALOG_A6_COMPILER_DELIVERY_TOKEN: "k1-compiler-delivery-token",
+});
+export const K1_WORKER_RELEASE_ROLES = Object.freeze(Object.keys(K1_WORKER_RELEASE_ROLE_FILES));
+
+function compareNames(a, b) { return a.name < b.name ? -1 : Number(a.name > b.name); }
+const digest = payload => releaseHash(releaseCanonical(payload));
+
+export function k1VersionBindingFacts(bindings) {
+  if (!Array.isArray(bindings) || bindings.length === 0) throw new Error("K1_WORKER_BINDINGS_MISSING");
+  const revised = bindings.map(binding => {
+    const { name, type } = binding;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
+      || !["version_metadata", "d1", "durable_object_namespace", "json", "plain_text", "secret_text", "secret_key"].includes(type)) {
+      throw new Error("K1_WORKER_BINDING_TYPE_REFUSED");
+    }
+    if (type === "secret_text" || type === "secret_key") return { name, type };
+    return binding;
+  }).sort(compareNames);
+  if (new Set(revised.map(row => row.name)).size !== revised.length) throw new Error("K1_WORKER_DUPLICATE_BINDING");
+  return revised;
+}
+
+export function k1VersionBindingDigest(bindings) {
+  return digest(k1VersionBindingFacts(bindings));
+}
+
+function moduleDigest(version) {
+  const [module] = Array.isArray(version?.modules) ? version.modules : [];
+  if (version?.main_module !== "index.js" || version.modules?.length !== 1 || module?.name !== "index.js"
+    || module.content_type !== "application/javascript+module" || typeof module.content_base64 !== "string") {
+    throw new Error("K1_WORKER_MODULE_INVENTORY_REFUSED");
+  }
+  const bytes = Buffer.from(module.content_base64, "base64");
+  if (bytes.length === 0 || bytes.toString("base64") !== module.content_base64) throw new Error("K1_WORKER_MODULE_ENCODING_REFUSED");
+  return releaseHash(bytes);
+}
+
+export function assertK1ServingDeployment(deployment, versionId, deploymentId = null) {
+  const [entry] = Array.isArray(deployment?.versions) ? deployment.versions : [];
+  if (!UUID.test(deployment?.id || "") || (deploymentId !== null && deployment.id !== deploymentId)
+    || deployment.versions?.length !== 1 || entry.version_id !== versionId || entry.percentage !== 100) {
+    throw new Error("K1_WORKER_TRAFFIC_DRIFT");
+  }
+}
+
+export function assertK1Predecessor(permit, version) {
+  if (version?.id !== permit.predecessor.versionId || moduleDigest(version) !== permit.predecessor.moduleSha256
+    || k1VersionBindingDigest(version.bindings) !== permit.predecessor.bindingsSha256
+    || version.migration_tag !== "v1" || !Array.isArray(version.urls) || version.urls.length) {
+    throw new Error("K1_WORKER_PREDECESSOR_DRIFT");
+  }
+}
+
+function versionSettings(version) {
+  if (version.compatibility_date !== "2024-12-01" || version.assets
+    || (version.containers && version.containers.length !== 0)
+    || version.migrations) throw new Error("K1_WORKER_RUNTIME_CONTRACT_DRIFT");
+  return Object.fromEntries(VERSION_SETTINGS.filter(key => version[key] !== undefined).map(key => [key, version[key]]));
+}
+
+export function k1WorkerDeltaDigest({ recordControl, assignment, roleSecrets, operating }) {
+  return digest({ recordControl, assignment, operating, roleSecrets: Object.fromEntries(Object.entries(roleSecrets)
+    .map(([name, text]) => [name, releaseHash(text)])) });
+}
+
+async function operatingBindings(permit, priorBindings, { operating, assignment }) {
+  const fail = () => { throw new Error("K1_WORKER_OPERATING_BINDINGS_REFUSED"); };
+  const text = name => {
+    const binding = priorBindings.find(row => row.name === name);
+    if (binding && binding.type !== "plain_text") fail();
+    return binding?.text;
+  };
+  let policyText;
+  let monitorEnabled;
+  if (permit.nativeHandoff) {
+    if (operating !== null) fail();
+    policyText = text(ISSUANCE_POLICY);
+    const inherited = text(MONITOR);
+    if (inherited !== undefined && inherited !== MONITOR_CRONS) fail();
+    monitorEnabled = inherited === MONITOR_CRONS;
+  } else {
+    if (!exactKeys(operating, ["issuancePolicy", "monitorEnabled"]) || typeof operating.monitorEnabled !== "boolean"
+      || [ISSUANCE_POLICY, MONITOR, A6_SCOPED_CAPTURE_RELEASE_BINDING].some(name =>
+        priorBindings.some(binding => binding.name === name))) fail();
+    policyText = releaseCanonical(operating.issuancePolicy);
+    monitorEnabled = operating.monitorEnabled;
+  }
+  if (typeof policyText !== "string" || Buffer.byteLength(policyText) > 64 * 1024) fail();
+  let policy;
+  try { policy = validateA6IssuancePolicy(JSON.parse(policyText)); } catch { fail(); }
+  const scopedPin = a6ScopedCaptureReleasePin(policy);
+  if (!scopedPin || policyText !== releaseCanonical(policy)
+    || policy.allocation.schemaVersion !== 6 || policy.allocation.acquisitionWindow.schemaVersion !== 15
+    || policy.appSnapshotCommit !== assignment.inventoryBinding.appSnapshotCommit
+    || policy.manifestDigest !== assignment.inventoryBinding.manifestDigest
+    || policy.selectionHash !== assignment.selectionHash
+    || policy.standingPolicy.ownerPrincipalId !== assignment.owner
+    || assignment.authorityId !== a6AuthorityId(a6AuthorityLifecycleId(policy), assignment.authorityEpoch)
+    || (!permit.nativeHandoff && assignment.authorityEpoch !== 1)
+    || (permit.nativeHandoff && text(A6_SCOPED_CAPTURE_RELEASE_BINDING) !== scopedPin)
+    || Date.parse(permit.expiresAt) > Math.min(...[
+      policy.standingPolicy.windowEnd, policy.standingPolicy.reviewerAuthorization?.expiresAt,
+      policy.standingPolicy.judgeAuthorization?.expiresAt,
+    ].map(Date.parse))) fail();
+  try {
+    await validateA6CaptureStandingPolicy(policy.standingPolicy, {
+      subject: policy, officialRoleKeys: policy.roleKeys, now: new Date(permit.effectiveAt),
+    });
+  } catch { fail(); }
+  if (permit.nativeHandoff) return { bindings: [], monitorEnabled };
+  const bindings = { [ISSUANCE_POLICY]: policyText, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: scopedPin,
+    ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}) };
+  return { bindings: Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text })), monitorEnabled };
+}
+
+export async function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag }) {
+  assertK1Predecessor(permit, predecessor);
+  if (!Buffer.isBuffer(module) || releaseHash(module) !== permit.moduleSha256 || !/^k1-[0-9a-f-]{36}$/.test(tag)) {
+    throw new Error("K1_WORKER_VERSION_PAYLOAD_REFUSED");
+  }
+  const priorBindings = k1VersionBindingFacts(predecessor.bindings);
+  const rolesToAdd = permit.nativeHandoff ? [] : K1_WORKER_RELEASE_ROLES;
+  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating"]) || !exactKeys(delta.roleSecrets, rolesToAdd)
+    || !exactKeys(delta.recordControl, Object.keys(RECORD_CONTROL)) || Object.entries(delta.recordControl).some(([key, value]) =>
+      typeof value !== "string" || (key === "releaseId" ? !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value) : !HASH.test(value)))
+    || rolesToAdd.some(name => typeof delta.roleSecrets[name] !== "string" || delta.roleSecrets[name].length < 43
+      || delta.roleSecrets[name].length > 512 || !/^[A-Za-z0-9_-]+$/.test(delta.roleSecrets[name])
+      || priorBindings.some(binding => binding.name === name))
+    || new Set(Object.values(delta.roleSecrets)).size !== rolesToAdd.length
+    || (permit.nativeHandoff && K1_WORKER_RELEASE_ROLES.some(name =>
+      !priorBindings.some(binding => binding.name === name && binding.type === "secret_text")))
+    || delta.assignment?.denominator !== 341 || a6PilotScopeNameForRecords(delta.assignment.cohort) !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
+    || !catalogControlScopedOccurrenceInternals.configured({
+      [ASSIGNMENT]: releaseCanonical(delta.assignment), CATALOG_CONTROL_SCOPED_REPORT_TOKEN: "x".repeat(43),
+    })
+    || digest(delta.assignment) !== permit.assignmentSha256 || k1WorkerDeltaDigest(delta) !== permit.bindingDeltaSha256) {
+    throw new Error("K1_WORKER_EXACT_BINDING_DELTA_REFUSED");
+  }
+  const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
+  publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
+  const operating = await operatingBindings(permit, priorBindings, delta);
+  publicDelta.push(...operating.bindings);
+  const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
+  const updated = new Set([...publicDelta, ...privateDelta].map(binding => binding.name));
+  const retained = priorBindings.filter(binding => !updated.has(binding.name));
+  const explicitInheritance = retained.map(({ name }) => ({ name, type: "inherit", version_id: predecessor.id }));
+  const settings = versionSettings(predecessor);
+  return {
+    payload: { ...settings, main_module: "index.js", annotations: { "workers/tag": tag },
+      modules: [{ name: "index.js", content_type: "application/javascript+module", content_base64: module.toString("base64") }],
+      bindings: [...explicitInheritance, ...publicDelta, ...privateDelta].sort(compareNames) },
+    bindingsSha256: k1VersionBindingDigest([...retained, ...publicDelta, ...privateDelta]),
+    runtimeSha256: digest(settings), tag, monitorEnabled: operating.monitorEnabled,
+  };
+}
+
+export function assertK1StagedVersion(permit, version, expected, versionId) {
+  if (!UUID.test(version?.id || "") || version.id !== versionId || version.id === permit.predecessor.versionId
+    || version.annotations?.["workers/tag"] !== expected.tag || moduleDigest(version) !== permit.moduleSha256
+    || !Array.isArray(version.urls) || version.urls.length || version.migrations
+    || k1VersionBindingDigest(version.bindings) !== expected.bindingsSha256
+    || digest(versionSettings(version)) !== expected.runtimeSha256) throw new Error("K1_WORKER_STAGED_READBACK_DRIFT");
+}
+
+async function responseResult(response) {
+  if (!response.ok || !response.body) throw new Error("K1_WORKER_PROVIDER_UNCONFIRMED");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > MAX_RESPONSE_BYTES) throw new Error("K1_WORKER_PROVIDER_RESPONSE_LIMIT");
+    chunks.push(chunk);
+  }
+  const envelope = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (envelope.success !== true || envelope.result == null) throw new Error("K1_WORKER_PROVIDER_UNCONFIRMED");
+  return envelope.result;
+}
+
+export function createK1WorkerProvider({ permit, token, fetchImpl = fetch }) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_.-]{30,2048}$/.test(token)) throw new Error("K1_WORKER_PROVIDER_CREDENTIAL_REQUIRED");
+  const root = `${API}/accounts/${permit.accountId}/workers`;
+  const worker = `${root}/workers/${permit.workerId}`;
+  const deployments = `${root}/scripts/${permit.workerName}/deployments`;
+  const request = async (url, method, payload) => {
+    try {
+      const response = await fetchImpl(url, {
+        method, redirect: "error", signal: AbortSignal.timeout(20_000),
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json",
+          ...(payload && { "Content-Type": "application/json" }) },
+        ...(payload && { body: JSON.stringify(payload) }),
+      });
+      return await responseResult(response);
+    } catch {
+      // Never expose provider error bodies, request metadata, or role contents.
+      throw new Error("K1_WORKER_PROVIDER_UNCONFIRMED");
+    }
+  };
+  return Object.freeze({
+    readVersion(versionId) {
+      if (!UUID.test(versionId)) throw new Error("K1_WORKER_VERSION_ID_INVALID");
+      return request(`${worker}/versions/${versionId}?include=modules`, "GET");
+    },
+    async readDeployment() {
+      const { deployments: entries } = await request(deployments, "GET");
+      if (!Array.isArray(entries) || !entries.length || entries.some(entry =>
+        !Number.isFinite(Date.parse(entry.created_on)) || !UUID.test(entry.id))) throw new Error("K1_WORKER_DEPLOYMENT_HISTORY_INVALID");
+      const sorted = [...entries].sort((a, b) => Date.parse(b.created_on) - Date.parse(a.created_on));
+      if (sorted.length > 1 && Date.parse(sorted[0].created_on) === Date.parse(sorted[1].created_on)) {
+        throw new Error("K1_WORKER_DEPLOYMENT_HISTORY_AMBIGUOUS");
+      }
+      return sorted[0];
+    },
+    async readSchedules() {
+      const { schedules } = await request(`${root}/scripts/${permit.workerName}/schedules`, "GET");
+      if (!Array.isArray(schedules) || schedules.some(item => typeof item.cron !== "string")) {
+        throw new Error("K1_WORKER_SCHEDULE_READBACK_INVALID");
+      }
+      return schedules.map(item => item.cron);
+    },
+    async findStagedVersion(tag) {
+      const list = await request(`${worker}/versions?per_page=100`, "GET");
+      if (!Array.isArray(list)) throw new Error("K1_WORKER_VERSION_HISTORY_INVALID");
+      const matches = list.filter(version => version.annotations?.["workers/tag"] === tag);
+      if (matches.length !== 1 || !UUID.test(matches[0].id)) throw new Error("K1_WORKER_VERSION_RECONCILIATION_AMBIGUOUS");
+      return matches[0].id;
+    },
+    upload(payload) { return request(`${worker}/versions?deploy=false`, "POST", payload); },
+    deploy(versionId, tag) {
+      if (!UUID.test(versionId) || !/^k1-[0-9a-f-]{36}(?:-rollback)?$/.test(tag)) throw new Error("K1_WORKER_TRAFFIC_REQUEST_REFUSED");
+      return request(deployments, "POST", { strategy: "percentage",
+        versions: [{ version_id: versionId, percentage: 100 }], annotations: { "workers/message": tag } });
+    },
+  });
+}

@@ -83,3 +83,31 @@ it("C217 prepared ownership is opaque and production package dispatch refuses be
     await expect(executeVerifiedScopedSelection({stage:{productionPackage:{}},observedOwner:fake})).rejects.toThrow("DAY_K1_SCOPED_ORIGINAL_OWNER_REQUIRED");
   }
 });
+
+it("retained FULL preparation cannot promote caller SQL, cloned comparisons or behavioral data",async()=>{
+  const m=await import("./freshness-k1-scoped-native-reference.mjs");let calls=0;
+  const getter={files:[]};Object.defineProperty(getter,"comparison",{enumerable:true,get(){calls++;return {};}});
+  const proxy=new Proxy({},{ownKeys(){calls++;return [];},getPrototypeOf(){calls++;return Object.prototype;}});
+  for(const input of [getter,proxy,{comparison:{expectedSql:{tables:[]}},files:[]},{comparison:Object.freeze({}),files:[]}])
+    expect(()=>m.prepareOriginalRetainedFullBaseline(input)).toThrow();
+  for(const ticket of [{},Object.freeze({}),null]){
+    expect(()=>m.readOriginalRetainedFullBaseline(ticket)).toThrow();
+    await expect(m.deriveOriginalRetainedFullPreRetentionReference({ticket,frame:{},witnessInput:{}})).rejects.toThrow();
+    expect(()=>m.deriveOriginalRetainedFullPublishedReference({prefix:ticket,frame:{},retentionInventory:[]})).toThrow();
+    expect(()=>m.readOriginalRetainedFullComparedModel(ticket)).toThrow();
+    expect(()=>m.prepareOriginalHistoricalRetainedFullBaseline({comparison:ticket,files:[],witnessSnapshotRoot:"/unopened"})).toThrow();
+    expect(()=>m.prepareOriginalHistoricalScopedNativeReference({registration:ticket,beforeFiles:[],witnessSnapshotRoot:"/unopened"})).toThrow();
+  }
+  expect(calls).toBe(0);
+});
+it("retained FULL comparison cannot be restored from diagnostics or a caller-shaped SQL model",async()=>{
+  const m=await import("./freshness-k1-scoped-native-reference.mjs");
+  const {readOriginalFullComparedModel}=await import("./freshness-k1-full-prediction-connection.mjs");
+  let hooks=0;const forged={profile:"RETAINED_FULL",sqlModel:{expected:{tables:[]}}};
+  const proxy=new Proxy(forged,{get(){hooks++;throw Error("CALLER_HOOK");}});
+  for(const value of [forged,structuredClone(forged),proxy]){
+    expect(()=>m.readOriginalRetainedFullComparedModel(value)).toThrow();
+    expect(()=>readOriginalFullComparedModel(value)).toThrow();
+  }
+  expect(hooks).toBe(0);
+});

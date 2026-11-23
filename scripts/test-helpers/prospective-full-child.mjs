@@ -79,13 +79,16 @@ export async function runChild() {
     const { createRequestAdmissionControl } = await producer("lib/request-admission.mjs");
     const admission = createRequestAdmissionControl(descriptor.namespace, { kind: "FULL", requestLimit: 4 });
     const { observeSource } = await producer("run.mjs");
+    const { createHostRequestScheduler } = await producer("lib/secure-transport.mjs");
+    const scheduler = createHostRequestScheduler();
     const results = [];
     for (const sourceId of descriptor.sourceIds) {
       const source = ledger.sourceSnapshot(sourceId).registry;
       results.push(await admission.source(sourceId, () => observeSource(ledger, descriptor.attemptId, descriptor.registryHash,
-        source, null, null, context)));
+        source, scheduler, null, context)));
     }
-    console.log("C103_CHILD_FULL " + JSON.stringify({ results, requests, starts: starts(), producerRoot: descriptor.producerRoot }));
+    console.log("C103_CHILD_FULL " + JSON.stringify({ results, requests, starts: starts(),
+      producerRoot: descriptor.producerRoot, scheduler: scheduler.stats() }));
   } finally { ledger.close(); }
 }
 

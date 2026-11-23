@@ -5,8 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
-import { inspectPreclaimWorkerAdoptionForTest, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS,
-  PRECLAIM_WORKER_ADOPTION_FILE, PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID,
+import { validateCurrent341WindowZeroAdmission } from "./option-b-current-inventory-operational.mjs";
+import { collectWindowZeroAnchorPreflight, collectWindowZeroWorkerPreflight,
+  inspectPreclaimWorkerAdoptionForTest, inspectWindowZeroWorkerPreflightForTest,
+  PINNED_PRECLAIM_WORKER_ADOPTION_KEYS, PRECLAIM_WORKER_ADOPTION_FILE,
+  PRECLAIM_WORKER_ADOPTION_KEY_ID as KEY_ID, WINDOW_ZERO_WORKER_ADOPTION_FILE,
   waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 
 const EXPECTED_PRODUCTION_PIN = Object.freeze({ [KEY_ID]: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4AbuiQnDd-i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc_-KLJKxBSd25E2w" });
@@ -61,6 +64,62 @@ it("validates one immutable TEST packet while keeping every production permissio
   expect(fs.statSync(f.file, { bigint: true }).mtimeNs).toBe(stat.mtimeNs);
   expect(PINNED_PRECLAIM_WORKER_ADOPTION_KEYS).toEqual(EXPECTED_PRODUCTION_PIN);
 });
+
+function initialWorkerPacket(f) {
+  return { ...f.unsigned, type: "pilot-worker-window-zero-expected-adoption",
+    expected: { ...f.unsigned.expected, authority: null, floor: null } };
+}
+
+it("holds window-zero anchor preflight before file or Worker access with no recorded source programme", async () => {
+  const f = await fixture();
+  const network = vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw Error("no network"); });
+  const missing = path.join(f.root, "missing");
+  await expect(collectWindowZeroAnchorPreflight({ root: missing, stageDirectory: missing }))
+    .rejects.toThrow("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
+  expect(network).not.toHaveBeenCalled();
+  expect(fs.existsSync(missing)).toBe(false);
+});
+
+it("refuses a copied window-zero preflight as a stage reconstruction basis", async () => {
+  const f = await fixture();
+  const basis = { type: "window-zero-anchor-readonly-preflight", executionAuthority: false, bindings: f.input.bindings };
+  await expect(validateCurrent341WindowZeroAdmission({ bytes: Buffer.from("{}"), basis,
+    applicationRoot: f.root, runtimeRoot: f.root })).rejects.toThrow("WINDOW_ZERO_STAGE_BASIS_REQUIRED");
+});
+
+it("joins one purpose-bound initial adoption and ABSENT read-only observation without creating authority", async () => {
+  const f = await fixture(), packet = initialWorkerPacket(f);
+  const file = path.join(f.root, WINDOW_ZERO_WORKER_ADOPTION_FILE);
+  await f.write(packet, KEY_ID, file);
+  const observe = vi.fn(async () => ({ authenticated: true, authorityState: "ABSENT", activeAuthorityCurrent: false }));
+  const result = await inspectWindowZeroWorkerPreflightForTest(f.input, { pinnedKeys: f.pins, witness: observe });
+  expect(result).toMatchObject({ type: "window-zero-worker-readonly-observation", mode: "TEST_PACKET_INSPECTION_ONLY",
+    executionAuthority: false, claimAllowed: false, launchAllowed: false,
+    observation: { authorityState: "ABSENT", activeAuthorityCurrent: false },
+    adoption: { expected: packet.expected, packetSha256: hash(fs.readFileSync(file)) } });
+  expect(observe).toHaveBeenCalledExactlyOnceWith({ root: f.input.bindings.selectionRoot, expected: packet.expected });
+  const network = vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw Error("no network"); });
+  await expect(collectWindowZeroWorkerPreflight(f.input)).rejects.toThrow("WORKER_ADOPTION_SIGNATURE_INVALID");
+  expect(network).not.toHaveBeenCalled();
+  await f.write(packet); // An initial packet in the normal daily path must still refuse.
+  await expect(inspect(f)).rejects.toThrow("WORKER_ADOPTION_PACKET_INVALID");
+});
+
+it.each(["daily packet", "initial packet with authority", "active observation", "unconfigured observation", "changed packet"])(
+  "holds the first Worker proof for %s", async condition => {
+    const f = await fixture(), file = path.join(f.root, WINDOW_ZERO_WORKER_ADOPTION_FILE);
+    const packet = initialWorkerPacket(f);
+    if (condition === "initial packet with authority") packet.expected.authority = f.unsigned.expected.authority;
+    await f.write(condition === "daily packet" ? f.unsigned : packet, KEY_ID, file);
+    const observe = vi.fn(async () => {
+      if (condition === "changed packet") fs.appendFileSync(file, " ");
+      return { authenticated: true, authorityState: condition === "active observation" ? "ACTIVE"
+        : condition === "unconfigured observation" ? "UNCONFIGURED" : "ABSENT", activeAuthorityCurrent: false };
+    });
+    await expect(inspectWindowZeroWorkerPreflightForTest(f.input, { pinnedKeys: f.pins, witness: observe })).rejects.toThrow();
+    expect(observe).toHaveBeenCalledTimes(["daily packet", "initial packet with authority"].includes(condition) ? 0 : 1);
+  },
+);
 it.each(["type", "signature-key", "signature-value", "local-binding", "scope", "worker-epoch", "catalog-hash", "review"])(
   "rejects altered or mismatched packet %s", async field => {
     const f = await fixture(), value = structuredClone(f.signed);
@@ -140,8 +199,9 @@ it("joins one atomic replacement signed by the disposable adoption identity to t
   successor.expected.runtimeVersion = { id: "5d65eef9-c088-4976-87b3-0de4d679200d", tag: "TEST-successor", timestamp: successor.adoptedAt };
   successor.expected.recordControl.manifestBytesHash = "f".repeat(64);
   request.recordControl = structuredClone(successor.expected.recordControl);
-  const waiting = waitForWorkerAdoptionReplacement(f.root, prior.packetSha256, request.expiresAt);
   await f.write(successor, KEY_ID, path.join(f.root, "replacement.json"));
+  // Prepare the signed bytes before opening the bounded filesystem-notification wait.
+  const waiting = waitForWorkerAdoptionReplacement(f.root, prior.packetSha256, request.expiresAt);
   fs.renameSync(path.join(f.root, "replacement.json"), f.file);
   const replacement = await waiting, adopted = (await inspect(f)).result;
   const continuity = "3".repeat(64);

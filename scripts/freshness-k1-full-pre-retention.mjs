@@ -82,6 +82,12 @@ function checkpoints(release, completedAt, canonical) {
     surfacesDiscovered: release.surfaceCount, componentsDiscovered: release.componentCount, unownedSurfaces: checks.length,
     unownedComponents: 0, evidenceHash: sha(bytes), completedAt } };
 }
+/** Pure checkpoint projection reused by retained FULL replay after signed release verification. */
+export function deriveOriginalFullGovernedCheckpoints(release, completedAt) {
+  if(arguments.length!==2||!iso(completedAt))fail();
+  return checkpoints(copy(release),completedAt,canonical);
+}
+
 function method(row, name, clocks, uuids) {
   if (!row || row.method !== name || row.completed !== true || !Number.isSafeInteger(row.index) || !Array.isArray(row.arguments)
     || !Array.isArray(row.clocks) || row.clocks.length !== clocks || row.clocks.some(c => !iso(c))

@@ -19,18 +19,32 @@ import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { runProspectiveBody } from "./acquisition-prospective-body.mjs";
 import { classifyHttpStatus, requestProspectiveCancellationHop } from "./catalog-cancellation-link-audit.mjs";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { C321_STOPPED_SOURCE, isMicrosoftDiagnostic, MICROSOFT_DIAGNOSTIC_POLICY,
+  MICROSOFT_DIAGNOSTIC_POLICY_SHA256 } from "./acquisition-microsoft-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLETION_SCHEMA,
   C261_WIX_TERMINAL_POLICY, C261_WIX_TERMINAL_POLICY_SHA256, isCompletionSourceWindow, C263_COMPLETION_SCHEMA,
   C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
 import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
+import { C323_STOPPED_SUCCESSOR, C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256,
+  isC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
+import { C325_STOPPED_SOURCE, C326_DIAGNOSTIC_POLICY, C326_DIAGNOSTIC_POLICY_SHA256,
+  isC326FabFitFunDiagnostic } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
+import { C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, C326_CONSUMED_DIAGNOSTIC, C327_CONSUMED_SOURCE_STOP,
+  C327_FABFITFUN_REDIRECT, canonicalC327FabFitFunRedirect, isC323SourceSuccessor, isC325SourceSuccessor,
+  isC327SourceSuccessor, isC328SourceSuccessor, isPartialSourceSuccessor, normalizeC323FirstMicrosoftQuerySpace,
+  normalizeC325FifthMicrosoftQuerySpace } from "./acquisition-c323-source-successor-policy.mjs";
+import { isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 
 // Authenticating the exact human adoption and reviewed consumer bytes is a separate acceptance criterion.
 export const RECORDED_PROSPECTIVE_INTEGRATION_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_MAX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_ALLTRAILS_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_BARKBOX_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_MICROSOFT_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
+export const RECORDED_C324_FIFTH_REDIRECT_ADOPTIONS = Object.freeze([]);
+export const RECORDED_C326_FABFITFUN_DIAGNOSTIC_ADOPTIONS = Object.freeze([]);
 export const RECORDED_PROSPECTIVE_COMPLETION_ADOPTIONS = Object.freeze([]);
 const permits = new WeakMap();
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -116,7 +130,8 @@ const locationHasControlsOrSpace = raw => [...raw].some(character => character.c
 // Only Location is retained, in an owner-only local receipt outside all source artifacts.
 // Public output deliberately suppresses every path segment as well as query/userinfo/fragment.
 function diagnosticLocation(raw, status, policy = A6_MAX_DIAGNOSTIC_POLICY, baseUrl = policy.initialUrl) {
-  const strict = policy === BARKBOX_DIAGNOSTIC_POLICY || policy === C261_WIX_TERMINAL_POLICY;
+  const strict = policy === BARKBOX_DIAGNOSTIC_POLICY || policy === C261_WIX_TERMINAL_POLICY
+    || policy === MICROSOFT_DIAGNOSTIC_POLICY || policy === C324_DIAGNOSTIC_POLICY || policy === C326_DIAGNOSTIC_POLICY;
   const bytes = raw === null ? null : Buffer.from(raw, "utf8"), hasLocation = raw !== null;
   let reason = status === 0 ? "TRANSPORT_OUTCOME_UNKNOWN" : "MISSING_LOCATION", safeLocation = null;
   if (hasLocation) {
@@ -182,10 +197,14 @@ function writeDiagnosticReceipt(file, value) {
   if (!readDiagnosticReceipt(file).equals(bytes)) refuse("diagnostic private receipt identity differs");
   return digest(bytes);
 }
-const isLocationDiagnostic = window => [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
-const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isCompletionSourceWindow(window);
+const isLocationDiagnostic = window => isMicrosoftDiagnostic(window) || isC324FifthRedirectDiagnostic(window)
+  || isC326FabFitFunDiagnostic(window) || [4, 7, BARKBOX_DIAGNOSTIC_SCHEMA].includes(window?.schemaVersion);
+const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265ScopedRenewal(window) || isPartialSourceSuccessor(window);
+const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isBoundSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
+const firstPartialTarget = window => isC328SourceSuccessor(window) ? window.partialPlan.targets[0].initialUrl
+  : isC327SourceSuccessor(window) ? C327_FABFITFUN_REDIRECT.initialUrl : MICROSOFT_DIAGNOSTIC_POLICY.initialUrl;
 const wixLastReady = (state, window) => claimsFor(state, window)
   .filter(claim => claim.done && completionOrdinaryUrls(window).includes(claim.initialUrl)).length === completionOrdinaryUrls(window).length;
 const requiresWixLast = window => [C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA].includes(window.schemaVersion);
@@ -194,6 +213,15 @@ const wixTerminalDiagnostic = (window, initialUrl, status, nextUrl) => requiresW
 const diagnosticSpec = window => requiresWixLast(window)
   ? { policy: C261_WIX_TERMINAL_POLICY, hash: C261_WIX_TERMINAL_POLICY_SHA256,
     suffix: ".wix-terminal-location-private.json", type: "WIX_TERMINAL_LOCATION_PRIVATE_RECEIPT" }
+  : isC326FabFitFunDiagnostic(window)
+  ? { policy: C326_DIAGNOSTIC_POLICY, hash: C326_DIAGNOSTIC_POLICY_SHA256,
+    suffix: ".fabfitfun-head-location-private.json", type: "C326_FABFITFUN_HEAD_PRIVATE_RECEIPT" }
+  : isC324FifthRedirectDiagnostic(window)
+  ? { policy: C324_DIAGNOSTIC_POLICY, hash: C324_DIAGNOSTIC_POLICY_SHA256,
+    suffix: ".microsoft-fifth-redirect-private.json", type: "C324_FIFTH_REDIRECT_PRIVATE_RECEIPT" }
+  : isMicrosoftDiagnostic(window)
+  ? { policy: MICROSOFT_DIAGNOSTIC_POLICY, hash: MICROSOFT_DIAGNOSTIC_POLICY_SHA256,
+    suffix: ".microsoft-get-location-private.json", type: "MICROSOFT_GET_DIAGNOSTIC_PRIVATE_RECEIPT" }
   : window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA
   ? { policy: BARKBOX_DIAGNOSTIC_POLICY, hash: BARKBOX_DIAGNOSTIC_POLICY_SHA256,
     suffix: ".barkbox-location-private.json", type: "BARKBOX_HEAD_DIAGNOSTIC_PRIVATE_RECEIPT" }
@@ -214,6 +242,37 @@ function validateDiagnosticReceipt(file, item, window) {
     || receipt.status !== item.status || receipt.diagnosticPolicySha256 !== spec.hash
     || receipt.exclusion !== "PRIVATE_LOCAL_NO_GIT_NO_BACKUP_NO_CONSOLE") refuse("diagnostic receipt binding changed");
 }
+function allocationLedgerPrefix(allocation, bytes) {
+  let end = 0;
+  for (let index = 0; index < allocation.ledgerPrefixRecords; index++) {
+    const next = bytes.indexOf(10, end);
+    if (next < 0) refuse("allocation prefix missing");
+    end = next + 1;
+  }
+  return bytes.subarray(0, end);
+}
+
+function assertProspectiveAllocationPrefix(allocation, binding, prefix) {
+  const observed = inspectProspectiveWindowStartHistory(binding.window, prefix, APPROVED_ACQUISITION_LEDGER, binding.windows);
+  if (![5, 6].includes(allocation.schemaVersion) || allocation.ledgerPrefixSha256 !== digest(prefix)
+    || allocation.globalConsumedStarts !== prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse).filter(row => row.type === "START").length
+    || allocation.pilotConsumedStarts !== observed.cumulativeScopedStarts
+    || canonical(allocation.groupConsumedStarts) !== canonical(observed.cumulativeScopedGroups)
+    || (allocation.schemaVersion === 5 && (allocation.windowConsumedStarts !== observed.phaseStarts.scoped
+      || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups)))
+    || (allocation.schemaVersion === 6 && observed.windows.some(window =>
+      binding.windows.some(record => [2, 6, 9, 15].includes(record.schemaVersion) && record.windowId === window.windowId)
+      && window.phaseStarts.scoped !== 0)))
+    refuse("signed allocation prefix or consumed counters differ from observed history");
+}
+
+/** Read-only prefix fence shared with SCOPED charging. The caller verifies the signature and window chain. */
+export function assertC265FiniteAllocationPrefix(allocation, binding, bytes) {
+  if (allocation?.schemaVersion !== 6 || binding.window?.schemaVersion !== 15)
+    refuse("exact finite allocation and active window required");
+  assertProspectiveAllocationPrefix(allocation, binding, allocationLedgerPrefix(allocation, bytes));
+}
+
 function journalState(file, binding, rows) {
   const bytes = privateFile(file, true);
   const state = { claims: new Map(), targets: new Set(), requests: [], pending: null, stopped: false, lastAt: 0 };
@@ -231,8 +290,72 @@ function journalState(file, binding, rows) {
   const post429 = windows.find(window => window.schemaVersion === C263_COMPLETION_SCHEMA);
   const finalTwo = windows.find(window => window.schemaVersion === C265_COMPLETION_SCHEMA);
   const finite = windows.find(window => window.schemaVersion === 15);
+  const renewal = windows.find(isC265ScopedRenewal), microsoft = windows.find(isMicrosoftDiagnostic);
+  const partial = windows.find(isC323SourceSuccessor), fifth = windows.find(isC324FifthRedirectDiagnostic);
+  const afterFifth = windows.find(isC325SourceSuccessor);
+  const fabfitfun = windows.find(isC326FabFitFunDiagnostic);
+  const remainder = windows.find(isC327SourceSuccessor);
+  const afterRateLimit = windows.find(isC328SourceSuccessor);
+  if (renewal) {
+    const original = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, original.journalBytes);
+    const renewedEnd = microsoft?.refreshPredecessor.journalPrefixBytes ?? finite?.sourceBasis?.journalBytes ?? bytes?.length;
+    if (!prefix || prefix.length !== original.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== original.journalSha256
+      || bytes.subarray(original.journalBytes, renewedEnd).toString("utf8").trimEnd().split("\n").filter(Boolean)
+        .some(line => JSON.parse(line).windowId !== renewal.windowId))
+      refuse("scoped renewal changed immutable source journal or appended a foreign event");
+  }
+  if (microsoft) {
+    const prior = C321_STOPPED_SOURCE;
+    const prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("Microsoft diagnostic C321 journal prefix changed");
+    const events = prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    const stop = events.at(-2), response = events.at(-1);
+    if (stop?.type !== "STOP" || response?.type !== "RESPONSE"
+      || [stop, response].some(event => event.windowId !== prior.windowId || event.recordSha256 !== prior.recordSha256
+        || event.status !== 302 || event.ordinal !== 1)
+      || response.at !== stop.at || response.attemptId !== stop.attemptId || response.nextUrl !== null)
+      refuse("Microsoft diagnostic requires the exact durable C321 STOP");
+  }
+  if (partial) {
+    const prior = C322_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C323 requires the exact C322 diagnostic STOP prefix");
+  }
+  if (fifth) {
+    const prior = C323_STOPPED_SUCCESSOR, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C324 requires the exact C323 durable STOP prefix");
+  }
+  if (afterFifth) {
+    const prior = C324_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C325 requires the exact C324 diagnostic STOP prefix");
+  }
+  if (fabfitfun) {
+    const prior = C325_STOPPED_SOURCE, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C326 requires the exact C325 durable STOP prefix");
+  }
+  if (remainder) {
+    const prior = C326_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C327 requires the exact consumed C326 journal prefix");
+  }
+  if (afterRateLimit) {
+    const prior = C327_CONSUMED_SOURCE_STOP, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C328 requires the exact consumed C327 journal prefix");
+    const events = prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    const stop = events.at(-2), response = events.at(-1);
+    if (stop?.type !== "STOP" || response?.type !== "RESPONSE"
+      || [stop, response].some(event => event.windowId !== prior.windowId || event.recordSha256 !== prior.recordSha256
+        || event.status !== 429 || event.ordinal !== 3 || event.at !== prior.terminalAt)
+      || stop.attemptId !== response.attemptId || response.nextUrl !== null)
+      refuse("C328 requires the exact C327 terminal 429 STOP");
+  }
   if (finite) {
-    const source = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
+    const source = finite.sourceBasis ?? A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
     if (!prefix || prefix.length !== source.journalBytes || prefix.at(-1) !== 10
       || digest(prefix) !== source.journalSha256) refuse("C265 immutable source journal prefix changed");
     const sourceEvents = prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse);
@@ -460,7 +583,7 @@ function journalState(file, binding, rows) {
       const owner = item.windowId + "\\n" + phase + "\\n" + item.initialUrl;
       if (!/^[a-f0-9]{32}$/.test(item.attemptId || "") || state.claims.has(item.attemptId) || state.targets.has(owner))
         refuse("duplicate claim");
-      if (isCompletionSourceWindow(eventBinding.window))
+      if (isBoundSourceWindow(eventBinding.window))
         prospectiveWindowTransportTarget(eventBinding.window, { phase, initialUrl: item.initialUrl });
       else prospectiveTransportTarget({ phase, initialUrl: item.initialUrl });
       if (requiresWixLast(eventBinding.window) && item.initialUrl === C260_WIX_URL
@@ -508,7 +631,9 @@ function journalState(file, binding, rows) {
           && claim.stopStatus !== item.status) refuse("hard stop not durably recorded");
         if (item.nextUrl !== null) {
           if (state.stopped || claim.stopStatus !== undefined || ![301, 302, 303, 307, 308].includes(item.status)) refuse("invalid continuation");
-          if (isCompletionSourceWindow(eventBinding.window)
+          if (isC327SourceSuccessor(eventBinding.window) && claim.initialUrl === C327_FABFITFUN_REDIRECT.initialUrl
+            && item.status !== C327_FABFITFUN_REDIRECT.status) refuse("C327 FabFitFun redirect status differs");
+          if ((isBoundSourceWindow(eventBinding.window) || isC324FifthRedirectDiagnostic(eventBinding.window))
             && state.requests.some(row => row.acquisition.attemptId === item.attemptId && row.acquisition.url === item.nextUrl))
             refuse("repeated completion redirect");
           validateProspectiveWindowTransportHop(eventBinding.window, { phase: claim.phase, initialUrl: claim.initialUrl,
@@ -523,6 +648,7 @@ function journalState(file, binding, rows) {
           claim.body = item;
           if (["anchor", "scoped"].includes(claim.phase)) claim.bodies.push({ ...item, pass: claim.pass });
         } else if (isLocationDiagnostic(eventBinding.window)
+          && !(isC324FifthRedirectDiagnostic(eventBinding.window) && item.nextUrl !== null)
           || wixTerminalDiagnostic(eventBinding.window, claim.initialUrl, item.status, item.nextUrl)) {
           if (eventKind !== "DIAGNOSTIC_RESPONSE" || item.nextUrl !== null || claim.stopStatus !== item.status)
             refuse("diagnostic response must be terminal");
@@ -574,6 +700,107 @@ function journalState(file, binding, rows) {
     const receipt = readDiagnosticReceipt(file + diagnosticSpec(barkBox).suffix, true);
     if (receipt && ![...state.claims.values()].some(claim => claim.windowId === barkBox.windowId
       && claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE")) refuse("orphan BarkBox diagnostic receipt");
+  }
+  if (microsoft) {
+    const prior = C321_STOPPED_SOURCE;
+    const claims = claimsFor(state, renewal), terminal = claims.at(-1);
+    const started = starts.filter(row => row.acquisition.windowId === prior.windowId).length;
+    const diagnosticClaims = claimsFor(state, microsoft);
+    if (!isStopped(renewal) || started !== prior.newStarts || claims.length !== 3
+      || claims.slice(0, 2).some(claim => !claim.done || !healthAccepted(claim.settlement?.status))
+      || terminal?.initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl
+      || !terminal.done || terminal.settlement?.status !== 302 || terminal.settlement.method !== "GET")
+      refuse("Microsoft diagnostic C321 predecessor is not settled through the exact STOP");
+    const receipt = readDiagnosticReceipt(file + diagnosticSpec(microsoft).suffix, true);
+    if (receipt && !diagnosticClaims.some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
+      refuse("orphan Microsoft diagnostic receipt requires reconciliation");
+  }
+  if (partial) {
+    const prior = C322_CONSUMED_DIAGNOSTIC, diagnostic = claimsFor(state, microsoft);
+    if (!isStopped(microsoft) || diagnostic.length !== 1 || !diagnostic[0].done
+      || diagnostic[0].settlement?.status !== 302 || diagnostic[0].settlement?.receiptSha256 !== prior.receiptSha256
+      || starts.filter(row => row.acquisition.windowId === microsoft.windowId).length !== 1
+      || !privateFile(file + diagnosticSpec(microsoft).suffix).length)
+      refuse("C323 cannot replace the exact consumed diagnostic");
+  }
+  if (fifth) {
+    const priorClaims = claimsFor(state, partial), terminal = priorClaims[0];
+    const requests = state.requests.filter(row => row.acquisition.windowId === partial.windowId);
+    if (!isStopped(partial) || priorClaims.length !== 1 || terminal?.initialUrl !== C324_DIAGNOSTIC_POLICY.initialUrl
+      || !terminal.done || terminal.stopStatus !== 302 || terminal.settlement?.status !== 302
+      || terminal.settlement.ordinal !== 5 || terminal.settlement.nextUrl !== null || requests.length !== 5)
+      refuse("C324 requires the reconciled C323 fifth 302 STOP");
+    const receipt = readDiagnosticReceipt(file + diagnosticSpec(fifth).suffix, true);
+    if (receipt && !claimsFor(state, fifth).some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
+      refuse("orphan C324 terminal receipt requires reconciliation");
+  }
+  if (afterFifth) {
+    const prior = C324_CONSUMED_DIAGNOSTIC, claims = claimsFor(state, fifth), settlement = claims[0]?.settlement;
+    if (!isStopped(fifth) || claims.length !== 1 || !claims[0].done || claims[0].stopStatus !== 302
+      || settlement?.type !== "DIAGNOSTIC_RESPONSE" || settlement.ordinal !== 5 || settlement.status !== 302
+      || settlement.nextUrl !== null || settlement.receiptSha256 !== prior.receiptSha256
+      || starts.filter(row => row.acquisition.windowId === fifth.windowId).length !== 5
+      || digest(readDiagnosticReceipt(file + diagnosticSpec(fifth).suffix)) !== prior.receiptSha256)
+      refuse("C325 cannot replace the exact consumed fifth diagnostic");
+  }
+  if (fabfitfun) {
+    const priorClaims = claimsFor(state, afterFifth);
+    const last = priorClaims.at(-1);
+    if (!isStopped(afterFifth) || priorClaims.length !== 29 || last?.initialUrl !== C326_DIAGNOSTIC_POLICY.initialUrl
+      || !last.done || last.stopStatus !== 301 || last.settlement?.type !== "RESPONSE"
+      || last.settlement.ordinal !== 1 || last.settlement.method !== "HEAD" || last.settlement.nextUrl !== null
+      || starts.filter(row => row.acquisition.windowId === afterFifth.windowId).length !== 45)
+      refuse("C326 requires the reconciled C325 FabFitFun HEAD 301 STOP");
+    if (readDiagnosticReceipt(file + diagnosticSpec(fabfitfun).suffix, true)
+      && !claimsFor(state, fabfitfun).some(claim => claim.done && claim.settlement?.type === "DIAGNOSTIC_RESPONSE"))
+      refuse("orphan C326 terminal receipt requires reconciliation");
+  }
+  if (remainder) {
+    const prior = C326_CONSUMED_DIAGNOSTIC, diagnostic = claimsFor(state, fabfitfun);
+    const settlement = diagnostic[0]?.settlement;
+    if (!isStopped(fabfitfun) || diagnostic.length !== 1 || !diagnostic[0].done || diagnostic[0].stopStatus !== 301
+      || settlement?.type !== "DIAGNOSTIC_RESPONSE" || settlement.ordinal !== 1 || settlement.method !== "HEAD"
+      || settlement.nextUrl !== null || settlement.receiptSha256 !== prior.receiptSha256
+      || starts.filter(row => row.acquisition.windowId === fabfitfun.windowId).length !== 1
+      || digest(readDiagnosticReceipt(file + diagnosticSpec(fabfitfun).suffix)) !== prior.receiptSha256)
+      refuse("C327 exact C326 diagnostic STOP is unresolved");
+    const attempted = claimsFor(state, afterFifth);
+    const settled = attempted.slice(0, -1);
+    const horizon = Date.parse(remainder.partialPlan.requiredThrough);
+    if (settled.length !== 28 || settled.some(claim => !claim.done || !healthAccepted(claim.settlement?.status)
+      || Date.parse(claim.settlement.at) + 7 * 86_400_000 <= horizon))
+      refuse("C327 retained source proof is incomplete or stale");
+    const visited = new Set(attempted.map(claim => claim.initialUrl));
+    const untouched = afterFifth.partialPlan.targets.filter(target => !visited.has(target.initialUrl));
+    if (canonical(remainder.partialPlan.targets.slice(1)) !== canonical(untouched))
+      refuse("C327 untouched target plan differs from C325 history");
+  }
+  if (afterRateLimit) {
+    const attempted = claimsFor(state, remainder), last = attempted.at(-1);
+    const requests = state.requests.filter(row => row.acquisition.windowId === remainder.windowId);
+    const limited = requests.filter(row => row.acquisition.attemptId === last?.settlement?.attemptId);
+    if (!isStopped(remainder) || attempted.length !== 43 || requests.length !== 75
+      || last?.initialUrl !== C263_SETTLED_429_URL || !last.done || last.stopStatus !== 429
+      || last.settlement?.status !== 429 || last.settlement?.method !== "HEAD" || last.settlement?.ordinal !== 3
+      || last.settlement?.nextUrl !== null || last.settlement.at !== C327_CONSUMED_SOURCE_STOP.terminalAt
+      || canonical(limited.map(row => row.host)) !== canonical(C263_EXCLUDED_429_HOSTS))
+      refuse("C328 predecessor does not prove the exact rate-limited target");
+    const horizon = Date.parse(afterRateLimit.partialPlan.requiredThrough);
+    const retained = [...claimsFor(state, renewal).slice(0, 2), ...claimsFor(state, afterFifth).slice(0, -1), ...attempted];
+    if (retained.length !== 73 || retained.some(claim => !claim.done || !healthAccepted(claim.settlement?.status)
+      || Date.parse(claim.settlement.at) + 7 * 86_400_000 <= horizon))
+      refuse("C328 retained source proof is incomplete or stale");
+    const visited = new Set(attempted.map(claim => claim.initialUrl));
+    const untouched = remainder.partialPlan.targets.filter(target => !visited.has(target.initialUrl));
+    if (canonical(afterRateLimit.partialPlan.targets) !== canonical(untouched))
+      refuse("C328 untouched target plan differs from C327 history");
+  }
+  for (const window of windows.filter(isPartialSourceSuccessor)) {
+    const claims = claimsFor(state, window), first = claims[0];
+    if (first && first.initialUrl !== firstPartialTarget(window)
+      || claims.length > 1 && (!first.done || !healthAccepted(first.settlement?.status)
+        || isStopped(window) && first.stopStatus !== undefined && first.stopStatus !== 403))
+      refuse("first source settlement order changed");
   }
   if (completion) {
     const refreshClaims = claimsFor(state, refresh), diagnosticClaims = claimsFor(state, barkBox);
@@ -636,6 +863,15 @@ function journalState(file, binding, rows) {
       || sourceResults.settled.some(item => !healthAccepted(item.status))
       || sourceResults.retained.length + 1 + sourceResults.settled.length !== 137)
       refuse("C265 source union must remain complete and settled before finite programme");
+    if (renewal) {
+      const terminalSource = afterRateLimit ?? remainder ?? afterFifth ?? partial ?? renewal;
+      const claims = claimsFor(state, terminalSource);
+      const targets = (terminalSource.partialPlan ?? terminalSource.renewalPlan).targets;
+      if (isStopped(terminalSource) || claims.length !== targets.length
+        || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))
+        || Math.max(...claims.map(claim => Date.parse(claim.settlement.at))) !== Date.parse(finite.sourceBasis.lastSettledAt))
+        refuse("scoped renewal union must remain complete and settled before finite programme");
+    }
   }
   state.stopped = isStopped(binding.window);
   return state;
@@ -718,17 +954,28 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (issuedWindowId === null) issuedWindowId = binding.window.windowId;
     target = prospectiveWindowTransportTarget(binding.window, { phase, initialUrl });
     if (state.stopped || state.pending) refuse("whole window stopped or response unresolved");
-    if (isCompletionSourceWindow(binding.window)
+    if (isBoundSourceWindow(binding.window)
       && [...state.claims].some(([owner, claim]) => owner !== attemptId && !claim.done))
       refuse("another completion attempt is unfinished");
+    if (isPartialSourceSuccessor(binding.window) && initialUrl !== firstPartialTarget(binding.window)) {
+      const first = claimsFor(state, binding.window)[0];
+      if (first?.initialUrl !== firstPartialTarget(binding.window) || !first.done || !healthAccepted(first.settlement?.status))
+        refuse(isC328SourceSuccessor(binding.window) ? "other targets require the first untouched target to settle"
+          : isC327SourceSuccessor(binding.window) ? "other targets require the FabFitFun terminal settlement first"
+            : "other targets require the Microsoft terminal settlement first");
+    }
     if (requiresWixLast(binding.window)) {
       if (initialUrl === C260_WIX_URL && !wixLastReady(state, binding.window))
         refuse("Wix requires " + completionOrdinaryUrls(binding.window).length + " settled targets");
       if (initialUrl !== C260_WIX_URL && history.starts >= completionSourceCapacity(binding.window).untouchedMaximum)
         refuse("Wix-last untouched aggregate ceiling");
     }
-    if (isLocationDiagnostic(binding.window) && (phase !== "integration" || initialUrl !== diagnosticSpec(binding.window).policy.initialUrl
-      || state.requests.some(row => row.acquisition.windowId === binding.window.windowId))) refuse("diagnostic exact one HEAD only");
+    if (isLocationDiagnostic(binding.window)) {
+      const policy = diagnosticSpec(binding.window).policy;
+      if (phase !== "integration" || initialUrl !== policy.initialUrl
+        || state.requests.filter(row => row.acquisition.windowId === binding.window.windowId).length >= policy.maximumStarts)
+        refuse("diagnostic fixed request limit reached");
+    }
     if (binding.window.schemaVersion === 3 && (phase !== "integration" || A6_INTEGRATION_SETTLED_TARGETS.includes(initialUrl)))
       refuse("target already settled or successor phase held");
     const claim = state.claims.get(attemptId);
@@ -762,29 +1009,12 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
         || binding.reservation.programmeStarts >= (finite ? 20 : binding.window.programmeStarts)
         || (finite && history.cumulativeScopedGroups[target.groupIndex] >= 10)
         || committed.starts >= binding.window.globalCeiling - binding.window.reserveStarts) refuse("programme/group/reserve ceiling");
-      let end = 0;
-      for (let index = 0; index < scopedInput.allocation.ledgerPrefixRecords; index++) {
-        const next = bytes.indexOf(10, end);
-        if (next < 0) refuse("allocation prefix missing");
-        end = next + 1;
-      }
-      if (finite) {
-        const allocation = scopedInput.allocation, prefix = bytes.subarray(0, end);
-        const observed = inspectProspectiveWindowStartHistory(binding.window, prefix, APPROVED_ACQUISITION_LEDGER, binding.windows);
-        if (![5, 6].includes(allocation.schemaVersion) || allocation.globalConsumedStarts !== prefix.toString("utf8").split("\n").slice(0, -1).map(line => JSON.parse(line)).filter(row => row.type === "START").length
-          || allocation.pilotConsumedStarts !== observed.cumulativeScopedStarts
-          || canonical(allocation.groupConsumedStarts) !== canonical(observed.cumulativeScopedGroups)
-          || (allocation.schemaVersion === 5 && (allocation.windowConsumedStarts !== observed.phaseStarts.scoped
-            || canonical(allocation.windowGroupConsumedStarts) !== canonical(observed.scopedGroups)))
-          || (allocation.schemaVersion === 6 && observed.windows.some(window =>
-            binding.windows.some(record => [2, 6, 9, 15].includes(record.schemaVersion) && record.windowId === window.windowId)
-              && window.phaseStarts.scoped !== 0)))
-          refuse("signed allocation consumed counters differ from observed history");
-      }
+      const prefix = allocationLedgerPrefix(scopedInput.allocation, bytes);
+      if (finite) assertProspectiveAllocationPrefix(scopedInput.allocation, binding, prefix);
       admitA6PilotStart(scopedInput.allocation, { globalStarts: committed.starts,
         pilotStarts: binding.reservation.programmeStarts, groupIndex: target.groupIndex,
         groupStarts: programme.filter(row => row.campaign === a6PilotScopeCampaign(binding.window.scope, target.groupIndex)).length,
-        ledgerPrefixSha256: digest(bytes.subarray(0, end)),
+        ledgerPrefixSha256: digest(prefix),
         ...(finite ? { windowId: binding.window.windowId, windowStarts: history.phaseStarts.scoped,
           windowGroupStarts: history.scopedGroups[target.groupIndex] } : {}) });
     }
@@ -809,9 +1039,18 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (!state.pending || canonical(state.pending) !== canonical(record)) refuse("response ownership changed");
     let nextUrl = null;
     const status = response?.status || 0;
-    if (!configuration.diagnostic && [301, 302, 303, 307, 308].includes(status)) {
-      const location = response.headers.get("location");
-      const completion = isCompletionSourceWindow(binding.window);
+    const fifthDiagnostic = isC324FifthRedirectDiagnostic(binding.window);
+    const diagnosticCanContinue = fifthDiagnostic && meta.ordinal < C324_DIAGNOSTIC_POLICY.maximumStarts
+      && binding.status === "RECORDED_WINDOW_BOUND_METADATA";
+    if ((!configuration.diagnostic || diagnosticCanContinue) && [301, 302, 303, 307, 308].includes(status)) {
+      const rawLocation = response.headers.get("location");
+      const normalizationWindow = fifthDiagnostic || isC325SourceSuccessor(binding.window) ? binding.windows[13] : binding.window;
+      const redirect = { phase, initialUrl, method: target.method, url: meta.url, ordinal: meta.ordinal, status, location: rawLocation };
+      const location = isC327SourceSuccessor(binding.window) && initialUrl === C327_FABFITFUN_REDIRECT.initialUrl
+        ? canonicalC327FabFitFunRedirect(redirect)
+        : normalizeC323FirstMicrosoftQuerySpace({ ...redirect, window: normalizationWindow })
+          ?? normalizeC325FifthMicrosoftQuerySpace({ ...redirect, window: binding.window }) ?? rawLocation;
+      const completion = isBoundSourceWindow(binding.window) || fifthDiagnostic;
       if (location && !(completion && (locationHasControlsOrSpace(location) || malformedHttpsReference(location)))) {
         try {
           const candidate = new URL(location, meta.url).toString();
@@ -825,7 +1064,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     }
     const untouchedLimit = requiresWixLast(binding.window) && initialUrl !== C260_WIX_URL
       && history.starts >= completionSourceCapacity(binding.window).untouchedMaximum;
-    if (isCompletionSourceWindow(binding.window) && (untouchedLimit || history.starts >= binding.window.phaseMaxima.integration))
+    if (isBoundSourceWindow(binding.window) && (untouchedLimit || history.starts >= binding.window.phaseMaxima.integration))
       nextUrl = null;
     const base = { at: new Date(observedAt).toISOString(), windowId: binding.window.windowId,
       recordSha256: binding.recordSha256, attemptId, ordinal: meta.ordinal, status };
@@ -839,9 +1078,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     const lockFd = fs.openSync(ledgerPath + ".lock", fs.constants.O_RDONLY);
     try { fs.fsyncSync(lockFd); } finally { fs.closeSync(lockFd); }
     const wixTerminal = wixTerminalDiagnostic(binding.window, initialUrl, status, nextUrl);
-    if (configuration.diagnostic || wixTerminal) {
+    if ((configuration.diagnostic && (!fifthDiagnostic || nextUrl === null)) || wixTerminal) {
       const spec = diagnosticSpec(binding.window);
-      const location = diagnosticLocation(response?.headers.get("location") ?? null, status, spec.policy, wixTerminal ? meta.url : undefined);
+      const location = diagnosticLocation(response?.headers.get("location") ?? null, status, spec.policy, wixTerminal || fifthDiagnostic ? meta.url : undefined);
       const receiptSha256 = writeDiagnosticReceipt(journalPath + spec.suffix, {
         type: spec.type, ...base,
         diagnosticPolicySha256: spec.hash,
@@ -989,7 +1228,7 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
 export function createRecordedIntegrationCapture(services, input) {
   const windows = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, selected = windows.at(-1);
   const consumer = fileURLToPath(new URL("./catalog-cancellation-link-audit.mjs", import.meta.url));
-  if (isCompletionSourceWindow(selected)) {
+  if (isBoundSourceWindow(selected)) {
     const { initialUrl, completionContext } = fields(input, ["initialUrl", "completionContext"]);
     const checkBeforeStart = requireRecordedCompletionOperatorContext(completionContext);
     const operator = fileURLToPath(new URL("./prospective-cancellation-refresh.mjs", import.meta.url));
@@ -1040,7 +1279,7 @@ export function validateIntegrationAdoptionMetadata(records, adoptions, consumer
 /** Separate fixed consumer and durable observation writer binding for the exact completion. */
 export function validateCompletionAdoptionMetadata(records, adoptions, consumerBytes, operatorBytes) {
   const windows = validateProspectiveWindowRecords(records), record = windows.at(-1);
-  if (!isCompletionSourceWindow(record)
+  if (!isBoundSourceWindow(record)
     || !Array.isArray(adoptions) || adoptions.length !== 1
     || !Buffer.isBuffer(consumerBytes) || !Buffer.isBuffer(operatorBytes))
     fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "exact completion adoption not recorded");
@@ -1049,7 +1288,11 @@ export function validateCompletionAdoptionMetadata(records, adoptions, consumerB
   validateProspectiveWindowTransportBinding(record);
   if (adoption.recordSha256 !== digest(canonical(record)) || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
     || adoption.consumerSha256 !== digest(consumerBytes) || adoption.operatorSha256 !== digest(operatorBytes)
-    || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)) refuse("completion adoption pin mismatch");
+    || !/^[a-f0-9]{64}$/u.test(adoption.priorArtifactSha256)
+    || ((isC265ScopedRenewal(record) || isPartialSourceSuccessor(record))
+      && adoption.priorArtifactSha256 !== A6_C265_FINITE_SOURCE.artifactSha256)) {
+    refuse("completion adoption pin mismatch");
+  }
   return Object.freeze({ selectedRecordSha256: adoption.recordSha256,
     priorArtifactSha256: adoption.priorArtifactSha256, executionAuthority: false });
 }
@@ -1176,6 +1419,105 @@ export function createTestBarkBoxDiagnosticCapture(services, input) {
   return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
 }
 
+/** Empty fixed registries keep this issuer held before accessing the operational ledger. */
+export function createRecordedMicrosoftDiagnosticCapture(services, input) {
+  fields(input, []);
+  const window = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1);
+  if (!isMicrosoftDiagnostic(window) || RECORDED_MICROSOFT_DIAGNOSTIC_ADOPTIONS.length !== 1)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "Microsoft diagnostic approval/adoption not recorded");
+  validateProspectiveWindowRecords(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+  const adoption = RECORDED_MICROSOFT_DIAGNOSTIC_ADOPTIONS[0];
+  const consumer = fileURLToPath(new URL("./prospective-microsoft-get-diagnostic.mjs", import.meta.url));
+  const verifyBinding = selected => validateMicrosoftDiagnosticAdoption(adoption, selected, privateFile(consumer, false, false));
+  verifyBinding(window);
+  return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+    journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, diagnostic: true, verifyBinding,
+    qualification: false }, MICROSOFT_DIAGNOSTIC_POLICY.initialUrl);
+}
+
+export function validateMicrosoftDiagnosticAdoption(input, record, consumerBytes) {
+  const adoption = fields(input, ["recordSha256", "approvalReceiptSha256", "diagnosticPolicySha256", "consumerSha256"]);
+  validateProspectiveWindowTransportBinding(record);
+  if (!isMicrosoftDiagnostic(record) || adoption.recordSha256 !== digest(canonical(record))
+    || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adoption.diagnosticPolicySha256 !== MICROSOFT_DIAGNOSTIC_POLICY_SHA256 || !Buffer.isBuffer(consumerBytes)
+    || adoption.consumerSha256 !== digest(consumerBytes)) refuse("Microsoft diagnostic adoption binding changed");
+  return Object.freeze({ executionAuthority: false, metadataMatches: true });
+}
+
+export function createTestMicrosoftDiagnosticCapture(services, input) {
+  const { configuration, initialUrl } = testProspectiveConfiguration(input);
+  if (initialUrl !== MICROSOFT_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed Microsoft diagnostic URL required");
+  return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
+}
+
+/** Fixed C324 issuer. Its empty registry stays held before operational reads. */
+export function createRecordedC324FifthRedirectCapture(services, input) {
+  fields(input, []);
+  const record = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1);
+  if (!isC324FifthRedirectDiagnostic(record) || RECORDED_C324_FIFTH_REDIRECT_ADOPTIONS.length !== 1)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "C324 diagnostic approval/adoption not recorded");
+  validateProspectiveWindowRecords(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+  const adoption = RECORDED_C324_FIFTH_REDIRECT_ADOPTIONS[0];
+  const consumer = fileURLToPath(new URL("./prospective-microsoft-fifth-redirect-diagnostic.mjs", import.meta.url));
+  const verifyBinding = selected => validateC324DiagnosticAdoption(adoption, selected, privateFile(consumer, false, false));
+  verifyBinding(record);
+  return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+    journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, diagnostic: true, verifyBinding,
+    qualification: false }, C324_DIAGNOSTIC_POLICY.initialUrl);
+}
+export function validateC324DiagnosticAdoption(input, record, consumerBytes) {
+  const adoption = fields(input, ["recordSha256", "approvalReceiptSha256", "diagnosticPolicySha256", "consumerSha256"]);
+  validateProspectiveWindowTransportBinding(record);
+  if (!isC324FifthRedirectDiagnostic(record) || adoption.recordSha256 !== digest(canonical(record))
+    || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adoption.diagnosticPolicySha256 !== C324_DIAGNOSTIC_POLICY_SHA256 || !Buffer.isBuffer(consumerBytes)
+    || adoption.consumerSha256 !== digest(consumerBytes)) refuse("C324 diagnostic adoption binding changed");
+  return Object.freeze({ executionAuthority: false, metadataMatches: true });
+}
+export function createTestC324FifthRedirectCapture(services, input) {
+  const { configuration, initialUrl } = testProspectiveConfiguration(input);
+  if (initialUrl !== C324_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed C324 Microsoft diagnostic target required");
+  return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
+}
+
+export function createRecordedFabFitFunDiagnosticCapture(services, input) {
+  fields(input, []);
+  const record = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1);
+  if (!isC326FabFitFunDiagnostic(record) || RECORDED_C326_FABFITFUN_DIAGNOSTIC_ADOPTIONS.length !== 1)
+    fail("ACQUISITION_WINDOW_NOT_AUTHORIZED", "C326 diagnostic approval/adoption not recorded");
+  validateProspectiveWindowRecords(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+  const adoption = RECORDED_C326_FABFITFUN_DIAGNOSTIC_ADOPTIONS[0];
+  const consumer = fileURLToPath(new URL("./prospective-fabfitfun-head-diagnostic.mjs", import.meta.url));
+  const verifyBinding = selected => validateC326DiagnosticAdoption(adoption, selected, privateFile(consumer, false, false));
+  verifyBinding(record);
+  return bindProspectiveCapture(services, { ledgerPath: APPROVED_ACQUISITION_LEDGER,
+    journalPath: APPROVED_ACQUISITION_LEDGER + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: () => Date.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    checkIdentity: () => { privateFile(APPROVED_ACQUISITION_LEDGER); }, diagnostic: true, verifyBinding,
+    qualification: false }, C326_DIAGNOSTIC_POLICY.initialUrl);
+}
+
+export function validateC326DiagnosticAdoption(input, record, consumerBytes) {
+  const adoption = fields(input, ["recordSha256", "approvalReceiptSha256", "diagnosticPolicySha256", "consumerSha256"]);
+  validateProspectiveWindowTransportBinding(record);
+  if (!isC326FabFitFunDiagnostic(record) || adoption.recordSha256 !== digest(canonical(record))
+    || adoption.approvalReceiptSha256 !== record.approvalReceiptSha256
+    || adoption.diagnosticPolicySha256 !== C326_DIAGNOSTIC_POLICY_SHA256 || !Buffer.isBuffer(consumerBytes)
+    || adoption.consumerSha256 !== digest(consumerBytes)) refuse("C326 diagnostic adoption binding changed");
+  return Object.freeze({ executionAuthority: false, metadataMatches: true });
+}
+
+export function createTestFabFitFunDiagnosticCapture(services, input) {
+  const { configuration, initialUrl } = testProspectiveConfiguration(input);
+  if (initialUrl !== C326_DIAGNOSTIC_POLICY.initialUrl) refuse("one fixed C326 FabFitFun target required");
+  return bindProspectiveCapture(services, { ...configuration, diagnostic: true }, initialUrl);
+}
+
 /** Read-only settled source closeout inspection. Creates no permit, grant, lapse or START.
  * The production admission builder pins the complete accepted ledger/journal bytes separately.
  */
@@ -1219,21 +1561,65 @@ export function inspectSettledCancellationCompletion(records, ledgerBytes, journ
     baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });
 }
 
+/** Verify a scoped renewal's spent, complete journal. This grants no future STARTs. */
+export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journalPath) {
+  const windows = validateProspectiveWindowRecords(records), window = windows.at(-1);
+  const partial = isPartialSourceSuccessor(window);
+  if (!isC265ScopedRenewal(window) && !partial) refuse("exact scoped renewal history required");
+  const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
+  const journal = privateFile(journalPath);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const state = journalState(journalPath, { windows, window }, rows);
+  const claims = claimsFor(state, window);
+  const planned = (partial ? window.partialPlan : window.renewalPlan).targets;
+  if (state.stopped || state.pending || !privateFile(journalPath).equals(journal)
+    || history.cumulativeScopedStarts !== 0 || claims.length !== planned.length
+    || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))) refuse("scoped renewal is not completely and healthily settled");
+  const retained = partial ? claimsFor(state, windows[11]).slice(0, 2) : [];
+  const rateLimitSuccessor = isC328SourceSuccessor(window);
+  if (rateLimitSuccessor || isC327SourceSuccessor(window)) retained.push(...claimsFor(state, windows[15]).slice(0, -1));
+  if (rateLimitSuccessor) retained.push(...claimsFor(state, windows[17]));
+  const retainedOwners = new Map(windows.map(item => [item.windowId, item.expiresAt]));
+  if ((rateLimitSuccessor || isC327SourceSuccessor(window)) && (retained.length !== (rateLimitSuccessor ? 73 : 30)
+    || new Set([...retained, ...claims].map(item => item.initialUrl)).size !== 137))
+    refuse("complete distinct 137-source union required");
+  const observations = [...retained, ...claims].map(claim => {
+    const { settlement } = claim;
+    const requests = state.requests.filter(row => row.acquisition.attemptId === settlement.attemptId);
+    const redirectHosts = requests.map(row => row.host);
+    const privateDestination = claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl
+      || (rateLimitSuccessor || isC327SourceSuccessor(window)) && claim.initialUrl === C327_FABFITFUN_REDIRECT.initialUrl
+      || rateLimitSuccessor && claim.initialUrl === C263_SETTLED_429_URL;
+    return { initialUrl: claim.initialUrl, status: settlement.status, method: settlement.method,
+      finalUrl: privateDestination ? null : settlement.finalUrl,
+      ...(privateDestination ? { privateProvenanceSha256: digest(canonical(requests.at(-1))) } : {}),
+      finalHost: redirectHosts.at(-1), redirectCount: redirectHosts.length - 1, redirectHosts,
+      settledAt: settlement.at, windowExpiresAt: retainedOwners.get(claim.windowId) };
+  });
+  return Object.freeze({ type: partial ? "c323-partial-source-settlement" : "c265-scoped-renewal-settlement", observations,
+    acquiredSourceCount: claims.length, retainedSourceCount: retained.length,
+    recordSha256: history.recordSha256, ledgerSha256: digest(ledgerBytes), journalSha256: digest(journal),
+    ledgerByteLength: ledgerBytes.length, journalByteLength: journal.length,
+    baselineStarts: rows.length, sourceStarts: history.starts, executionAuthority: false });
+}
+
 /** Read-only reconciliation after any finite START; immutable source and authenticated event chains remain distinct. */
 export function inspectC265FinitePilotAccounting(records, ledgerBytes, journalPath) {
   const windows = validateProspectiveWindowRecords(records);
-  if (windows.length !== 19 || windows.at(-1).schemaVersion !== 15) refuse("exact C265 finite history required");
+  const first = windows.find(candidate => candidate.schemaVersion === 15);
+  if (!first || windows.at(-1).schemaVersion !== 15) refuse("exact C265 finite history required");
+  const source = first.sourceBasis ?? A6_C265_FINITE_SOURCE;
   const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
   const selectedId = rows.at(-1).acquisition?.windowId;
-  const window = windows.find(candidate => candidate.schemaVersion === 15 && candidate.windowId === selectedId) || windows[11];
+  const window = windows.find(candidate => candidate.schemaVersion === 15 && candidate.windowId === selectedId) || first;
   const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
   const before = privateFile(journalPath);
   const state = journalState(journalPath, { window, windows }, rows);
   if (!privateFile(journalPath).equals(before)) refuse("finite journal changed during inspection");
-  return Object.freeze({ type: "c265-finite-pilot-accounting", sourceRecordSha256: A6_C265_FINITE_SOURCE.recordSha256,
-    sourceStarts: 1367, sourceRequests: 483, programmeStarts: rows.length - 1367,
+  return Object.freeze({ type: "c265-finite-pilot-accounting", sourceRecordSha256: source.recordSha256,
+    sourceStarts: source.starts, sourceRequests: source.journalRequests, programmeStarts: rows.length - source.starts,
     scopedStarts: history.cumulativeScopedStarts, scopedGroups: history.cumulativeScopedGroups,
-    ledgerSha256: digest(ledgerBytes), journalSha256: digest(before),
+    ledgerSha256: digest(ledgerBytes), journalSha256: digest(before), lastEventAt: new Date(state.lastAt).toISOString(),
     pending: Boolean(state.pending), stopped: state.stopped,
     unsettledClaims: [...state.claims.values()].filter(claim => !claim.done || (claim.phase !== "integration" && !claim.outcome)).length,
     executionAuthority: false, approvalAuthenticated: false, signedProgrammeAuthorityVerified: false });

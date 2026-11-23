@@ -45,7 +45,7 @@ let root, ledgerPath, journal, time, f, prepared, authority, replies, seen, atte
 const events = () => fs.existsSync(journal) ? fs.readFileSync(journal, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : [];
 const windowInput = () => ({ root, record: record(), initialUrl: paypal, clock: () => time, wait: async ms => { time += ms; } });
 const load = name => import(pathToFileURL(path.join(prepared.runtimeRoot, name)).href);
-async function setup({ child = false } = {}) {
+async function setup({ child = false, ownedFull = false } = {}) {
   now = new Date(Date.now() - 15000).toISOString();
   f = await createDisposableNativeRewards({ now, selected, realPages, registrationPages, parent: root,
     planFactory: ({ hashJson }) => buildCurrentPilotTestPlan({ generatedAt: now, hashJson }),
@@ -61,7 +61,7 @@ async function setup({ child = false } = {}) {
     return candidate.captureCandidateSource(f.ledger, source, { role: sourceUrl.role, url: sourceUrl.url, registrationPolicyHash,
       requestScheduler: async (_hostname, operation) => operation() }); } });
   registering = false; seen = [];
-  prepared = await createProspectiveFullCaptureUnder({ ...windowInput(), nativeRuntimeRoot: f.runtimeRoot });
+  prepared = await createProspectiveFullCaptureUnder({ ...windowInput(), nativeRuntimeRoot: f.runtimeRoot, ownedFull });
   attempt = f.ledger.beginAttempt({ runKind: "FULL", epoch: now.slice(0, 10), sourceIds: f.sources.map(source => source.sourceId) });
   publisher = new f.control.AttemptPublisher(path.join(f.stateRoot, "artifacts"), f.ledger);
   publisher.begin(attempt.attemptId);
@@ -69,8 +69,8 @@ async function setup({ child = false } = {}) {
   const gate = await load("lib/request-admission.mjs");
   if (!child) admission = gate.createRequestAdmissionControl(namespace, { kind: "FULL", requestLimit: 4 });
 }
-const observe = (source = f.sources[0]) => admission.source(source.sourceId, () => prepared.observeSource(
-  f.ledger, attempt.attemptId, attempt.registryHash, source, null, { get() { throw new Error("TEST cache must never be read"); } }, f.transport.context));
+const observe = (source = f.sources[0], scheduler = null) => admission.source(source.sourceId, () => prepared.observeSource(
+  f.ledger, attempt.attemptId, attempt.registryHash, source, scheduler, { get() { throw new Error("TEST cache must never be read"); } }, f.transport.context));
 async function publish() {
   for (const surface of f.manifest.surfaces) f.ledger.recordSurfaceCheckpoint(attempt.attemptId, { surfaceId: surface.surfaceId,
     inventoryHash: surface.inventoryHash, adapterVersion: surface.maintenanceAdapter, status: "PASS", completedAt: now,
@@ -113,6 +113,33 @@ beforeEach(() => {
 });
 afterEach(() => { prepared?.close(); prepared = null; f?.cleanup(); f = null; vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 describe("C103 original FULL anchor under held prospective window", () => {
+  it("finite owner requires one native attempt before DNS and closes the exact single writer", async () => {
+    await setup({ ownedFull: true });
+    await expect(observe()).rejects.toThrow("original owned FULL attempt required");
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(884);
+    expect(seen).toHaveLength(0);
+    prepared.bindOwnedFullAttempt(attempt.attemptId);
+    await observe();
+    expect(prepared.ownedFullState()).toMatchObject({ phase: "BOUND", fullAttemptId: attempt.attemptId, appendedStarts: 1 });
+    prepared.closeOwnedFullAttempt();
+    expect(prepared.ownedFullState().phase).toBe("CLOSED");
+    await expect(observe()).rejects.toThrow();
+    expect(seen.filter(row => row.kind === "DNS")).toHaveLength(1);
+    expect(readAcquisitionLedger(ledgerPath).starts).toBe(885);
+  }, 60000);
+  it("finite owner refuses an unrelated ledger append before DNS and preserves its bytes", async () => {
+    await setup({ ownedFull: true });
+    prepared.bindOwnedFullAttempt(attempt.attemptId);
+    const unrelated = JSON.stringify({ type: "START", at: new Date(time).toISOString(), campaign: "TEST-unrelated",
+      host: "www.onepay.com", transport: "TEST-unrelated" }) + "\n";
+    fs.appendFileSync(ledgerPath, unrelated);
+    const retained = fs.readFileSync(ledgerPath);
+    await expect(observe()).rejects.toThrow("owned FULL ledger changed");
+    expect(seen).toHaveLength(0);
+    expect(fs.readFileSync(ledgerPath)).toEqual(retained);
+    expect(() => prepared.closeOwnedFullAttempt()).toThrow("owned FULL ledger changed");
+    expect(prepared.ownedFullState().phase).toBe("CLOSED");
+  }, 60000);
   it("production HOLD precedes staging/import/state even with caller TEST fields", async () => {
     expect(RECORDED_PROSPECTIVE_FULL_ADOPTIONS).toEqual([]);
     const mkdir = vi.spyOn(fs, "mkdirSync"), open = vi.spyOn(fs, "openSync");
@@ -173,7 +200,18 @@ describe("C103 original FULL anchor under held prospective window", () => {
   it("original CHANGED source uses same-attempt ordinal two as explicit CONFIRMATION_PASS", async () => {
     await setup();
     f.ledger.db.prepare("UPDATE sources SET accepted_hash=? WHERE source_id=?").run("b".repeat(64), f.sources[0].sourceId);
-    const result = await observe();
+    const { createHostRequestScheduler } = await load("lib/secure-transport.mjs");
+    let elapsed = 0;
+    const waits = [];
+    const scheduler = createHostRequestScheduler({ minimumDelayMs: 0, maximumDelayMs: 0,
+      random: () => 0, monotonicClock: () => elapsed, wait: async ms => {
+        waits.push({ ms, starts: readAcquisitionLedger(ledgerPath).starts });
+        elapsed += ms;
+      } });
+    const result = await observe(f.sources[0], scheduler);
+    expect(scheduler.stats()).toMatchObject({ requests: 2, waitCount: 1 });
+    expect(waits).toEqual([{ ms: 500, starts: 885 }]);
+    expect(seen.filter(row => row.kind === "DNS").map(row => row.starts)).toEqual([885, 886]);
     expect(result.status).toBe("CHANGED");
     expect(events().filter(row => row.type === "ANCHOR_CONFIRMATION").length).toBe(1);
     const outcome = events().find(row => row.type === "ANCHOR_OUTCOME");
@@ -249,6 +287,7 @@ describe("C103 original FULL anchor under held prospective window", () => {
     const line = child.stdout.split("\n").find(value => value.startsWith("C103_CHILD_FULL "));
     const result = JSON.parse(line.slice("C103_CHILD_FULL ".length));
     expect(result.starts).toBe(886);
+    expect(result.scheduler).toMatchObject({ requests: 2 });
     expect(result.requests.map(request => request.starts)).toEqual([885, 885, 886, 886]);
     expect(JSON.parse(fs.readFileSync(proof))).toMatchObject({ prospectiveFullTest: true, producerRoot: pins.outputRootHash, openingStarts: 884 });
     expect(readAcquisitionLedger(ledgerPath).records.slice(884).every(row => row.acquisition.phase === "anchor")).toBe(true);

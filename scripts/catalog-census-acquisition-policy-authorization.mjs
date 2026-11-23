@@ -37,12 +37,25 @@ export const V52_CHAIN_POLICY = Object.freeze({
   "surfaceContractSha256": "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a"
 });
 
+export const V54_ID = "catalog-census-role-migration-v54.1";
+export const V54_AUTHORIZED_HASH = "cfa70a91bffd3521516f1ddb353970ab95cafc221c97d3a2cae09bc0b802a07e";
+export const V54_CHAIN_POLICY = Object.freeze({
+  "artifactPath": "catalog/census-role-migration-v53.1.json",
+  "rawSha256": "e5b1fbe52a6b5a2ae6867051cb714e5b216b5a069bdfea77f43c7afcdda15e38",
+  "artifactCanonicalHash": "2f4d79f65b5f0199c6a2d1df3e1c391a0687876a232f5d87fa07109d975b704f",
+  "retainedAtCommit": "a1fb235d0598d3e2ae4f876d883c214f180dd4ee",
+  "sourceCommit": "a1fb235d0598d3e2ae4f876d883c214f180dd4ee",
+  "surfaceCensusScriptSha256": "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
+  "surfaceContractSha256": "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a"
+});
+
 export function validateAcquisitionPolicyCensusAuthorization(artifact) {
   if (!artifact || typeof artifact !== "object") return ["ACQUISITION_POLICY_CENSUS_EXACT_AUTHORIZATION_MISMATCH"];
   const { artifactCanonicalHash, ...base } = artifact;
   const expectedHash = artifact.migrationId === V50_ID ? V50_AUTHORIZED_HASH
     : artifact.migrationId === V51_ID ? V51_AUTHORIZED_HASH
-    : artifact.migrationId === V52_ID ? V52_AUTHORIZED_HASH : null;
+    : artifact.migrationId === V52_ID ? V52_AUTHORIZED_HASH
+    : artifact.migrationId === V54_ID ? V54_AUTHORIZED_HASH : null;
   return expectedHash !== null
     && artifactCanonicalHash === expectedHash
     && sha256Canonical(base) === expectedHash

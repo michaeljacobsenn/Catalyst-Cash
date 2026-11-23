@@ -11,6 +11,7 @@ import {
 } from "./catalogControlRoutes.js";
 import { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
 import { dispatchScopedOccurrenceNotices } from "./catalogControlScopedNotice.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING } from "../../../shared/a6ScopedCaptureLiveness.js";
 
 const FULL_MAINTENANCE_CRON = "0 4 * * *";
 
@@ -98,6 +99,12 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
       .then(() => monitorScoped(env, { now: scheduledAt }))
       .then(async (observation) => {
         if (!observation?.ok) return observation;
+        // A K1 monitor permit can record an observation while the email route is held.
+        // Require explicit email configuration before it can enter the dispatcher.
+        if (Object.hasOwn(env, A6_SCOPED_CAPTURE_RELEASE_BINDING)
+          && (env.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL !== "email" || !env.CATALOG_CONTROL_SCOPED_RESEND_API_KEY?.trim())) {
+          return { ...observation, notices: { ok: false, error: "scoped_notice_email_not_adopted" } };
+        }
         const notices = await Promise.resolve()
           .then(() => dispatchScopedNotices(env, { now: scheduledAt }))
           .catch((error) => {

@@ -9,7 +9,14 @@ import { createProspectiveIntegrationCapture, createProspectiveIntegrationCaptur
 import { PROSPECTIVE_TRANSPORT_POLICY, prospectiveTransportTarget, cancellationCompletionTransportPolicy } from "./acquisition-prospective-transport-policy.mjs";
 import { C260_WIX_URL, isCompletionSourceWindow } from "./acquisition-cancellation-completion-policy.mjs";
 import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
-import { inspectSettledCancellationCompletion } from "./acquisition-prospective-integration.mjs";
+import { inspectSettledCancellationCompletion, inspectC265ScopedRenewalSettlement } from "./acquisition-prospective-integration.mjs";
+import { assertCancellationSourceRenewalMatches, inspectCancellationRenewalArtifact } from "./cancellation-source-renewal.mjs";
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { A6_C265_FINITE_SOURCE, a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
+import { isC327SourceSuccessor, isC328SourceSuccessor, isPartialSourceSuccessor, partialSourceCapacity, partialSourcePredecessor,
+  partialSourceTransport } from "./acquisition-c323-source-successor-policy.mjs";
+import { c265ScopedRenewalTransport, isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 import { BARKBOX_DIAGNOSTIC_POLICY } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { cancellationLinksHash, groupCancellationLinks, classifyHttpStatus, redactCancellationObservationUrl,
   validateObservationArtifact, writeCancellationObservationArtifactAtomically } from "./catalog-cancellation-link-audit.mjs";
@@ -20,7 +27,9 @@ const LINKS_HASH = "7775e5ccacfe80dadcb3ee8aa2b2d957b1aad1b4c841365f680f7021e56b
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = message => { throw new Error("prospective cancellation refresh: " + message); };
 const completionOperators = new WeakMap();
-const policyFor = window => cancellationCompletionTransportPolicy(window) ?? PROSPECTIVE_TRANSPORT_POLICY;
+const policyFor = window => (isPartialSourceSuccessor(window) ? partialSourceTransport(window)
+  : isC265ScopedRenewal(window) ? c265ScopedRenewalTransport(window)
+  : cancellationCompletionTransportPolicy(window)) ?? PROSPECTIVE_TRANSPORT_POLICY;
 
 // Only the fixed operator creates a context. The issuer checks it under the ledger lock before each START.
 export function requireRecordedCompletionOperatorContext(context) {
@@ -106,6 +115,96 @@ export function verifySettledCancellationUnion({ records, ledgerBytes, journalPa
     recordSha256: proof.recordSha256, ledgerSha256: proof.ledgerSha256, journalSha256: proof.journalSha256,
     baselineStarts: proof.baselineStarts, sourceStarts: proof.sourceStarts, targetCount: proof.observations.length,
     executionAuthority: false });
+}
+
+function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, previousArtifactBytes, replacementBytes, observedNow }, settled) {
+  if (!Number.isSafeInteger(observedNow)) refuse("scoped renewal clock invalid");
+  const window = records.at(-1), predecessor = isPartialSourceSuccessor(window) ? partialSourcePredecessor(window) : null;
+  const partial = predecessor !== null;
+  const plan = partial ? window.partialPlan : window?.renewalPlan;
+  if (observedNow > Date.parse(plan?.requiredThrough)) refuse("scoped renewal horizon elapsed");
+  const artifact = JSON.parse(replacementBytes);
+  let scoped;
+  if (isC327SourceSuccessor(window) || isC328SourceSuccessor(window)) {
+    const baseline = records[11].renewalPlan.baseline;
+    if (hash(previousArtifactBytes) !== baseline.artifactSha256 || hash(catalogBytes) !== baseline.catalogSha256
+      || hash(contractBytes) !== baseline.contractSha256) refuse("exact original source artifact inputs changed");
+    const { links, groups, freshnessSlaDays } = readCancellationInputs(catalogBytes, contractBytes);
+    const checked = validateObservationArtifact(artifact, links, groups, { requireComplete: true, enforceFreshness: true,
+      enforceHealth: true, freshnessSlaDays, now: new Date(plan.requiredThrough) });
+    if (checked.errors.length || settled.observations.length !== 137 || artifact.observations.length !== 137)
+      refuse("replacement is not current, healthy and complete");
+    // The journal validates each exact target, redirect and retained predecessor before this projection.
+    scoped = { replacementSha256: hash(replacementBytes), retainedCount: settled.retainedSourceCount,
+      refreshedCount: settled.acquiredSourceCount };
+  } else {
+    scoped = inspectCancellationRenewalArtifact({ catalogBytes, contractBytes, artifactBytes: previousArtifactBytes },
+      plan?.requiredThrough, replacementBytes);
+  }
+  const generatedAt = Date.parse(artifact.generatedAt);
+  if (generatedAt !== Math.max(...settled.observations.map(row => Date.parse(row.settledAt)))
+    || new Date(generatedAt).toISOString() !== artifact.generatedAt || generatedAt > observedNow)
+    refuse("scoped renewal generation clock differs");
+  const next = new Map(artifact.observations.map(row => [row.url, row]));
+  for (const row of settled.observations) {
+    const observation = next.get(row.initialUrl);
+    if (observation?.observedAt !== row.settledAt) refuse("scoped renewal observation clock differs from settlement");
+    verifyCompletionObservation(observation, row, observedNow);
+  }
+  const sourceStarts = partial ? settled.baselineStarts - A6_C265_FINITE_SOURCE.starts : settled.sourceStarts;
+  const maximumSourceStarts = partial
+    ? predecessor.starts - A6_C265_FINITE_SOURCE.starts + partialSourceCapacity(window).integrationMaximum
+    : plan.accounting.maximumStarts;
+  const sourceBasis = Object.freeze({ recordSha256: settled.recordSha256, artifactSha256: scoped.replacementSha256,
+    ledgerSha256: settled.ledgerSha256, ledgerBytes: settled.ledgerByteLength, journalSha256: settled.journalSha256,
+    journalBytes: settled.journalByteLength, starts: settled.baselineStarts,
+    journalRequests: A6_C265_FINITE_SOURCE.journalRequests + sourceStarts,
+    maximumSourceStarts, lastSettledAt: artifact.generatedAt,
+    ...(partial ? { diagnosticRecordSha256: predecessor.recordSha256 } : {}),
+    requiredThrough: plan.requiredThrough });
+  a6C265RenewedFiniteCapacity(sourceBasis);
+  return Object.freeze({ type: partial ? "c323-partial-source-union-closeout" : "c265-scoped-renewal-union-closeout",
+    planSha256: partial ? hashCatalogValueSync(plan) : plan.planSha256, sourceBasis,
+    artifactSha256: scoped.replacementSha256, targetCount: scoped.retainedCount + scoped.refreshedCount,
+    retainedCount: partial ? settled.retainedSourceCount : scoped.retainedCount,
+    refreshedCount: partial ? settled.acquiredSourceCount : scoped.refreshedCount,
+    recordSha256: settled.recordSha256, ledgerSha256: settled.ledgerSha256, journalSha256: settled.journalSha256,
+    ledgerByteLength: settled.ledgerByteLength, journalByteLength: settled.journalByteLength,
+    baselineStarts: settled.baselineStarts, sourceStarts: settled.sourceStarts,
+    lastSettledAt: artifact.generatedAt, executionAuthority: false });
+}
+
+/** Read-only closeout of the same stale-row plan against the actual settled journal. */
+export function verifyC265ScopedRenewalUnion({ records, ledgerBytes, journalPath, catalogBytes, contractBytes,
+  previousArtifactBytes, replacementBytes, observedNow = Date.now() }) {
+  const settled = inspectC265ScopedRenewalSettlement(records, ledgerBytes, journalPath);
+  return verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, previousArtifactBytes, replacementBytes, observedNow }, settled);
+}
+
+/** Reconstruct exact public bytes after an interrupted final write, with no capture or mutation. */
+export function recoverC265ScopedRenewalUnion({ records, ledgerBytes, journalPath, catalogBytes, contractBytes,
+  previousArtifactBytes, observedNow = Date.now() }) {
+  const settled = inspectC265ScopedRenewalSettlement(records, ledgerBytes, journalPath);
+  const current = JSON.parse(previousArtifactBytes);
+  const updated = new Map(settled.observations.map(row => [row.initialUrl, row]));
+  const observations = current.observations.map(old => {
+    const row = updated.get(old.url);
+    if (!row) return old;
+    const finalUrl = row.finalUrl === null ? null : redactCancellationObservationUrl(row.finalUrl);
+    return { url: old.url, aliases: [...old.aliases], observedAt: row.settledAt, method: row.method,
+      reachability: classifyHttpStatus(row.status), cancellationFlowProof: "NOT_REVIEWED",
+      httpStatus: row.status, finalUrl, finalHost: row.finalHost,
+      redirectCount: row.redirectCount, redirectHosts: [...row.redirectHosts],
+      ...(row.privateProvenanceSha256 ? { privateProvenanceSha256: row.privateProvenanceSha256 } : {}) };
+  });
+  const generatedAt = new Date(Math.max(...settled.observations.map(row => Date.parse(row.settledAt)))).toISOString();
+  const reachability = Object.fromEntries([...new Set(observations.map(row => row.reachability))].sort()
+    .map(value => [value, observations.filter(row => row.reachability === value).length]));
+  const artifact = { ...current, generatedAt, observations,
+    summary: { reachability, cancellationFlowProof: { NOT_REVIEWED: observations.length } } };
+  const replacementBytes = Buffer.from(JSON.stringify(artifact, null, 2) + "\n");
+  const proof = verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, previousArtifactBytes, replacementBytes, observedNow }, settled);
+  return { replacementBytes, proof };
 }
 
 async function refresh({ catalogPath, observationPath, contractPath, capture, firstCapture, firstUrl, now, qualification, checkIdentity,
@@ -208,12 +307,66 @@ async function refresh({ catalogPath, observationPath, contractPath, capture, fi
     attempted, startsAdmitted, validation };
 }
 
+// The existing recorded binder creates every permit and writes the same
+// journal. Keep the previous public artifact intact until the entire scoped
+// union is independently reconstructible from that journal.
+async function refreshScopedRenewal({ records, catalogPath, contractPath, observationPath, ledgerPath, journalPath,
+  closeoutPath, adoptionPath, firstCapture, capture, context, now, qualification, checkIdentity }) {
+  checkIdentity();
+  const catalogBytes = readRegular(catalogPath), contractBytes = readRegular(contractPath);
+  const previousArtifactBytes = readRegular(observationPath);
+  if (fs.lstatSync(ledgerPath + ".lock", { throwIfNoEntry: false })) refuse("scoped renewal ledger busy");
+  const window = records.at(-1), partial = isPartialSourceSuccessor(window);
+  const ledgerAtOpen = readRegular(ledgerPath), journalAtOpen = readRegular(journalPath);
+  let plan;
+  if (partial) {
+    const prior = partialSourcePredecessor(window), baseline = records[11].renewalPlan.baseline;
+    if (hash(ledgerAtOpen) !== prior.ledgerSha256 || hash(journalAtOpen) !== prior.journalSha256
+      || hash(previousArtifactBytes) !== baseline.artifactSha256 || hash(catalogBytes) !== baseline.catalogSha256
+      || hash(contractBytes) !== baseline.contractSha256)
+      refuse("partial successor exact recorded inputs changed");
+    plan = window.partialPlan;
+  } else {
+    plan = assertCancellationSourceRenewalMatches(window.renewalPlan, { catalogBytes, contractBytes,
+      artifactBytes: previousArtifactBytes, ledgerBytes: ledgerAtOpen, journalBytes: journalAtOpen,
+      closeoutBytes: readRegular(closeoutPath), adoptionBytes: readRegular(adoptionPath),
+    }, now());
+  }
+  const checkBoundInputs = () => {
+    checkIdentity();
+    if (now() >= Date.parse(plan.requiredThrough)) refuse("scoped renewal horizon elapsed");
+    if (!readRegular(catalogPath).equals(catalogBytes) || !readRegular(contractPath).equals(contractBytes)
+      || !readRegular(observationPath).equals(previousArtifactBytes)) refuse("scoped renewal inputs changed");
+  };
+  if (context) completionOperators.get(context).checkBeforeStart = checkBoundInputs;
+  for (const [index, target] of plan.targets.entries()) {
+    checkBoundInputs();
+    const permit = index === 0 ? firstCapture : await capture(target.initialUrl);
+    const response = await permit.run();
+    if (response.actualSourceAuthority !== !qualification || response.method !== target.method || response.stopScope === "WINDOW") {
+      refuse("scoped source is stopped or response provenance is unresolved");
+    }
+  }
+  if (fs.lstatSync(ledgerPath + ".lock", { throwIfNoEntry: false })) refuse("settled scoped renewal ledger busy");
+  const ledgerBytes = readRegular(ledgerPath);
+  const { replacementBytes, proof } = recoverC265ScopedRenewalUnion({ records, ledgerBytes, journalPath, catalogBytes,
+    contractBytes, previousArtifactBytes, observedNow: now() });
+  checkBoundInputs();
+  if (!readRegular(ledgerPath).equals(ledgerBytes) || hash(readRegular(journalPath)) !== proof.journalSha256
+    || fs.lstatSync(ledgerPath + ".lock", { throwIfNoEntry: false })) refuse("scoped closeout changed before write");
+  writeCancellationObservationArtifactAtomically(observationPath, JSON.parse(replacementBytes));
+  if (!readRegular(observationPath).equals(replacementBytes)) refuse("scoped renewal readback differs");
+  return { state: "COMPLETE", acquisitionMode: qualification ? "TEST_ONLY" : "RECORDED_ACCOUNTED_SOURCE", proof };
+}
+
 /** No paths, timestamps, authority records, response substitutes or transport overrides from a caller. */
 export async function refreshRecordedCancellationObservations() {
   let completionContext;
   try {
     if (arguments.length) refuse("production accepts no overrides");
-    const selected = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1), completion = isCompletionSourceWindow(selected);
+    const selected = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.at(-1);
+    const scopedRenewal = isC265ScopedRenewal(selected) || isPartialSourceSuccessor(selected);
+    const completion = isCompletionSourceWindow(selected) || scopedRenewal;
     const policy = policyFor(selected);
     const first = policy.targets.find(target => target.phase === "integration").initialUrl;
     if (completion) {
@@ -222,6 +375,17 @@ export async function refreshRecordedCancellationObservations() {
     }
     const capture = initialUrl => createProspectiveIntegrationCapture(completion ? { initialUrl, completionContext } : { initialUrl });
     const firstCapture = await capture(first);
+    if (scopedRenewal) {
+      const ledgerPath = APPROVED_ACQUISITION_LEDGER;
+      const archive = path.resolve(path.dirname(ledgerPath), "../automated-freshness-resume-20261011");
+      return await refreshScopedRenewal({ records: RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
+        catalogPath: path.join(ROOT, "public/data/catalog.json"), contractPath: path.join(ROOT, "catalog/surface-contract.json"),
+        observationPath: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"),
+        ledgerPath, journalPath: ledgerPath + ".prospective-integration-attempts.jsonl",
+        closeoutPath: path.join(archive, "C265-EXACT-SOURCE-POSTRUN-RECONCILIATION.json"),
+        adoptionPath: path.join(archive, "C265-EXACT-POPULATED-SOURCE-ADOPTION.json"),
+        firstCapture, capture, context: completionContext, now: Date.now, qualification: false, checkIdentity() {} });
+    }
     return await refresh({ catalogPath: path.join(ROOT, "public/data/catalog.json"),
       observationPath: path.join(ROOT, "catalog/evidence/cancellation-link-observations.json"),
       contractPath: path.join(ROOT, "catalog/surface-contract.json"), firstCapture, firstUrl: first,
@@ -249,13 +413,19 @@ export async function refreshTestCancellationObservations(input) {
   const policy = policyFor(input.records?.at(-1));
   const first = policy.targets.find(target => target.phase === "integration").initialUrl;
   const firstCapture = await capture(first);
-  return refresh({ catalogPath: path.join(root, "TEST-catalog.json"),
-    observationPath: path.join(root, "TEST-cancellation-observations.json"),
-    contractPath: path.join(root, "TEST-surface-contract.json"), firstCapture, firstUrl: first, capture, now: clock,
-    qualification: true, checkIdentity() {
-      const current = testRoot(root);
-      if (current.dev !== identity.dev || current.ino !== identity.ino) refuse("TEST root replaced");
-    } });
+  const checkIdentity = () => {
+    const current = testRoot(root);
+    if (current.dev !== identity.dev || current.ino !== identity.ino) refuse("TEST root replaced");
+  };
+  const paths = { catalogPath: path.join(root, "TEST-catalog.json"), contractPath: path.join(root, "TEST-surface-contract.json"),
+    observationPath: path.join(root, "TEST-cancellation-observations.json") };
+  if (isC265ScopedRenewal(input.records?.at(-1)) || isPartialSourceSuccessor(input.records?.at(-1))) {
+    return refreshScopedRenewal({ ...paths, records: input.records, firstCapture, capture, now: clock,
+      qualification: true, checkIdentity, ledgerPath: path.join(root, "TEST-acquisition-ledger.jsonl"),
+      journalPath: path.join(root, "TEST-integration-attempts.jsonl"),
+      closeoutPath: path.join(root, "TEST-source-closeout.json"), adoptionPath: path.join(root, "TEST-source-adoption.json") });
+  }
+  return refresh({ ...paths, firstCapture, firstUrl: first, capture, now: clock, qualification: true, checkIdentity });
 }
 
 async function main() {

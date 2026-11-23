@@ -123,8 +123,11 @@ export async function productionNotificationBridge({ stage, args, expectedRoot =
   const stateBefore = outboxStateHash(outboxRoot);
   // An ordinary checkout has no generated selector, so it refuses here, before
   // any credential is read: only a qualified implementation can deliver.
-  if (verifySelection === null) ({ verifySelection } = await defaultSelection({ executeSelection: null, verifySelection: null }));
-  const selection = await verifySelection(stage);
+  if (verifySelection === null) {
+    const selector = await import(pathToFileURL(path.join(ROOT, "scripts/disposable-option-b-protected-selection.mjs")).href);
+    verifySelection = selector.verifyRetainedExecutableSelection;
+  }
+  const selection = await verifySelection(stage, args[0]);
   const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
   const binding = verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
   const outcome = await maintenanceCLI(args, { fetch });

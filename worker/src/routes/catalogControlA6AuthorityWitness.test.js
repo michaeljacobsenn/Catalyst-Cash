@@ -2,17 +2,19 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { signCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
 import { a6AuthorityLifecycleId } from "../../../shared/a6BoundedPilotAuthority.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { a6AuthorityControlHash, a6UnsignedAuthorityHash } from "../../../shared/a6AuthorityRevocation.js";
 import { buildA6AuthorityControlRequest } from "../../../scripts/a6-authority-issuance.mjs";
 import { verifyCatalogControlLiveStatusAttestation } from "./catalogControlLiveStatus.js";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 import { A6_WITNESS_PATH, verifyAuthorityWitness } from "./catalogControlA6AuthorityWitnessSchema.js";
-import { makePolicy, makeAuthority, signingMaterial } from "./catalogControlA6AuthorityTestSupport.js";
+import { makePolicy, makeAuthority, makeTwoCardPolicy, signingMaterial } from "./catalogControlA6AuthorityTestSupport.js";
 const CHALLENGE = "f".repeat(64), READ_TOKEN = "r".repeat(48);
 const open = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
-async function fixture({ configured = true, issued = false } = {}) {
-  const now = new Date(), material = await signingMaterial(), policy = await makePolicy(material, { now });
+async function fixture({ configured = true, issued = false, scoped = false } = {}) {
+  const now = new Date(), material = await signingMaterial();
+  const policy = await (scoped ? makeTwoCardPolicy : makePolicy)(material, { now });
   const pins = { "catalog-p256-2026-07-30": material.appPublicKeySpki };
   const sign = value => signCatalogEnvelope(value, { keyId: "catalog-p256-2026-07-30", privateKeyPkcs8: material.appPrivateKeyPkcs8 });
   const db = new DatabaseSync(":memory:"); open.push(db);
@@ -80,6 +82,17 @@ async function supersede(value) {
   return { control, successor };
 }
 describe("C97 authenticated read-only Worker authority witness", () => {
+  it("authenticates the guarded two-card policy and refuses a stale scoped receipt", async () => {
+    const value = await fixture({ scoped: true });
+    const environment = { ...value.env, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(value.policy),
+      CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: "b".repeat(40) };
+    const { body } = await value.call({ environment });
+    expect(body.selection).toMatchObject({ scope: value.policy.scope, appSnapshotCommit: value.policy.appSnapshotCommit });
+    expect(await verify(value, body)).toMatchObject({ valid: true, executionAllowed: false });
+    const drift = await value.call({ environment: { ...environment, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: "b".repeat(64) } });
+    expect(drift.body).toMatchObject({ error: "a6_witness_unavailable", executionAllowed: false });
+    expect(drift.body.signature).toBeUndefined();
+  });
   it("signed absence is HOLD with no invented genesis, using one SELECT snapshot and schema reads only", async () => {
     const value = await fixture(), { response, body } = await value.call();
     expect(response.status).toBe(503); expect(body).toMatchObject({ authorityState: "ABSENT",

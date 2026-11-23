@@ -85,6 +85,13 @@ export async function inspectK1PresenceSignature({ receipt, expectedChallenge, n
     executionAuthority: false, humanPresenceQualified: false, claimAllowed: false,
     limit: "Cryptographic match only; enrolled custody, fresh authority/floor/window and nonce claim are not qualified." });
 }
+/** Historical signature authentication only; this never supplies current presence or execution. */
+export async function inspectHistoricalK1Presence(k1){
+  if(k1?.publicKeySpki!==PRODUCTION_HUMAN_KEYS[K1_TOUCHID_KEY_ID])fail("HISTORICAL_PIN");
+  const inspected=await inspectK1PresenceSignature({receipt:k1.receipt,expectedChallenge:k1.challenge,
+    now:new Date(k1.challenge.issuedAt),pinnedKeys:PRODUCTION_HUMAN_KEYS});
+  return Object.freeze({...inspected,historicalOnly:true,currentPresenceQualified:false,executionAuthority:false});
+}
 export function inspectProductionK1Route() {
   return Object.freeze({ type: "k1-production-route", status: "HOLD", code: 78,
     keyId: K1_TOUCHID_KEY_ID, pinnedHumanKeys: Object.keys(PRODUCTION_HUMAN_KEYS).length,

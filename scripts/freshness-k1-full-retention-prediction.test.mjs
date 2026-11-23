@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { it } from "vitest";
-import { predictOriginalScopedFreshRetention as predictScoped, predictOriginalFullFreshRetention as predict, compareOriginalFullFreshRetention as compare } from "./freshness-k1-full-retention-prediction.mjs";
+import { predictOriginalScopedFreshRetention as predictScoped, predictOriginalRetainedFreshRetention as predictRetained,
+  predictOriginalFullFreshRetention as predict, compareOriginalFullFreshRetention as compare } from "./freshness-k1-full-retention-prediction.mjs";
 const DAY = 86400000, root = "/TEST/private/state", now = 500 * DAY + 10000, id = "full-TEST";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 function fixture() {
@@ -109,4 +110,15 @@ it.each(["hash","missing-pin","wrong-path","invalid-id","missing-text"])("SCOPED
     f.options.priorLatestText=JSON.stringify(v)+"\n";const e=f.entry(f.paths.latest);e.sha256=hash(f.options.priorLatestText);e.identity[5]=String(Buffer.byteLength(f.options.priorLatestText));
   }
   assert.throws(()=>predictScoped(f.options));
+});
+it("retained finite inventory exceeds first-profile input size while preserving every no-deletion and pin check",()=>{
+  const f=scopedFixture();f.dir("pilot-anchor-renewal");
+  for(let i=0;i<1000;i++)f.file("pilot-anchor-renewal/retained-"+i+".json","TEST preserved receipt\n");
+  assert.throws(()=>predictScoped(f.options));
+  const model=predictRetained(f.options);assert.equal(model.zeroDeletionPredicted,true);assert.equal(model.executionAuthority,false);
+  assert.equal(compare(model,model.expected).ownerContinuationAllowed,false);
+  const bad=structuredClone(f.options);bad.expectedPins.captureObjectHashes.push("f".repeat(64));
+  assert.throws(()=>predictRetained(bad));
+  const over=structuredClone(f.options);over.metadata[0].text="X".repeat(2*1024*1024+1);
+  assert.throws(()=>predictRetained(over));
 });

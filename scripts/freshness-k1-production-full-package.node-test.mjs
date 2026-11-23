@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { prepareK1ProductionFullPackage as prepare, readK1ProductionFullPackage as read } from "./freshness-k1-production-full-package.mjs";
 import { originalFullTestInputOverlay, originalFullTestInputOverlayPackage } from "./freshness-k1-original-full-input-overlays.mjs";
 import { ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
+import { EXECUTABLE_INPUTS, executableInputSourceBytes, productionExecutableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 import { createExactTuple, verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { observeK1ProductionOriginalFullInput as observe } from "./freshness-k1-production-full-observer.mjs";
@@ -33,8 +34,11 @@ before(async () => {
     const required = [...tupleSource.match(/const REQUIRED = (\[[\s\S]*?\]);/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
     const closed = ["scripts/freshness-k1-production-full-package.mjs", "scripts/freshness-k1-production-full-observer.mjs", "scripts/freshness-k1-production-registration-observer.mjs",
       "scripts/freshness-k1-production-scoped-observer.mjs", "scripts/freshness-k1-production-scoped-preload.mjs", "scripts/freshness-k1-production-observer-route.mjs",
-      "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs"];
-    for (const relative of new Set([...required, ...closed])) {
+      "scripts/freshness-k1-original-full-mechanics.mjs", "scripts/freshness-k1-original-full-input-contract.mjs",
+      "scripts/freshness-k1-native-source-context.mjs",
+      "scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs",
+      "scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs"];
+    for (const relative of new Set([...required, ...closed, ...Object.values(EXECUTABLE_INPUTS)])) {
       const destination = path.join(implementationRoot, relative);
       fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
       fs.copyFileSync(path.join(root, relative), destination);
@@ -116,12 +120,21 @@ test("new inactive package binds fixed modules, hashes and syntax without native
   assert.deepEqual(await read(built.runtimeRoot), built);
   assert.notEqual(built.runtimeRootHash, built.sourceRootHash);
   assert.equal(built.active, false); assert.equal(built.executionAuthority, false); assert.equal(built.counted, false);
+  assert.deepEqual(fs.readFileSync(path.join(built.runtimeRoot, "lib/full-window-context.mjs")),
+    fs.readFileSync(new URL("./freshness-k1-native-source-context.mjs", import.meta.url)));
   for (const relative of Object.keys(ORIGINAL_FULL_MECHANICAL_PINS)) {
     const value = fs.readFileSync(path.join(built.runtimeRoot, relative)), text = value.toString();
     const checked = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: value, encoding: "utf8" });
     assert.equal(checked.status, 0, checked.stderr);
     assert.equal(text.includes('k1-production-observer-route.mjs"'), true);
     assert.equal(text.includes("file:///"), false);
+    if (relative === "run.mjs") {
+      assert.match(text, /campaign\?\.finiteWindow === true \|\| process\.env\.CC_K1_ORIGINAL_FULL_PRODUCTION !== undefined\) throw new Error\("SCOPED_WINDOW_CONTEXT_REQUIRED"\);\s+return observeNativeSource\(\.\.\.args\);/u);
+      assert.ok(text.includes("fullWindowSource(args, scheduler => observeNativeSource"));
+    }
+    if (relative === "lib/request-admission.mjs") {
+      assert.ok(text.includes("campaign.finiteWindow ? consumeScopedReservation(url, sourceId, attemptId)"));
+    }
     if (relative === "lib/secure-transport.mjs") {
       assert.ok(text.indexOf('_k1FullInput("https-hop-input"') < text.indexOf("finally { clearTimeout(timer); slot?.finish"));
       assert.ok(text.indexOf('_k1FullInput("https-final-input"') > text.indexOf("const visitedHosts"));
@@ -167,7 +180,7 @@ test("fresh packaged installer latches refusal and preserves original release cl
   assert.equal(fs.existsSync(path.join(stateRoot, ".run-lock")), false);
   assert.equal(fs.readFileSync(ledgerPath, "utf8"), ""); assert.equal(fs.existsSync(request.proofPath), false);
 });
-test("final verified tuple replaces only the fixed provenance file", { skip: !source }, async () => {
+test("final verified tuple replaces only fixed provenance and exact executable inputs", { skip: !source }, async () => {
   const tuplePath = "lib/local-maintenance-inputs.json";
   const historical = fs.readFileSync(path.join(built.runtimeRoot, tuplePath));
   const replacement = fs.readFileSync(path.join(finalBuilt.runtimeRoot, tuplePath));
@@ -182,8 +195,44 @@ test("final verified tuple replaces only the fixed provenance file", { skip: !so
   assert.equal(check.implementationCommit, finalTuple.implementation.commit); assert.equal(check.authority, "NONE");
   const before = JSON.parse(fs.readFileSync(path.join(built.runtimeRoot, nativeVerifier.RUNTIME_PACKAGE_MANIFEST_NAME))).files;
   const after = JSON.parse(fs.readFileSync(path.join(finalBuilt.runtimeRoot, nativeVerifier.RUNTIME_PACKAGE_MANIFEST_NAME))).files;
-  const changed = after.filter((entry,index) => entry.sha256 !== before[index].sha256).map(entry=>entry.path);
-  assert.deepEqual(changed, ["k1-production-full-protocol.json", tuplePath]);
+  const expected = new Map(before.map(entry => [entry.path, entry.sha256]));
+  const protocolPath = "k1-production-full-protocol.json";
+  for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
+    const sourceBytes = fs.readFileSync(path.join(implementationRoot, sourceFile));
+    expected.set("lib/k1-current-executable-basis/" + sourceFile, sha(sourceBytes));
+    const executable = productionExecutableInputSourceBytes(runtimeFile, sourceBytes);
+    if (runtimeFile === "lib/bounded-campaign.mjs") {
+      assert.deepEqual(executableInputSourceBytes(runtimeFile, sourceBytes), sourceBytes);
+      assert.notDeepEqual(executable, sourceBytes);
+      assert.deepEqual(fs.readFileSync(path.join(finalBuilt.runtimeRoot, runtimeFile)), executable);
+      const text = executable.toString("utf8");
+      assert.ok(text.includes("get finiteWindow() { return authority.allocation?.schemaVersion === 6; }"));
+      assert.ok(text.includes("campaign.finiteWindow ? reserveScopedWindowStart.bind(null, campaign) : admitBoundedWatcherStart"));
+      assert.ok(text.indexOf("withA6ActiveAuthority({ root: floorRoot, authority }, () =>")
+        < text.indexOf("campaign.finiteWindow ? reserveScopedWindowStart.bind"));
+      const checked = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: executable, encoding: "utf8" });
+      assert.equal(checked.status, 0, checked.stderr);
+    }
+    expected.set(runtimeFile, sha(executable));
+  }
+  const cohortSource = "scripts/runtime-patches/pilot-anchor/cohort-manifest.mjs";
+  const renewalSource = "scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs";
+  for (const name of [cohortSource, renewalSource]) {
+    expected.set("lib/k1-current-executable-basis/" + name, sha(fs.readFileSync(path.join(implementationRoot, name))));
+  }
+  expected.set("lib/pilot-renewal-input-plan.mjs", sha(fs.readFileSync(path.join(implementationRoot, renewalSource))));
+  const cohort = fs.readFileSync(path.join(finalBuilt.runtimeRoot, "lib/pilot-cohort-manifest.mjs"), "utf8");
+  assert.ok(cohort.includes("{captureOnly=false}={}"));
+  assert.ok(cohort.includes("captureOnly?readPilotRenewalCapturePlan"));
+  assert.ok(cohort.includes("servingAllowed:false,publicationAllowed:false"));
+  assert.ok(cohort.includes(":applyRegisteredCatalogRecordDiscoveryOverlay(ledger,governedManifest,{required:true})"));
+  // The separately sealed source basis keeps the original strict cohort byte-for-byte.
+  assert.equal(sha(fs.readFileSync(path.join(implementationRoot, cohortSource))),
+    sha(fs.readFileSync(path.join(source, "lib/pilot-cohort-manifest.mjs"))));
+  expected.set("lib/pilot-cohort-manifest.mjs", sha(cohort));
+  expected.set(tuplePath, sha(replacement));
+  expected.set(protocolPath, sha(fs.readFileSync(path.join(finalBuilt.runtimeRoot, protocolPath))));
+  assert.deepEqual(new Map(after.map(entry => [entry.path, entry.sha256])), expected);
   const protocol = JSON.parse(fs.readFileSync(path.join(finalBuilt.runtimeRoot, "k1-production-full-protocol.json")));
   assert.equal(protocol.localMaintenanceTuple.originalSha256, sha(historical));
   assert.equal(protocol.localMaintenanceTuple.replacementSha256, sha(replacement));
@@ -268,6 +317,17 @@ test("new sealed SCOPED wrapper and native entry remain valid JavaScript", { ski
     const result=spawnSync(process.execPath,["--check",path.join(built.runtimeRoot,relative)],{encoding:"utf8"});
     assert.equal(result.status,0,result.stderr);
   }
+});
+test("packaged source refuses a finite campaign without the writer before admission", { skip: !source }, async () => {
+  const load = relative => import(pathToFileURL(path.join(finalBuilt.runtimeRoot, relative)).href);
+  const { observeSource } = await load("run.mjs");
+  const { createRequestAdmissionControl } = await load("lib/request-admission.mjs");
+  const namespace = fs.mkdtempSync(path.join(scratch, "finite-source-without-writer-"));
+  const gate = createRequestAdmissionControl(namespace, { kind: "FULL", campaign: Object.freeze({ finiteWindow: true }), requestLimit: 4 });
+  await assert.rejects(gate.source("TEST-source", () => observeSource()), /SCOPED_WINDOW_CONTEXT_REQUIRED/);
+  assert.equal(gate.startedCount(), 0);
+  assert.equal(gate.resolutionCount(), 0);
+  assert.equal(fs.readFileSync(gate.journalPath, "utf8").trimEnd().split("\n").length, 1);
 });
 test("SCOPED production installation refuses an absent private IPC boundary", () => {
   const target=new URL("./freshness-k1-production-scoped-observer.mjs",import.meta.url).href;

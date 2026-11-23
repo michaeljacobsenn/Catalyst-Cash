@@ -72,11 +72,15 @@ async function configured(fault){
       .replaceAll("await collectProductionK1RegisteredAssociation(","await "+prefix+".collectAssociation(")
       .replaceAll("inspectProtectedPreclaimObservationOrigin(",prefix+".origin(")
       .replaceAll("await dispatchProductionK1Presence(","await "+prefix+".dispatch(")
+      .replace("deliverScopedCaptureLivenessReport({ report, policy, token });",
+        "deliverScopedCaptureLivenessReport({ report, policy, token, fetchImpl: " + prefix + ".fetchLiveness });")
       .replaceAll("await loadVerifiedEnvironmentModule(","await "+prefix+".load(")
       .replaceAll("const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);",
         "const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot); "+prefix+".afterPreparationSnapshot();")
       .replace("const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);",
         "const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot); "+prefix+".afterRetentionSnapshot();");
+    if(name==="freshness-pilot-day-state.mjs"&&!copied.includes(prefix+".fetchLiveness"))
+      throw new Error("C215_TEST_LIVENESS_TRANSPORT_NOT_INSTALLED");
     if(workerSuccessor && name==="freshness-pilot-day-state.mjs")copied=copied.replace(
       "const request = state.workerHandoffRequest;", "const request = state.workerHandoffRequest; "+prefix+".publishTestSuccessor(request);");
     if(name==="freshness-anchor-launcher.mjs")copied=copied

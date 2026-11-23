@@ -9,6 +9,7 @@ import {deriveOriginalFullPredictedRetentionPins,deriveOriginalFullPredictedWork
 import {predictOriginalFullFreshRetention,compareOriginalFullFreshRetention} from "./freshness-k1-full-retention-prediction.mjs";
 import {predictOriginalFullArtifactBytes} from "./freshness-k1-full-artifact-bytes.mjs";
 import {assertOriginalFullFiles} from "./freshness-k1-full-files.mjs";
+import {readOriginalRetainedFullComparedModel} from "./freshness-k1-scoped-native-reference.mjs";
 const comparedModels=new WeakMap();
 const frozen=value=>{if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.values(value).forEach(frozen);Object.freeze(value);}return value;};
 const fail=()=>{throw new Error("K1_FULL_PREDICTION_CONNECTION_REFUSED");};
@@ -27,7 +28,8 @@ export async function assertOriginalFullPredictionConnection(options){
   const pre=predictOriginalFullPreRetentionSql({before:w.before,trace,stateRoot:root,verified:witnesses.verified,release:witnesses.release});
   compareOriginalFullPreRetentionSql(pre,input.logicalAtRetention);
   const pinCall=trace.findIndex(r=>r.method==="retentionPins");if(pinCall<0||trace.length!==pinCall+18)fail();
-  const context={runtimeRoot:w.runtimeRoot,policies:input.policies,...(Object.hasOwn(w,"runtimeRootHash")?{runtimeRootHash:w.runtimeRootHash}:{})};
+  const context={runtimeRoot:w.runtimeRoot,policies:input.policies,
+...(Object.hasOwn(w,"runtimeRootHash")?{runtimeRootHash:w.runtimeRootHash}:{})};
   const pinView=await deriveOriginalFullPredictedRetentionPins({preRetentionModel:pre,stateRoot:root,...context});
   if(!equal(pinView.pins,trace[pinCall].returned))fail();
   const metadata=witnesses.verified.observations.map(v=>({path:path.join(root,v.metadataRelativePath),text:canonical({schemaVersion:4,trustClass:"WATCHER_TRANSPORT_EVIDENCE",attemptId:id,sourceId:v.observation.sourceId,captures:v.observation.evidence.documents})+"\n"}));
@@ -38,7 +40,8 @@ export async function assertOriginalFullPredictionConnection(options){
   if(!equal(views.scheduled,tail[0].returned)||!equal(views.preview,tail[1].returned))fail();
   const artifactModel=predictOriginalFullArtifactBytes({attempt:witnesses.verified.attempt,observations:witnesses.verified.observations,receipts:witnesses.receipts,preArtifacts:pre.artifacts,
     workPlan:views.workPlan,retention:retention.expected,clocks:{runStartedMs:o.runStartedMs,summaryMs:o.summaryMs,cachePersistMs:o.cachePersistMs,healthCheckedAt:o.healthCheckedAt,journalTimes:o.journalTimes},
-    schedulerStats:o.schedulerStats,stateRoot:root,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],providerProfile:witnesses.providerProfile});
+    schedulerStats:o.schedulerStats,stateRoot:root,completedAt:tail[12].clocks[0],publishedAt:tail[14].clocks[0],providerProfile:witnesses.providerProfile,
+    ...(w.provider.kind==="ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS"?{finiteHttps:true}:{})});
   const artifactTexts=artifactModel.artifacts.slice(3);
   const sqlModel=predictOriginalFullSqlTail({preRetention:pre.expected,stateRoot:root,attemptId:id,trace:tail,artifactTexts,startedMs:o.runStartedMs,summaryMs:o.summaryMs,retryClockMs:o.remoteRetryMs});
   const commitView=await deriveOriginalFullPredictedCommitPreview({tailModel:sqlModel,...context});
@@ -58,10 +61,12 @@ export async function assertOriginalFullPredictionConnection(options){
     observations:witnesses.verified.observations,objects:witnesses.objects,proofPath:input.proofPath,proofBytes:input.proofBytes});
   const result=Object.freeze({type:"ORIGINAL_FULL_CONDITIONAL_PREDICTION_CONNECTION_MATCH_TEST_ONLY",comparedTables:23,artifactCount:8,zeroDeletionPredicted:true,
     completeSqlAndFiles:false,inputOwnerProvenanceQualified:false,ownerContinuationAllowed:false,executionAuthority:false,captureAllowed:false,counted:false});
-  comparedModels.set(result,frozen({sqlModel,nativeContext:context,stateRoot:root,attemptId:id,completedAt:w.completedAt,appSnapshotCommit:witnesses.release.appSnapshotCommit}));
+  comparedModels.set(result,frozen({sqlModel,nativeContext:{...context,
+    ...(w.provider.kind==="ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS"?{finiteHttps:true}:{})},stateRoot:root,attemptId:id,completedAt:w.completedAt,appSnapshotCommit:witnesses.release.appSnapshotCommit}));
   return result;
 }
 /** A model association only; even a genuine conditional result supplies no owner or execution authority. */
 export function readOriginalFullComparedModel(result){
-  if(!comparedModels.has(result))fail();return comparedModels.get(result);
+  if(comparedModels.has(result))return comparedModels.get(result);
+  try{return readOriginalRetainedFullComparedModel(result);}catch{fail();}
 }

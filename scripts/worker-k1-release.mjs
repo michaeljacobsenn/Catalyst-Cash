@@ -1,0 +1,239 @@
+// Permit-bound successor for the existing Worker release ledger. A provider's
+// response is never enough to confirm a write. Each write is claimed before I/O.
+import fs from "node:fs";
+import path from "node:path";
+import { attestationDirectory, activeReleaseAttempt, confirmPublish, evaluateReleasePreflight,
+  gatherPreflightFacts, reserveAttestation } from "./release-preflight.mjs";
+import { assertK1PermitCurrent, assertK1WorkerArtifact, assertK1WorkerNativeRequest, readK1PrivateReleaseFile,
+  releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
+import { assertK1Predecessor, assertK1ServingDeployment, assertK1StagedVersion, prepareK1WorkerVersion }
+  from "./worker-k1-release-provider.mjs";
+import { stagedConfigFrom } from "./release-artifact-contract.mjs";
+
+function record(dir, name, value) {
+  const fd = fs.openSync(path.join(dir, name + ".json"), "wx", 0o600);
+  try {
+    fs.writeFileSync(fd, releaseCanonical(value) + "\n");
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const parent = fs.openSync(dir, "r");
+  try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+}
+
+function read(dir, name) {
+  try { return JSON.parse(readK1PrivateReleaseFile(path.join(dir, name + ".json"), 4096)); }
+  catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function matchAttempt(attempt, attestation, permit) {
+  if (!attempt || attempt.workerPermitSha256 !== permit.sha256 || attempt.commit !== permit.commit
+    || attempt.contentHash !== permit.bundleSha256 || attempt.actor !== permit.actor
+    || (attestation && attempt.nonce !== attestation.nonce)) throw new Error("K1_WORKER_RELEASE_ATTEMPT_DRIFT");
+}
+
+function releaseClaimRoot(attestationDir, permit) {
+  const dir = path.join(attestationDir, "k1-worker-releases", permit.approvalId);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stat = fs.lstatSync(dir);
+  if (fs.realpathSync(dir) !== dir || !stat.isDirectory() || stat.uid !== process.getuid() || stat.mode & 0o077) {
+    throw new Error("K1_WORKER_PRIVATE_RELEASE_DIRECTORY_REQUIRED");
+  }
+  return dir;
+}
+
+function readArtifact(root, permit, facts) {
+  assertK1WorkerArtifact(permit, facts);
+  if (facts.worktreeDirtyPaths.length !== 0
+    || releaseHash(stagedConfigFrom(facts.deployableContent.sourceConfig.bytes)) !== permit.stagedConfigSha256) {
+    throw new Error("K1_WORKER_STAGED_CONFIG_DRIFT");
+  }
+  const module = fs.readFileSync(path.join(root, ".release-bundle", "worker", "index.js"));
+  if (releaseHash(module) !== permit.moduleSha256) throw new Error("K1_WORKER_MODULE_DRIFT");
+  return module;
+}
+
+function requireAllowed(permit, operation, clock) {
+  assertK1PermitCurrent(permit, clock());
+  if (!permit.operations.includes(operation)) throw new Error("K1_WORKER_OPERATION_NOT_PERMITTED");
+}
+
+const ISO = ms => new Date(ms).toISOString();
+const expectedSchedules = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"];
+const sha = data => releaseHash(releaseCanonical(data));
+
+export async function runK1WorkerRelease({
+  root, permit, delta, provider, operation, reconcile = false, clock = Date.now,
+  facts = () => gatherPreflightFacts({ root, destination: "worker", workerPermitSha256: permit.sha256 }),
+  verifyMigrationStatus, readRollbackState, nativeRequest = null,
+}) {
+  if (!["upload", "activate", "rollback"].includes(operation) || !permit.operations.includes(operation)) {
+    throw new Error("K1_WORKER_OPERATION_NOT_PERMITTED");
+  }
+  // Read-only reconciliation can retrieve truth after expiry. No expired
+  // decision can send a new request or advance to the next write.
+  assertK1WorkerNativeRequest(permit, nativeRequest, delta.recordControl);
+  if (!reconcile) requireAllowed(permit, operation, clock);
+  const attestationDir = attestationDirectory(root);
+  const dir = releaseClaimRoot(attestationDir, permit);
+  const basis = facts();
+  const module = readArtifact(root, permit, basis);
+  const ledger = { root, destination: "worker", workerPermitSha256: permit.sha256, currentFacts: facts };
+  const pending = () => activeReleaseAttempt(ledger);
+  const predecessor = await provider.readVersion(permit.predecessor.versionId);
+  assertK1Predecessor(permit, predecessor);
+  const prepared = attemptId => prepareK1WorkerVersion({ permit, predecessor, module, delta,
+    tag: "k1-" + attemptId.slice("worker-".length) });
+  const recheckArtifact = () => assertK1WorkerArtifact(permit, facts());
+  const exactReadback = async (versionId, plan) => {
+    const version = await provider.readVersion(versionId);
+    assertK1StagedVersion(permit, version, plan, versionId);
+    return version;
+  };
+  const verifyStrictMigrations = async () => {
+    if (typeof verifyMigrationStatus !== "function") throw new Error("K1_WORKER_STRICT_MIGRATION_CHECK_REQUIRED");
+    await verifyMigrationStatus();
+  };
+  const beforeMutation = async plan => {
+    await verifyStrictMigrations();
+    assertK1ServingDeployment(await provider.readDeployment(), permit.predecessor.versionId, permit.predecessor.deploymentId);
+    if (plan.monitorEnabled
+      && releaseCanonical((await provider.readSchedules()).sort()) !== releaseCanonical([...expectedSchedules].sort())) {
+      throw new Error("K1_WORKER_MONITOR_TRIGGERS_DRIFT");
+    }
+  };
+
+  if (operation === "upload") {
+    const oldClaim = read(dir, "upload");
+    let attemptId;
+    if (reconcile) {
+      const attempt = pending();
+      matchAttempt(attempt, basis.attestation, permit);
+      attemptId = attempt.attemptId;
+      if (oldClaim?.attemptId !== attemptId || oldClaim.permitSha256 !== permit.sha256) {
+        throw new Error("K1_WORKER_UPLOAD_RECONCILIATION_UNBOUND");
+      }
+    } else {
+      if (oldClaim) throw new Error("K1_WORKER_UPLOAD_ALREADY_CLAIMED");
+      // Reject the whole version/role shape before spending a reservation.
+      await beforeMutation(await prepared("worker-" + permit.approvalId));
+      requireAllowed(permit, operation, clock);
+      const live = facts();
+      assertK1WorkerArtifact(permit, live, live.attestation?.actor);
+      if (live.attestation?.workerPermitSha256 !== permit.sha256
+        || (permit.nativeHandoff && !/^[0-9a-f]{64}$/.test(live.attestation.preparedLaneProofSha256 || ""))
+        || !evaluateReleasePreflight({ ...live, now: ISO(clock()) }).ok) throw new Error("K1_WORKER_REQUIRED_RELEASE_PREFLIGHT_FAILED");
+      // The same gate is rechecked under the existing release ledger lock.
+      const currentFacts = () => {
+        const fresh = facts();
+        assertK1WorkerArtifact(permit, fresh, fresh.attestation?.actor);
+        requireAllowed(permit, operation, clock);
+        if (!evaluateReleasePreflight({ ...fresh, now: ISO(clock()) }).ok
+          || fresh.attestation.nonce !== live.attestation.nonce || fresh.attestation.workerPermitSha256 !== permit.sha256
+          || fresh.attestation.preparedLaneProofSha256 !== live.attestation.preparedLaneProofSha256) throw new Error("K1_WORKER_RELEASE_PREFLIGHT_CHANGED");
+        return fresh;
+      };
+      attemptId = reserveAttestation({ ...ledger, facts: live, currentFacts, now: ISO(clock()) }).attemptId;
+      record(dir, "upload", { attemptId, permitSha256: permit.sha256 });
+    }
+
+    const plan = await prepared(attemptId);
+    recheckArtifact();
+    if (!reconcile) requireAllowed(permit, operation, clock);
+    const versionId = reconcile
+      ? await provider.findStagedVersion(plan.tag)
+      : (await provider.upload(plan.payload)).id;
+    const version = await exactReadback(versionId, plan);
+    assertK1ServingDeployment(await provider.readDeployment(), permit.predecessor.versionId, permit.predecessor.deploymentId);
+    const receipt = { attemptId, versionId: version.id, permitSha256: permit.sha256 };
+    const saved = read(dir, "staged");
+    if (!saved) record(dir, "staged", receipt);
+    else if (sha(receipt) !== sha(saved)) throw new Error("K1_WORKER_STAGED_RECEIPT_DRIFT");
+    return { state: "STAGED_HELD", ...receipt };
+  }
+
+  const staged = read(dir, "staged");
+  const upload = read(dir, "upload");
+  if (!staged || staged.permitSha256 !== permit.sha256 || upload?.attemptId !== staged.attemptId
+    || upload.permitSha256 !== permit.sha256) throw new Error("K1_WORKER_VERIFIED_STAGE_REQUIRED");
+  const plan = await prepared(staged.attemptId);
+  await exactReadback(staged.versionId, plan);
+
+  if (operation === "activate") {
+    const attempt = pending();
+    const priorReceipt = read(dir, "activated");
+    if (!reconcile || !priorReceipt) matchAttempt(attempt, basis.attestation, permit);
+    const claimed = read(dir, "activate");
+    if (reconcile) {
+      if (claimed?.attemptId !== staged.attemptId || claimed.permitSha256 !== permit.sha256) {
+        throw new Error("K1_WORKER_ACTIVATION_RECONCILIATION_UNBOUND");
+      }
+    } else {
+      if (claimed) throw new Error("K1_WORKER_ACTIVATION_ALREADY_CLAIMED");
+      await beforeMutation(plan);
+      recheckArtifact();
+      requireAllowed(permit, operation, clock);
+      record(dir, "activate", { attemptId: staged.attemptId, permitSha256: permit.sha256 });
+      await provider.deploy(staged.versionId, plan.tag);
+    }
+    const deployment = await provider.readDeployment();
+    assertK1ServingDeployment(deployment, staged.versionId);
+    if (deployment.id === permit.predecessor.deploymentId || deployment.annotations?.["workers/message"] !== plan.tag) {
+      throw new Error("K1_WORKER_ACTIVATION_READBACK_DRIFT");
+    }
+    const receipt = { ...staged, deploymentId: deployment.id };
+    if (!priorReceipt) record(dir, "activated", receipt);
+    else if (sha(priorReceipt) !== sha(receipt)) throw new Error("K1_WORKER_ACTIVATION_RECEIPT_DRIFT");
+    const confirmed = facts().publishedLedger.worker;
+    if (!(reconcile && confirmed?.attemptId === staged.attemptId)) {
+      confirmPublish({ ...ledger, attemptId: staged.attemptId, now: ISO(clock()) });
+    } else matchAttempt(confirmed, null, permit);
+    return { state: "DEPLOYED_ADOPTION_AND_PILOT_HELD", ...receipt };
+  }
+
+  const activated = read(dir, "activated");
+  if (!activated || activated.attemptId !== staged.attemptId || activated.permitSha256 !== permit.sha256
+    || activated.versionId !== staged.versionId || typeof readRollbackState !== "function") {
+    throw new Error("K1_WORKER_ROLLBACK_STATE_REQUIRED");
+  }
+  matchAttempt(facts().publishedLedger.worker, null, permit);
+  const tag = plan.tag + "-rollback";
+  const claimed = read(dir, "rollback");
+  let snapshotSha256 = claimed?.snapshotSha256;
+  const verifyDurable = async () => {
+    const durable = await readRollbackState();
+    if (durable?.paused !== true || sha(durable.schedules) !== sha(expectedSchedules)
+      || !/^[0-9a-f]{64}$/.test(durable.recordsSha256 || "")) {
+      throw new Error("K1_WORKER_ROLLBACK_REQUIRES_HELD_DURABLE_STATE");
+    }
+    return sha(durable);
+  };
+  if (reconcile) {
+    if (claimed?.attemptId !== staged.attemptId || claimed.permitSha256 !== permit.sha256) {
+      throw new Error("K1_WORKER_ROLLBACK_RECONCILIATION_UNBOUND");
+    }
+  } else {
+    if (claimed) throw new Error("K1_WORKER_ROLLBACK_ALREADY_CLAIMED");
+    await verifyStrictMigrations();
+    snapshotSha256 = await verifyDurable();
+    assertK1ServingDeployment(await provider.readDeployment(), staged.versionId, activated.deploymentId);
+    recheckArtifact();
+    requireAllowed(permit, operation, clock);
+    record(dir, "rollback", { attemptId: staged.attemptId, permitSha256: permit.sha256, snapshotSha256 });
+    await provider.deploy(permit.predecessor.versionId, tag);
+  }
+  const restored = await provider.readDeployment();
+  assertK1ServingDeployment(restored, permit.predecessor.versionId);
+  if (restored.id === permit.predecessor.deploymentId || restored.annotations?.["workers/message"] !== tag
+    || await verifyDurable() !== snapshotSha256) throw new Error("K1_WORKER_ROLLBACK_RECONCILIATION_REQUIRED");
+  assertK1Predecessor(permit, await provider.readVersion(permit.predecessor.versionId));
+  const receipt = { ...staged, restoredVersionId: permit.predecessor.versionId, deploymentId: restored.id };
+  const saved = read(dir, "rolled-back");
+  if (!saved) record(dir, "rolled-back", receipt);
+  else if (sha(saved) !== sha(receipt)) throw new Error("K1_WORKER_ROLLBACK_RECEIPT_DRIFT");
+  return { state: "ROLLED_BACK_PILOT_HELD", ...receipt };
+}

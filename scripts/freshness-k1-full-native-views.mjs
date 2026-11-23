@@ -161,26 +161,18 @@ export async function deriveOriginalFullPredictedRetentionPins(options) {
   }));
 }
 
-/** Fixed conditional assembly over the compared predicted SQL, never a live-owner continuation or signer. */
-export async function deriveOriginalFullComparedUnsignedAssembly(options) {
-  if (arguments.length !== 1) fail();
-  const { handle, data: copied } = parameters(options, "comparison", ["generatedAt", "evaluationClocks", "proofSpec", "guidance", "stagingDirectory"]);
-  if (Object.hasOwn(copied, "runtimeRootHash")) fail();
-  const data = JSON.parse(JSON.stringify(copied));
+async function withComparedAnchorInputs(handle, data, operation) {
   const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
   const compared = readOriginalFullComparedModel(handle), root = compared.stateRoot;
   if (!iso(data.generatedAt) || data.generatedAt < compared.completedAt
     || Date.parse(data.generatedAt) - Date.parse(compared.completedAt) > 60000
     || typeof data.stagingDirectory !== "string" || !path.isAbsolute(data.stagingDirectory)
     || path.resolve(data.stagingDirectory) !== data.stagingDirectory || !data.stagingDirectory.startsWith(root + path.sep)) fail();
-  clockVector(data.evaluationClocks, 12);
-  if (data.evaluationClocks.some(at => at < compared.completedAt || at > data.generatedAt)) fail();
+  if (data.evaluationClocks.some(at => !iso(at) || at < compared.completedAt || at > data.generatedAt)) fail();
   const { A6_PILOT_SCOPES, isExactA6PilotScope } = await import("../shared/a6PilotScopes.js");
   const { buildPilotEnvironmentAssemblyInputs, registeredSources, sourceForRecord } = await import("./freshness-pilot-environment.mjs");
   const { validatePilotProofSpec } = await import("./freshness-pilot-proof-spec.mjs");
   const { PILOT_GUIDANCE_CONTRACT_VERSION } = await import("./freshness-pilot-bootstrap.mjs");
-  const { snapshotRecordJudgeSigningRequest } = await import("./freshness-record-signing-reservation.mjs");
-  const { assemblePilotAnchorFromPublishedAttempt } = await import("./freshness-pilot-anchor-build.mjs");
   const proofSpec = validatePilotProofSpec(data.proofSpec), scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
   const recordIds = A6_PILOT_SCOPES[scope].recordIds;
   return withModel(compared.sqlModel.expected, { ...compared.nativeContext, assemblyClocks: data.evaluationClocks }, root, async (ledger, control) => {
@@ -189,9 +181,12 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
     const modules = { control, recordControl: await load("record-control.mjs"), exporter: await load("watcher-transport-export.mjs"),
       html: await load("catalog-record-html-proof.mjs"), approvals: await load("official-host-approval-set.mjs"),
       host: await load("host-attestation.mjs"), reconciliation: await load("record-denominator-reconciliation.mjs") };
-    const registered = modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger, { now: new Date(data.generatedAt) });
+    const retained=compared.profile==="RETAINED_FULL";
+    const registered=retained?(await import("./runtime-patches/pilot-anchor/renewal-input-plan.mjs")).readPilotRenewalCapturePlan({
+      ledger,recordControl:modules.recordControl,hashJson:control.hashJson,expectedAppCommit:compared.appSnapshotCommit,
+      now:new Date(data.generatedAt)}).registered:modules.recordControl.readRegisteredCatalogRecordWatchPlan(ledger,{now:new Date(data.generatedAt)});
     // This fixed first-FULL profile has no prior release proof bindings; native closure verifies the matching zero bridge count.
-    if (registered.manifest.rawEvidenceBreadth.numerator !== 0 || registered.plan.recordCount !== 341
+    if (registered.manifest.rawEvidenceBreadth.numerator !== (retained?2:0) || registered.plan.recordCount !== 341
       || data.guidance?.contractVersion !== PILOT_GUIDANCE_CONTRACT_VERSION
       || registered.manifest.automaticGuidanceControlContractHash !== data.guidance.controlContractHash
       || registered.manifest.automaticGuidanceEnforcementBundleHash !== data.guidance.enforcementBundleHash) fail();
@@ -203,6 +198,20 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
     const inputs = buildPilotEnvironmentAssemblyInputs({ ledger, modules, plan, records, cohortSourceIds, sourceByRecord,
       descriptor: { anchors: { stagingDirectory: data.stagingDirectory }, guidance: data.guidance }, proofSpec,
       meteredAttemptId: compared.attemptId, releaseDate: data.generatedAt.slice(0, 10) });
+    return operation({ inputs, compared, plan, recordIds, cohortSourceIds });
+  });
+}
+
+/** Fixed conditional assembly over the compared predicted SQL, never a live-owner continuation or signer. */
+export async function deriveOriginalFullComparedUnsignedAssembly(options) {
+  if (arguments.length !== 1) fail();
+  const { handle, data: copied } = parameters(options, "comparison", ["generatedAt", "evaluationClocks", "proofSpec", "guidance", "stagingDirectory"]);
+  if (Object.hasOwn(copied, "runtimeRootHash")) fail();
+  const data = JSON.parse(JSON.stringify(copied));
+  clockVector(data.evaluationClocks, 12);
+  const { snapshotRecordJudgeSigningRequest } = await import("./freshness-record-signing-reservation.mjs");
+  const { assemblePilotAnchorFromPublishedAttempt } = await import("./freshness-pilot-anchor-build.mjs");
+  return withComparedAnchorInputs(handle, data, async ({ inputs, compared, plan, recordIds, cohortSourceIds }) => {
     const requests = [], promises = [], holdCode = "K1_FULL_UNSIGNED_ASSEMBLY_TEST_HELD";
     const signRecordJudge = request => {
       const pending = (async () => { requests.push(snapshotRecordJudgeSigningRequest(request));
@@ -230,6 +239,25 @@ export async function deriveOriginalFullComparedUnsignedAssembly(options) {
       evaluationClockInputs: 12, heldBeforeSigningReservation: true, signingReservations: 0, signatures: 0, releaseWritten: false,
       completeSqlAndFiles: false, inputOwnerProvenanceQualified: false, ownerContinuationAllowed: false, captureAllowed: false };
   });
+}
+
+/** Reuse the native assembly only for the exact comparison bound by its live window-zero owner. */
+export async function assembleOriginalWindowZeroAnchor(comparison, authorization) {
+  if (arguments.length !== 2) fail();
+  const { takeWindowZeroSigningAssembly } = await import("./freshness-pilot-window-zero-anchor.mjs");
+  const signing = takeWindowZeroSigningAssembly(authorization, comparison);
+  const { assemblePilotAnchorFromPublishedAttempt, pilotAnchorReceipt } = await import("./freshness-pilot-anchor-build.mjs");
+  let receipt;
+  await withComparedAnchorInputs(comparison, signing.inputs, async ({ inputs, compared }) => {
+    signing.verify();
+    const assembly = await assemblePilotAnchorFromPublishedAttempt({ ...inputs, appSnapshotCommit: compared.appSnapshotCommit,
+      generatedAt: signing.inputs.generatedAt, signRecordJudge: signing.signRecordJudge });
+    signing.verify();
+    receipt = pilotAnchorReceipt({ ...assembly, metering: signing.metering, stateRoot: compared.stateRoot,
+      generatedAt: signing.inputs.generatedAt });
+    return {};
+  });
+  return receipt;
 }
 
 /** Fixed zero-clock read of the compared prediction through the existing capture normalizer. */
@@ -302,9 +330,15 @@ export function prepareOriginalFullRegistrationReference(options) {
   // Import/brand authentication is completed in the asynchronous fixed preparation below.
   return prepareRegistrationReference(handle, data);
 }
+/** Conditional historical replay only, from exact recorded witness bytes; no target SQL is copied. */
+export function prepareOriginalHistoricalRegistrationReference(options){
+  const {handle,data}=parameters(options,"comparison",["directory","beforeFiles","witnessSnapshotRoot"]);
+  return prepareRegistrationReference(handle,data);
+}
 async function prepareRegistrationReference(comparison, data) {
   const { readOriginalFullComparedModel } = await import("./freshness-k1-full-prediction-connection.mjs");
   const compared = readOriginalFullComparedModel(comparison), original = compared.stateRoot;
+  if(Object.hasOwn(data,"witnessSnapshotRoot")&&typeof data.witnessSnapshotRoot!=="string")fail();
   if (typeof data.directory !== "string" || !data.directory.startsWith(original + "/pilot-anchors/staging/")
     || path.dirname(data.directory) !== path.join(original,"pilot-anchors/staging") || !Array.isArray(data.beforeFiles)) fail();
   const umask=process.umask();
@@ -313,7 +347,11 @@ async function prepareRegistrationReference(comparison, data) {
   fs.chmodSync(root,0o700);
   try {
     // This is a witness namespace copy, not the expected SQL: the latter is independently seeded below.
-    fs.cpSync(original,root,{recursive:true,preserveTimestamps:true,dereference:false,
+    const source=data.witnessSnapshotRoot??original;
+    if(typeof source!=="string"||path.resolve(source)!==source||fs.realpathSync(source)!==source
+      ||!fs.lstatSync(source).isDirectory()||fs.lstatSync(source).uid!==process.getuid()
+      ||(fs.lstatSync(source).mode&0o777)!==0o700)fail();
+    fs.cpSync(source,root,{recursive:true,preserveTimestamps:true,dereference:false,
       filter:file=>!["catalog-control.sqlite","catalog-control.sqlite-wal","catalog-control.sqlite-shm","catalog-control.sqlite-journal"].includes(path.basename(file))});
     const before=new Map(data.beforeFiles), files=[];
     for(const [name,item] of before) {
@@ -340,7 +378,9 @@ export async function deriveOriginalFullRegistrationReference(options) {
     const result=await withModel(compared.sqlModel.expected,{...compared.nativeContext,assemblyClocks:data.clocks,registrationReference:true},root,async ledger=>{
       const schemaBefore=ledger.db.prepare("SELECT rowid,rootpage,type,name,tbl_name,sql FROM sqlite_schema ORDER BY rowid").all();
       const paths=ledger.db.prepare("SELECT rowid AS id,packet_path FROM verified_packets ORDER BY rowid").all();
-      if(paths.length!==8||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
+      const expectedPackets=compared.profile==="RETAINED_FULL"
+        ?compared.sqlModel.expected.tables.find(table=>table.name==="verified_packets").rows.length:8;
+      if(paths.length!==expectedPackets||paths.some(row=>typeof row.packet_path!=="string"||!row.packet_path.startsWith(original+"/gateway/"))) fail();
       for(const row of paths) ledger.db.prepare("UPDATE verified_packets SET packet_path=? WHERE rowid=?").run(root+row.packet_path.slice(original.length),row.id);
       const {registerCatalogRecordRelease}=await import(pathToFileURL(path.join(compared.nativeContext.runtimeRoot,"lib/record-control.mjs")).href);
       const eventsBefore=ledger.db.prepare("SELECT * FROM events ORDER BY event_id").all();

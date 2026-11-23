@@ -1143,3 +1143,34 @@ export async function createProspectiveBarkBoxDiagnosticCaptureUnder(input) {
   const module = await import("./acquisition-prospective-integration.mjs");
   return module.createTestBarkBoxDiagnosticCapture(prospectiveIntegrationServices, input);
 }
+
+export async function createProspectiveMicrosoftDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("Microsoft diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedMicrosoftDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+
+export async function createProspectiveMicrosoftDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestMicrosoftDiagnosticCapture(prospectiveIntegrationServices, input);
+}
+
+export async function createProspectiveC324FifthRedirectCapture() {
+  if (arguments.length) throw new TypeError("C324 fifth redirect diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedC324FifthRedirectCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveC324FifthRedirectCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestC324FifthRedirectCapture(prospectiveIntegrationServices, input);
+}
+
+export async function createProspectiveFabFitFunDiagnosticCapture() {
+  if (arguments.length) throw new TypeError("FabFitFun diagnostic accepts no overrides");
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createRecordedFabFitFunDiagnosticCapture(prospectiveIntegrationServices, {});
+}
+export async function createProspectiveFabFitFunDiagnosticCaptureUnder(input) {
+  const module = await import("./acquisition-prospective-integration.mjs");
+  return module.createTestFabFitFunDiagnosticCapture(prospectiveIntegrationServices, input);
+}

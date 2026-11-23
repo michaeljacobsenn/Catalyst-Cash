@@ -77,6 +77,7 @@ export async function verifyOriginalScopedObservedWitnesses(options){
   const descriptors=Object.getOwnPropertyDescriptors(options);
   if(Reflect.ownKeys(descriptors).sort().join()!=="frame,registration"||Object.values(descriptors).some(d=>!d.enumerable||!Object.hasOwn(d,"value")))refuse();
   const registration=descriptors.registration.value,baseline=readOriginalFullRegistrationBaseline(registration),frame=copy(descriptors.frame.value);
+  const finiteHttps=baseline.nativeContext.finiteHttps===true;
   const input={before:baseline.expectedSql,stateRoot:baseline.stateRoot,runtimeRoot:baseline.nativeContext.runtimeRoot,
     runtimeRootHash:baseline.nativeContext.runtimeRootHash,watcherTransportTrustPolicy:baseline.nativeContext.policies.watcherTransportTrustPolicy,
     completedAt:frame.completedAt??frame.pausedAt,attemptId:frame.attempt?.attemptId??frame.attemptId,
@@ -148,7 +149,7 @@ export async function verifyOriginalScopedObservedWitnesses(options){
       const response = httpsProfile.records.find(record => record.sourceId === row.source_id);
       if (!response || response.requestedUrl !== url || response.rawFinalUrl !== receipt.finalUrl
         || receipt.requestedUrl !== url || receipt.httpStatus !== 200
-        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: "MISS_UNSTORED", conditionalRequest: false,
+        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: finiteHttps?"MISS_UNCACHEABLE":"MISS_UNSTORED", conditionalRequest: false,
           retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
         || response.rawBodyHash !== verified.raw.contentHash || response.rawBodyByteLength !== verified.raw.byteLength
         || response.headers["content-type"] !== receipt.mediaType
@@ -179,7 +180,7 @@ export async function verifyOriginalScopedObservedWitnesses(options){
   }
   if(integrity.verifyRuntimePackageIntegrity({root:runtimeRoot}).rootHash!==runtimeRootHash)refuse();
   const result=frozen({type:"ORIGINAL_SCOPED_NATIVE_WITNESS_DERIVATION_CONDITIONAL_ONLY",verified:{runtimeRootHash,attempt:expectedAttempt,observations},
-    receipts,objects:[...objectData.values()],providerProfile:httpsProfile,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
+    ...(finiteHttps?{finiteHttps:true}:{}),receipts,objects:[...objectData.values()],providerProfile:httpsProfile,executionAuthority:false,ownerContinuationAllowed:false,counted:false});
   scopedWitnesses.set(result,{registration,baseline});return result;
 }
 /** Brand association only; copying a validated public result cannot create a reference input. */

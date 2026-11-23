@@ -79,19 +79,29 @@ const eventFromRow = row => ({ eventId: row.event_id, category: row.category, se
   leaseUntil: row.lease_until, disposition: row.disposition });
 /** Native receipt/capture/signature/content derivation, no target SQL or published artifacts read. */
 export async function verifyOriginalFullObservedWitnesses(options){
+  if(arguments.length!==1)refuse();return verifyFullObservedWitnesses(options,false);
+}
+/** Retained replay mechanics only; original first-FULL profile remains exactly three UUIDs. */
+export async function verifyOriginalRetainedFullObservedWitnesses(options){
+  if(arguments.length!==1)refuse();return verifyFullObservedWitnesses(options,true);
+}
+async function verifyFullObservedWitnesses(options,retained){
   const input=copy(options),runtimeRootHash=Object.hasOwn(input,"runtimeRootHash")?input.runtimeRootHash:PINS.runtime;
   if(typeof runtimeRootHash!=="string"||!/^[a-f0-9]{64}$/.test(runtimeRootHash))refuse();
   const fields="attemptId,before,completedAt,gatewayWitnessRoot,governedBundleRoot,governedReceiptPath,officialHostTrustPolicy,provider,runtimeRoot,stateRoot,trace,watcherTransportTrustPolicy,witnessRoot".split(",");
   if(Object.hasOwn(input,"runtimeRootHash"))fields.push("runtimeRootHash");
+  if(retained){fields.push("maxBundleAgeSeconds");if(!Number.isSafeInteger(input.maxBundleAgeSeconds)||input.maxBundleAgeSeconds<1||input.maxBundleAgeSeconds>604800)refuse();}
   const expectedAppCommit = Object.hasOwn(input, "expectedAppCommit")
     ? input.expectedAppCommit : "9c344bf93cc6e9bd0c1e6bf2f7045dce48d576c8";
   if (Object.hasOwn(input, "expectedAppCommit")) fields.push("expectedAppCommit");
   if (typeof expectedAppCommit !== "string" || !/^[a-f0-9]{40}$/.test(expectedAppCommit)) refuse();
-  if(arguments.length!==1||Object.keys(input).sort().join()!==fields.sort().join())refuse();
+  if(Object.keys(input).sort().join()!==fields.sort().join())refuse();
   const runtimeRoot=canonicalRoot(input.runtimeRoot),stateRoot=canonicalRoot(input.witnessRoot),packetRoot=canonicalRoot(input.gatewayWitnessRoot);
   if(typeof input.stateRoot!=="string"||!path.isAbsolute(input.stateRoot)||path.resolve(input.stateRoot)!==input.stateRoot)refuse();
   const frame={trace:input.trace,completedAt:input.completedAt};instant(frame.completedAt);
-  const httpsProvider = input.provider?.kind === "ORIGINAL_HTTPS_PREWRITE_INPUTS";
+  const finiteHttpsProvider = input.provider?.kind === "ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS";
+  const httpsProvider = finiteHttpsProvider || input.provider?.kind === "ORIGINAL_HTTPS_PREWRITE_INPUTS";
+  const expectedCacheOutcome = finiteHttpsProvider ? "MISS_UNCACHEABLE" : "MISS_UNSTORED";
   let pageTable = null, httpsProfile = null;
   if (httpsProvider) {
     if (Object.keys(input.provider).sort().join() !== "inputTrace,kind,prefix") refuse();
@@ -125,7 +135,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
     || !same(start.arguments[0].sourceIds, sources.map(row => row.source_id))) refuse();
   if (httpsProvider) {
     const replay = inspectOriginalFullHttpsInputTrace({ inputTrace: input.provider.inputTrace, prefix: input.provider.prefix,
-      trace: frame.trace, attemptId, stateRoot: input.stateRoot, terminal: true, starts: null,
+      trace: frame.trace, attemptId, stateRoot: input.stateRoot, terminal: !retained, starts: null,
       bindings: sources.map(row => ({ sourceId: row.source_id, url: JSON.parse(row.registry_json).urls[0].url })) });
     httpsProfile = replay.transportProfile;
   }
@@ -136,7 +146,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
     if (row.active !== 1 || row.accepted_hash !== null || source.sourceId !== row.source_id
       || hashJson(source) !== row.registry_hash || source.facts.length !== 1 || source.fetchMode !== "HTTP"
       || call.arguments.length !== 2 || call.arguments[0] !== attemptId || asserted.sourceId !== row.source_id
-      || call.clocks.length !== 1 || call.uuids.length !== 3 || !call.completed) refuse();
+      || call.clocks.length !== 1 || (retained ? ![2,3].includes(call.uuids.length) : call.uuids.length !== 3) || !call.completed) refuse();
     if (call.returned.observationId !== attemptId + ":" + row.source_id || typeof call.returned.captureMetadataHash !== "string") refuse();
     const metadataHash = call.returned.captureMetadataHash;
     const relativePath = "untrusted/attempts/" + attemptId + "/" + row.source_id + "." + metadataHash + ".json";
@@ -165,7 +175,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
       const response = httpsProfile.records.find(record => record.sourceId === row.source_id);
       if (!response || response.requestedUrl !== url || response.rawFinalUrl !== receipt.finalUrl
         || receipt.requestedUrl !== url || receipt.httpStatus !== 200
-        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: "MISS_UNSTORED", conditionalRequest: false,
+        || canonical(receipt.transportMetadata) !== canonical({ attempts: 1, cacheOutcome: expectedCacheOutcome, conditionalRequest: false,
           retryCount: 0, retryDelayMs: 0, retryEvents: [], revalidationStatus: null })
         || response.rawBodyHash !== verified.raw.contentHash || response.rawBodyByteLength !== verified.raw.byteLength
         || response.headers["content-type"] !== receipt.mediaType
@@ -253,7 +263,7 @@ export async function verifyOriginalFullObservedWitnesses(options){
   const governed=await import(pathToFileURL(path.join(runtimeRoot,"lib/governed-release.mjs")).href);
   const surfaceCalls=frame.trace.filter(r=>r.method==="recordSurfaceCheckpoint");if(surfaceCalls.length!==2)refuse();
   const release=governed.readGovernedReleaseBundle({bundleRoot:canonicalRoot(input.governedBundleRoot),bindingReceiptPath:input.governedReceiptPath,
-    expectedAppCommit,maxBundleAgeMs:600000,trustedNow:new Date(surfaceCalls[0].arguments[1].completedAt)});
+    expectedAppCommit,maxBundleAgeMs:retained?input.maxBundleAgeSeconds*1000:600000,trustedNow:new Date(surfaceCalls[0].arguments[1].completedAt)});
   const bindings={releaseId:"id",appSnapshotCommit:"app_commit",promotionManifestCanonicalHash:"promotion_manifest_canonical_hash",promotedManifestBytesHash:"promoted_manifest_bytes_hash",
     contractCanonicalHash:"contract_canonical_hash",contractBytesHash:"contract_bytes_hash",censusCanonicalHash:"census_canonical_hash",censusBytesHash:"census_bytes_hash",
     compactCensusProjectionCanonicalHash:"compact_projection_canonical_hash",compactCensusProjectionBytesHash:"compact_projection_bytes_hash",compactCensusReceiptCanonicalHash:"compact_receipt_canonical_hash",compactCensusReceiptBytesHash:"compact_receipt_bytes_hash",

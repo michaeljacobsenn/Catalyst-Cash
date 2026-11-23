@@ -5,6 +5,8 @@ import { types } from "node:util";
 import { A6_C265_FINITE_CAPACITY_SHA256, A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
   validateAllTrailsDiagnosticWindow } from "./acquisition-alltrails-diagnostic-policy.mjs";
+import { isMicrosoftDiagnostic, MICROSOFT_DIAGNOSTIC_POLICY, MICROSOFT_DIAGNOSTIC_POLICY_SHA256,
+  validateMicrosoftDiagnosticWindow } from "./acquisition-microsoft-diagnostic-policy.mjs";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_POLICY_SHA256, BARKBOX_DIAGNOSTIC_SCHEMA,
   validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPACITY_SHA256,
@@ -13,6 +15,15 @@ import { C260_COMPLETION_SCHEMA, C260_COMPLETION_CAPACITY, C260_COMPLETION_CAPAC
   C265_COMPLETION_SCHEMA, C265_COMPLETION_CAPACITY, C265_COMPLETION_CAPACITY_SHA256, C265_YMCA_URL,
   C263_COMPLETION_SCHEMA, C263_COMPLETION_CAPACITY, C263_COMPLETION_CAPACITY_SHA256, C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS,
   isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
+
+import { C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256, isC324FifthRedirectDiagnostic,
+  validateC324DiagnosticHop, validateC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
+import { C326_DIAGNOSTIC_POLICY, C326_DIAGNOSTIC_POLICY_SHA256, isC326FabFitFunDiagnostic,
+  validateC326FabFitFunDiagnostic } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
+import { C327_FABFITFUN_REDIRECT, isC325SourceSuccessor, isC327SourceSuccessor, isPartialSourceSuccessor,
+  partialSourceTransport, validatePartialSourceSuccessor, validateC325MicrosoftHop,
+  validateC327FabFitFunHop } from "./acquisition-c323-source-successor-policy.mjs";
+import { isC265ScopedRenewal, validateC265ScopedRenewalWindow, c265ScopedRenewalTransport } from "./acquisition-c265-renewal-policy.mjs";
 
 const freeze = value => {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -233,7 +244,12 @@ export function validateProspectiveTransportHop(input) {
 /** Structural comparison only: a hypothetical record matching this hash is still not authenticated approval. */
 export function validateProspectiveWindowTransportBinding(input) {
   if (types.isProxy(input)) fail("proxy window input refused before traps");
-  const window = isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
+  const window = isC326FabFitFunDiagnostic(input) ? validateC326FabFitFunDiagnostic(input)
+    : isC324FifthRedirectDiagnostic(input) ? validateC324FifthRedirectDiagnostic(input)
+    : isPartialSourceSuccessor(input) ? validatePartialSourceSuccessor(input)
+    : isMicrosoftDiagnostic(input) ? validateMicrosoftDiagnosticWindow(input)
+    : isC265ScopedRenewal(input) ? validateC265ScopedRenewalWindow(input)
+    : isCompletionSourceWindow(input) ? validateCancellationCompletionWindow(input)
     : input?.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA ? validateBarkBoxDiagnosticWindow(input)
       : input?.schemaVersion === 7 ? validateAllTrailsDiagnosticWindow(input) : validateA6AcquisitionWindow(input);
   if (window.transportPolicySha256 !== prospectiveWindowPolicySha256(window)) fail("reviewed transport policy hash differs");
@@ -300,7 +316,17 @@ export const cancellationCompletionTransportPolicy = window => window?.schemaVer
   : window?.schemaVersion === C261_COMPLETION_SCHEMA ? C261_TRANSPORT_POLICY
     : window?.schemaVersion === C260_COMPLETION_SCHEMA ? C260_TRANSPORT_POLICY : null;
 export function prospectiveWindowPolicySha256(window) {
-  if (window.schemaVersion === 15) return C267_FINITE_TRANSPORT_POLICY_SHA256;
+  if (isC326FabFitFunDiagnostic(window)) return C326_DIAGNOSTIC_POLICY_SHA256;
+  if (isC324FifthRedirectDiagnostic(window)) return C324_DIAGNOSTIC_POLICY_SHA256;
+  if (isPartialSourceSuccessor(window)) return digest(canonical(partialSourceTransport(window)));
+  if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_POLICY_SHA256;
+  if (isC265ScopedRenewal(window)) return digest(canonical(c265ScopedRenewalTransport(window)));
+  if (window.schemaVersion === 15) return window.sourceBasis
+    ? digest(canonical({ ...C267_FINITE_TRANSPORT_POLICY, schemaVersion: 9,
+      type: "post-c265-scoped-renewal-finite-two-record-pilot-transport-policy",
+      capacityPolicySha256: window.capacityPolicySha256, sourceRecordSha256: window.sourceRecordSha256,
+      sourceArtifactSha256: window.sourceBasis.artifactSha256 }))
+    : C267_FINITE_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C265_COMPLETION_SCHEMA) return C265_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C263_COMPLETION_SCHEMA) return C263_TRANSPORT_POLICY_SHA256;
   if (window.schemaVersion === C261_COMPLETION_SCHEMA) return C261_TRANSPORT_POLICY_SHA256;
@@ -311,13 +337,26 @@ export function prospectiveWindowPolicySha256(window) {
   return [5, 6].includes(window.schemaVersion) ? C237_TRANSPORT_POLICY_SHA256 : PROSPECTIVE_TRANSPORT_POLICY_SHA256;
 }
 export function prospectiveWindowTransportTarget(window, input) {
-  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+  if (isC326FabFitFunDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl"]), policy = C326_DIAGNOSTIC_POLICY;
+    if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl) fail("only the C326 diagnostic target is permitted");
+    return freeze({ ...value, method: policy.method, maximumStarts: policy.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [new URL(policy.initialUrl).hostname] });
+  }
+  if (isC324FifthRedirectDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl"]), policy = C324_DIAGNOSTIC_POLICY;
+    if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl) fail("only the C324 diagnostic target is permitted");
+    return freeze({ ...value, method: policy.method, maximumStarts: policy.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [...new Set(policy.hops.map(item => item.host))] });
+  }
+  if (isMicrosoftDiagnostic(window) || window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+    const policy = isMicrosoftDiagnostic(window) ? MICROSOFT_DIAGNOSTIC_POLICY : BARKBOX_DIAGNOSTIC_POLICY;
     const value = fields(input, ["phase", "initialUrl"]);
-    if (value.phase !== "integration" || value.initialUrl !== BARKBOX_DIAGNOSTIC_POLICY.initialUrl)
-      fail("only the fixed BarkBox diagnostic target is permitted");
-    return freeze({ ...value, method: BARKBOX_DIAGNOSTIC_POLICY.method,
-      maximumStarts: BARKBOX_DIAGNOSTIC_POLICY.maximumStarts, groupIndex: null,
-      allowedRedirectHosts: [new URL(BARKBOX_DIAGNOSTIC_POLICY.initialUrl).hostname] });
+    if (value.phase !== "integration" || value.initialUrl !== policy.initialUrl)
+      fail(isMicrosoftDiagnostic(window) ? "only the fixed Microsoft diagnostic target is permitted"
+        : "only the fixed BarkBox diagnostic target is permitted");
+    return freeze({ ...value, method: policy.method, maximumStarts: policy.maximumStarts, groupIndex: null,
+      allowedRedirectHosts: [new URL(policy.initialUrl).hostname] });
   }
   if (window.schemaVersion === 7) {
     const value = fields(input, ["phase", "initialUrl"]);
@@ -326,22 +365,37 @@ export function prospectiveWindowTransportTarget(window, input) {
     return freeze({ ...value, method: "GET", maximumStarts: 1, groupIndex: null,
       allowedRedirectHosts: ["www.alltrails.com"] });
   }
-  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return prospectiveTransportTarget(input);
+  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window) && !isC265ScopedRenewal(window) && !isPartialSourceSuccessor(window)) return prospectiveTransportTarget(input);
   const value = fields(input, ["phase", "initialUrl"]);
-  const policy = cancellationCompletionTransportPolicy(window) ?? (window.schemaVersion === 15 ? C267_FINITE_TRANSPORT_POLICY : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
+  const policy = (isPartialSourceSuccessor(window) ? partialSourceTransport(window)
+    : isC265ScopedRenewal(window) ? c265ScopedRenewalTransport(window) : cancellationCompletionTransportPolicy(window)) ?? (window.schemaVersion === 15 ? C267_FINITE_TRANSPORT_POLICY : [8, 9].includes(window.schemaVersion) ? C249_TRANSPORT_POLICY : C237_TRANSPORT_POLICY);
   const target = policy.targets.find(row => row.phase === value.phase && row.initialUrl === value.initialUrl);
   if (!target || ([5, 8].includes(window.schemaVersion) && value.phase !== "integration")
     || ([6, 9, 15].includes(window.schemaVersion) && value.phase === "integration")) fail("target outside owning window");
   return target;
 }
 export function validateProspectiveWindowTransportHop(window, input) {
-  if (window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
+  if (isC326FabFitFunDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+    const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
+    if (value.ordinal !== 1 || value.method !== target.method || value.url !== target.initialUrl)
+      fail("C326 requires one fixed HEAD without a redirect");
+    return freeze({ ...value, groupIndex: null, maximumStarts: target.maximumStarts,
+      policySha256: C326_DIAGNOSTIC_POLICY_SHA256, executionAuthority: false });
+  }
+  if (isC324FifthRedirectDiagnostic(window)) {
+    const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
+    safeUrl(value.url);
+    return validateC324DiagnosticHop(value);
+  }
+  if (isMicrosoftDiagnostic(window) || window.schemaVersion === BARKBOX_DIAGNOSTIC_SCHEMA) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
     const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl });
     if (value.method !== target.method || value.ordinal !== 1 || value.url !== target.initialUrl)
-      fail("BarkBox diagnostic requires one fixed HEAD without a redirect");
+      fail(isMicrosoftDiagnostic(window) ? "Microsoft diagnostic requires one fixed GET without a redirect"
+        : "BarkBox diagnostic requires one fixed HEAD without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: target.maximumStarts,
-      policySha256: BARKBOX_DIAGNOSTIC_POLICY_SHA256 });
+      policySha256: prospectiveWindowPolicySha256(window) });
   }
   if (window.schemaVersion === 7) {
     const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
@@ -351,12 +405,14 @@ export function validateProspectiveWindowTransportHop(window, input) {
       fail("AllTrails diagnostic requires one fixed GET without a redirect");
     return freeze({ ...value, groupIndex: null, maximumStarts: 1, policySha256: ALLTRAILS_DIAGNOSTIC_POLICY_SHA256 });
   }
-  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window)) return validateProspectiveTransportHop(input);
+  if (![5, 6, 8, 9, 15].includes(window.schemaVersion) && !isCompletionSourceWindow(window) && !isC265ScopedRenewal(window) && !isPartialSourceSuccessor(window)) return validateProspectiveTransportHop(input);
   const value = fields(input, ["phase", "initialUrl", "url", "method", "ordinal"]);
   const target = prospectiveWindowTransportTarget(window, { phase: value.phase, initialUrl: value.initialUrl }), url = safeUrl(value.url);
   if (value.method !== target.method || !Number.isSafeInteger(value.ordinal) || value.ordinal < 1
     || value.ordinal > target.maximumStarts || !target.allowedRedirectHosts.includes(url.hostname)
     || (value.ordinal === 1 && value.url !== target.initialUrl)) fail("request differs from owning window");
+  if (isC325SourceSuccessor(window) && value.initialUrl === C324_DIAGNOSTIC_POLICY.initialUrl) validateC325MicrosoftHop(value);
+  if (isC327SourceSuccessor(window) && value.initialUrl === C327_FABFITFUN_REDIRECT.initialUrl) validateC327FabFitFunHop(value);
   return freeze({ ...value, groupIndex: target.groupIndex, maximumStarts: target.maximumStarts,
     policySha256: prospectiveWindowPolicySha256(window), executionAuthority: false });
 }
