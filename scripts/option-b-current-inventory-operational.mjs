@@ -175,7 +175,14 @@ const ACCEPTED_C265_SOURCE_CLOSEOUT = Object.freeze({
   "sourceRecordSha256": "886b4218b64b474421d0f99bb00706175ca4bf692140af60f895ea5d93f44ebc"
 });
 // Only an independently accepted exact live closeout can populate this pin.
-const ACCEPTED_C265_RENEWAL_CLOSEOUT = null;
+const ACCEPTED_C265_RENEWAL_CLOSEOUT = Object.freeze({
+  "file": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C328-EXACT-SOURCE-POSTRUN-RECONCILIATION.json",
+  "sha256": "46a6ac41615650a0e19ad7bb5223b9e76c2f4f977519a37326767d34633de279",
+  "adoptionFile": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C328-EXACT-POPULATED-SOURCE-ADOPTION.json",
+  "adoptionSha256": "b4191f4a580f178e96140043e6f58f99c78767c142ce09c8cec60c5cfb5a2501",
+  "sourceRecordSha256": "219032398e2b27c6de58b73fa0a15fa78ad3e3eda896f2c777a7a38d4018f119",
+  "priorPublicObservationFile": "/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011/C328-PRIOR-PUBLIC-C265-OBSERVATIONS.json"
+});
 const ACCEPTED_CURRENT341_BASIS = Object.freeze({
   commit: "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
   manifestSha256: "bdd8e43dc98a114d6bbb0e7ebbef02ce17430a47c430c9158e5d314ba13c00fd",
