@@ -75,7 +75,7 @@ function assertProductCompatibility(tuple) {
       "src/modules/publicWelcomeBonusCatalog.test.js": ["fcb9599084ca1e83a6e85ab67fc23eae3eeb76682983c0ed91142a6f53416ccb",
         "448b1d0ce0dd1f5458201418dc9b54630dec070ddbb19a2ff45cdf38ec90554d"],
       "worker/src/routes/catalogControlA6FiniteProgramme.test.js": ["d7da195c8741271d352e1d60c749892ac18ed985db0f8250e75123e6a0e7ac8e",
-        "2f0842d18ba12239daf325102c3bce7a99c4443273b409b3a17151ca50b21ade"],
+        "498a2e9c3b19bf4461f9a36a3adf73044e7819e744753194e292a04e121717a0"],
       "shared/a6ScopedCaptureLiveness.js": ["d916afeb1c0762e3cbdc59929b3cd1338205a2714847c769f94b16bbb96c9be9",
         "1b80142f957eaf41fe3b048030791f382161c8bffe34bb19fcc217c1ef777054"],
       "worker/src/routes/catalogControlA6Authority.js": ["b5d34496b962b24a4cd8eb209f8bc8a61415c8be9238d030acb8fbb9a54880af",
