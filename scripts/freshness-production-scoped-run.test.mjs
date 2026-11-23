@@ -714,9 +714,22 @@ describe("current341 generated notice reconciliation (component TEST only)", () 
 
 // Connected local operations with explicit substituted FULL/native/child/compiler/provider boundaries.
 // This never reopens C199 or claims a production counted day; signed production A=E predicates remain original.
-it("C206 current eligible wake connects durable TEST day, single-authority341 Worker, notification reconciliation and independent recovery", async () => {
-  const now = new Date().toISOString(), hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
-  if (hour < 9) throw Error("C206_ACTUAL_ELIGIBLE_TEST_WINDOW_REQUIRED");
+function c206FixtureDate(RealDate, offset) {
+  return class C206FixtureDate extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [RealDate.now() + offset])); }
+    static now() { return RealDate.now() + offset; }
+  };
+}
+
+it("C206 eligible TEST wake connects durable TEST day, single-authority341 Worker, notification reconciliation and independent recovery", async () => {
+  // Keep wall and monotonic time advancing together at the same eligible civil
+  // day in the test process and its fresh CLI restart.
+  const clockOffset = Date.parse(NOW) - Date.now();
+  const clockPreload = "data:text/javascript," + encodeURIComponent(
+    `globalThis.Date = (${c206FixtureDate.toString()})(Date, ${clockOffset});`,
+  );
+  vi.stubGlobal("Date", c206FixtureDate(Date, clockOffset));
+  const now = new Date().toISOString();
   const priorFetch = globalThis.fetch; globalThis.fetch = () => { throw Error("C206_NO_NETWORK"); };
   try {
     const f = await fixture({ current: true, fileBacked: true, now, authorityAt: now }), ledger = fs.readFileSync(f.ledgerPath);
@@ -785,7 +798,8 @@ it("C206 current eligible wake connects durable TEST day, single-authority341 Wo
     }
     expect(outboxStatus(f.maintenanceRoot).messages).toHaveLength(1);
     const again = await runPilotWakeCommand(renewalRoot); expect(again.stoppedAt).toBe("PILOT_DAY_REVIEW_REQUIRED"); expect(wakeCalls).toBe(1);
-    const restarted = spawnSync(process.execPath, ["scripts/freshness-pilot-wake.mjs", "--root", renewalRoot], { encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
+    const restarted = spawnSync(process.execPath, ["--import", clockPreload, "scripts/freshness-pilot-wake.mjs", "--root", renewalRoot],
+      { encoding: "utf8", env: { ...process.env, NODE_NO_WARNINGS: "1" } });
     expect(restarted.status).toBe(78); expect(JSON.parse(restarted.stdout).stoppedAt).toBe("PILOT_DAY_REVIEW_REQUIRED");
     const copied = path.join(f.tmp, "copied-day"); fs.cpSync(f.stateRoot, copied, { recursive: true });
     const privateCopy = directory => { fs.chmodSync(directory, 0o700); for (const name of fs.readdirSync(directory)) {
@@ -810,7 +824,7 @@ it("C206 current eligible wake connects durable TEST day, single-authority341 Wo
       providerRequests: requests.length, immutableSendRequest: true, manualIntentDeduplicated: true, readonlyReopen: true,
       independentMissingNotice: 1, copiedOwnerRefused: true, quiescedRefused: true, actualCycles: 0, realEmailCalls: 0,
       limit: "Anchor/native/child/compiler/provider substituted; no selector rollback execution, live wake/monitor provisioning or production day credit" }));
-  } finally { wakeBoundary206.dispatch = null; globalThis.fetch = priorFetch; }
+  } finally { wakeBoundary206.dispatch = null; globalThis.fetch = priorFetch; vi.unstubAllGlobals(); }
 }, 30000);
 
 
