@@ -20,7 +20,7 @@ const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b",
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
-  "scripts/acquisition-c323-source-successor-policy.mjs": "84baa3cad5c3b37bc4ff41a1127769d4d59fc37bae452aaadf1bc2e34430cf7a",
+  "scripts/acquisition-c323-source-successor-policy.mjs": "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9",
   "scripts/acquisition-microsoft-diagnostic-policy.mjs": "20fada316586ae35902944811466411a30d1f5190c5280ab142298db327f7f70",
   "catalog/option-b-pilot-manifest.json": "5d30e45cf448ab8bf514e9e5e603f79c0fb821b13ca86581effcd07fdbfda69a",
   "catalog/pilot-real-page-registration.json": "6b3d95ce0986bf74ccaf742a8d2518de43ecfa0342b77faabd40d2ce02c22ebf",
@@ -34,9 +34,9 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
   "scripts/acquisition-c265-renewal-policy.mjs": "210e58be668ea47e5a7e87afed0414fdf961c84dd39b4ee4cb773ca6d3563e15",
   "scripts/cancellation-source-renewal.mjs": "f625debb79a1391b0837d2aa1402f7a80a40f4e1be58d57769fd33a2166c9cff",
-  "scripts/acquisition-prospective-integration.mjs": "7b374f00ccdec9891f2845c53949a3d4715cd88e52117962f0b3c304c75f2d08",
+  "scripts/acquisition-prospective-integration.mjs": "67d7a3fe028ef4b35dad6516ddf4fa207a4dce6d7191c6de4a5924496a1fcc3d",
   "scripts/acquisition-prospective-transport-policy.mjs": "d612afaa24c3a6b231489f48657e1f99e2bd69ff6d7f04d39b235a601d338314",
-  "scripts/acquisition-prospective-window.mjs": "3bc6ab3063d45894ae7396ce5ab0ff622f3ca85ae3515936f014a68afe59622e",
+  "scripts/acquisition-prospective-window.mjs": "b55d1dd81e8edf57d1102a3dc1c46e577973eb3dafd9be2848927ddde791bbff",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
   "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
@@ -55,13 +55,13 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.mjs": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
   "scripts/runtime-patches/source-visible-html.patch": "07ef86e404da49f129d74d9cd47ca95a8b7468c581321b6d7b1d41352dcc073a",
   "scripts/runtime-patches/source-visible-html.pins.json": "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8",
-  "shared/a6FreshnessCapacity.js": "f27525dec077f6b7d23aa513ec3901b53b35ed58ea5f38dddf358d4e56080603",
+  "shared/a6FreshnessCapacity.js": "944faebe60222ea0f7fa3b97eae519a3e70b4a45cb55954a570c1e1c4893a0f2",
   "shared/a6PilotAllocation.js": "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "71d0fc28b7f9a5051db43d69968bb9e03dad3381bb90d2ca55800384b7d70e5b";
+const SELF_SHA256 = "13fa4b1aedb6a270749ef992c574f923ee9de2774fdfd8b9caa6825ab4a6cb1c";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

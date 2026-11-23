@@ -31,9 +31,9 @@ import { C323_STOPPED_SUCCESSOR, C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_
   isC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
 import { C325_STOPPED_SOURCE, C326_DIAGNOSTIC_POLICY, C326_DIAGNOSTIC_POLICY_SHA256,
   isC326FabFitFunDiagnostic } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
-import { C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, C326_CONSUMED_DIAGNOSTIC,
+import { C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, C326_CONSUMED_DIAGNOSTIC, C327_CONSUMED_SOURCE_STOP,
   C327_FABFITFUN_REDIRECT, canonicalC327FabFitFunRedirect, isC323SourceSuccessor, isC325SourceSuccessor,
-  isC327SourceSuccessor, isPartialSourceSuccessor, normalizeC323FirstMicrosoftQuerySpace,
+  isC327SourceSuccessor, isC328SourceSuccessor, isPartialSourceSuccessor, normalizeC323FirstMicrosoftQuerySpace,
   normalizeC325FifthMicrosoftQuerySpace } from "./acquisition-c323-source-successor-policy.mjs";
 import { isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 
@@ -203,8 +203,8 @@ const isBoundSourceWindow = window => isCompletionSourceWindow(window) || isC265
 const supportsTargetStops = window => [3, 5, 8].includes(window.schemaVersion) || isBoundSourceWindow(window);
 const healthAccepted = status => ["REACHABLE", "ACCESS_RESTRICTED"].includes(classifyHttpStatus(status));
 const claimsFor = (state, window) => [...state.claims.values()].filter(claim => claim.windowId === window.windowId);
-const firstPartialTarget = window => isC327SourceSuccessor(window)
-  ? C327_FABFITFUN_REDIRECT.initialUrl : MICROSOFT_DIAGNOSTIC_POLICY.initialUrl;
+const firstPartialTarget = window => isC328SourceSuccessor(window) ? window.partialPlan.targets[0].initialUrl
+  : isC327SourceSuccessor(window) ? C327_FABFITFUN_REDIRECT.initialUrl : MICROSOFT_DIAGNOSTIC_POLICY.initialUrl;
 const wixLastReady = (state, window) => claimsFor(state, window)
   .filter(claim => claim.done && completionOrdinaryUrls(window).includes(claim.initialUrl)).length === completionOrdinaryUrls(window).length;
 const requiresWixLast = window => [C261_COMPLETION_SCHEMA, C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA].includes(window.schemaVersion);
@@ -295,6 +295,7 @@ function journalState(file, binding, rows) {
   const afterFifth = windows.find(isC325SourceSuccessor);
   const fabfitfun = windows.find(isC326FabFitFunDiagnostic);
   const remainder = windows.find(isC327SourceSuccessor);
+  const afterRateLimit = windows.find(isC328SourceSuccessor);
   if (renewal) {
     const original = A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, original.journalBytes);
     const renewedEnd = microsoft?.refreshPredecessor.journalPrefixBytes ?? finite?.sourceBasis?.journalBytes ?? bytes?.length;
@@ -340,6 +341,18 @@ function journalState(file, binding, rows) {
     const prior = C326_CONSUMED_DIAGNOSTIC, prefix = bytes?.subarray(0, prior.journalBytes);
     if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
       refuse("C327 requires the exact consumed C326 journal prefix");
+  }
+  if (afterRateLimit) {
+    const prior = C327_CONSUMED_SOURCE_STOP, prefix = bytes?.subarray(0, prior.journalBytes);
+    if (!prefix || prefix.length !== prior.journalBytes || prefix.at(-1) !== 10 || digest(prefix) !== prior.journalSha256)
+      refuse("C328 requires the exact consumed C327 journal prefix");
+    const events = prefix.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    const stop = events.at(-2), response = events.at(-1);
+    if (stop?.type !== "STOP" || response?.type !== "RESPONSE"
+      || [stop, response].some(event => event.windowId !== prior.windowId || event.recordSha256 !== prior.recordSha256
+        || event.status !== 429 || event.ordinal !== 3 || event.at !== prior.terminalAt)
+      || stop.attemptId !== response.attemptId || response.nextUrl !== null)
+      refuse("C328 requires the exact C327 terminal 429 STOP");
   }
   if (finite) {
     const source = finite.sourceBasis ?? A6_C265_FINITE_SOURCE, prefix = bytes?.subarray(0, source.journalBytes);
@@ -762,6 +775,26 @@ function journalState(file, binding, rows) {
     if (canonical(remainder.partialPlan.targets.slice(1)) !== canonical(untouched))
       refuse("C327 untouched target plan differs from C325 history");
   }
+  if (afterRateLimit) {
+    const attempted = claimsFor(state, remainder), last = attempted.at(-1);
+    const requests = state.requests.filter(row => row.acquisition.windowId === remainder.windowId);
+    const limited = requests.filter(row => row.acquisition.attemptId === last?.settlement?.attemptId);
+    if (!isStopped(remainder) || attempted.length !== 43 || requests.length !== 75
+      || last?.initialUrl !== C263_SETTLED_429_URL || !last.done || last.stopStatus !== 429
+      || last.settlement?.status !== 429 || last.settlement?.method !== "HEAD" || last.settlement?.ordinal !== 3
+      || last.settlement?.nextUrl !== null || last.settlement.at !== C327_CONSUMED_SOURCE_STOP.terminalAt
+      || canonical(limited.map(row => row.host)) !== canonical(C263_EXCLUDED_429_HOSTS))
+      refuse("C328 predecessor does not prove the exact rate-limited target");
+    const horizon = Date.parse(afterRateLimit.partialPlan.requiredThrough);
+    const retained = [...claimsFor(state, renewal).slice(0, 2), ...claimsFor(state, afterFifth).slice(0, -1), ...attempted];
+    if (retained.length !== 73 || retained.some(claim => !claim.done || !healthAccepted(claim.settlement?.status)
+      || Date.parse(claim.settlement.at) + 7 * 86_400_000 <= horizon))
+      refuse("C328 retained source proof is incomplete or stale");
+    const visited = new Set(attempted.map(claim => claim.initialUrl));
+    const untouched = remainder.partialPlan.targets.filter(target => !visited.has(target.initialUrl));
+    if (canonical(afterRateLimit.partialPlan.targets) !== canonical(untouched))
+      refuse("C328 untouched target plan differs from C327 history");
+  }
   for (const window of windows.filter(isPartialSourceSuccessor)) {
     const claims = claimsFor(state, window), first = claims[0];
     if (first && first.initialUrl !== firstPartialTarget(window)
@@ -831,7 +864,7 @@ function journalState(file, binding, rows) {
       || sourceResults.retained.length + 1 + sourceResults.settled.length !== 137)
       refuse("C265 source union must remain complete and settled before finite programme");
     if (renewal) {
-      const terminalSource = remainder ?? afterFifth ?? partial ?? renewal;
+      const terminalSource = afterRateLimit ?? remainder ?? afterFifth ?? partial ?? renewal;
       const claims = claimsFor(state, terminalSource);
       const targets = (terminalSource.partialPlan ?? terminalSource.renewalPlan).targets;
       if (isStopped(terminalSource) || claims.length !== targets.length
@@ -927,8 +960,9 @@ export function bindProspectiveCapture(services, configuration, initialUrl, regi
     if (isPartialSourceSuccessor(binding.window) && initialUrl !== firstPartialTarget(binding.window)) {
       const first = claimsFor(state, binding.window)[0];
       if (first?.initialUrl !== firstPartialTarget(binding.window) || !first.done || !healthAccepted(first.settlement?.status))
-        refuse(isC327SourceSuccessor(binding.window) ? "other targets require the FabFitFun terminal settlement first"
-          : "other targets require the Microsoft terminal settlement first");
+        refuse(isC328SourceSuccessor(binding.window) ? "other targets require the first untouched target to settle"
+          : isC327SourceSuccessor(binding.window) ? "other targets require the FabFitFun terminal settlement first"
+            : "other targets require the Microsoft terminal settlement first");
     }
     if (requiresWixLast(binding.window)) {
       if (initialUrl === C260_WIX_URL && !wixLastReady(state, binding.window))
@@ -1542,20 +1576,23 @@ export function inspectC265ScopedRenewalSettlement(records, ledgerBytes, journal
     || history.cumulativeScopedStarts !== 0 || claims.length !== planned.length
     || claims.some(claim => !claim.done || !healthAccepted(claim.settlement?.status))) refuse("scoped renewal is not completely and healthily settled");
   const retained = partial ? claimsFor(state, windows[11]).slice(0, 2) : [];
-  if (isC327SourceSuccessor(window)) retained.push(...claimsFor(state, windows[15]).slice(0, -1));
+  const rateLimitSuccessor = isC328SourceSuccessor(window);
+  if (rateLimitSuccessor || isC327SourceSuccessor(window)) retained.push(...claimsFor(state, windows[15]).slice(0, -1));
+  if (rateLimitSuccessor) retained.push(...claimsFor(state, windows[17]));
   const retainedOwners = new Map(windows.map(item => [item.windowId, item.expiresAt]));
-  if (isC327SourceSuccessor(window) && (retained.length !== 30
+  if ((rateLimitSuccessor || isC327SourceSuccessor(window)) && (retained.length !== (rateLimitSuccessor ? 73 : 30)
     || new Set([...retained, ...claims].map(item => item.initialUrl)).size !== 137))
-    refuse("C327 complete distinct 137-source union required");
+    refuse("complete distinct 137-source union required");
   const observations = [...retained, ...claims].map(claim => {
     const { settlement } = claim;
     const requests = state.requests.filter(row => row.acquisition.attemptId === settlement.attemptId);
     const redirectHosts = requests.map(row => row.host);
-    const privateMax = claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl
-      || isC327SourceSuccessor(window) && claim.initialUrl === C327_FABFITFUN_REDIRECT.initialUrl;
+    const privateDestination = claim.initialUrl === A6_MAX_DIAGNOSTIC_POLICY.initialUrl
+      || (rateLimitSuccessor || isC327SourceSuccessor(window)) && claim.initialUrl === C327_FABFITFUN_REDIRECT.initialUrl
+      || rateLimitSuccessor && claim.initialUrl === C263_SETTLED_429_URL;
     return { initialUrl: claim.initialUrl, status: settlement.status, method: settlement.method,
-      finalUrl: privateMax ? null : settlement.finalUrl,
-      ...(privateMax ? { privateProvenanceSha256: digest(canonical(requests.at(-1))) } : {}),
+      finalUrl: privateDestination ? null : settlement.finalUrl,
+      ...(privateDestination ? { privateProvenanceSha256: digest(canonical(requests.at(-1))) } : {}),
       finalHost: redirectHosts.at(-1), redirectCount: redirectHosts.length - 1, redirectHosts,
       settledAt: settlement.at, windowExpiresAt: retainedOwners.get(claim.windowId) };
   });

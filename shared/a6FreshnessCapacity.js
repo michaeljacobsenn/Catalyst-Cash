@@ -438,10 +438,13 @@ export const A6_C327_SOURCE_CAPACITY = Object.freeze({
   integrationMaximum: 191, integrationMaximumFinalStarts: 1620,
   operatingCeiling: 1676, globalCeiling: 1759, reservationStarts: 103, reserveStarts: 31,
 });
+export const A6_C327_STOPPED_SOURCE_RECORD_SHA256 = "b8fac9982509c7ccdf7eac084c941ba562e669649b82ba4ec5550026f333c7bf";
+export const A6_C328_SOURCE_CAPACITY = Object.freeze({ ...A6_C327_SOURCE_CAPACITY, integrationMaximum: 116 });
 const retainedSourceCapacity = new Map([
   [A6_C322_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C323_SOURCE_CAPACITY, maximumSourceStarts: 240, minimumClose: 1508 }],
   [A6_C324_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C325_SOURCE_CAPACITY, maximumSourceStarts: 250, minimumClose: 1518 }],
   [A6_C326_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C327_SOURCE_CAPACITY, maximumSourceStarts: 253, minimumClose: 1536 }],
+  [A6_C327_STOPPED_SOURCE_RECORD_SHA256, { capacity: A6_C328_SOURCE_CAPACITY, maximumSourceStarts: 253, minimumClose: 1568 }],
 ]);
 export function a6C265RenewedFiniteCapacity(basis) {
   const partial = basis && Object.hasOwn(basis, "diagnosticRecordSha256");

@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { A6_C249_CAPACITY_SHA256, A6_C249_SOURCE_DECISION, A6_C265_FINITE_CAPACITY,
   A6_C322_DIAGNOSTIC_RECORD_SHA256, A6_C323_SOURCE_CAPACITY, A6_C324_DIAGNOSTIC_RECORD_SHA256, A6_C325_SOURCE_CAPACITY,
-  A6_C326_DIAGNOSTIC_RECORD_SHA256, A6_C327_SOURCE_CAPACITY,
+  A6_C326_DIAGNOSTIC_RECORD_SHA256, A6_C327_SOURCE_CAPACITY, A6_C327_STOPPED_SOURCE_RECORD_SHA256, A6_C328_SOURCE_CAPACITY,
   validateA6RefreshSourceWindow } from "../shared/a6FreshnessCapacity.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 import { MICROSOFT_DIAGNOSTIC_POLICY } from "./acquisition-microsoft-diagnostic-policy.mjs";
 import { C324_DIAGNOSTIC_POLICY, validateC324DiagnosticHop } from "./acquisition-c324-fifth-redirect-policy.mjs";
 import { C326_DIAGNOSTIC_POLICY } from "./acquisition-c326-fabfitfun-diagnostic-policy.mjs";
+import { C263_EXCLUDED_429_HOSTS } from "./acquisition-cancellation-completion-policy.mjs";
 
 export const C323_SOURCE_SCHEMA = 18;
 export const C323_SOURCE_DECISION = "AUTHORIZE_EXACT_C323_PARTIAL_CANCELLATION_SOURCE_AND_COUNT";
@@ -15,6 +16,8 @@ export const C325_SOURCE_SCHEMA = 20;
 export const C325_SOURCE_DECISION = "AUTHORIZE_EXACT_C325_PARTIAL_CANCELLATION_SOURCE_AND_COUNT";
 export const C327_SOURCE_SCHEMA = 22;
 export const C327_SOURCE_DECISION = "AUTHORIZE_EXACT_C327_FABFITFUN_AND_REMAINING_SOURCE_AND_COUNT";
+export const C328_SOURCE_SCHEMA = 23;
+export const C328_SOURCE_DECISION = "AUTHORIZE_EXACT_C328_POST429_UNTOUCHED_SOURCE_AND_COUNT";
 export const C322_CONSUMED_DIAGNOSTIC = Object.freeze({
   windowId: "approved-prospective-freshness-window-C322-MICROSOFT-GET",
   recordSha256: A6_C322_DIAGNOSTIC_RECORD_SHA256,
@@ -47,6 +50,16 @@ export const C326_CONSUMED_DIAGNOSTIC = Object.freeze({
   journalSha256: "6ce9ff16ddc48c277e55e46525cd0a0e861c35ff683dde5bd6feda82abf492bb",
   receiptSha256: "73c9b4c40f963e9529ead168f9ef500057dd251662992034acd2f677bfd96aae",
 });
+export const C327_CONSUMED_SOURCE_STOP = Object.freeze({
+  windowId: "approved-prospective-freshness-window-C327-REMAINDER-SOURCE-RENEWAL",
+  recordSha256: A6_C327_STOPPED_SOURCE_RECORD_SHA256,
+  expiresAt: "2026-11-22T02:16:06.724Z",
+  starts: 1504, ledgerBytes: 664429,
+  ledgerSha256: "34d4b1552238bc28919f320b1a606b7d515f6fca4605868f16b2321bb096ecf4",
+  journalBytes: 1027850,
+  journalSha256: "2dab5289b4552bc0449577fb9cc1a6b5f951c492f714cbf78162310d7c46fdf8",
+  terminalAt: "2026-11-21T22:26:21.570Z",
+});
 export const C327_FABFITFUN_REDIRECT = Object.freeze({
   initialUrl: C326_DIAGNOSTIC_POLICY.initialUrl, method: "HEAD", status: 301, maximumStarts: 2,
   origin: "https://fabfitfun.com", pathSha256: "0596a980f7d6f003b3574a998cbd9846c527c103a5ab55ba808709b8a2b8eb73",
@@ -54,6 +67,7 @@ export const C327_FABFITFUN_REDIRECT = Object.freeze({
 export { A6_C323_SOURCE_CAPACITY as C323_SOURCE_CAPACITY };
 const scopeSha256 = "b6e0c7438556db1a99c5040f09c6abc84dab4623d6f7b8a53792ad5cdea77ae2";
 const c327ScopeSha256 = "dcbfde167aea91d59f4f14f0bc1d512eabdb9c3ee5b80cc64ebcbb9051716ecd";
+const c328ScopeSha256 = "6d27bbcdbc8ca62fda066118a0bcfed7cd8bc806824c78fda294918a8f0dea86";
 const partialPolicies = Object.freeze({
   [C323_SOURCE_SCHEMA]: Object.freeze({ predecessor: C322_CONSUMED_DIAGNOSTIC, capacity: A6_C323_SOURCE_CAPACITY,
     decision: C323_SOURCE_DECISION, targets: 135, scopeSha256 }),
@@ -61,6 +75,8 @@ const partialPolicies = Object.freeze({
     decision: C325_SOURCE_DECISION, targets: 135, scopeSha256 }),
   [C327_SOURCE_SCHEMA]: Object.freeze({ predecessor: C326_CONSUMED_DIAGNOSTIC, capacity: A6_C327_SOURCE_CAPACITY,
     decision: C327_SOURCE_DECISION, targets: 107, scopeSha256: c327ScopeSha256 }),
+  [C328_SOURCE_SCHEMA]: Object.freeze({ predecessor: C327_CONSUMED_SOURCE_STOP, capacity: A6_C328_SOURCE_CAPACITY,
+    decision: C328_SOURCE_DECISION, targets: 64, scopeSha256: c328ScopeSha256 }),
 });
 const destinationPathSha256 = "e3e2232e64fa33af134dc31077b946b4936e86b783a9d2f0b8e86f2c40986e1e";
 const sixthPathSha256 = "da53b02d3a3a4f55bf6ba287ba56db3fa8df53e83b22394d91b220a4c9ce56ad";
@@ -72,8 +88,9 @@ const refuse = () => { throw new TypeError("C323 partial successor record bindin
 export const isC323SourceSuccessor = record => record?.schemaVersion === C323_SOURCE_SCHEMA;
 export const isC325SourceSuccessor = record => record?.schemaVersion === C325_SOURCE_SCHEMA;
 export const isC327SourceSuccessor = record => record?.schemaVersion === C327_SOURCE_SCHEMA;
+export const isC328SourceSuccessor = record => record?.schemaVersion === C328_SOURCE_SCHEMA;
 const partialPolicy = record => partialPolicies[record?.schemaVersion];
-export const isPartialSourceSuccessor = record => isC323SourceSuccessor(record) || isC325SourceSuccessor(record) || isC327SourceSuccessor(record);
+export const isPartialSourceSuccessor = record => isC323SourceSuccessor(record) || isC325SourceSuccessor(record) || isC327SourceSuccessor(record) || isC328SourceSuccessor(record);
 export const partialSourcePredecessor = record => partialPolicy(record)?.predecessor;
 export const partialSourceCapacity = record => partialPolicy(record)?.capacity;
 
@@ -92,6 +109,12 @@ export function c323SourceTransport(record) {
 
 export function partialSourceTransport(record) {
   const transport = c323SourceTransport(record);
+  if (isC328SourceSuccessor(record)) return {
+    schemaVersion: 1, type: "c328-exact-post429-untouched-source-transport",
+    predecessorRecordSha256: C327_CONSUMED_SOURCE_STOP.recordSha256,
+    excludedHosts: [...C263_EXCLUDED_429_HOSTS],
+    scopeSha256: c328ScopeSha256, requiredThrough: transport.requiredThrough, targets: transport.targets,
+  };
   if (isC327SourceSuccessor(record)) return {
     schemaVersion: 1, type: "c327-exact-fabfitfun-bound-source-transport",
     c326RecordSha256: C326_CONSUMED_DIAGNOSTIC.recordSha256, fabfitfun: C327_FABFITFUN_REDIRECT,
@@ -142,6 +165,8 @@ export function validatePartialSourceSuccessor(record) {
     || hashCatalogValueSync(source.phaseMaxima) !== hashCatalogValueSync({ ...phases, integration: cap.integrationMaximum })
     || !Array.isArray(partialPlan.targets) || partialPlan.targets.length !== policy.targets
     || hashCatalogValueSync(partialPlan.targets) !== policy.scopeSha256
+    || (isC328SourceSuccessor(source) && partialPlan.targets.some(target => [new URL(target.initialUrl).hostname,
+      ...target.allowedRedirectHosts].some(host => C263_EXCLUDED_429_HOSTS.includes(host))))
     || source.transportPolicySha256 !== hashCatalogValueSync(partialSourceTransport(record))) refuse();
   return Object.freeze(structuredClone(record));
 }

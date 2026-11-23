@@ -13,7 +13,7 @@ import { inspectSettledCancellationCompletion, inspectC265ScopedRenewalSettlemen
 import { assertCancellationSourceRenewalMatches, inspectCancellationRenewalArtifact } from "./cancellation-source-renewal.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { A6_C265_FINITE_SOURCE, a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
-import { isC327SourceSuccessor, isPartialSourceSuccessor, partialSourceCapacity, partialSourcePredecessor,
+import { isC327SourceSuccessor, isC328SourceSuccessor, isPartialSourceSuccessor, partialSourceCapacity, partialSourcePredecessor,
   partialSourceTransport } from "./acquisition-c323-source-successor-policy.mjs";
 import { c265ScopedRenewalTransport, isC265ScopedRenewal } from "./acquisition-c265-renewal-policy.mjs";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
@@ -125,16 +125,16 @@ function verifyScopedRenewalArtifact({ records, catalogBytes, contractBytes, pre
   if (observedNow > Date.parse(plan?.requiredThrough)) refuse("scoped renewal horizon elapsed");
   const artifact = JSON.parse(replacementBytes);
   let scoped;
-  if (isC327SourceSuccessor(window)) {
+  if (isC327SourceSuccessor(window) || isC328SourceSuccessor(window)) {
     const baseline = records[11].renewalPlan.baseline;
     if (hash(previousArtifactBytes) !== baseline.artifactSha256 || hash(catalogBytes) !== baseline.catalogSha256
-      || hash(contractBytes) !== baseline.contractSha256) refuse("C327 exact original source artifact inputs changed");
+      || hash(contractBytes) !== baseline.contractSha256) refuse("exact original source artifact inputs changed");
     const { links, groups, freshnessSlaDays } = readCancellationInputs(catalogBytes, contractBytes);
     const checked = validateObservationArtifact(artifact, links, groups, { requireComplete: true, enforceFreshness: true,
       enforceHealth: true, freshnessSlaDays, now: new Date(plan.requiredThrough) });
     if (checked.errors.length || settled.observations.length !== 137 || artifact.observations.length !== 137)
-      refuse("C327 replacement is not current, healthy and complete");
-    // The C327 journal validates each exact target, redirect and retained predecessor before this projection.
+      refuse("replacement is not current, healthy and complete");
+    // The journal validates each exact target, redirect and retained predecessor before this projection.
     scoped = { replacementSha256: hash(replacementBytes), retainedCount: settled.retainedSourceCount,
       refreshedCount: settled.acquiredSourceCount };
   } else {
