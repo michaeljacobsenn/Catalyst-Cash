@@ -51,6 +51,7 @@ describe("exact historical floor interval preflight", () => {
     ]);
     expect(result.entries.slice(15).map(({ artifact }) => artifact.migrationId)).toEqual([
       "catalog-census-role-migration-v53.1",
+      "catalog-census-role-migration-v54.1",
     ]);
     expect(result.retiredBaselinePolicy.listings).toHaveLength(31);
     expect(result.policy.listings).toHaveLength(12);

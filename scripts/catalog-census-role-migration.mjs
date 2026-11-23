@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { V50_ID, V50_CHAIN_POLICY, V51_ID, V51_CHAIN_POLICY, V52_ID, V52_CHAIN_POLICY } from "./catalog-census-acquisition-policy-authorization.mjs";
+import { V50_ID, V50_CHAIN_POLICY, V51_ID, V51_CHAIN_POLICY, V52_ID, V52_CHAIN_POLICY, V54_ID, V54_CHAIN_POLICY } from "./catalog-census-acquisition-policy-authorization.mjs";
 import { V49_ID, V49_CHAIN_POLICY } from "./catalog-census-finite-pilot-authorization.mjs";
 import { V48_ID, V48_CHAIN_POLICY } from "./catalog-census-freshness-policy-authorization.mjs";
 import { V47_ID, V47_CHAIN_POLICY } from "./catalog-census-github-closeout-authorization.mjs";
@@ -28,7 +28,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v53.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v54.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -225,6 +225,7 @@ const MIGRATION_CHAIN_POLICIES = Object.freeze({
     surfaceCensusScriptSha256: "9b4b6e7a178557f07b3f8a4efd6b64b51ac020601bfe7aced69c2ad94064eaeb",
     surfaceContractSha256: "648a840e78b61fa39e1e8ad7f3780cad8e6fd51ac104c5154a76342923e89d0a",
   }),
+  [V54_ID]: V54_CHAIN_POLICY,
   [V52_ID]: V52_CHAIN_POLICY,
   [V51_ID]: V51_CHAIN_POLICY,
   [V50_ID]: V50_CHAIN_POLICY,

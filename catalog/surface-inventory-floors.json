@@ -4,15 +4,15 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "1f6cd72038089b46fd8826742b91141df327a0f0cca693d1d5646d7ee9b2aa90",
-  "acceptedCoverageUnitCount": 15963,
-  "acceptedCoverageUnitHash": "251404066cc6fda5b5944fe2a7c6115b96bde676389b41c7d2fec3b0ac81d779",
+  "acceptedInventoryHash": "2bc7274828044532fbc3eb0adf59220a06c54ca51329985241148f517b3aba61",
+  "acceptedCoverageUnitCount": 15987,
+  "acceptedCoverageUnitHash": "65ca3899f147cffe2a2aec800861443944eca10e42b59f613b0aa8bb4094d649",
   "acceptedFactUnitCount": 2554,
   "acceptedFactUnitHash": "155efe9197bfaf666def29d01988b75c424209ff8a964b8197fea649f4e62810",
-  "acceptedRoleBindingHash": "82b9c90e6a261590bc4803cbae01e711a76e43822b8499169eb30d24c11f1ea8",
+  "acceptedRoleBindingHash": "17a6b3465599131316645f804d884c921b988b89d79bfeea0f9a6e493b198a3e",
   "acceptedRoleCounts": {
     "ASSET": 790,
-    "CANONICAL_DETERMINISTIC": 3939,
+    "CANONICAL_DETERMINISTIC": 3963,
     "CANONICAL_FACT": 2554,
     "DERIVED": 6588,
     "REPLICA": 2092
@@ -2188,13 +2188,14 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1801,
-      "minimumSignalCount": 170,
-      "minimumCoverageUnitCount": 847,
+      "minimumEntityCount": 1882,
+      "minimumSignalCount": 175,
+      "minimumCoverageUnitCount": 871,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
         "_aTWJ2Qsl9b0Zd0A",
         "_hVc1zMu58JBShV-",
+        "_IzVhPWRwdINPguf",
         "_lImn70BcloaTQzx",
         "_m7J6ufFoNVv-puV",
         "_mrQfDSgYBGzB1yg",
@@ -2268,6 +2269,7 @@
         "3dfwU3q1fG5onBmM",
         "3gupqx_Rxim21gru",
         "3j4qYfuIYKR2Jtu2",
+        "3l3Bnol5P0lyahUE",
         "3q0dwib7qfmvk99H",
         "3r5PpUuLEAzpEMHR",
         "3s45-aHemLP5P6A1",
@@ -2276,6 +2278,7 @@
         "3y6qstzjxcAh92tZ",
         "3YwfUQ9epwHHznqN",
         "4-CK7sh9M2yVAjRt",
+        "42B1yCeByneKeU8v",
         "43iwlzd_MDMq4h45",
         "45R9ebg0chyTJhsZ",
         "47BmHsS2wpSYcQxo",
@@ -2304,6 +2307,7 @@
         "5U5JEnU_VRk-HzcD",
         "5uP4EzfMGEmesTs7",
         "5V2SJnDSaQjUZ9NP",
+        "5YDp2LgqSPztX4Eh",
         "60SbrlIiyP5CxqTS",
         "66GoshMx8wsGtedu",
         "6AvXRR_MoC6HkIHk",
@@ -2331,12 +2335,14 @@
         "7xklAle8Vd8Afd3Z",
         "84JZdrSz_kfayvrb",
         "84mY2wxqNu5HrtcO",
+        "86Ez2IeJcUCydtpM",
         "8bcELDXj0D0Yg0GT",
         "8cd0PMPuNPHsTbDZ",
         "8G2WCzSYZ9zp8L8y",
         "8GT_G6R-k9ukqs82",
         "8HGERJjQZkBVaIvO",
         "8igtCiau9bL21fvx",
+        "8kzDcLC_HnfC894W",
         "8rkEC_1oMEkNaknu",
         "8u3P6MWgVzZpyyan",
         "8v9Etoe2z7IcCWnU",
@@ -2356,8 +2362,10 @@
         "9twuQQgPdt9U0BU6",
         "a4-TBcVWUkHNMJp0",
         "A8R_Ho-rQJUpEJbz",
+        "AbWaxYQP0jl57I_T",
         "AC_4FQGXRaBDx97D",
         "acxAHwRVvCv_rFCC",
+        "ad8YlOEoduSVb-Hg",
         "AdxAQtbIzMnL-yL7",
         "aiL2ORfnys15-5p-",
         "alnA4t5-ptyyrQv4",
@@ -2369,6 +2377,7 @@
         "AQ1nvfhcotML4zbX",
         "aQQPEZFr6dCrHjEq",
         "As9SktcrDyx92vxs",
+        "ASGnApUlNITjyEGV",
         "AUd1L-yylXh1UHkf",
         "aUkvsDWVHZyDnK-8",
         "awHIMZfHL3JUK_w4",
@@ -2395,6 +2404,7 @@
         "bRruorYX9UIiYv12",
         "BSSEP74pG95T28XD",
         "btKUsoK2LaTUi1y4",
+        "bTZM_UZMVkaot1oA",
         "BU27kStGUXZvpSo2",
         "BxBfuyTr60m6M1xA",
         "BxI5KwrPsO98TxxM",
@@ -2409,6 +2419,7 @@
         "cav2jZNrKT4stoG2",
         "CCfSFdxsxUBhXbir",
         "CdXVy5OsMMt_wOCK",
+        "CfdY5wuUZwyv-uAy",
         "cgK_Q4LO1T7hTet5",
         "cHzH501WEN_dZdyt",
         "cijuU7X1-zxjBRMo",
@@ -2523,6 +2534,7 @@
         "gIVyQwnE0F8XDN78",
         "gMd_JiFXRV3tsFJa",
         "Gmis7z8Zs2DG4e0i",
+        "GPHRMFwCz6-CXvfC",
         "gReMd53nCvrXUmyr",
         "gTqMImmLl3Wr43rn",
         "Gufkmh9u6iGwM7So",
@@ -2560,6 +2572,7 @@
         "i9JpelDPfi5kiDgW",
         "IARP2bFYV6gwLO0z",
         "IBb_fog_ybl1T8EW",
+        "iBlZ40JM28FYkNQa",
         "iDe9STlQ5i54rrf4",
         "iDvKavqsWno4U0lm",
         "iEvEz7KhNTDsqvJb",
@@ -2588,6 +2601,7 @@
         "j5vdn3uqWXFXMQKu",
         "j6Lt0oBU19bGfKci",
         "J9Bd1oIz5gZB0tm8",
+        "jdMZqpQMTUTE1SFl",
         "JECmRFECCH44nwm7",
         "jgiwjI9p3KzHxG4_",
         "jhf2UAr4hlSGMCIN",
@@ -2608,6 +2622,7 @@
         "Jtpybh-ypvoPJuQK",
         "JUGPAB7gbmx7P5Hn",
         "jxGOwN14x9MEhCwn",
+        "jZkRcvzb283rzXXo",
         "K0GzMUnvXbz_wRaD",
         "K0pn6gQPGDA60ZR4",
         "K1xldHQtB8rsYo64",
@@ -2675,6 +2690,7 @@
         "M3Cm9Yen3bdyQCCs",
         "M67_TXWPXYDPxWxO",
         "M6qJ__GFizCZEZRM",
+        "mAfnHT5M3Fp01rmR",
         "MBahS1PkloMCcJnF",
         "MCGC-TjsqDTkPgVs",
         "mcsgWwFED2Mb9-Rs",
@@ -2692,6 +2708,7 @@
         "mSaGLJHad2XbMzQ8",
         "MSqpQBkvYOphWXfx",
         "mtDKly-UW0acoLqQ",
+        "mtgWkFM5FllGGAuJ",
         "Mu8__2NowGYHFpU3",
         "MvJGVwUMJEPnTooX",
         "MwW1nP9pEqDw_pCb",
@@ -2769,6 +2786,7 @@
         "Pj5AjoufbznhuXCX",
         "pOCSjmsNW17KvfVi",
         "PPwcy3BfVBRSS76B",
+        "PqDeq9ZO1-bufOfp",
         "pQuRrGT-Ocyw34Wy",
         "Pr8zOYj7a2Gsh7NG",
         "prwJsHp-cNkEr5u2",
@@ -2825,6 +2843,7 @@
         "rWl9VgXMdg2cjkkh",
         "rXvdOUa2IqiPEbZk",
         "s6xeZ3DjxttF2VLR",
+        "s84Uh2Vw1fVZCkKm",
         "SbmvmHei6NwtBArs",
         "SCGEnyDDImD0kOOk",
         "SCHz9UupOdR-RcjL",
@@ -2857,6 +2876,7 @@
         "tbsnG2kCde7ca8Lz",
         "tBysmE2c2oNszOSq",
         "tD_9XPpFw3ygWzH1",
+        "TEmzW9TteSCAHoiv",
         "tEr-Q00SnRO7Er8F",
         "TeYdwwWSmKHhT6JI",
         "tfGtuotF2Z1QgQml",
@@ -2919,6 +2939,7 @@
         "vjNR7Nyl46f2viuT",
         "VJYqMidK8FE_QPEG",
         "vLunlsRQdMmmDIjT",
+        "Vlz4zZzbaUaoB6kW",
         "VmwCeXAg3vhUUrrg",
         "vnjCXvepwVUEB92g",
         "vnybSOZsKIebPM3Q",
@@ -2981,6 +3002,7 @@
         "XRbu4fTgaq9d8-l5",
         "xT0UgsoToz1r0GRX",
         "xTqpbnGNx_2jfP69",
+        "Xu1xhKy92z02hIfj",
         "xuHsCe1HmYsAqs0Y",
         "xuyiOpOeIKmIrdfV",
         "xZ1LxAEb_hNxxQG0",
@@ -2998,6 +3020,7 @@
         "Yd3NAGnd-MRbbqiI",
         "ydDRPdaEI7p5D4Sg",
         "yDTaCxYz3t30YM4E",
+        "YfqbhBxiImwy0djd",
         "yI1GY-Vsnqp90Vgu",
         "yjZDSAK20sYo84zY",
         "YK5Gnxj4f0EAj_4v",
@@ -3034,6 +3057,7 @@
         "Zm5AQYqUQrrpUK-R",
         "zMpA23p8nP2oDtT6",
         "zmwyAv6HQoV1YjRu",
+        "ZPJB0vaWXDkmczA7",
         "zTBfKg3_eMA2gN_q",
         "ztuXg6jay1Ia3WNM",
         "zuHzBFyWbgmqhtAA",
@@ -3042,10 +3066,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "88c9e804ae3e8cee390211074c681deaa6ed048eeb34eadd002e7f97a76ba707",
+      "acceptedRoleBindingHash": "2acfdb6f3aa1cd883628d9027c20b772e9939ed99893f913345f2eb9c78d097a",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 826,
+        "CANONICAL_DETERMINISTIC": 850,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -4538,7 +4562,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "4088c07e5f08ce3b95b426a9ae1a99ce3b0a4a4d46d2c2fe45a8451a55d8b45f"
+              "acceptedValueHash": "b11554009a3db81ae1c72c772f956040f371e1bb3244b551a2a157f6462b73a9"
             }
           ]
         },
@@ -5079,6 +5103,92 @@
           ]
         },
         {
+          "signal": "table:shared/a6FreshnessCapacity.js#A6_C323_SOURCE_CAPACITY",
+          "minimumEntityCount": 7,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 7,
+              "requiredEntityIds": [
+                "9mctf1mfWeb6jl1T",
+                "CfyWCC00wt_BKV2S",
+                "gETwqA_8iyiQ9vXw",
+                "q2edGzqwI3razr4P",
+                "qD7S3NTO6sFQAQZY",
+                "tteg4fvkfFJpa6zw",
+                "UiFtx1Jc0UxG-QOb"
+              ],
+              "acceptedValueHash": "2fe4372dc8da9032db992bc5a8f5051f5d01a36d881a121bfc00d426472c73f3"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6FreshnessCapacity.js#A6_C325_SOURCE_CAPACITY",
+          "minimumEntityCount": 7,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 7,
+              "requiredEntityIds": [
+                "9mctf1mfWeb6jl1T",
+                "CfyWCC00wt_BKV2S",
+                "gETwqA_8iyiQ9vXw",
+                "q2edGzqwI3razr4P",
+                "qD7S3NTO6sFQAQZY",
+                "tteg4fvkfFJpa6zw",
+                "UiFtx1Jc0UxG-QOb"
+              ],
+              "acceptedValueHash": "eedc409237df38380e63987704127e0b03b4277b73e08213cfee6c3a0dc6c49c"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6FreshnessCapacity.js#A6_C327_SOURCE_CAPACITY",
+          "minimumEntityCount": 7,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 7,
+              "requiredEntityIds": [
+                "9mctf1mfWeb6jl1T",
+                "CfyWCC00wt_BKV2S",
+                "gETwqA_8iyiQ9vXw",
+                "q2edGzqwI3razr4P",
+                "qD7S3NTO6sFQAQZY",
+                "tteg4fvkfFJpa6zw",
+                "UiFtx1Jc0UxG-QOb"
+              ],
+              "acceptedValueHash": "e1cd87f0c21dd1e800317722260d44aafece6c118b0ef1c364d1a01473f0690c"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6FreshnessCapacity.js#A6_C328_SOURCE_CAPACITY",
+          "minimumEntityCount": 9,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 9,
+              "requiredEntityIds": [
+                "1xqQKTY9sF0YSTsg",
+                "CfyWCC00wt_BKV2S",
+                "J-Zcn0YvfWwAg3EC",
+                "jcTmn-TruuxkuayO",
+                "JSeI6mx_AJG99TU7",
+                "pZY8hHjp6dfwH4m4",
+                "q2edGzqwI3razr4P",
+                "uTNhIx3y_vTUEyqy",
+                "wh5ZSE5f9MG67Eyn"
+              ],
+              "acceptedValueHash": "122a23321de26fb05986051be152130fffa9e31dce87a00fac02e3999ca03efd"
+            }
+          ]
+        },
+        {
           "signal": "table:shared/a6FreshnessCapacity.js#A6_FINITE_PILOT_DESIGN",
           "minimumEntityCount": 11,
           "origins": [
@@ -5307,6 +5417,71 @@
                 "Z3tZuGAKLInr3u7A"
               ],
               "acceptedValueHash": "c64ec69feb22db171a0bdeb68a150bfe0175dff34387f61a5a202848c98cfcd0"
+            }
+          ]
+        },
+        {
+          "signal": "table:shared/a6FreshnessCapacity.js#retainedSourceCapacity",
+          "minimumEntityCount": 51,
+          "origins": [
+            {
+              "origin": "shared/a6FreshnessCapacity.js",
+              "path": "shared/a6FreshnessCapacity.js",
+              "minimumEntityCount": 51,
+              "requiredEntityIds": [
+                "_2lQWSC0F8Rt1bvl",
+                "-XNn-jpUAGwgl9qo",
+                "0NQKMQZvfT6y_IoW",
+                "1sz3dvi4n7mDe1QI",
+                "2fvxEMVut0-f_LId",
+                "2fy10F5ZtsnKzw1f",
+                "3cdBfJJOKW43J8K8",
+                "4_kNFOxB4FZCQhkI",
+                "4ewzVqrKfT8rohMJ",
+                "5emaM_JgCybB7HPb",
+                "8jtctmVA_MNCEfDl",
+                "9PXHLlrtEANwOrCo",
+                "AgGrYyrHvytthD5p",
+                "AY3wYdbhLF8XEUt_",
+                "bC9NlF23gqzNmBbH",
+                "C7D28AmiRPYZywyP",
+                "CfyWCC00wt_BKV2S",
+                "cJXRFTIJPnuoNhFF",
+                "f4sFzh4g9VPva-O8",
+                "FMwxKndsyVaUa8e8",
+                "FpfMyKMmzlOOO1Ea",
+                "FPpmEj3JjFkID3uf",
+                "H6LDpYt6IHPcd9fg",
+                "HKzRDnrFyKrw5g3n",
+                "HMvOo8pplx_uuTZr",
+                "HVGpkFnQTuW8PUFZ",
+                "HY96n-G5-Bkw8FK3",
+                "iwr6yb52X750My4O",
+                "izhK3jMgbooE_v0w",
+                "jR4VYiNhK5U6aq7i",
+                "lm3KEH438TuDUNdP",
+                "lZApMICB-Rievj8C",
+                "m3AVZTnf8WXZ7GRi",
+                "MyiCBH6PIGo4kKfo",
+                "P_O1Zl0MJnJ_Igak",
+                "seIwdlufNzvfv8Me",
+                "sF8taQMjUL5Oz7Ml",
+                "tK8-QER9vIAbbLhR",
+                "TLJa_--zgi55yK8h",
+                "TQ_8wUQIGmCDzbEh",
+                "u4dut33tUD5BbhGi",
+                "vMCnTwpX7kq9LZ4Y",
+                "vwxrMjRCW5LkuuKi",
+                "vzXJsZG1C0xPemHa",
+                "wAQwSkpgMty-xElN",
+                "wzTfZUFJxhQeCBQG",
+                "xbQo24p8-IpnXkKP",
+                "xrAUUOrvFUlMgNIf",
+                "xsNbdNCMtkp94bQr",
+                "yYmBaq4XFftfr7VF",
+                "Z2SZQbTak1_yBkkR"
+              ],
+              "acceptedValueHash": "8f871b2b93b8a5bdeb9cd5ad5e9b1f22926e5baa25ef68d658f86c48f8b14fd7"
             }
           ]
         },
@@ -23951,7 +24126,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "bd06fd34ab80656fb5f209da55f6802850da1143944d01334b806a9c6ec9b65f"
+              "acceptedValueHash": "72986f3fa596ddb919c8cbe6c653cd6319d8d338d5686eedebbbfda85afafa2e"
             }
           ]
         },
