@@ -15,6 +15,11 @@ const ASSIGNMENT = "CATALOG_CONTROL_SCOPED_STANDING_CONFIG";
 const ISSUANCE_POLICY = "CATALOG_A6_ISSUANCE_POLICY_JSON";
 const MONITOR = "CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING";
 const MONITOR_CRONS = "30 13 * * *,30 14 * * *";
+const NOTICE_CHANNEL = "CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL";
+const NOTICE_SEND_KEY = "CATALOG_CONTROL_SCOPED_RESEND_API_KEY";
+const NOTICE_SEND_ROLE = "k1-scoped-resend-send";
+const NOTICE_SENDER_DOMAIN_ID = "2735c9ae-ff1e-456e-a579-b765e5eb6e54";
+const RESEND_SEND_KEY = /^re_[A-Za-z0-9_-]{10,240}$/;
 const RECORD_CONTROL = Object.freeze({
   releaseId: "CATALOG_RECORD_CONTROL_RELEASE_ID",
   bundleCanonicalHash: "CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
@@ -90,12 +95,59 @@ function versionSettings(version) {
   return Object.fromEntries(VERSION_SETTINGS.filter(key => version[key] !== undefined).map(key => [key, version[key]]));
 }
 
-export function k1WorkerDeltaDigest({ recordControl, assignment, roleSecrets, operating }) {
-  return digest({ recordControl, assignment, operating, roleSecrets: Object.fromEntries(Object.entries(roleSecrets)
-    .map(([name, text]) => [name, releaseHash(text)])) });
+function roleSecretDigests(roleSecrets) {
+  return Object.fromEntries(Object.entries(roleSecrets).map(([name, text]) => [name, releaseHash(text)]));
 }
 
-async function operatingBindings(permit, priorBindings, { operating, assignment }) {
+function bindingDeltaDigest({ recordControl, assignment, operating }, secretDigests) {
+  return digest({ recordControl, assignment, operating, roleSecrets: secretDigests });
+}
+
+export function k1WorkerDeltaDigest(delta) {
+  return bindingDeltaDigest(delta, roleSecretDigests(delta.roleSecrets));
+}
+
+function scopedEmailNotice(operating) {
+  if (!operating || !Object.hasOwn(operating, "notice")) return null;
+  const notice = operating.notice;
+  if (!exactKeys(operating, ["issuancePolicy", "monitorEnabled", "notice"]) || operating.monitorEnabled !== true
+    || !exactKeys(notice, ["channel", "credentialReference", "credentialSha256", "providerKeyId", "providerDomainId", "permission"])
+    || notice.channel !== "email" || notice.credentialReference !== NOTICE_SEND_ROLE
+    || typeof notice.credentialSha256 !== "string" || !HASH.test(notice.credentialSha256)
+    || typeof notice.providerKeyId !== "string" || !UUID.test(notice.providerKeyId)
+    || notice.providerDomainId !== NOTICE_SENDER_DOMAIN_ID || notice.permission !== "sending_access") {
+    throw new Error("K1_WORKER_SCOPED_EMAIL_NOTICE_REFUSED");
+  }
+  return notice;
+}
+
+function validSendCredential(notice, credential) {
+  return typeof credential === "string" && RESEND_SEND_KEY.test(credential)
+    && releaseHash(credential) === notice.credentialSha256;
+}
+
+export function loadK1WorkerRoleSecrets(permit, inputs, readRole) {
+  if (permit.nativeHandoff) {
+    if (inputs.operating !== null) throw new Error("K1_WORKER_OPERATING_BINDINGS_REFUSED");
+    return {};
+  }
+  const notice = scopedEmailNotice(inputs.operating);
+  const roleSecrets = Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
+    ([name, file]) => [name, readRole(file)],
+  ));
+  if (!notice) return roleSecrets;
+  // Check the signed delta using the sealed send-key digest before opening its
+  // private file. A valid email-held permit cannot admit that credential read.
+  const digests = { ...roleSecretDigests(roleSecrets), [NOTICE_SEND_KEY]: notice.credentialSha256 };
+  if (bindingDeltaDigest(inputs, digests) !== permit.bindingDeltaSha256) {
+    throw new Error("K1_WORKER_EXACT_BINDING_DELTA_REFUSED");
+  }
+  const credential = readRole(NOTICE_SEND_ROLE);
+  if (!validSendCredential(notice, credential)) throw new Error("K1_WORKER_SCOPED_EMAIL_CREDENTIAL_REFUSED");
+  return { ...roleSecrets, [NOTICE_SEND_KEY]: credential };
+}
+
+async function operatingBindings(permit, priorBindings, { operating, assignment }, notice) {
   const fail = () => { throw new Error("K1_WORKER_OPERATING_BINDINGS_REFUSED"); };
   const text = name => {
     const binding = priorBindings.find(row => row.name === name);
@@ -110,8 +162,12 @@ async function operatingBindings(permit, priorBindings, { operating, assignment 
     const inherited = text(MONITOR);
     if (inherited !== undefined && inherited !== MONITOR_CRONS) fail();
     monitorEnabled = inherited === MONITOR_CRONS;
+    const channel = text(NOTICE_CHANNEL);
+    const credential = priorBindings.find(binding => binding.name === NOTICE_SEND_KEY);
+    if ((channel !== undefined || credential) && (channel !== "email" || credential?.type !== "secret_text"
+      || !monitorEnabled)) fail();
   } else {
-    if (!exactKeys(operating, ["issuancePolicy", "monitorEnabled"]) || typeof operating.monitorEnabled !== "boolean"
+    if ((!notice && !exactKeys(operating, ["issuancePolicy", "monitorEnabled"])) || typeof operating.monitorEnabled !== "boolean"
       || [ISSUANCE_POLICY, MONITOR, A6_SCOPED_CAPTURE_RELEASE_BINDING].some(name =>
         priorBindings.some(binding => binding.name === name))) fail();
     policyText = releaseCanonical(operating.issuancePolicy);
@@ -141,7 +197,7 @@ async function operatingBindings(permit, priorBindings, { operating, assignment 
   } catch { fail(); }
   if (permit.nativeHandoff) return { bindings: [], monitorEnabled };
   const bindings = { [ISSUANCE_POLICY]: policyText, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: scopedPin,
-    ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}) };
+    ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}), ...(notice ? { [NOTICE_CHANNEL]: notice.channel } : {}) };
   return { bindings: Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text })), monitorEnabled };
 }
 
@@ -151,14 +207,18 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
     throw new Error("K1_WORKER_VERSION_PAYLOAD_REFUSED");
   }
   const priorBindings = k1VersionBindingFacts(predecessor.bindings);
+  const notice = scopedEmailNotice(delta.operating);
   const rolesToAdd = permit.nativeHandoff ? [] : K1_WORKER_RELEASE_ROLES;
-  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating"]) || !exactKeys(delta.roleSecrets, rolesToAdd)
+  const expectedRoles = notice ? [...rolesToAdd, NOTICE_SEND_KEY] : rolesToAdd;
+  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating"]) || !exactKeys(delta.roleSecrets, expectedRoles)
     || !exactKeys(delta.recordControl, Object.keys(RECORD_CONTROL)) || Object.entries(delta.recordControl).some(([key, value]) =>
       typeof value !== "string" || (key === "releaseId" ? !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value) : !HASH.test(value)))
     || rolesToAdd.some(name => typeof delta.roleSecrets[name] !== "string" || delta.roleSecrets[name].length < 43
       || delta.roleSecrets[name].length > 512 || !/^[A-Za-z0-9_-]+$/.test(delta.roleSecrets[name])
       || priorBindings.some(binding => binding.name === name))
-    || new Set(Object.values(delta.roleSecrets)).size !== rolesToAdd.length
+    || (!permit.nativeHandoff && priorBindings.some(binding => [NOTICE_CHANNEL, NOTICE_SEND_KEY].includes(binding.name)))
+    || (notice && (permit.nativeHandoff || !validSendCredential(notice, delta.roleSecrets[NOTICE_SEND_KEY])))
+    || new Set(Object.values(delta.roleSecrets)).size !== expectedRoles.length
     || (permit.nativeHandoff && K1_WORKER_RELEASE_ROLES.some(name =>
       !priorBindings.some(binding => binding.name === name && binding.type === "secret_text")))
     || delta.assignment?.denominator !== 341 || a6PilotScopeNameForRecords(delta.assignment.cohort) !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
@@ -170,7 +230,7 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
   }
   const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
   publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
-  const operating = await operatingBindings(permit, priorBindings, delta);
+  const operating = await operatingBindings(permit, priorBindings, delta, notice);
   publicDelta.push(...operating.bindings);
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
   const updated = new Set([...publicDelta, ...privateDelta].map(binding => binding.name));

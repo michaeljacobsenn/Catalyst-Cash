@@ -13,7 +13,8 @@ import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
 import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
   verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
-import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLES }
+import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLE_FILES,
+  K1_WORKER_RELEASE_ROLES, loadK1WorkerRoleSecrets }
   from "./worker-k1-release-provider.mjs";
 import { runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
@@ -67,12 +68,26 @@ Object.assign(policy.budget, { baselineStarts: source.starts, pilotMaxStarts: 20
 policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(NOW), owner: "test-owner" });
 const ISSUANCE_POLICY = "CATALOG_A6_ISSUANCE_POLICY_JSON";
 const MONITOR_BINDING = "CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING";
+const NOTICE_CHANNEL = "CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL";
+const NOTICE_KEY = "CATALOG_CONTROL_SCOPED_RESEND_API_KEY";
+const SEND_ROLE = "k1-scoped-resend-send";
+const TEST_SEND_KEY = "re_" + "disposable-K1-sender-fixture";
+const emailNotice = {
+  channel: "email", credentialReference: SEND_ROLE, credentialSha256: releaseHash(TEST_SEND_KEY),
+  providerKeyId: "00000000-0000-4000-8000-000000009101",
+  providerDomainId: "2735c9ae-ff1e-456e-a579-b765e5eb6e54", permission: "sending_access",
+};
+const emailOperating = { issuancePolicy: policy, monitorEnabled: true, notice: emailNotice };
+const emailBindings = [
+  { name: NOTICE_CHANNEL, type: "plain_text", text: "email" },
+  { name: NOTICE_KEY, type: "secret_text" },
+];
 const LEGACY_APP = "CATALOG_CONTROL_APP_SNAPSHOT_COMMIT";
 const LEGACY_RECEIPT = "CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH";
 
 function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = false, badVersion = false,
   denyStrict = false, native = false, actualSchedules = schedules,
-  operating = { issuancePolicy: policy, monitorEnabled: true } } = {}) {
+  operating = { issuancePolicy: policy, monitorEnabled: true }, priorEmailBindings = [] } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-k1-release-")));
   t.onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
   const bundleDir = path.join(root, ".release-bundle", "worker");
@@ -100,6 +115,7 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     { name: ISSUANCE_POLICY, type: "plain_text", text: releaseCanonical(policy) },
     { name: A6_SCOPED_CAPTURE_RELEASE_BINDING, type: "plain_text", text: a6ScopedCaptureReleasePin(policy) },
     { name: MONITOR_BINDING, type: "plain_text", text: "30 13 * * *,30 14 * * *" });
+  predecessor.bindings.push(...priorEmailBindings);
   const cohort = [...a6PilotScope("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY").recordIds];
   const cohortHash = hashCatalogValueSync([...cohort].sort());
   const { selectionHash } = policy;
@@ -116,6 +132,7 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     roleSecrets: native ? {} : Object.fromEntries(K1_WORKER_RELEASE_ROLES.map((name, i) => [name, ("disposable-different-" + i).repeat(3)])),
     operating: native ? null : operating,
   };
+  if (!native && operating?.notice) delta.roleSecrets[NOTICE_KEY] = TEST_SEND_KEY;
   const nativeRequest = native ? {
     predecessorPacketSha256: "7".repeat(64),
     presenceAttemptSha256: "8".repeat(64),
@@ -266,6 +283,78 @@ test("a held monitor adds no opt-in and an unsigned monitor change refuses befor
   const drift = fixture(t, { actualSchedules: schedules.slice(0, 3) });
   await assert.rejects(drift.run("upload"), /MONITOR_TRIGGERS_DRIFT/);
   assert.deepEqual(drift.mutations, []);
+});
+
+test("an email-held or altered permit cannot touch the scoped send credential", t => {
+  const legacy = fixture(t), email = fixture(t, { operating: emailOperating });
+  const read = [];
+  const byFile = Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES)
+    .map(([role, file]) => [file, email.delta.roleSecrets[role]]));
+  const load = file => { read.push(file); return file === SEND_ROLE ? TEST_SEND_KEY : byFile[file]; };
+  assert.deepEqual(loadK1WorkerRoleSecrets(legacy.permit, legacy.delta, load), legacy.delta.roleSecrets);
+  assert.throws(() => loadK1WorkerRoleSecrets(legacy.permit, email.delta, load), /EXACT_BINDING_DELTA_REFUSED/);
+  assert.throws(() => loadK1WorkerRoleSecrets(email.permit, { ...email.delta,
+    operating: { ...emailOperating, notice: { ...emailNotice, providerKeyId: IDS.approval } } }, load), /EXACT_BINDING_DELTA_REFUSED/);
+  assert.ok(!read.includes(SEND_ROLE));
+  for (const notice of [
+    { ...emailNotice, credentialReference: "/private/other-role" },
+    { ...emailNotice, providerDomainId: IDS.approval },
+    { ...emailNotice, permission: "full_access" },
+    { ...emailNotice, extra: true },
+  ]) {
+    assert.throws(() => loadK1WorkerRoleSecrets(email.permit, { ...email.delta, operating: { ...emailOperating, notice } },
+      () => assert.fail("invalid notice attempted a credential read")), /SCOPED_EMAIL_NOTICE_REFUSED/);
+  }
+  assert.deepEqual(loadK1WorkerRoleSecrets(email.permit, email.delta, load), email.delta.roleSecrets);
+  assert.equal(read.at(-1), SEND_ROLE);
+  assert.throws(() => loadK1WorkerRoleSecrets(email.permit, email.delta, file => file === SEND_ROLE
+    ? TEST_SEND_KEY + "-wrong" : byFile[file]), /SCOPED_EMAIL_CREDENTIAL_REFUSED/);
+});
+
+test("guarded email stage binds only the exact pair and preserves one-use rollout and rollback", async t => {
+  const v = fixture(t, { operating: emailOperating, loseUpload: true });
+  await assert.rejects(v.run("upload"), /PROVIDER_UNCONFIRMED/);
+  await assert.rejects(v.run("upload"), /UPLOAD_ALREADY_CLAIMED/);
+  assert.equal((await v.run("upload", { reconcile: true })).state, "STAGED_HELD");
+  const bindings = v.stagedVersion().bindings.filter(row => [NOTICE_CHANNEL, NOTICE_KEY].includes(row.name));
+  assert.deepEqual(bindings, emailBindings);
+  const channel = bindings[0];
+  channel.text = "alert";
+  await assert.rejects(v.run("activate"), /STAGED_READBACK_DRIFT/);
+  channel.text = "email";
+  await v.run("activate");
+  await v.run("rollback");
+  assert.deepEqual(v.mutations, ["upload", "activate", "rollback"]);
+});
+
+test("the guarded channel refuses a missing, wrong or preexisting email binding before any mutation", async t => {
+  for (const opts of [
+    { operating: { ...emailOperating, monitorEnabled: false } },
+    { operating: { ...emailOperating, notice: { ...emailNotice, channel: "alert" } } },
+    { operating: emailOperating, priorEmailBindings: [emailBindings[0]] },
+    { operating: emailOperating, priorEmailBindings: [emailBindings[1]] },
+    { priorEmailBindings: emailBindings },
+  ]) {
+    const v = fixture(t, opts);
+    await assert.rejects(v.run("upload"), /SCOPED_EMAIL_NOTICE_REFUSED|EXACT_BINDING_DELTA_REFUSED/);
+    assert.deepEqual(v.mutations, []);
+  }
+  const v = fixture(t, { operating: emailOperating });
+  delete v.delta.roleSecrets[NOTICE_KEY];
+  await assert.rejects(v.run("upload"), /EXACT_BINDING_DELTA_REFUSED/);
+  assert.deepEqual(v.mutations, []);
+});
+
+test("native handoff inherits the complete approved email pair without reading a send key", async t => {
+  const v = fixture(t, { native: true, priorEmailBindings: emailBindings });
+  assert.deepEqual(loadK1WorkerRoleSecrets(v.permit, v.delta, () => assert.fail("native read a role file")), {});
+  const proof = preverifiedLaneProof(v);
+  const attestation = bindPreparedWorkerAttestation({ preparedBytes: proof.bytes, permit: v.permit, facts: v.facts(), now: NOW });
+  await v.run("upload", { facts: () => ({ ...v.facts(), attestation }) });
+  assert.deepEqual(v.stagedVersion().bindings.filter(row => [NOTICE_CHANNEL, NOTICE_KEY].includes(row.name)), emailBindings);
+  const partial = fixture(t, { native: true, priorEmailBindings: [emailBindings[0]] });
+  await assert.rejects(partial.run("upload"), /OPERATING_BINDINGS_REFUSED/);
+  assert.deepEqual(partial.mutations, []);
 });
 
 test("an unknown version write is recoverable only by exact tag and may never be repeated", async t => {
