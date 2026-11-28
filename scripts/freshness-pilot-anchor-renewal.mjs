@@ -533,6 +533,45 @@ async function delegatedPreflight({ config, mode, clock, pinnedKeys, revocationS
   return { document, documentSha256, roleKeys, validated, revocation };
 }
 
+/** Bind the existing delegation and revocation verifier to independently sealed TEST inputs. */
+export async function inspectC339K2TestDelegation(root, fullEvidence) {
+  const { assertCurrent884K2TestFullConfigurationFiles } = await import("./test-helpers/current884-original-full-binding.mjs");
+  assertCurrent884K2TestFullConfigurationFiles(fullEvidence);
+  const config = readAnchorRenewalConfiguration(root);
+  if (config.signingPath !== SIGNING_PATH.DELEGATED || config.activation !== "INACTIVE"
+    || config.stateRoot !== fullEvidence.stateRoot || config.configSha256 !== fullEvidence.configSha256)
+    fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
+  assertInvocationMode(config, {});
+  const policy = readProtectedJson(config.revocation.policyFile, "TEST A6 issuance policy").value;
+  for (const key of ["scope", "stateRoot", "appSnapshotCommit", "runtimeRootHash", "manifestDigest",
+    "selectionHash", "sourceGroupsHash", "releaseBindingHash"])
+    if (policy[key] !== fullEvidence[key]) fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
+  if (policy.ledgerPath !== config.ledgerPath) fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
+  const checkFiles = () => {
+    assertCurrent884K2TestFullConfigurationFiles(fullEvidence);
+    if (readAnchorRenewalConfiguration(root).configSha256 !== config.configSha256) fail("K2_TEST_DELEGATION_CONTEXT_CHANGED");
+    const floor = path.join(config.stateRoot, "a6-authority-revocations");
+    return sha256(JSON.stringify(["genesis.json", "floor.json"].map(file =>
+      fs.existsSync(path.join(floor, file)) ? readProtectedJson(path.join(floor, file), "TEST floor").sha256 : null)));
+  };
+  const floorSha256 = checkFiles();
+  const verified = await delegatedPreflight({ config, mode: "QUALIFICATION", clock: () => new Date() });
+  if (verified.refusal) fail(verified.refusal.stoppedAt, verified.refusal.reason);
+  const expiresAt = Math.min(...[verified.validated.windowEnd, verified.validated.reviewerAuthorization.expiresAt,
+    verified.validated.judgeAuthorization.expiresAt].map(Date.parse));
+  const check = () => {
+    if (Date.now() >= expiresAt || checkFiles() !== floorSha256) fail("K2_TEST_DELEGATION_CONTEXT_CHANGED");
+  };
+  const refresh = async () => {
+    check();
+    const status = await verified.revocation();
+    check();
+    if (status.revoked !== false) fail(status.revoked === true ? "DELEGATION_REVOKED" : "DELEGATION_REVOCATION_UNKNOWN");
+  };
+  await refresh();
+  return Object.freeze({ delegationSha256: verified.documentSha256, floorSha256, check, refresh });
+}
+
 // Production remains held until genuine presence and the remaining preclaim gates qualify.
 // Reuse diagnostics; they never become execution permission, even if their fields later change.
 async function productionPreclaimHold(config, base = {}) {
@@ -580,6 +619,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   try { mode = assertInvocationMode(config, qualification); }
   catch (error) { return refused(codeOf(error), codeOf(error), messageOf(error)); }
   const ownership = await import("./freshness-pilot-day-state.mjs");
+  const k2Observed = ownership.isPilotK2TestObservedOwner(dayOwnership);
+  if (k2Observed && (mode !== "QUALIFICATION" || supervisor !== null || Object.keys(qualification).length !== 0))
+    return refused("K2_TEST_INVOCATION_REFUSED", "K2_TEST_INVOCATION_REFUSED", null);
   if (mode === "PRODUCTION") {
     try { ownership.assertOriginalProductionContinuation(dayOwnership, config, environment); base.supervisor = config.ownerPrincipalId; }
     catch { return productionPreclaimHold(config, base); }
@@ -714,8 +756,9 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   let productionSignTail = Promise.resolve();
   const signRecordJudge = (request) => {
     const captured = mode === "PRODUCTION" ? snapshotRecordJudgeSigningRequest(request) : request;
-    const running = mode === "PRODUCTION" ? productionSignTail.then(() => signOne(captured)) : signOne(captured);
-    if (mode === "PRODUCTION") productionSignTail = running.catch(() => undefined);
+    const serialize = mode === "PRODUCTION" || k2Observed;
+    const running = serialize ? productionSignTail.then(() => signOne(captured)) : signOne(captured);
+    if (serialize) productionSignTail = running.catch(() => undefined);
     inflight.add(running);
     if (normalAssemblyTicket) originalFullRenewalTickets.get(normalAssemblyTicket).promises.push(running);
     running.then(() => inflight.delete(running), () => inflight.delete(running));
@@ -739,7 +782,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       recordId: identityOrNull(binding?.recordId), signingPath: config.signingPath, supervisor: base.supervisor };
     const signWith = async (approvedBinding) => {
       try {
-      if (signingOwnership.k1ReceiptSha256) {
+      if (signingOwnership.k1ReceiptSha256 || k2Observed) {
         const since = environment.publishedFullAttemptsSince(captureStartedAt.toISOString());
         if (environment.latestPublishedFullAttemptId() !== meteredAttemptId || !Array.isArray(since)
           || since.length !== 1 || since[0] !== meteredAttemptId
@@ -750,6 +793,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       ownership.inspectPilotTestSigningOwnership({ handle: dayOwnership, journalRoot: paths.root,
         configSha256: config.configSha256, civilDate, attemptId: meteredAttemptId, binding: approvedBinding });
       if (mode === "PRODUCTION") await ownership.refreshOriginalProductionContinuation(dayOwnership);
+      if (k2Observed) await ownership.refreshPilotK2TestObservedOwner(dayOwnership);
       const reservation = reserveRecordJudgeSigning({ journalRoot: paths.root, configSha256: config.configSha256,
         row, binding: approvedBinding, dayOwnership });
       appendOwnedSigningRow({ ...row, type: "SIGNING_REQUESTED", at: clock().toISOString(),
@@ -844,6 +888,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
       ledgerPath: config.ledgerPath, expectedSourceCount: config.expectedSourceCount,
       expectedHosts: [...config.expectedHosts], maximumStarts: config.maximumStarts,
       captureAttempt: async () => {
+        if (k2Observed) await ownership.refreshPilotK2TestObservedOwner(dayOwnership);
         captureStartedAt = clock();
         return ownership.runPilotTestObservedCapture(dayOwnership, environment);
       },

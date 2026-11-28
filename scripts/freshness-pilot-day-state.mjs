@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { types } from "node:util";
-import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration } from "./freshness-pilot-anchor-renewal.mjs";
+import { civilDateOf, renewalInternals, RENEWAL_JOURNAL_DIRECTORY, readAnchorRenewalConfiguration, inspectC339K2TestDelegation } from "./freshness-pilot-anchor-renewal.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 import { assertObservedFiniteJournalContinuation, projectProtectedPreclaimChallengeContext, collectProductionK1DayPreparation, collectProductionK1ExternalPreparation, collectProductionK1RegisteredAssociation, inspectProtectedPreclaimObservationOrigin, waitForWorkerAdoptionReplacement, workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 import { K1_TOUCHID_KEY_ID, validateK1PresenceChallenge, inspectK1PresenceSignature, inspectK1KeylessApprovalTransportForTest, dispatchProductionK1Presence } from "./freshness-k1-presence.mjs";
@@ -22,7 +22,7 @@ import { countedInventoryMatches } from "./freshness-counted-inventory.mjs";
 import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
-import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
+import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles, predictK2TestRecordReservation, predictK2TestSigningJournalAppend } from "./freshness-k1-signing-files.mjs";
 import {predictK1RetainedProductionSigningJournalAppend} from "./freshness-k1-signing-files.mjs";
 import { readRecordSigningReservationWriterReceipt } from "./freshness-record-signing-reservation.mjs";
 import { readOriginalSigningJournalWriterReceipt, readOriginalObservedRenewalOutcome } from "./freshness-pilot-anchor-renewal.mjs";
@@ -466,10 +466,10 @@ export function bindPilotTestMeteredAttempt({ handle, attemptId }) {
       || attemptId !== owner.fullCompared.attemptId) fail("DAY_K1_NEXT_PHASE_NOT_QUALIFIED");
     assertPilotTestComparedFullRenewal(handle, owner.fullCompared.binding, owner.fullCompared.comparison);
   }
-  if (!owner.value.k1) return null;
+  if (!owner.value.k1 && !owner.k2Test) return null;
   if (!owner.anchorClaimSha256 || owner.meteredAttemptId !== null
     || typeof attemptId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(attemptId)) fail("DAY_K1_METERED_ATTEMPT");
-  const context = owner.value.k1.ownedContext;
+  const context = observedOwnedContext(owner);
   assertAnchorCaptureMetered({ ledgerPath: owner.config.ledgerPath, beforeBytesSha256: context.ledgerPrefixSha256, ...context.metering });
   owner.meteredAttemptId = attemptId;
   owner.meteredLedgerSha256 = hash(k1Ledger(owner.config));
@@ -563,20 +563,81 @@ export function assertPilotTestDayConfinement(config, qualification) {
   } finally { fs.closeSync(fd); }
   return stable;
 }
-function ownershipContext(config, civilDate, route, production = productionContexts.has(config)) {
-  return { scope: production ? "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY" : "TEST_OWNERSHIP_ONLY", stateRoot: config.stateRoot, ledgerPath: config.ledgerPath,
+const K2_TEST_OBSERVED_SCOPE = "K2_DELEGATED_TEST_OBSERVED_OWNER_ONLY";
+
+export async function claimPilotK2TestObservedDay(root, environment) {
+  const { readOriginalPilotK2TestPreparedFull } = await import("./freshness-pilot-environment.mjs");
+  const fullEvidence = readOriginalPilotK2TestPreparedFull(root, environment);
+  const config = readAnchorRenewalConfiguration(root);
+  const stable = assertPilotTestDayConfinement(config, {});
+  if (stable.signingPath !== "K2_DELEGATED" || config.expectedSourceCount !== 2 || config.maximumStarts !== 4)
+    fail("DAY_K2_TEST_CONFIG_REFUSED");
+  const delegation = await inspectC339K2TestDelegation(root, fullEvidence);
+  const now = new Date(), files = locations(stable, now);
+  if (!readPilotDayState(stable, now).newDayAllowed) fail("DAY_ALREADY_OWNED");
+  const prefix = k1Ledger(stable);
+  const identity = k1Identity(stable);
+  prepareDayDirectories(files);
+  const observedBaseline = { files: k1ManagedInventory(stable.stateRoot), wall: Date.now(), monotonic: process.hrtime.bigint() };
+  const logical = await inspectPilotReadonlyLogicalState(stable.stateRoot);
+  observedBaseline.logicalState = logical.logicalState;
+  observedBaseline.logicalStateSha256 = logical.logicalStateSha256;
+  verifyK1ManagedBaseline({ config: stable, observedBaseline });
+  delegation.check();
+  if (json(k1Identity(stable)) !== json(identity) || !k1Ledger(stable).equals(prefix)) fail("DAY_K2_TEST_CONTEXT_CHANGED");
+  const ownedContext = { identity, ledgerPrefixSha256: hash(prefix), contextDigest: fullEvidence.contextDigest,
+    delegationSha256: delegation.delegationSha256, floorSha256: delegation.floorSha256,
+    logicalStateSha256: logical.logicalStateSha256, managedInventorySha256: inventoryDigest(observedBaseline.files),
+    metering: { expectedSourceCount: config.expectedSourceCount, expectedHosts: [...config.expectedHosts],
+      maximumStarts: config.maximumStarts } };
+  const k2 = { type: "pilot-K2-observed-TEST-claim-evidence", ownedContext,
+    contextSha256: hash(canonicalCatalogJson(ownedContext)), executionAuthority: false };
+  const handle = persistCanonicalDayClaim({ stable, route: "DAILY", expectedCivilDate: files.civilDate, k2 });
+  const owner = owners.get(handle);
+  try {
+    advanceK1ManagedBaseline({ config: stable, observedBaseline }, [[files.claim, presenceRead(files.claim)]], [files.cycles]);
+    owner.k2Test = { delegation, fullEvidence };
+    owner.observedPreclaim = observedBaseline;
+    owner.observedPhase = "CANONICAL_CLAIM";
+    return handle;
+  } catch (error) { closePilotTestDayOwnership(handle); throw error; }
+}
+export function isPilotK2TestObservedOwner(handle) {
+  return owners.get(handle)?.k2Test !== undefined;
+}
+export async function refreshPilotK2TestObservedOwner(handle) {
+  const owner = liveOwner(handle);
+  if (owner.domain !== "TEST" || !owner.k2Test) fail("DAY_K2_TEST_OWNER_REFUSED");
+  await owner.k2Test.delegation.refresh();
+  if (liveOwner(handle) !== owner) fail("DAY_K2_TEST_OWNER_REFUSED");
+  verifyK1ManagedBaseline(observedOwnerContext(owner));
+}
+function assertObservedAuthority(owner) {
+  if (owner.k2Test) owner.k2Test.delegation.check();
+  else validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+}
+const observedOwnedContext = owner => (owner.value.k2 ?? owner.value.k1).ownedContext;
+
+function ownershipContext(config, civilDate, route, production = productionContexts.has(config), k2 = false) {
+  return { scope: production ? "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY" : k2 ? K2_TEST_OBSERVED_SCOPE : "TEST_OWNERSHIP_ONLY", stateRoot: config.stateRoot, ledgerPath: config.ledgerPath,
     configSha256: config.configSha256, appSnapshotCommit: config.appSnapshotCommit,
     ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch,
     signingPath: config.signingPath, civilDate, route };
 }
 function versionedClaim(value, config, civilDate) {
   const production = value.scope === "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY"; // Recovery shape only; never creates a private production owner.
-  return Object.entries(ownershipContext(config, civilDate, value.route, production)).every(([key, item]) => value[key] === item)
-    && (value.schemaVersion === 2 && !production && !Object.hasOwn(value, "k1") || value.schemaVersion === 3 && validK1Claim(value, config, production))
+  const k2 = value.scope === K2_TEST_OBSERVED_SCOPE;
+  if (k2 && (value.schemaVersion !== 2 || config.signingPath !== "K2_DELEGATED" || config.activation !== "INACTIVE"
+    || value.route !== "DAILY" || value.k2?.type !== "pilot-K2-observed-TEST-claim-evidence"
+    || value.k2.executionAuthority !== false || !plain(value.k2.ownedContext)
+    || value.k2.contextSha256 !== hash(canonicalCatalogJson(value.k2.ownedContext)))) return false;
+  return Object.entries(ownershipContext(config, civilDate, value.route, production, k2)).every(([key, item]) => value[key] === item)
+    && (value.schemaVersion === 2 && !production && !Object.hasOwn(value, "k1")
+      && (k2 || !Object.hasOwn(value, "k2")) || value.schemaVersion === 3 && !k2 && validK1Claim(value, config, production))
     && value.type === "pilot-cycle-day-claim"
     && ["DAILY", "STANDALONE_ANCHOR"].includes(value.route) && (!production || value.route === "DAILY")
     && /^[a-f0-9-]{36}$/.test(value.claimToken ?? "") && value.pid > 0 && Number.isSafeInteger(value.pid)
-    && value.ownershipContextSha256 === hash(json(ownershipContext(config, civilDate, value.route, production)))
+    && value.ownershipContextSha256 === hash(json(ownershipContext(config, civilDate, value.route, production, k2)))
     && value.executionAuthority === false && value.humanPresenceQualified === production && value.claimAllowed === false;
 }
 function prepareDayDirectories(files) {
@@ -595,7 +656,7 @@ function createTestDayClaim({ config, qualification, route, expectedCivilDate = 
   const stable = assertPilotTestDayConfinement(config, qualification);
   return persistCanonicalDayClaim({ stable, route, expectedCivilDate, k1, presenceAttempt });
 }
-function persistCanonicalDayClaim({ stable, route, expectedCivilDate = null, k1 = null, presenceAttempt = null }) {
+function persistCanonicalDayClaim({ stable, route, expectedCivilDate = null, k1 = null, k2 = null, presenceAttempt = null }) {
   assertK1OwnedConfig(stable);
   const production = productionContexts.has(stable);
   if (!["DAILY", "STANDALONE_ANCHOR"].includes(route) || production && (!k1 || route !== "DAILY")) fail("DAY_ROUTE_INVALID");
@@ -609,8 +670,8 @@ function persistCanonicalDayClaim({ stable, route, expectedCivilDate = null, k1 
       fail("DAY_K1_PRESENCE_CHANGED");
   } else if (!state.newDayAllowed) fail("DAY_ALREADY_OWNED");
   prepareDayDirectories(files);
-  const value = { schemaVersion: k1 ? 3 : 2, ...(k1 ? { k1 } : {}), type: "pilot-cycle-day-claim", ...ownershipContext(stable, files.civilDate, route),
-    ownershipContextSha256: hash(json(ownershipContext(stable, files.civilDate, route))),
+  const value = { schemaVersion: k1 ? 3 : 2, ...(k1 ? { k1 } : {}), type: "pilot-cycle-day-claim", ...(k2 ? { k2 } : {}), ...ownershipContext(stable, files.civilDate, route, production, k2 !== null),
+    ownershipContextSha256: hash(json(ownershipContext(stable, files.civilDate, route, production, k2 !== null))),
     claimToken: crypto.randomUUID(), pid: process.pid, claimedAt: started.toISOString(),
     executionAuthority: false, humanPresenceQualified: production, claimAllowed: false };
   create(files.claim, value);
@@ -630,6 +691,7 @@ function liveOwner(handle) {
   directory(owner.files.journal); directory(owner.files.cycles);
   if (read(owner.files.claim)?.sha256 !== owner.claimSha256) fail("DAY_CLAIM_CHANGED");
   if (owner.presenceAttempt) assertPresenceAttempt(owner.presenceAttempt);
+  if (owner.k2Test) owner.k2Test.delegation.check();
   return owner;
 }
 function ownerAssociation(owner) {
@@ -637,7 +699,9 @@ function ownerAssociation(owner) {
     ownershipContextSha256: owner.value.ownershipContextSha256, route: owner.value.route,
     scope: owner.value.scope, executionAuthority: false, ...(owner.value.k1 ? {
       k1ReceiptSha256: owner.value.k1.receiptSha256, k1ContextDigest: owner.value.k1.challenge.contextDigest,
-      k1Nonce: owner.value.k1.challenge.nonce } : {}) });
+      k1Nonce: owner.value.k1.challenge.nonce } : owner.k2Test ? {
+      k2ContextSha256: owner.value.k2.contextSha256, k2DelegationSha256: owner.k2Test.delegation.delegationSha256,
+      k2FloorSha256: owner.k2Test.delegation.floorSha256 } : {}) });
 }
 export function inspectPilotTestDayOwnership({ handle, config, qualification, route }) {
   const stable = assertPilotTestDayConfinement(config, qualification), owner = liveOwner(handle);
@@ -654,7 +718,7 @@ function observedOwnerContext(owner) {
 function verifyObservedOwnerPhase(owner, phase) {
   if (owner.observedPhase !== phase) fail("DAY_K1_PHASE_INVALID");
   verifyK1ManagedBaseline(observedOwnerContext(owner));
-  validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+  assertObservedAuthority(owner);
 }
 /** Original TEST owner only: prepare the exact anchor directory before its original subclaim write. */
 export function preparePilotTestObservedAnchorDirectory(handle) {
@@ -680,11 +744,13 @@ export function createPilotTestObservedAnchorSubclaim(handle, input) {
   const expected = ownerAssociation(owner), association = k1Data(value.dayOwnership, Object.keys(expected));
   if (value.schemaVersion !== 2 || value.type !== "pilot-anchor-day-claim" || value.civilDate !== owner.files.civilDate
     || value.pid !== process.pid || value.mode !== (owner.domain === "PRODUCTION" && owner.fullWorkflow ? "PRODUCTION" : "QUALIFICATION") || value.signingPath !== owner.config.signingPath
-    || value.configSha256 !== owner.config.configSha256 || value.delegationSha256 !== null
+    || value.configSha256 !== owner.config.configSha256
+    || value.delegationSha256 !== (owner.k2Test?.delegation.delegationSha256 ?? null)
+    || owner.k2Test && value.supervisor !== null
     || !(value.supervisor === null || typeof value.supervisor === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.supervisor))
     || typeof value.claimedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.claimedAt)
     || !Number.isFinite(Date.parse(value.claimedAt)) || new Date(value.claimedAt).toISOString() !== value.claimedAt
-    || Date.parse(value.claimedAt) < Date.parse(owner.value.k1.challenge.issuedAt) || Date.parse(value.claimedAt) > Date.now()
+    || Date.parse(value.claimedAt) < Date.parse(owner.value.k1?.challenge.issuedAt ?? owner.value.claimedAt) || Date.parse(value.claimedAt) > Date.now()
     || canonicalCatalogJson(association) !== canonicalCatalogJson(expected)) fail("DAY_K1_ANCHOR_OPERATION_INVALID");
   const stable = Object.freeze({ ...value, dayOwnership: association });
   const file = path.join(owner.files.anchors, owner.files.civilDate + ".claim.json");
@@ -810,9 +876,9 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
     const original = await import("./freshness-pilot-environment.mjs"), metadata = production
       ? original.inspectOriginalPilotProductionFullBinding(binding) : original.inspectOriginalPilotTestFullBinding(binding);
     const prefix = k1Ledger(owner.config);
-    if (json(owner.config) !== json(metadata.config) || metadata.config.signingPath !== "K1_SUPERVISED"
+    if (json(owner.config) !== json(metadata.config) || metadata.config.signingPath !== (owner.k2Test ? "K2_DELEGATED" : "K1_SUPERVISED")
       || owner.observedPreclaim.files.get(path.join(owner.config.stateRoot, "catalog-control.sqlite"))?.sha256 !== metadata.databaseSha256
-      || hash(prefix) !== owner.value.k1.ownedContext.ledgerPrefixSha256
+      || hash(prefix) !== observedOwnedContext(owner).ledgerPrefixSha256
       || path.dirname(proofPath) !== path.join(owner.files.journal, "capture-proofs")
       || !/^accounting-proof-[0-9TZ.-]+-[a-f0-9]{8}\.json$/.test(path.basename(proofPath))) fail("DAY_K1_FULL_BINDING_CHANGED");
     if (production) {
@@ -827,13 +893,14 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
     }
     const fullEvidence = production ? original.recheckOriginalPilotProductionFullBinding(binding) : await original.recheckOriginalPilotTestFullBinding(binding);
     const checkEvidence = production ? () => original.recheckOriginalPilotProductionFullBinding(binding)
-      : (await import("./test-helpers/current884-original-full-binding.mjs")).assertCurrent884OriginalFullConfigurationFiles;
+      : original.assertOriginalPilotTestFullEvidence;
+    if (owner.k2Test && fullEvidence !== owner.k2Test.fullEvidence) fail("DAY_K2_TEST_CONTEXT_CHANGED");
     if (production) await refreshProductionK1Prepared(owner.productionPrepared);
     if (fullEvidence.stateRoot !== owner.config.stateRoot || fullEvidence.runtimeRoot !== metadata.runtimeRoot) fail("DAY_K1_FULL_BINDING_CHANGED");
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     verifyK1ManagedBaseline(observedOwnerContext(owner));
     if (logical.logicalStateSha256 !== owner.observedPreclaim.logicalStateSha256) fail("DAY_K1_LOGICAL_CONTEXT_CHANGED");
-    validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+    assertObservedAuthority(owner);
     const request = Object.freeze({ schemaVersion: 1, domain: production ? "ORIGINAL_FULL_PRODUCTION_OBSERVATION_V1" : "ORIGINAL_FULL_DIAGNOSTIC_TEST_ONLY",
       runtimeRoot: metadata.runtimeRoot, runtimeRootHash: metadata.runtimeRootHash, stateRoot: owner.config.stateRoot,
       ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
@@ -876,9 +943,9 @@ function originalFullDiagnosticProbe(request) {
   const probe = fullDiagnosticRequests.get(request);
   if (!probe || liveOwner(probe.handle) !== probe.owner || probe.owner.fullDiagnostic !== probe
     || probe.owner.observedPhase !== "FULL_DIAGNOSTIC_ATTEMPTED") fail("DAY_K1_FULL_REQUEST_REFUSED");
-  validateK1PresenceChallenge(probe.owner.value.k1.challenge, new Date());
+  assertObservedAuthority(probe.owner);
   if (Math.abs(Date.now() - probe.wall - Number(process.hrtime.bigint() - probe.monotonic) / 1e6) > 1000
-    || json(k1Identity(probe.owner.config)) !== json(probe.owner.value.k1.ownedContext.identity)) fail("DAY_K1_FULL_CONTEXT_CHANGED");
+    || json(k1Identity(probe.owner.config)) !== json(observedOwnedContext(probe.owner).identity)) fail("DAY_K1_FULL_CONTEXT_CHANGED");
   return probe;
 }
 /** Consumes one private original request before dispatch; no returned execution permission. */
@@ -1240,11 +1307,11 @@ export function assertPilotTestComparedFullRenewal(handle, binding, comparison) 
   if (!compared || compared.binding !== binding || compared.comparison !== comparison
     || !["FULL_RENEWAL_HANDOFF", "FULL_RENEWAL_METER_BOUND"].includes(owner.observedPhase)) fail("DAY_K1_FULL_RENEWAL_REFUSED");
   verifyK1ManagedBaseline(observedOwnerContext(owner));
-  validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+  assertObservedAuthority(owner);
   const proof = presenceRead(compared.proofPath);
   if (hash(k1Ledger(owner.config)) !== compared.ledgerSha256 || proof.identity !== compared.proofIdentity
     || proof.sha256 !== compared.proofSha256
-    || json(k1Identity(owner.config)) !== json(owner.value.k1.ownedContext.identity)) fail("DAY_K1_FULL_RENEWAL_CONTEXT_CHANGED");
+    || json(k1Identity(owner.config)) !== json(observedOwnedContext(owner).identity)) fail("DAY_K1_FULL_RENEWAL_CONTEXT_CHANGED");
   compared.checkEvidence(compared.evidence);
 }
 export function readPilotTestComparedFullRenewal(handle, binding) {
@@ -1297,7 +1364,12 @@ function validSubclaim(subclaim, claim, claimSha256, config) {
     && value.dayOwnership?.ownershipContextSha256 === claim.ownershipContextSha256
     && value.dayOwnership?.route === claim.route && value.dayOwnership?.scope === claim.scope
     && value.mode === (claim.scope === "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY" ? "PRODUCTION" : "QUALIFICATION")
-    && value.dayOwnership?.executionAuthority === false && (!claim.k1
+    && value.dayOwnership?.executionAuthority === false
+    && (!claim.k2 || value.delegationSha256 === claim.k2.ownedContext.delegationSha256 && value.supervisor === null
+      && value.dayOwnership.k2ContextSha256 === claim.k2.contextSha256
+      && value.dayOwnership.k2DelegationSha256 === claim.k2.ownedContext.delegationSha256
+      && value.dayOwnership.k2FloorSha256 === claim.k2.ownedContext.floorSha256)
+    && (!claim.k1
       || value.dayOwnership.k1ReceiptSha256 === claim.k1.receiptSha256
         && value.dayOwnership.k1ContextDigest === claim.k1.challenge.contextDigest && value.dayOwnership.k1Nonce === claim.k1.challenge.nonce);
 }
@@ -1313,13 +1385,13 @@ export function inspectPilotTestSigningOwnership({ handle, journalRoot, configSh
   if (!owner.anchorConsumed || !owner.anchorClaimSha256 || journalRoot !== owner.files.journal
     || configSha256 !== owner.config.configSha256 || civilDate !== owner.files.civilDate)
     fail("DAY_SIGNING_OWNERSHIP_INVALID");
-  if (owner.value.k1) {
-    validateK1PresenceChallenge(owner.value.k1.challenge, new Date());
+  if (owner.value.k1 || owner.k2Test) {
+    assertObservedAuthority(owner);
     if (attemptId !== owner.meteredAttemptId || attemptId === null
       || binding?.surfaceId !== "REWARDS_CATALOG"
       || !A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds.includes(binding?.recordId)
       || hash(k1Ledger(owner.config)) !== owner.meteredLedgerSha256
-      || json(k1Identity(owner.config)) !== json(owner.value.k1.ownedContext.identity)) fail("DAY_K1_SIGNING_CONTEXT_CHANGED");
+      || json(k1Identity(owner.config)) !== json(observedOwnedContext(owner).identity)) fail("DAY_K1_SIGNING_CONTEXT_CHANGED");
   }
   directory(owner.files.anchors);
   const subclaim = read(path.join(owner.files.anchors, civilDate + ".claim.json"));
@@ -1863,7 +1935,7 @@ export function beginPilotTestObservedRecordReservation({ handle, binding, row }
   signingContext(handle); const record = signingRecord(owner, binding);
   if (record.phase !== "BOUND") fail("DAY_K1_SIGNING_PHASE_REFUSED");
   if (row.civilDate !== owner.files.civilDate || row.attemptId !== owner.meteredAttemptId
-    || row.signingPath !== "K1_SUPERVISED" || row.supervisor !== owner.testSigning.supervisor)
+    || row.signingPath !== owner.config.signingPath || row.supervisor !== owner.testSigning.supervisor)
     fail("DAY_K1_SIGNING_REQUEST_REFUSED");
   const token = signingOperation(handle, "RESERVATION", record, { row }); record.phase = "RESERVING"; return token;
 }
@@ -1877,7 +1949,7 @@ export function sealPilotTestObservedRecordReservation(token, record) {
   if (canonicalCatalogJson(record) !== canonicalCatalogJson(expected) || typeof record.reservedAt !== "string"
     || record.reservedAt < owner.testSigning.generatedAt || Date.parse(record.reservedAt) > Date.now() + 1000)
     fail("DAY_K1_SIGNING_RESERVATION_REFUSED");
-  operation.model = (owner.domain === "PRODUCTION" ? predictK1ProductionRecordReservation : predictK1TestRecordReservation)({ stateRoot: owner.config.stateRoot, before: [...operation.before], record });
+  operation.model = (owner.domain === "PRODUCTION" ? predictK1ProductionRecordReservation : owner.k2Test ? predictK2TestRecordReservation : predictK1TestRecordReservation)({ stateRoot: owner.config.stateRoot, before: [...operation.before], record });
   operation.sha256 = hash(canonicalCatalogJson(record) + "\n");
 }
 export function completePilotTestObservedRecordReservation(token, reservation) {
@@ -1904,14 +1976,14 @@ export function preparePilotTestObservedSigningJournal(handle, row) {
   const owner = owners.get(handle); if (!owner?.observedPreclaim) return null;
   signingContext(handle); const record = owner.testSigning.records.get(row.recordId);
   if (!record || row.attemptId !== owner.meteredAttemptId || row.civilDate !== owner.files.civilDate
-    || row.supervisor !== owner.testSigning.supervisor || row.signingPath !== "K1_SUPERVISED"
+    || row.supervisor !== owner.testSigning.supervisor || row.signingPath !== owner.config.signingPath
     || row.type === "SIGNING_REQUESTED" && (record.phase !== "RESERVED" || row.reservationSha256 !== record.reservation.sha256
       || json(row.dayOwnership) !== json(record.reservation.dayOwnership))
     || row.type === "SIGNED" && record.phase !== "ACK_READY" || !["SIGNING_REQUESTED", "SIGNED"].includes(row.type))
     fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
   const previousText = signingJournalPrefix(owner), token = signingOperation(handle, "JOURNAL", record);
   const operation = signingOperations.get(token);
-  const predict=owner.domain==="PRODUCTION"?(owner.fullCompared.retained?predictK1RetainedProductionSigningJournalAppend:predictK1ProductionSigningJournalAppend):predictK1TestSigningJournalAppend;
+  const predict=owner.domain==="PRODUCTION"?(owner.fullCompared.retained?predictK1RetainedProductionSigningJournalAppend:predictK1ProductionSigningJournalAppend):owner.k2Test?predictK2TestSigningJournalAppend:predictK1TestSigningJournalAppend;
   operation.model=predict({stateRoot:owner.config.stateRoot,before:[...operation.before],previousText,row});
   operation.rowHash = hash(JSON.stringify(row) + "\n"); operation.next = row.type === "SIGNED" ? "SIGNED" : "REQUESTED"; return token;
 }
@@ -2155,11 +2227,27 @@ export async function completePilotTestObservedPromotion(operation,receipt) {
 }
 
 
+/** Only the private K2 TEST owner can finish at the existing post-registration boundary. */
+export async function finishPilotK2TestObservedRegistration(handle) {
+  await refreshPilotK2TestObservedOwner(handle);
+  const owner = signingContext(handle), state = owner.testSigning;
+  if (!owner.k2Test || !state.registrationProgress || !state.promoted
+    || state.handoffIssued || state.registered?.summary?.recordDenominator !== 341
+    || state.records.size !== 2 || [...state.records.values()].some(row => row.phase !== "SIGNED" || !row.acknowledgement))
+    fail("DAY_K2_TEST_REGISTRATION_INCOMPLETE");
+  return Object.freeze({ schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
+    completedSteps: CYCLE_STEPS.slice(0, 3), stoppedAt: "K2_TEST_FULL_REGISTERED_HOLD", detail: "Test-only registration and promotion verified",
+    counted: false, verdict: null, code: 78, registration: { denominator: 341, selectedRecordIds: [...state.records.keys()].sort(),
+      anchorReleaseId: state.renewalReceipt.releaseId, signingAcknowledgements: [...state.records.values()].map(row => row.acknowledgement.sha256),
+      promotedManifestSha256: hash(fs.readFileSync(path.join(state.promoted, "manifest.json"))),
+      fullCapture: state.fullBoundary, delegationSha256: owner.k2Test.delegation.delegationSha256 } });
+}
+
 const scopedHandoffs=new WeakMap(),armedScopedDispatches=new WeakMap();
 /** Issue one fixed TEST driver lineage handoff only after the original REGISTER_ANCHOR progress. */
 export function issuePilotTestObservedScopedHandoff(handle) {
   const owner=signingContext(handle),state=owner.testSigning;
-  if(!state.registrationTest||!state.registrationProgress||!state.promoted||state.handoffIssued||!state.fullBoundary
+  if(owner.k2Test||!state.registrationTest||!state.registrationProgress||!state.promoted||state.handoffIssued||!state.fullBoundary
     ||hash(k1Ledger(owner.config))!==state.fullBoundary.fullPrefixSha256)fail("DAY_K1_SCOPED_HANDOFF_REFUSED");
   state.handoffIssued=true;
   const ticket=Object.freeze({});scopedHandoffs.set(ticket,{handle,owner,phase:"ISSUED"});return ticket;
@@ -2362,7 +2450,7 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
       if(next===0){
         verifyObservedOwnerPhase(owner, "CANONICAL_CLAIM");
         stableEvidence = k1Data(evidence, ["ledgerPrefixSha256"]);
-        if (stableEvidence.ledgerPrefixSha256 !== owner.value.k1.ownedContext.ledgerPrefixSha256
+        if (stableEvidence.ledgerPrefixSha256 !== observedOwnedContext(owner).ledgerPrefixSha256
           || stableEvidence.ledgerPrefixSha256 !== hash(k1Ledger(owner.config))) fail("DAY_K1_CONTEXT_CHANGED");
       } else if(next===1&&owner.testSigning?.registrationTest&&owner.testSigning.renewed&&!owner.testSigning.renewalProgress){
         signingContext(dayOwnership);

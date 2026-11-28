@@ -9,7 +9,7 @@ import {verifyCurrent884AnchorArtifacts} from "./current884-anchor-fixture.mjs";
 import {RUNTIME_TEST_ROOT,RUNTIME_TEST_APPLICATION,RUNTIME_ANCHOR_ENTRY,current884AnchorEnvironment,current884AnchorNodeArgs} from "./current884-runtime-context.mjs";
 const fail=()=>{throw new Error("K1_ORIGINAL_FULL_CONFIGURATION_REFUSED");};
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
-const authenticatedConfigurations=new WeakSet();
+const authenticatedConfigurations=new WeakSet(), authenticatedK2Configurations=new WeakSet();
 const freeze=v=>{if(v&&typeof v==="object"){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
 function snapshot(file,root){
   if(typeof file!=="string"||!path.isAbsolute(file)||path.resolve(file)!==file||!file.startsWith(root+path.sep)||fs.realpathSync(file)!==file)fail();
@@ -59,7 +59,18 @@ export function assertCurrent884OriginalFullLoadedContext(context,contextDigest)
 }
 /** Called only from original FullBinding preparation/rechecks. Ambient paths/global symbols by themselves are never accepted. */
 export async function authenticateCurrent884OriginalFullConfiguration(options){
-  const input=copy(options);if(arguments.length!==1||Object.keys(input).sort().join()!=="config,descriptor")fail();
+  if (arguments.length !== 1) fail();
+  return authenticateFullConfiguration(options, false);
+}
+
+export async function authenticateCurrent884K2TestFullConfiguration(options) {
+  if (arguments.length !== 1) fail();
+  return authenticateFullConfiguration(options, true);
+}
+
+function authenticateFullConfiguration(options, k2) {
+  const input = copy(options);
+  if (Object.keys(input).sort().join() !== "config,descriptor") fail();
   const file=process.env.CC_CURRENT884_RUNTIME_CONTEXT;
   if(process.env.NODE_OPTIONS||process.env.NODE_PATH||process.permission||process.env.CC_CURRENT884_ANCHOR_ROLE!=="native-driver"
     ||typeof file!=="string"||!path.isAbsolute(file)||path.basename(file)!=="runtime-context.json")fail();
@@ -79,7 +90,9 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   const {digest:tupleDigest,...tuple}=c.tuple??{};
   if(tupleDigest!==sha256Canonical(tuple)||tuple.schemaVersion!==1||tuple.mode!=="LOCAL_SYNTHETIC_PREP"||tuple.enabled!==false
     ||tuple.transport!=="SYNTHETIC_ONLY"||tuple.runtimeAI!==0||tuple.application?.commit!==RUNTIME_TEST_APPLICATION
-    ||tuple.application?.digest!=="47c5c082d6a1c79cdd17e8b537c9b1f6b47fdf324d9b492a2f008148deb61b1f")fail();
+    ||tuple.application?.digest !== (k2
+      ? "b277fa520674bb73b9af8e479b7abfa45bf2c314dec95a620dfceb91b2a14199"
+      : "47c5c082d6a1c79cdd17e8b537c9b1f6b47fdf324d9b492a2f008148deb61b1f")) fail();
   inspectCurrent884OriginalFullSourceClosure({directory:c.applicationRoot,binding:tuple.application});
   inspectCurrent884OriginalFullSourceClosure({directory:RUNTIME_TEST_ROOT,binding:tuple.implementation});
   if(sha256Canonical(JSON.parse(fs.readFileSync(path.join(c.candidateRoot,"lib/local-maintenance-inputs.json"))))!==sha256Canonical(c.tuple))fail();
@@ -87,7 +100,22 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   const {descriptorSha256,...callerDescriptor}=input.descriptor;
   const descriptorFile=snapshot(a.descriptorFile,root),configFile=snapshot(a.configFile,root),pageTableFile=snapshot(a.pageTable,root);
   if(sha256Canonical(callerDescriptor)!==sha256Canonical(d)||descriptorSha256!==descriptorFile.sha256||input.config.configSha256!==configFile.sha256
-    ||input.config.stateRoot!==a.stateRoot||input.config.ledgerPath!==a.ledgerPath||input.config.signingPath!=="K1_SUPERVISED"||input.config.activation!=="INACTIVE")fail();
+    ||input.config.stateRoot!==a.stateRoot||input.config.ledgerPath!==a.ledgerPath
+    || input.config.signingPath !== (k2 ? "K2_DELEGATED" : "K1_SUPERVISED") || input.config.activation !== "INACTIVE") fail();
+  const delegationFiles = [];
+  if (k2) {
+    const sealed = JSON.parse(configFile.bytes);
+    if (a.k2ObservedFullRegistration !== true || a.originalFullRegistrationTest !== true || a.connectedDay !== true
+      || sealed.signingPath !== "K2_DELEGATED" || sealed.activation !== "INACTIVE"
+      || sealed.delegation?.documentFile !== path.join(root, "c339-k2-owner", "delegation.json")
+      || sealed.delegation?.roleKeysFile !== path.join(root, "c339-k2-owner", "role-keys.json")
+      || sealed.revocation?.policyFile !== path.join(root, "c339-k2-owner", "issuance-policy.json")) fail();
+    for (const file of [sealed.delegation.documentFile, sealed.delegation.roleKeysFile, sealed.revocation.policyFile]) {
+      const artifact = snapshot(file, root);
+      if (!a.artifacts.some(entry => entry.file === file && entry.sha256 === artifact.sha256)) fail();
+      delegationFiles.push(artifact);
+    }
+  } else if (a.k2ObservedFullRegistration !== undefined) fail();
   const providerFile=path.join(RUNTIME_TEST_ROOT,"scripts/test-helpers/anchor-page-network.mjs"),providerHash=hash(fs.readFileSync(providerFile));
   if(providerHash!=="c0c29c0c92874af5fa5cb9cf991c3f136ee308ea75fd00c0f254a140e38be8e0"||c.tuple.implementation.files["scripts/test-helpers/anchor-page-network.mjs"]?.sha256!==providerHash)fail();
   const table=JSON.parse(pageTableFile.bytes),watcher=d.watcherEnvironment;
@@ -96,19 +124,27 @@ export async function authenticateCurrent884OriginalFullConfiguration(options){
   const proofSpecFile=snapshot(d.proofSpec.file,root);
   if(proofSpecFile.sha256!==d.proofSpec.sha256)fail();
   const assembly={proofSpec:JSON.parse(proofSpecFile.bytes),guidance:d.guidance,stagingDirectory:d.anchors.stagingDirectory};
-  const snapshots=[contextFile,descriptorFile,configFile,pageTableFile,proofSpecFile,snapshot(d.governedRelease.binding,root),
+  const snapshots=[contextFile,descriptorFile,configFile,pageTableFile,proofSpecFile,...delegationFiles,snapshot(d.governedRelease.binding,root),
     ...Object.values(table).map(v=>snapshot(v.file,root)),...Object.values(policies).map(p=>snapshot(p.trustStorePath,root))];
   const files=snapshots.map(({bytes:unused,...rest})=>{void unused;return rest;});
   for(const s of files){const now=snapshot(s.file,root);if(now.sha256!==s.sha256||JSON.stringify(now.identity)!==JSON.stringify(s.identity))fail();}
   if(hash(fs.readFileSync(providerFile))!==providerHash)fail();
-  const binding=freeze({type:"CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
-    stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
+  const binding=freeze({type:k2 ? "C339_K2_ORIGINAL_FULL_CONFIGURATION_TEST_ONLY" : "CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
+    ...(k2 ? { configSha256:configFile.sha256, scope:d.acceptance.scope, manifestDigest:a.manifestDigest,
+      selectionHash:a.selectionHash, sourceGroupsHash:a.sourceGroupsHash,
+      releaseBindingHash:hash(fs.readFileSync(d.governedRelease.binding)) } : {}), stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
     provider:{sourceFile:providerFile,pageTablePath:a.pageTable,pageTableSha256:pageTableFile.sha256},assembly,files,executionAuthority:false,captureAllowed:false,counted:false});
-  authenticatedConfigurations.add(binding);return binding;
+  (k2 ? authenticatedK2Configurations : authenticatedConfigurations).add(binding);return binding;
 }
 /** Synchronous recheck of this module's privately authenticated configuration, never a caller permit. */
 export function assertCurrent884OriginalFullConfigurationFiles(binding){
-  if(!authenticatedConfigurations.has(binding))fail();
+  assertAuthenticatedConfiguration(binding, authenticatedConfigurations);
+}
+export function assertCurrent884K2TestFullConfigurationFiles(binding) {
+  assertAuthenticatedConfiguration(binding, authenticatedK2Configurations);
+}
+function assertAuthenticatedConfiguration(binding, authenticated) {
+  if (!authenticated.has(binding)) fail();
   const root=path.dirname(binding.contextFile);
   for(const expected of binding.files){const now=snapshot(expected.file,root);
     if(now.sha256!==expected.sha256||JSON.stringify(now.identity)!==JSON.stringify(expected.identity))fail();}

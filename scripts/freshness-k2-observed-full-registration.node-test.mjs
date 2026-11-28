@@ -1,0 +1,69 @@
+// Mounted, kernel-confined C339 TEST boundary. No live source, role, Worker or registration state.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { createExactTuple } from "./freshness-exact-tuple.mjs";
+import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
+import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
+import { launchCurrent884NativeRenewal, prepareCurrent884RuntimeContext,
+  RUNTIME_TEST_APPLICATION, RUNTIME_TEST_ROOT } from "./test-helpers/current884-runtime-context.mjs";
+import { configureC339K2TestFixture, runC339K2NativeDriver } from "./test-helpers/c339-k2-full-test-fixture.mjs";
+
+test("C339 refuses a native driver without its authenticated role and sealed preload", async () => {
+  await assert.rejects(runC339K2NativeDriver({ role: "native-driver" }));
+});
+
+const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT;
+const priorRuntime = process.env.CURRENT884_RUNTIME_PRIOR_RUNTIME;
+const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
+const mounted = process.platform === "darwin" && applicationRoot && priorRuntime && evidenceRoot;
+const mode = process.env.C339_FIXED_TEST_CASE || "REGISTER";
+test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, timeout: 360000 }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-")));
+  const implementationCommit = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], {
+    cwd: RUNTIME_TEST_ROOT, encoding: "utf8",
+  }).trim();
+  console.log("C339_PRIVATE_TEST_FIXTURE " + JSON.stringify({ root, mode, implementationCommit, credentialsExportable: false }));
+  const exactTuple = createExactTuple({
+    applicationRoot, implementationRoot: RUNTIME_TEST_ROOT, applicationCommit: RUNTIME_TEST_APPLICATION, implementationCommit,
+  });
+  const output = path.join(root, "candidate");
+  await prepareFreshnessRuntime({ source: priorRuntime, output, exactTuple, applicationRoot,
+    nodeModules: process.env.C339_RUNTIME_NODE_MODULES || path.join(RUNTIME_TEST_ROOT, "node_modules") });
+  const prepared = await prepareCurrent884RuntimeContext({
+    root, applicationRoot, candidateRoot: path.join(output, "runtime"), implementationCommit,
+  });
+  const setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
+    profile: "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY", connectedDay: true, originalFullTest: true,
+    originalFullRenewalTest: true, originalFullSigningTest: true, originalFullRegistrationTest: true,
+  });
+  try {
+    const c339 = await configureC339K2TestFixture(prepared, mode);
+    const before = fs.readFileSync(c339.context.anchor.ledgerPath);
+    const result = launchCurrent884NativeRenewal(c339);
+    console.log(result.stdout);
+    if (mode !== "REGISTER") {
+      const refusal = { WRONG_PROFILE: /C339_K2_NATIVE_DRIVER_PROFILE_REFUSED/,
+        EXPIRED: /DELEGATION_UNUSABLE/, UNKNOWN_FLOOR: /DELEGATION_REVOCATION_UNKNOWN/ }[mode];
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, refusal);
+      assert.deepEqual(fs.readFileSync(c339.context.anchor.ledgerPath), before);
+      assert.equal(fs.existsSync(path.join(root, "native-release-ticket.json")), false);
+      return;
+    }
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
+    const line = result.stdout.split("\n").find(row => row.startsWith("C339_K2_NATIVE_REGISTRATION "));
+    assert.ok(line);
+    const receipt = JSON.parse(line.slice("C339_K2_NATIVE_REGISTRATION ".length));
+    assert.equal(receipt.registration.denominator, 341);
+    assert.equal(receipt.registration.signingAcknowledgements.length, 2);
+    assert.deepEqual(receipt.registration.selectedRecordIds.slice().sort(), ["rewards-card:onepay-cashrewards-world-mastercard", "rewards-card:paypal-cashback-mastercard"]);
+    assert.equal(receipt.counted, false);
+    assert.equal(receipt.operationalAuthorization, false);
+    assert.equal(receipt.durableReadback, true);
+    assert.equal(receipt.stoppedAt, "K2_TEST_FULL_REGISTERED_HOLD");
+  } finally { setup.cleanupGeneratedSources?.(); }
+});

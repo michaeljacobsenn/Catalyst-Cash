@@ -15,17 +15,24 @@ const hex = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const iso = value => typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 const ids = A6_PILOT_SCOPES.EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY.recordIds;
 const rowKeys = ["civilDate", "attemptId", "surfaceId", "recordId", "signingPath", "supervisor"];
-function row(value) {
+const K2_TEST_SCOPE = "K2_DELEGATED_TEST_OBSERVED_OWNER_ONLY";
+function row(value, scope) {
   if (!value || typeof value !== "object" || typeof value.attemptId !== "string" || !/^full-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.attemptId)
     || typeof value.civilDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.civilDate)
     || !iso(value.civilDate + "T12:00:00.000Z") || value.surfaceId !== "REWARDS_CATALOG"
-    || !ids.includes(value.recordId) || value.signingPath !== "K1_SUPERVISED"
-    || typeof value.supervisor !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.supervisor)) fail();
+    || !ids.includes(value.recordId)) fail();
+  if (scope === K2_TEST_SCOPE) {
+    if (value.signingPath !== "K2_DELEGATED" || value.supervisor !== null) fail();
+  } else if (value.signingPath !== "K1_SUPERVISED" || typeof value.supervisor !== "string"
+    || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.supervisor)) fail();
 }
 function association(value, scope) {
-  if (!exact(value, ["canonicalClaimSha256", "claimToken", "ownershipContextSha256", "route", "scope", "executionAuthority",
-    "k1ReceiptSha256", "k1ContextDigest", "k1Nonce", "anchorClaimSha256"])
-    || !["canonicalClaimSha256", "ownershipContextSha256", "k1ReceiptSha256", "k1ContextDigest", "k1Nonce", "anchorClaimSha256"].every(key => hex(value[key]))
+  const modeHashes = scope === K2_TEST_SCOPE
+    ? ["k2ContextSha256", "k2DelegationSha256", "k2FloorSha256"]
+    : ["k1ReceiptSha256", "k1ContextDigest", "k1Nonce"];
+  const hashes = ["canonicalClaimSha256", "ownershipContextSha256", "anchorClaimSha256", ...modeHashes];
+  if (!exact(value, [...hashes, "claimToken", "route", "scope", "executionAuthority"])
+    || !hashes.every(key => hex(value[key]))
     || typeof value.claimToken !== "string" || !/^[a-f0-9-]{36}$/.test(value.claimToken)
     || value.route !== "DAILY" || value.scope !== scope || value.executionAuthority !== false) fail();
 }
@@ -86,10 +93,14 @@ export function predictK1TestRecordReservation(options) {
 export function predictK1ProductionRecordReservation(options) {
   return predictRecordReservation(options, "K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY");
 }
+/** Separate data contract for a delegated, confined TEST owner. */
+export function predictK2TestRecordReservation(options) {
+  return predictRecordReservation(options, K2_TEST_SCOPE);
+}
 function predictRecordReservation(options, scope) {
   const data = input(options, ["record"]), record = data.record;
   if (!exact(record, ["schemaVersion", "type", ...rowKeys, "configSha256", "anchorClaimSha256", "dayOwnership", "bindingSha256", "reservedAt", "executionAuthority"])) fail();
-  row(record); association(record.dayOwnership, scope);
+  row(record, scope); association(record.dayOwnership, scope);
   if (record.schemaVersion !== 1 || record.type !== "pilot-record-signing-reservation" || record.executionAuthority !== false
     || !hex(record.configSha256) || !hex(record.anchorClaimSha256) || !hex(record.bindingSha256) || !iso(record.reservedAt)
     || record.anchorClaimSha256 !== record.dayOwnership.anchorClaimSha256) fail();
@@ -114,11 +125,14 @@ export function predictK1ProductionSigningJournalAppend(options) {
 export function predictK1RetainedProductionSigningJournalAppend(options) {
   return predictSigningJournalAppend(options,"K1_SUPERVISED_PRODUCTION_OWNERSHIP_ONLY",true);
 }
+export function predictK2TestSigningJournalAppend(options) {
+  return predictSigningJournalAppend(options, K2_TEST_SCOPE);
+}
 function predictSigningJournalAppend(options, scope, retained=false) {
   const data = input(options, ["previousText", "row"]), value = data.row;
   if (!["SIGNING_REQUESTED", "SIGNED"].includes(value?.type)
     || !exact(value, [...rowKeys, "type", "at", ...(value.type === "SIGNING_REQUESTED" ? ["reservationSha256", "dayOwnership"] : [])])) fail();
-  row(value); if (!iso(value.at) || typeof data.previousText !== "string" || Buffer.byteLength(data.previousText) > (retained?131072:16384)
+  row(value, scope); if (!iso(value.at) || typeof data.previousText !== "string" || Buffer.byteLength(data.previousText) > (retained?131072:16384)
     || data.previousText && !data.previousText.endsWith("\n")) fail();
   const { model, state } = begin(data, "SIGNING_JOURNAL_APPEND");
   const file = path.join(data.stateRoot, "pilot-anchor-renewal/record-judge-signing.jsonl"), prior = state.before.get(file);
@@ -135,7 +149,7 @@ function predictSigningJournalAppend(options, scope, retained=false) {
   let requested = new Map(), signed = new Set(), lastAt = null, commonOwner = null, group=null,groups=0;
   const owners=new Set();
   for (const old of [...history, value]) {
-    row(old);
+    row(old, scope);
     if (!["SIGNING_REQUESTED", "SIGNED"].includes(old.type)
       || !exact(old, [...rowKeys, "type", "at", ...(old.type === "SIGNING_REQUESTED" ? ["reservationSha256", "dayOwnership"] : [])])
       || !iso(old.at) || lastAt && old.at < lastAt || old.supervisor !== value.supervisor
@@ -155,7 +169,7 @@ function predictSigningJournalAppend(options, scope, retained=false) {
       }
       commonOwner = old.dayOwnership;
       const reservation = state.before.get(path.join(data.stateRoot, "pilot-anchor-renewal/record-signing-reservations", reservationName(old)));
-      if (requested.has(old.recordId) || requested.size>=2 || !hex(old.reservationSha256) || reservation?.sha256 !== old.reservationSha256) fail();
+      if (requested.has(old.recordId) || requested.size>=2 || scope === K2_TEST_SCOPE && requested.size !== signed.size || !hex(old.reservationSha256) || reservation?.sha256 !== old.reservationSha256) fail();
       requested.set(old.recordId, old);
     } else { if (!requested.has(old.recordId) || signed.has(old.recordId)) fail(); signed.add(old.recordId); }
   }

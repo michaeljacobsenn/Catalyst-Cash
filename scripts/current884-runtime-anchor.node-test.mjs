@@ -215,6 +215,12 @@ if (c.role === "scoped-driver") {
       starts: currentContinuity().starts,
       authorizedStarts: 0, counted: false, Q1CLIQualified: false }));
   } finally { ledger.close(); }
+} else if (c.role === "native-driver" && a.k2ObservedFullRegistration !== undefined) {
+  if (a.k2ObservedFullRegistration !== true || config.signingPath !== "K2_DELEGATED" || config.activation !== "INACTIVE")
+    throw new Error("C339_K2_NATIVE_DRIVER_PROFILE_REFUSED");
+  const { runC339K2NativeDriver } = await import("./test-helpers/c339-k2-full-test-fixture.mjs");
+  const result = await runC339K2NativeDriver(c);
+  console.log("C339_K2_NATIVE_REGISTRATION " + JSON.stringify(result));
 } else if (c.role === "native-driver") {
   const { readAnchorRenewalConfiguration, renewConfiguredPilotAnchor } = await import("./freshness-pilot-anchor-renewal.mjs");
   const root = path.dirname(a.configFile), config = readAnchorRenewalConfiguration(root);

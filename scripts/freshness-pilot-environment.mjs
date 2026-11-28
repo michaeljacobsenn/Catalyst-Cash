@@ -54,6 +54,7 @@ export function readOriginalPilotPromotionWrite(receipt,operation){
   const record=originalPromotionWrites.get(receipt);if(!record||record.operation!==operation)fail("ORIGINAL_PROMOTION_WRITER_REQUIRED");
   return Object.freeze({...record,identity:Object.freeze([...record.identity])});
 }
+const originalTestFullEvidenceChecks = new WeakMap();
 const originalCaptures = new WeakMap(), originalEnvironments = new WeakMap(), startupBindings = new WeakMap(), fullBindings = new WeakMap();
 export function inspectOriginalPilotTestStartupBinding(binding) {
   const state = startupBindings.get(binding);
@@ -113,8 +114,7 @@ export function inspectOriginalPilotTestFullBinding(binding) {
 export async function recheckOriginalPilotTestFullBinding(binding) {
   const state = fullBindings.get(binding);
   if (!state || !["FULL_CLOSED", "FULL_ATTEMPTED"].includes(state.phase)) fail("ORIGINAL_FULL_BINDING_REQUIRED");
-  const { authenticateCurrent884OriginalFullConfiguration } = await import("./test-helpers/current884-original-full-binding.mjs");
-  const current = await authenticateCurrent884OriginalFullConfiguration({ descriptor: state.descriptor, config: state.metadata.config });
+  const current = await state.authenticateFull({ descriptor: state.descriptor, config: state.metadata.config });
   if (JSON.stringify(current) !== JSON.stringify(state.metadata.fullEvidence)) fail("ORIGINAL_FULL_CONFIGURATION_CHANGED");
   return state.metadata.fullEvidence;
 }
@@ -127,12 +127,37 @@ export function inspectOriginalPilotTestFullEnvironment(environment) {
   return Object.freeze({ phase: state.phase, result: state.result ?? null, normalRenewalResult: state.normalRenewalResult ?? null, signedFacts: state.signedFacts?.map(fact => ({ recordId: fact.recordId, sha256: fact.sha256, evidencePersisted: fact.evidencePersisted })) ?? [], childObservation: state.childObservation ?? null,
     executionAuthority: false, captureAllowed: false });
 }
+export function assertOriginalPilotTestFullEvidence(evidence) {
+  const assertFiles = originalTestFullEvidenceChecks.get(evidence);
+  if (!assertFiles) fail("ORIGINAL_FULL_CONFIGURATION_REQUIRED");
+  assertFiles(evidence);
+}
+
 export async function prepareOriginalPilotTestFullEnvironment(environment) {
+  return prepareOriginalObservedTestFull(environment, false);
+}
+export async function prepareOriginalPilotK2TestFullRegistrationEnvironment(environment) {
+  const setup = await prepareOriginalObservedTestFull(environment, true);
+  const state = originalEnvironments.get(environment);
+  state.normalRenewal = true;
+  state.signingTest = true;
+  state.registrationTest = true;
+  state.signedFacts = [];
+  return setup;
+}
+export function readOriginalPilotK2TestPreparedFull(root, environment) {
+  const state = originalEnvironments.get(environment);
+  if (!state?.k2Test || state.renewalRoot !== root || state.phase !== "FULL_CLOSED")
+    fail("ORIGINAL_K2_TEST_FULL_ENVIRONMENT_REQUIRED");
+  assertOriginalPilotTestFullEvidence(state.metadata.fullEvidence);
+  return state.metadata.fullEvidence;
+}
+async function prepareOriginalObservedTestFull(environment, k2) {
   const state = originalEnvironments.get(environment);
   if (!state || state.phase !== "OPEN") fail("ORIGINAL_FULL_ENVIRONMENT_REQUIRED");
   const ownership = await import("./freshness-pilot-day-state.mjs");
   const stable = ownership.assertPilotTestDayConfinement(state.config, {});
-  if (stable.signingPath !== "K1_SUPERVISED" || state.config.expectedSourceCount !== 2 || state.config.maximumStarts !== 4
+  if (stable.signingPath !== (k2 ? "K2_DELEGATED" : "K1_SUPERVISED") || state.config.expectedSourceCount !== 2 || state.config.maximumStarts !== 4
     || state.launch?.preloadByArgument !== true || (state.launch?.commandPrefix?.length ?? 0) !== 0
     || !state.descriptor.runtime.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
     || fs.realpathSync(state.descriptor.runtime.root) !== state.descriptor.runtime.root) fail("ORIGINAL_FULL_TEST_CONFINEMENT_REQUIRED");
@@ -156,8 +181,13 @@ export async function prepareOriginalPilotTestFullEnvironment(environment) {
       runtimeRootHash: state.descriptor.runtime.rootHash, sourceIds: Object.freeze(sourceIds), sourceUrls, latestBefore,
       databaseSha256: observed.observation.databaseSha256, openingStarts: readAcquisitionLedger(stable.ledgerPath).starts });
     const { originalFullTestInputOverlayPackage } = await import("./freshness-k1-original-full-input-overlays.mjs");
-    const { authenticateCurrent884OriginalFullConfiguration } = await import("./test-helpers/current884-original-full-binding.mjs");
-    const fullEvidence = await authenticateCurrent884OriginalFullConfiguration({ descriptor: state.descriptor, config: stable });
+    const bindings = await import("./test-helpers/current884-original-full-binding.mjs");
+    const authenticate = k2 ? bindings.authenticateCurrent884K2TestFullConfiguration : bindings.authenticateCurrent884OriginalFullConfiguration;
+    const fullEvidence = await authenticate({ descriptor: state.descriptor, config: stable });
+    originalTestFullEvidenceChecks.set(fullEvidence, k2
+      ? bindings.assertCurrent884K2TestFullConfigurationFiles : bindings.assertCurrent884OriginalFullConfigurationFiles);
+    state.authenticateFull = authenticate;
+    state.k2Test = k2;
     state.metadata = Object.freeze({ ...state.metadata, fullEvidence, runOverlay: originalFullTestInputOverlayPackage(state.metadata.runtimeRoot).descriptor });
     state.binding = Object.freeze({}); fullBindings.set(state.binding, state); state.phase = "FULL_CLOSED";
     return Object.freeze({ closed: true, executionAuthority: false, captureAllowed: false });
@@ -700,8 +730,7 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
             .slice(0, 8).map(match => [Number(match[1]), Number(match[2])]) });
         // Preserve accepted protocol inputs before comparison can refuse. Private TEST evidence is not qualification.
         if (result.fullFrame !== null && result.fullProtocolError === null) {
-          const { assertCurrent884OriginalFullConfigurationFiles } = await import("./test-helpers/current884-original-full-binding.mjs");
-          assertCurrent884OriginalFullConfigurationFiles(state.metadata.fullEvidence);
+          assertOriginalPilotTestFullEvidence(state.metadata.fullEvidence);
           const root = path.dirname(state.metadata.fullEvidence.contextFile), stat = fs.lstatSync(root);
           const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_PROTOCOL_INPUTS_TEST_ONLY",
             qualification: "UNQUALIFIED_PROTOCOL_INPUTS_NOT_EXECUTION_PROOF", result,
@@ -1037,6 +1066,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
         return (async () => {
         const ticket = state.renewalTicket, ownership = await import("./freshness-pilot-day-state.mjs");
         if (state.productionContinuation) await ownership.refreshOriginalProductionContinuation(state.dayOwnership);
+        if (state.k2Test) await ownership.refreshPilotK2TestObservedOwner(state.dayOwnership);
         ownership.admitPilotTestObservedCustody(state.dayOwnership, ticket, request);
         try {
           const ack = await recordJudgeSign(request), bytes = Buffer.from(JSON.stringify(ack, null, 2) + "\n");
@@ -1044,7 +1074,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
             bytes, sha256: crypto.createHash("sha256").update(bytes).digest("hex"), evidencePersisted: false };
           // Record actual completed crypto before any later observation/persistence failure.
           state.signedFacts.push(fact); originalAcknowledgements.set(receipt, fact);
-          await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
+          if (!state.k2Test) await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
           const root = state.productionContinuation ? ownership.originalProductionContinuationContext(state.dayOwnership).evidenceRoot
             : path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root,
               (state.productionContinuation ? "original-full-production-judge-ack-" : "original-full-TEST-judge-ack-") + request.index + ".json");
@@ -1052,7 +1082,12 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
           try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
           const parent = fs.openSync(root, fs.constants.O_RDONLY);
           try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
-          fact.evidencePersisted = true; return ack;
+          fact.evidencePersisted = true;
+          if (state.k2Test) {
+            await ownership.refreshPilotK2TestObservedOwner(state.dayOwnership);
+            await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
+          }
+          return ack;
         } catch (error) { ownership.failPilotTestObservedSigning(state.dayOwnership); throw error; }
         })();
       },
@@ -1125,6 +1160,7 @@ const originalRegistrationOwners=new WeakMap();
  */
 async function registerAndPromote({ anchor, descriptor, environmentVariables,dayOwnership=null }) {
   const ownership=dayOwnership===null?null:await import("./freshness-pilot-day-state.mjs");
+  const k2Test = ownership?.isPilotK2TestObservedOwner(dayOwnership);
   let registrationOperation=null,promotionOperation=null;
   try {
   const staged = anchor?.receipt?.directory;
@@ -1134,6 +1170,7 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
   if(ownership)registrationOperation=await ownership.preparePilotTestObservedNativeRegistration(dayOwnership,anchor,descriptor);
   const production = dayOwnership !== null && (()=>{try{ownership.originalProductionContinuationContext(dayOwnership);return true;}catch{return false;}})();
   if(production)originalRegistrationOwners.set(registrationOperation,dayOwnership);
+  if (k2Test) await ownership.refreshPilotK2TestObservedOwner(dayOwnership);
   const result = production ? await spawnOriginalProductionRegistration(registrationOperation,descriptor,staged,environmentVariables)
     : await spawnCollect(process.execPath, [path.join(descriptor.runtime.root, "tools/sync-record-release.mjs"),
     "--release", staged, "--expected-app-commit", descriptor.appSnapshotCommit,
@@ -1159,6 +1196,7 @@ async function registerAndPromote({ anchor, descriptor, environmentVariables,day
       ...(evidenceFailure?{evidenceFailure}:{}),...(cleanupFailure?{cleanupFailure}:{})};
   }
   if(registrationOperation)await ownership.completePilotTestObservedNativeRegistration(registrationOperation,result);
+  if (k2Test) await ownership.refreshPilotK2TestObservedOwner(dayOwnership);
   const current = descriptor.anchors.currentDirectory;
   let supersededTo = null;
   if(ownership)promotionOperation=ownership.preparePilotTestObservedPromotion(dayOwnership,staged,current);
