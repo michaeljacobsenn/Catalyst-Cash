@@ -49,9 +49,11 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
     try { result = launchCurrent884NativeRenewal(c339); }
     finally { fs.unlinkSync(canary); }
     console.log(result.stdout);
-    if (mode !== "REGISTER") {
+    const duringSigning = ["SECOND_SIGNER_FLOOR_CHANGED", "SECOND_ACK_DELEGATION_CHANGED"].includes(mode);
+    if (mode !== "REGISTER" && !duringSigning) {
       const refusal = { WRONG_PROFILE: /C339_K2_NATIVE_DRIVER_PROFILE_REFUSED/,
-        EXPIRED: /DELEGATION_UNUSABLE/, UNKNOWN_FLOOR: /DELEGATION_REVOCATION_UNKNOWN/ }[mode];
+        EXPIRED: /DELEGATION_UNUSABLE/, UNKNOWN_FLOOR: /DELEGATION_REVOCATION_UNKNOWN/,
+        MALFORMED_FLOOR: /DELEGATION_REVOCATION_UNKNOWN/ }[mode];
       assert.equal(result.status, 1, result.stderr);
       assert.match(result.stderr, refusal);
       assert.deepEqual(fs.readFileSync(c339.context.anchor.ledgerPath), before);
@@ -62,6 +64,13 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
     const line = result.stdout.split("\n").find(row => row.startsWith("C339_K2_NATIVE_REGISTRATION "));
     assert.ok(line);
     const receipt = JSON.parse(line.slice("C339_K2_NATIVE_REGISTRATION ".length));
+    if (duringSigning) {
+      assert.equal(receipt.interruptedSigning, mode);
+      assert.equal(receipt.replayRefused, true);
+      assert.equal(receipt.terminalRegistered, false);
+      assert.equal(receipt.counted, false);
+      return;
+    }
     assert.equal(receipt.registration.denominator, 341);
     assert.equal(receipt.registration.signingAcknowledgements.length, 2);
     assert.deepEqual(receipt.registration.selectedRecordIds.slice().sort(), ["rewards-card:onepay-cashrewards-world-mastercard", "rewards-card:paypal-cashback-mastercard"]);

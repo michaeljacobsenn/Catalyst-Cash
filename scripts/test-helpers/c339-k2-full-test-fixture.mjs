@@ -21,6 +21,7 @@ import { scanGeneratedContent } from "../scan-generated-content.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const iso = ms => new Date(ms).toISOString();
+const interruptedSigning = new Set(["SECOND_SIGNER_FLOOR_CHANGED", "SECOND_ACK_DELEGATION_CHANGED"]);
 const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
 const native = (anchor, name) => import(pathToFileURL(path.join(anchor.runtimeRoot, "lib", name)).href);
@@ -114,7 +115,7 @@ async function provisionFloor({ c, policy, contexts, now, appSigner }) {
 }
 
 export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
-  assert.ok(["REGISTER", "WRONG_PROFILE", "EXPIRED", "UNKNOWN_FLOOR"].includes(mode));
+  assert.ok(["REGISTER", "WRONG_PROFILE", "EXPIRED", "UNKNOWN_FLOOR", "MALFORMED_FLOOR", ...interruptedSigning].includes(mode));
   assert.equal(process.platform, "darwin");
   const c = prepared.context, a = c.anchor;
   assert.ok(c.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep));
@@ -153,7 +154,7 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
     .map(file => ({ file, sha256: hash(fs.readFileSync(file)) }))];
   const { contextDigest, ...body } = c;
   assert.equal(contextDigest, sha256Canonical(body));
-  body.anchor = { ...a, k2ObservedFullRegistration: true, k2TestInitializeFloor: mode !== "UNKNOWN_FLOOR",
+  body.anchor = { ...a, k2ObservedFullRegistration: true, k2TestScenario: mode,
     configFile, descriptorFile, artifacts };
   const context = { ...body, contextDigest: sha256Canonical(body) };
   verifyCurrent884AnchorArtifacts(context);
@@ -166,6 +167,46 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
   return { ...prepared, context };
 }
 
+// Induce one authority-file change inside the bound fixture. The real owner still reads its
+// normal bytes, compares the file pins and decides whether the later work can continue.
+function installSigningInterruption(c, config) {
+  const mode = c.anchor.k2TestScenario;
+  const signing = path.join(config.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl");
+  const acknowledgement = path.join(c.root, "original-full-TEST-judge-ack-1.json");
+  const floor = path.join(config.stateRoot, "a6-authority-revocations", "genesis.json");
+  const originalRead = fs.readFileSync, originalSync = fs.fsyncSync;
+  let applied = false, firstAckSha256 = null;
+  const change = target => {
+    assert.ok(target.startsWith(c.root + path.sep));
+    assert.equal(fs.realpathSync(target), target);
+    firstAckSha256 = hash(originalRead(path.join(c.root, "original-full-TEST-judge-ack-0.json")));
+    fs.appendFileSync(target, "\n");
+    applied = true;
+  };
+  if (mode === "SECOND_SIGNER_FLOOR_CHANGED") {
+    fs.readFileSync = (file, ...args) => {
+      const bytes = originalRead(file, ...args);
+      if (!applied && file === signing && args[0] === "utf8") {
+        const types = bytes.trim().split("\n").filter(Boolean).map(row => JSON.parse(row).type);
+        if (types.join(",") === "SIGNING_REQUESTED,SIGNED") change(floor);
+      }
+      return bytes;
+    };
+  } else if (mode === "SECOND_ACK_DELEGATION_CHANGED") {
+    fs.fsyncSync = fd => {
+      originalSync(fd);
+      if (applied || !fs.existsSync(acknowledgement)) return;
+      const ack = fs.lstatSync(acknowledgement), observed = fs.fstatSync(fd);
+      if (ack.ino === observed.ino && ack.dev === observed.dev) change(config.delegation.documentFile);
+    };
+  }
+  return () => {
+    fs.readFileSync = originalRead;
+    fs.fsyncSync = originalSync;
+    return { applied, firstAckSha256 };
+  };
+}
+
 export async function runC339K2NativeDriver(c) {
   assert.equal(c, globalThis[Symbol.for("CatalystCash.current884.runtimeTest")]);
   assert.equal(c.role, "native-driver");
@@ -174,13 +215,15 @@ export async function runC339K2NativeDriver(c) {
   const a = c.anchor, root = path.dirname(a.configFile);
   const { descriptor } = verifyCurrent884AnchorArtifacts(c);
   const config = readAnchorRenewalConfiguration(root), before = fs.readFileSync(a.ledgerPath);
-  if (a.k2TestInitializeFloor === true) {
+  if (a.k2TestScenario !== "UNKNOWN_FLOOR") {
     const appSigner = fs.readFileSync(path.join(c.root, "scoped-admission-test-key.der"));
     try {
       await provisionFloor({ c, policy: read(config.revocation.policyFile), contexts: await verifiedTestRoles(a),
         now: new Date(), appSigner });
     } finally { appSigner.fill(0); }
   }
+  if (a.k2TestScenario === "MALFORMED_FLOOR")
+    fs.writeFileSync(path.join(config.stateRoot, "a6-authority-revocations", "floor.json"), "{}\n", { flag: "wx", mode: 0o600 });
   const environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
   let handle, sealed = false;
   try {
@@ -192,29 +235,62 @@ export async function runC339K2NativeDriver(c) {
     await assert.rejects(claimPilotK2TestObservedDay(c.root, environment), /ORIGINAL_K2_TEST_FULL_ENVIRONMENT_REQUIRED/);
     handle = await claimPilotK2TestObservedDay(root, environment);
     await assert.rejects(claimPilotK2TestObservedDay(root, environment), /DAY_ALREADY_OWNED/);
-    const result = await runRecordedPilotDay({ config, qualification: {}, dayOwnership: handle, execute: async ({ recordProgress }) => {
-      try {
-        await recordProgress({ step: CYCLE_STEPS[0], evidence: { ledgerPrefixSha256: hash(before) } });
-        const renewal = await renewConfiguredPilotAnchor({ root, environment, qualification: {},
-          expectedConfigSha256: config.configSha256, dayOwnership: handle });
-        assert.equal(renewal.code, 0, JSON.stringify({ stoppedAt: renewal.stoppedAt, reason: renewal.reason, detail: renewal.detail }));
-        const anchor = renewal.renewal;
-        await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: anchor.receipt } });
-        write(path.join(c.root, "native-release-ticket.json"), { type: "fixed-current884-native-release",
-          contextDigest: c.contextDigest, directory: anchor.directory, releaseId: anchor.receipt.releaseId });
-        const captured = fs.readFileSync(a.ledgerPath);
-        const promoted = await bindDailyCycleEnvironment({ config, root, dayOwnership: handle }).registerAnchor({ anchor });
-        assert.equal(promoted.status, 0, String(promoted.stderr || "").slice(0, 1200));
-        assert.equal(promoted.promotedTo, descriptor.anchors.currentDirectory);
-        assert.deepEqual(fs.readFileSync(a.ledgerPath), captured);
-        await recordProgress({ step: CYCLE_STEPS[2], evidence: { status: 0, anchorReceipt: anchor.receipt } });
-        assert.throws(() => issuePilotTestObservedScopedHandoff(handle), /DAY_K1_SCOPED_HANDOFF_REFUSED/);
-        return await finishPilotK2TestObservedRegistration(handle);
-      } catch (error) {
-        console.error("C339_K2_TEST_STEP_FAILED", String(error.message).slice(0, 1600));
-        throw error;
-      }
-    } });
+    const restore = installSigningInterruption(c, config);
+    let interruption, fault;
+    let result;
+    try {
+      result = await runRecordedPilotDay({ config, qualification: {}, dayOwnership: handle, execute: async ({ recordProgress }) => {
+        try {
+          await recordProgress({ step: CYCLE_STEPS[0], evidence: { ledgerPrefixSha256: hash(before) } });
+          const renewal = await renewConfiguredPilotAnchor({ root, environment, qualification: {},
+            expectedConfigSha256: config.configSha256, dayOwnership: handle });
+          if (interruptedSigning.has(a.k2TestScenario)) interruption = renewal;
+          assert.equal(renewal.code, 0, JSON.stringify({ stoppedAt: renewal.stoppedAt, reason: renewal.reason, detail: renewal.detail }));
+          const anchor = renewal.renewal;
+          await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: anchor.receipt } });
+          write(path.join(c.root, "native-release-ticket.json"), { type: "fixed-current884-native-release",
+            contextDigest: c.contextDigest, directory: anchor.directory, releaseId: anchor.receipt.releaseId });
+          const captured = fs.readFileSync(a.ledgerPath);
+          const promoted = await bindDailyCycleEnvironment({ config, root, dayOwnership: handle }).registerAnchor({ anchor });
+          assert.equal(promoted.status, 0, String(promoted.stderr || "").slice(0, 1200));
+          assert.equal(promoted.promotedTo, descriptor.anchors.currentDirectory);
+          assert.deepEqual(fs.readFileSync(a.ledgerPath), captured);
+          await recordProgress({ step: CYCLE_STEPS[2], evidence: { status: 0, anchorReceipt: anchor.receipt } });
+          assert.throws(() => issuePilotTestObservedScopedHandoff(handle), /DAY_K1_SCOPED_HANDOFF_REFUSED/);
+          return await finishPilotK2TestObservedRegistration(handle);
+        } catch (error) {
+          console.error("C339_K2_TEST_STEP_FAILED", String(error.message).slice(0, 1600));
+          throw error;
+        }
+      } });
+    } finally { fault = restore(); }
+    if (interruptedSigning.has(a.k2TestScenario)) {
+      const atAck = a.k2TestScenario === "SECOND_ACK_DELEGATION_CHANGED";
+      assert.equal(fault.applied, true);
+      assert.equal(result.stoppedAt, "PILOT_DAY_EXECUTOR_FAILED");
+      assert.equal(interruption.code, 78);
+      if (atAck) assert.match(interruption.detail, /K1_ORIGINAL_FULL_CONFIGURATION_REFUSED/);
+      else assert.equal(interruption.stoppedAt, "K2_TEST_DELEGATION_CONTEXT_CHANGED");
+      assert.deepEqual(result.completedSteps, [CYCLE_STEPS[0]]);
+      const journal = readSigningJournal(path.join(a.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl"));
+      const signedTypes = journal.rows.map(row => row.type);
+      assert.deepEqual(signedTypes, atAck ? ["SIGNING_REQUESTED", "SIGNED", "SIGNING_REQUESTED"] : ["SIGNING_REQUESTED", "SIGNED"]);
+      const firstAck = path.join(c.root, "original-full-TEST-judge-ack-0.json");
+      const laterAck = path.join(c.root, "original-full-TEST-judge-ack-1.json");
+      assert.equal(hash(fs.readFileSync(firstAck)), fault.firstAckSha256);
+      assert.equal(fs.existsSync(laterAck), atAck);
+      const after = fs.readFileSync(a.ledgerPath);
+      assert.deepEqual(after.subarray(0, before.length), before);
+      assert.equal(after.toString("utf8").trim().split("\n").length, before.toString("utf8").trim().split("\n").length + 2);
+      assert.equal(fs.existsSync(path.join(c.root, "native-release-ticket.json")), false);
+      assert.equal(fs.existsSync(descriptor.anchors.currentDirectory), false);
+      const replay = await runRecordedPilotDay({ config, qualification: {}, execute: () => assert.fail("REPLAY_EXECUTOR_REACHED") });
+      assert.match(replay.stoppedAt, /PILOT_DAY_REVIEW_REQUIRED/);
+      assert.deepEqual(fs.readFileSync(a.ledgerPath), after);
+      return { interruptedSigning: a.k2TestScenario, stoppedAt: interruption.stoppedAt, signedTypes,
+        firstAcknowledgementSha256: fault.firstAckSha256, laterAcknowledgementPersisted: atAck,
+        replayRefused: true, terminalRegistered: false, operationalAuthorization: false, counted: false, authorizedStarts: 0 };
+    }
     assert.equal(result.stoppedAt, "K2_TEST_FULL_REGISTERED_HOLD", JSON.stringify(result));
     const day = readPilotDayState(config);
     assert.equal(day.newDayAllowed, false);
