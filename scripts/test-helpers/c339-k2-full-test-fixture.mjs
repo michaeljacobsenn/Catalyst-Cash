@@ -55,13 +55,17 @@ async function baseline(a, descriptor) {
       const primary = source.definition.urls.find(item => item.role === "PRIMARY");
       const registry = ledger.db.prepare("SELECT registry_hash FROM sources WHERE source_id=?").get(source.sourceId);
       const { set } = verifiedHostEvidence({ ledger, approvals, host, sourceId: source.sourceId });
+      const canonicalHost = value => value.toLowerCase().replace(/\.$/u, "").replace(/^www\./u, "");
+      const redirectHosts = Array.from(new Set(primary.allowedHosts.map(canonicalHost))).sort();
+      const approvedHosts = set.approvedHosts.map(entry => canonicalHost(entry.hostname)).sort();
+      assert.deepEqual(redirectHosts, approvedHosts);
       return delegationBaselineRecord({ ...record, schemaVersion: 4,
         assertions: record.requiredAssertions.map(({ schemaVersion, ...assertion }) => {
           void schemaVersion;
           return { ...assertion, sourceIndex: 0 };
         }),
         sources: [{ sourceId: source.sourceId, sourceRole: primary.role, url: primary.url, finalUrl: primary.url,
-          redirectHosts: [new URL(primary.url).hostname], registryEntryHash: registry.registry_hash,
+          redirectHosts, registryEntryHash: registry.registry_hash,
           officialHostApprovalHash: set.approvalSetCanonicalHash, captureKind: "WATCHER_RAW_RESPONSE_BYTES",
           captureMediaType: "text/html", extractionAlgorithm: "SOURCE_VISIBLE_STRUCTURAL_SCOPE_V2",
           extractionContractHash: html.hashCatalogRecordHtmlProofContract() }],
