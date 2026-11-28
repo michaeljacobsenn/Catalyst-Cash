@@ -145,16 +145,12 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
   write(documentFile, delegation);
   write(roleKeysFile, roleKeys);
   write(policyFile, policy);
-  if (mode !== "UNKNOWN_FLOOR") {
-    const appSigner = fs.readFileSync(path.join(c.root, "scoped-admission-test-key.der"));
-    try { await provisionFloor({ c, policy, contexts, now, appSigner }); }
-    finally { appSigner.fill(0); }
-  }
   const artifacts = [...a.artifacts, ...[configFile, descriptorFile, documentFile, roleKeysFile, policyFile]
     .map(file => ({ file, sha256: hash(fs.readFileSync(file)) }))];
   const { contextDigest, ...body } = c;
   assert.equal(contextDigest, sha256Canonical(body));
-  body.anchor = { ...a, k2ObservedFullRegistration: true, configFile, descriptorFile, artifacts };
+  body.anchor = { ...a, k2ObservedFullRegistration: true, k2TestInitializeFloor: mode !== "UNKNOWN_FLOOR",
+    configFile, descriptorFile, artifacts };
   const context = { ...body, contextDigest: sha256Canonical(body) };
   verifyCurrent884AnchorArtifacts(context);
   const content = JSON.stringify(context, null, 2) + "\n";
@@ -174,6 +170,13 @@ export async function runC339K2NativeDriver(c) {
   const a = c.anchor, root = path.dirname(a.configFile);
   const { descriptor } = verifyCurrent884AnchorArtifacts(c);
   const config = readAnchorRenewalConfiguration(root), before = fs.readFileSync(a.ledgerPath);
+  if (a.k2TestInitializeFloor === true) {
+    const appSigner = fs.readFileSync(path.join(c.root, "scoped-admission-test-key.der"));
+    try {
+      await provisionFloor({ c, policy: read(config.revocation.policyFile), contexts: await verifiedTestRoles(a),
+        now: new Date(), appSigner });
+    } finally { appSigner.fill(0); }
+  }
   const environment = await bindAnchorRenewalEnvironment({ config, root, qualification: { captureLaunch: { preloadByArgument: true } } });
   let handle, sealed = false;
   try {
@@ -211,7 +214,9 @@ export async function runC339K2NativeDriver(c) {
     assert.equal(result.stoppedAt, "K2_TEST_FULL_REGISTERED_HOLD", JSON.stringify(result));
     const day = readPilotDayState(config);
     assert.equal(day.newDayAllowed, false);
-    assert.deepEqual(day.receipt, result);
+    const { evidence, ...terminal } = result;
+    assert.ok(evidence.outcome);
+    assert.deepEqual(day.receipt, terminal);
     assert.deepEqual(result.completedSteps, CYCLE_STEPS.slice(0, 3));
     const journal = readSigningJournal(path.join(a.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl"));
     assert.equal(journal.rows.length, 4);

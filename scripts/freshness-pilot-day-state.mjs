@@ -564,6 +564,7 @@ export function assertPilotTestDayConfinement(config, qualification) {
   return stable;
 }
 const K2_TEST_OBSERVED_SCOPE = "K2_DELEGATED_TEST_OBSERVED_OWNER_ONLY";
+const k2RegistrationHolds = new WeakMap();
 
 export async function claimPilotK2TestObservedDay(root, environment) {
   const { readOriginalPilotK2TestPreparedFull } = await import("./freshness-pilot-environment.mjs");
@@ -2235,12 +2236,14 @@ export async function finishPilotK2TestObservedRegistration(handle) {
     || state.handoffIssued || state.registered?.summary?.recordDenominator !== 341
     || state.records.size !== 2 || [...state.records.values()].some(row => row.phase !== "SIGNED" || !row.acknowledgement))
     fail("DAY_K2_TEST_REGISTRATION_INCOMPLETE");
-  return Object.freeze({ schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
+  const receipt = Object.freeze({ schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
     completedSteps: CYCLE_STEPS.slice(0, 3), stoppedAt: "K2_TEST_FULL_REGISTERED_HOLD", detail: "Test-only registration and promotion verified",
     counted: false, verdict: null, code: 78, registration: { denominator: 341, selectedRecordIds: [...state.records.keys()].sort(),
       anchorReleaseId: state.renewalReceipt.releaseId, signingAcknowledgements: [...state.records.values()].map(row => row.acknowledgement.sha256),
       promotedManifestSha256: hash(fs.readFileSync(path.join(state.promoted, "manifest.json"))),
       fullCapture: state.fullBoundary, delegationSha256: owner.k2Test.delegation.delegationSha256 } });
+  k2RegistrationHolds.set(receipt, owner);
+  return receipt;
 }
 
 const scopedHandoffs=new WeakMap(),armedScopedDispatches=new WeakMap();
@@ -2377,6 +2380,10 @@ export function readPilotDayState(config, when = new Date()) {
     const receipt = saved.receipt;
     if (receipt.type !== "scoped-pilot-daily-cycle-receipt" || ![0, 78].includes(receipt.code)
       || typeof receipt.counted !== "boolean" || receipt.counted !== (receipt.code === 0)
+      || claim.value.k2 && (receipt.counted || receipt.stoppedAt === "K2_TEST_FULL_REGISTERED_HOLD"
+        && (receipt.verdict !== null || receipt.registration?.denominator !== 341
+          || json(receipt.completedSteps) !== json(CYCLE_STEPS.slice(0, 3))
+          || json(completedSteps) !== json(receipt.completedSteps)))
       || receipt.counted && (receipt.verdict?.counted !== true || receipt.verdict.civilDate !== files.civilDate
         || completedSteps.length !== CYCLE_STEPS.length || receipt.stoppedAt !== null
         || json(receipt.completedSteps) !== json(CYCLE_STEPS)
@@ -2494,7 +2501,10 @@ export async function runRecordedPilotDay({ config, execute, qualification = nul
     next += 1;
   };
   let receipt;
-  try { receipt = await execute({ recordProgress, civilDate: files.civilDate, dayOwnership }); }
+  try {
+    receipt = await execute({ recordProgress, civilDate: files.civilDate, dayOwnership });
+    if (productionOwner?.k2Test && k2RegistrationHolds.get(receipt) !== productionOwner) fail("DAY_K2_TEST_RESULT_REFUSED");
+  }
   catch (error) {
     receipt = { schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt", completedSteps: CYCLE_STEPS.slice(0, next),
       stoppedAt: "PILOT_DAY_EXECUTOR_FAILED", detail: String(error.code ?? "UNEXPECTED_FAILURE").slice(0, 100),
