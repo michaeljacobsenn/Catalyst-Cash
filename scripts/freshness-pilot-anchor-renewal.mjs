@@ -557,6 +557,13 @@ export async function inspectC339K2TestDelegation(root, fullEvidence) {
   const floorSha256 = checkFiles();
   const verified = await delegatedPreflight({ config, mode: "QUALIFICATION", clock: () => new Date() });
   if (verified.refusal) fail(verified.refusal.stoppedAt, verified.refusal.reason);
+  for (const role of ["reviewer", "judge"]) {
+    const delegated = verified.roleKeys[role], issued = policy.roleKeys[role];
+    const publicSpki = crypto.createPublicKey(delegated.publicKeyPem).export({ format: "der", type: "spki" }).toString("base64");
+    if (publicSpki !== issued.publicKeySpkiBase64 || delegated.credentialId !== issued.credentialId
+      || delegated.principalId !== issued.principalId || delegated.validFrom !== issued.validFrom
+      || delegated.validUntil !== issued.validUntil) fail("K2_TEST_ROLE_ASSOCIATION_REFUSED");
+  }
   const expiresAt = Math.min(...[verified.validated.windowEnd, verified.validated.reviewerAuthorization.expiresAt,
     verified.validated.judgeAuthorization.expiresAt].map(Date.parse));
   const check = () => {

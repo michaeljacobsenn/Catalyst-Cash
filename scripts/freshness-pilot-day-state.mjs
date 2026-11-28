@@ -2237,11 +2237,11 @@ export async function finishPilotK2TestObservedRegistration(handle) {
     || state.records.size !== 2 || [...state.records.values()].some(row => row.phase !== "SIGNED" || !row.acknowledgement))
     fail("DAY_K2_TEST_REGISTRATION_INCOMPLETE");
   const receipt = Object.freeze({ schemaVersion: 1, type: "scoped-pilot-daily-cycle-receipt",
-    completedSteps: CYCLE_STEPS.slice(0, 3), stoppedAt: "K2_TEST_FULL_REGISTERED_HOLD", detail: "Test-only registration and promotion verified",
-    counted: false, verdict: null, code: 78, registration: { denominator: 341, selectedRecordIds: [...state.records.keys()].sort(),
-      anchorReleaseId: state.renewalReceipt.releaseId, signingAcknowledgements: [...state.records.values()].map(row => row.acknowledgement.sha256),
+    completedSteps: Object.freeze(CYCLE_STEPS.slice(0, 3)), stoppedAt: "K2_TEST_FULL_REGISTERED_HOLD", detail: "Test-only registration and promotion verified",
+    counted: false, verdict: null, code: 78, registration: Object.freeze({ denominator: 341, selectedRecordIds: Object.freeze([...state.records.keys()].sort()),
+      anchorReleaseId: state.renewalReceipt.releaseId, signingAcknowledgements: Object.freeze([...state.records.values()].map(row => row.acknowledgement.sha256)),
       promotedManifestSha256: hash(fs.readFileSync(path.join(state.promoted, "manifest.json"))),
-      fullCapture: state.fullBoundary, delegationSha256: owner.k2Test.delegation.delegationSha256 } });
+      fullCapture: Object.freeze({ ...state.fullBoundary }), delegationSha256: owner.k2Test.delegation.delegationSha256 }) });
   k2RegistrationHolds.set(receipt, owner);
   return receipt;
 }

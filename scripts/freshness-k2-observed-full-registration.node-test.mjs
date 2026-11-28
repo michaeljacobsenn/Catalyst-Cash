@@ -43,7 +43,11 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
   try {
     const c339 = await configureC339K2TestFixture(prepared, mode);
     const before = fs.readFileSync(c339.context.anchor.ledgerPath);
-    const result = launchCurrent884NativeRenewal(c339);
+    const canary = root + "-forbidden.txt";
+    fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
+    let result;
+    try { result = launchCurrent884NativeRenewal(c339); }
+    finally { fs.unlinkSync(canary); }
     console.log(result.stdout);
     if (mode !== "REGISTER") {
       const refusal = { WRONG_PROFILE: /C339_K2_NATIVE_DRIVER_PROFILE_REFUSED/,
