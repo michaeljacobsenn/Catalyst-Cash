@@ -1185,7 +1185,8 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       attemptId: attempt.attemptId, before: owner.observedPreclaim.logicalState, trace: frame.trace, completedAt: frame.completedAt,
       stateRoot: owner.config.stateRoot, witnessRoot: owner.config.stateRoot, gatewayWitnessRoot: owner.config.stateRoot,
       runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies,
-      ...(probe.production ? { expectedAppCommit: owner.config.appSnapshotCommit } : {}),
+      ...(probe.production ? { expectedAppCommit: owner.config.appSnapshotCommit }
+        : owner.k2Test ? { expectedAppCommit: e.appSnapshotCommit } : {}),
       provider: probe.production ? { kind: "ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS", inputTrace: frame.inputTrace, prefix: frame.inputPrefix } : e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
       originalInputs: inputObservation.originalInputs, policies: e.policies,
       logicalAtRetention: probe.pause.logical.logicalState, logicalAfter: logical.logicalState,
