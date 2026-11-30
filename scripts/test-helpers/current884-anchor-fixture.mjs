@@ -425,8 +425,14 @@ async function prepareScopedRuntimeOwner(root, pilot) {
 /** Only the authenticated fixed child reconstructs a native binding; caller paths are never used. */
 export async function authenticateCurrent884ScopedRuntime(root) {
   const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-  if (!c || c.role !== "scoped-driver" || c.root !== root || c.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"
+  if (!c || (c.role !== "scoped-driver" && !(c.role === "native-driver" && c.anchor?.k2ObservedFullRegistration === true
+      && c.anchor.k2TestScenario === "SCOPED_REPORT"))
+    || c.root !== root || c.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY"
     || c.anchor.stageDirectory !== path.join(root, "anchor-stage")) fail("SCOPED_FIXED_NATIVE_CHILD_REQUIRED");
+  if (c.role === "native-driver") {
+    const { readPilotK2ScopedTestHandoff } = await import("../freshness-pilot-day-state.mjs");
+    readPilotK2ScopedTestHandoff(c);
+  }
   verifyCurrent884AnchorArtifacts(c);
   await reconstructCurrent884AnchorNative(c);
   const { descriptor } = verifyCurrent884AnchorArtifacts(c);
@@ -468,8 +474,26 @@ export async function produceCurrent884ScopedRuntimePair() {
   const { selector } = await (await import("./scoped-qualification-bootstrap.mjs")).verifiedScopedQualification(qualification);
   const stage = await selector.verifyExecutableSelection(a.stageDirectory);
   if (stage.selectionHash !== a.selectionHash) fail("SCOPED_STAGE_CHANGED");
-  for (const directory of ["protected-selector", "maintenance", "scoped-admission-state"])
+  const c339 = c.role === "native-driver";
+  for (const directory of c339 ? ["protected-selector", "maintenance"] : ["protected-selector", "maintenance", "scoped-admission-state"])
     fs.mkdirSync(path.join(root, directory), { mode: 0o700 });
+  const initializeOwner = async () => {
+    phase = "INITIALIZE_ORIGINAL_OWNER";
+    const { initializeCalendar } = await import("../freshness-calendar-owner.mjs");
+    const { initializeScopedOccurrenceState } = await import("../freshness-scoped-occurrence.mjs");
+    initializeCalendar(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
+    initializeScopedOccurrenceState(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
+    if (!fs.readFileSync(a.ledgerPath).equals(prefix)) fail("SCOPED_ISSUANCE_APPENDED_START");
+  };
+  if (c339) {
+    phase = "VERIFY_PREBOUND_K2_TEST_PAIR";
+    const filenames = ["admission", "execution", "policy"];
+    const [admission, execution, policy] = filenames.map(name => JSON.parse(protectedFile(root, path.join(root, "scoped-" + name + ".json"))));
+    const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
+    await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now });
+    await initializeOwner();
+    return { qualification, selector, owner, admission, execution, policy, now, prefix };
+  }
   const native = name => import(pathToFileURL(path.join(a.runtimeRoot, name)).href);
   const tooling = await native("lib/authenticated-role-tooling.mjs");
   const trustPolicy = { trustStorePath: binding.watcherEnvironment.CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH,
@@ -535,12 +559,7 @@ export async function produceCurrent884ScopedRuntimePair() {
   const { initializeA6AuthorityRevocationFloor } = await import("../a6-authority-revocation-floor.mjs");
   for (const authority of [admission, execution])
     await initializeA6AuthorityRevocationFloor({ root: path.join(authority.stateRoot, "a6-authority-revocations"), authority });
-  phase = "INITIALIZE_ORIGINAL_OWNER";
-  const { initializeCalendar } = await import("../freshness-calendar-owner.mjs");
-  const { initializeScopedOccurrenceState } = await import("../freshness-scoped-occurrence.mjs");
-  initializeCalendar(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
-  initializeScopedOccurrenceState(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
-  if (!fs.readFileSync(a.ledgerPath).equals(prefix)) fail("SCOPED_ISSUANCE_APPENDED_START");
+  await initializeOwner();
   return { qualification, selector, owner, admission, execution, policy, now, prefix };
   } catch (error) {
     if (error instanceof Error) error.scopedIssuancePhase = phase;

@@ -308,8 +308,17 @@ export async function runC339K2NativeDriver(c) {
     assert.deepEqual(fs.readFileSync(a.ledgerPath).subarray(0, before.length), before);
     assert.equal(fs.existsSync(descriptor.scopedRun.selectionRoot), false);
     assert.equal(fs.existsSync(path.join(c.root, "original-full-TEST-scoped-handoff.json")), false);
+    let scoped = null;
+    if (a.k2TestScenario === C339_K2_SCOPED_TEST_SCENARIO) {
+      const { preparePilotK2ScopedTestHandoff, consumePilotK2ScopedTestHandoff } = await import("../freshness-pilot-day-state.mjs");
+      const { runC339FirstScopedTestOccurrence } = await import("./c339-k2-scoped-test-profile.mjs");
+      const ticket = await preparePilotK2ScopedTestHandoff(handle, c);
+      const handoff = consumePilotK2ScopedTestHandoff(ticket, c);
+      assert.throws(() => consumePilotK2ScopedTestHandoff(ticket, c), /DAY_K2_TEST_SCOPED_HANDOFF_REFUSED/);
+      scoped = await runC339FirstScopedTestOccurrence(c, handoff);
+    }
     return { registration: result.registration, stoppedAt: result.stoppedAt, completedSteps: result.completedSteps,
-      durableReadback: true, operationalAuthorization: false, counted: false, authorizedStarts: 0 };
+      ...(scoped ? { scoped } : {}), durableReadback: true, operationalAuthorization: false, counted: false, authorizedStarts: 0 };
   } finally {
     if (handle) closePilotTestDayOwnership(handle);
     if (!sealed) environment.close();

@@ -2262,6 +2262,94 @@ export async function finishPilotK2TestObservedRegistration(handle) {
   return receipt;
 }
 
+const k2ScopedTestHandoffs = new WeakMap();
+const k2ScopedTestParents = new WeakMap();
+
+/** The new TEST child belongs to the original, already durably closed K2 owner and registration. */
+export async function preparePilotK2ScopedTestHandoff(handle, context) {
+  const owner = owners.get(handle), state = owner?.testSigning;
+  if (context !== globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] || context?.role !== "native-driver"
+    || context.anchor?.k2TestScenario !== "SCOPED_REPORT" || k2ScopedTestParents.has(context)
+    || owner?.domain !== "TEST" || owner.active || !owner.cycleConsumed || owner.k2Test?.fullEvidence.phaseBScopedTest !== true
+    || !state?.registrationProgress || !state.promoted || !state.registered?.registration || !state.fullBoundary
+    || state.handoffIssued || state.k2HandoffAttempted || state.failed)
+    fail("DAY_K2_TEST_SCOPED_HANDOFF_REFUSED");
+  state.k2HandoffAttempted = true;
+  await owner.k2Test.delegation.refresh();
+  const saved = presenceRead(owner.files.outcome), claim = presenceRead(owner.files.claim);
+  const retained = readPilotDayState(owner.config).receipt;
+  if (!saved || !claim || claim.sha256 !== owner.claimSha256 || retained?.counted !== false
+    || retained.stoppedAt !== "K2_TEST_FULL_REGISTERED_HOLD"
+    || retained.registration?.denominator !== 341
+    || retained.registration.fullCapture?.fullPrefixSha256 !== state.fullBoundary.fullPrefixSha256
+    || retained.registration.anchorReleaseId !== state.renewalReceipt.releaseId
+    || context.contextDigest !== state.contextDigest || context.tuple.implementation.commit !== state.sourceCommit
+    || context.anchor.stateRoot !== owner.config.stateRoot || context.anchor.selectionHash !== state.selectionHash
+    || hash(JSON.stringify(context.anchor.scopedOwner)) !== state.scopedOwnerSha256
+    || hash(k1Ledger(owner.config)) !== state.fullBoundary.fullPrefixSha256)
+    fail("DAY_K2_TEST_SCOPED_HANDOFF_REFUSED");
+  const record = { type: "C339_K2_SCOPED_HANDOFF_CONSUMED_TEST_ONLY", nonce: crypto.randomBytes(32).toString("hex"),
+    contextDigest: state.contextDigest, parentPid: process.pid, sourceCommit: state.sourceCommit, runtimeRootHash: state.runtimeRootHash,
+    canonicalClaimSha256: owner.claimSha256, registrationHoldSha256: saved.sha256, civilDate: owner.files.civilDate,
+    captureAttemptId: owner.meteredAttemptId, releaseBundleHash: state.renewalReceipt.bundleCanonicalHash,
+    releaseDirectory: state.promoted, recordIds: [...state.records.keys()].sort(),
+    ackHashes: [...state.records.values()].map(row => row.acknowledgement.sha256).sort(),
+    registrationReceiptHash: state.registered.summary.registrationReceiptCanonicalHash, registrationFrameSha256: state.registered.frameSha256,
+    selectionHash: state.selectionHash, manifestDigest: state.manifestDigest, scopedOwnerSha256: state.scopedOwnerSha256,
+    fullBoundary: state.fullBoundary, canonicalOwnerClosed: true, executionAuthority: false, counted: false };
+  if (hash(fs.readFileSync(path.join(state.promoted, "manifest.json"))) !== retained.registration.promotedManifestSha256)
+    fail("DAY_K2_TEST_SCOPED_RELEASE_CHANGED");
+  const token = Object.freeze({});
+  k2ScopedTestHandoffs.set(token, { context, owner, state, record, receipt: saved.sha256 });
+  k2ScopedTestParents.set(context, token);
+  return token;
+}
+
+export function consumePilotK2ScopedTestHandoff(token, context) {
+  const bound = k2ScopedTestHandoffs.get(token);
+  if (!bound || bound.context !== context || k2ScopedTestParents.get(context) !== token
+    || context !== globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] || bound.spent)
+    fail("DAY_K2_TEST_SCOPED_HANDOFF_REFUSED");
+  bound.spent = true;
+  const { owner, state, record } = bound;
+  owner.k2Test.delegation.check();
+  if (owner.active || presenceRead(owner.files.claim)?.sha256 !== owner.claimSha256
+    || presenceRead(owner.files.outcome)?.sha256 !== bound.receipt
+    || hash(k1Ledger(owner.config)) !== state.fullBoundary.fullPrefixSha256)
+    fail("DAY_K2_TEST_SCOPED_HANDOFF_REFUSED");
+  const file = path.join(state.fixtureRoot, "c339-k2-TEST-scoped-handoff.json");
+  create(file, record);
+  const handoffSha256 = presenceRead(file).sha256;
+  const witness = Object.freeze({
+    record: Object.freeze(structuredClone(record)), handoffSha256,
+    registration: state.registered.reference, retainedInventory: [...k1ManagedInventory(owner.config.stateRoot)],
+    async observeNativeState(phase) {
+      owner.k2Test.delegation.check();
+      if (presenceRead(file)?.sha256 !== handoffSha256 || presenceRead(owner.files.outcome)?.sha256 !== bound.receipt)
+        fail("DAY_K2_TEST_SCOPED_HANDOFF_REFUSED");
+      const files = [...k1ManagedInventory(owner.config.stateRoot)];
+      if (!["retention", "closed"].includes(phase)) fail("DAY_K2_TEST_SCOPED_STATE_CHANGED");
+      const { logicalState } = await (phase === "retention" ? inspectPilotReadonlyRetentionBoundary : inspectPilotReadonlyLogicalState)(owner.config.stateRoot);
+      if (inventoryDigest(new Map(files)) !== inventoryDigest(k1ManagedInventory(owner.config.stateRoot)))
+        fail("DAY_K2_TEST_SCOPED_STATE_CHANGED");
+      owner.k2Test.delegation.check();
+      return { logical: logicalState, files };
+    },
+    executionAuthority: false, counted: false,
+  });
+  bound.witness = witness;
+  return witness;
+}
+
+export function readPilotK2ScopedTestHandoff(context) {
+  const token = k2ScopedTestParents.get(context), bound = k2ScopedTestHandoffs.get(token);
+  if (!bound?.spent || !bound.witness || bound.context !== context
+    || context !== globalThis[Symbol.for("CatalystCash.current884.runtimeTest")])
+    fail("DAY_K2_TEST_SCOPED_HANDOFF_REFUSED");
+  bound.owner.k2Test.delegation.check();
+  return bound.witness;
+}
+
 const scopedHandoffs=new WeakMap(),armedScopedDispatches=new WeakMap();
 /** Issue one fixed TEST driver lineage handoff only after the original REGISTER_ANCHOR progress. */
 export function issuePilotTestObservedScopedHandoff(handle) {

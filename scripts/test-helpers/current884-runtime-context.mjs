@@ -314,6 +314,11 @@ export async function launchCurrent341ScopedGate(input, role) {
     { cwd: RUNTIME_TEST_ROOT, env, encoding: "utf8", timeout: 240000, maxBuffer: 2 * 1024 * 1024 });
 }
 
+export function isC339ScopedTestContext(context) {
+  return context?.anchor?.k2ObservedFullRegistration === true && context.anchor.originalFullRegistrationTest === true
+    && context.anchor.k2TestScenario === "SCOPED_REPORT";
+}
+
 function scopedOwnContext(input) {
   const seen = new Set();
   const visit = value => {
@@ -336,18 +341,20 @@ function scopedOwnContext(input) {
     || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false
     || a?.stageDirectory !== path.join(root, "anchor-stage")
     || a.runtimeRoot !== path.join(root, "anchor-stage/runtime")
-    || a.descriptorFile !== path.join(root, "anchor-renewal/pilot-environment.json")
+    || a.descriptorFile !== path.join(root, isC339ScopedTestContext(c) ? "c339-k2-owner/pilot-environment.json" : "anchor-renewal/pilot-environment.json")
     || a.manifestFile !== path.join(root, "anchor-manifest.json")
     || a.ledgerPath !== path.join(root, "shared-acquisition-ledger.jsonl")
     || c.data?.descriptor?.ledgerPath !== a.ledgerPath) fail("SCOPED_OWN_PATH_REFUSED");
   return c;
 }
 export function current884ScopedNodeArgs(context, role) {
-  if (!["scoped-driver", "scoped-wrapper", "scoped-run"].includes(role)) fail("SCOPED_ROLE_REFUSED");
+  if (!["scoped-driver", "scoped-wrapper", "scoped-run", "scoped-status"].includes(role)) fail("SCOPED_ROLE_REFUSED");
   context = scopedOwnContext(context);
+  const c339 = isC339ScopedTestContext(context);
+  if (role === "scoped-status" && !c339 || role === "scoped-driver" && c339) fail("SCOPED_ROLE_REFUSED");
   if (context.anchor?.scopedOwner?.profile !== "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY") fail("SCOPED_ROLE_REFUSED");
   const base = ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD)];
-  if (role === "scoped-driver") return [...base, path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
+  if (role === "scoped-driver" || role === "scoped-status") return [...base, path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
   const a = context.anchor, d = JSON.parse(fs.readFileSync(a.descriptorFile));
   const args = role === "scoped-wrapper" ? ["--pilot-manifest", a.manifestFile, "--pilot-manifest-digest", a.manifestDigest]
     : ["--bounded-pilot-manifest", a.manifestFile, "--bounded-pilot-digest", a.manifestDigest];
@@ -358,6 +365,8 @@ export function current884ScopedNodeArgs(context, role) {
 export function current884ScopedEnvironment(context, role) {
   context = scopedOwnContext(context);
   current884ScopedNodeArgs(context, role);
+  if (role === "scoped-status")
+    return { ...current884RuntimeEnvironment(context.root), CC_CURRENT884_SCOPED_ROLE: role };
   const a = context.anchor, env = { ...current884RuntimeEnvironment(context.root),
     ...current884AnchorWatcherEnvironment(context), CC_CURRENT884_SCOPED_ROLE: role,
     CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot };
@@ -381,4 +390,12 @@ export function launchCurrent884ScopedRuntime(prepared) {
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884ScopedSandboxProfile(c, role), process.execPath,
     ...current884ScopedNodeArgs(c, role)], { cwd: RUNTIME_TEST_ROOT, env: current884ScopedEnvironment(c, role),
     encoding: "utf8", timeout: 240000, maxBuffer: 4 * 1024 * 1024 });
+}
+
+/** Fresh fixed TEST process with only the retained report-status entry. */
+export function launchC339ScopedTestStatus(prepared) {
+  const context = scopedOwnContext(prepared.context), role = "scoped-status";
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884ScopedSandboxProfile(context, role), process.execPath,
+    ...current884ScopedNodeArgs(context, role)], { cwd: RUNTIME_TEST_ROOT,
+    env: current884ScopedEnvironment(context, role), encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
 }

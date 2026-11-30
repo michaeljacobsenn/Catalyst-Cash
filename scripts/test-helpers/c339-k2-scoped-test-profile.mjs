@@ -1,4 +1,5 @@
 // First occurrence only, with two separately authenticated disposable TEST floors.
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -185,4 +186,179 @@ export function readC339ScopedTestAuthority(configSha256, fullEvidence) {
     fail("C339_TEST_AUTHORITY_NOT_BOUND");
   binding.check();
   return Object.freeze({ floorSha256: binding.floorSha256, check: binding.check, refresh: binding.refresh });
+}
+
+/** The bridge opens its compiler ledger only after the wrapper settles against exact comparison. */
+export async function runC339FirstScopedTestOccurrence(c, handoff) {
+  const root = nativeDriver(c), a = c.anchor;
+  const paired = pairedAuthorities.get(c);
+  if (!paired) fail("C339_TEST_AUTHORITY_NOT_BOUND");
+  const { armC339ScopedTestMonitor } = await import("./c339-k2-scoped-test-observer.mjs");
+  const { produceCurrent884ScopedRuntimePair } = await import("./current884-anchor-fixture.mjs");
+  const proof = await produceCurrent884ScopedRuntimePair();
+  const pair = { admission: proof.admission, execution: proof.execution, policy: proof.policy,
+    ...proof.owner, harnessRoot: root, now: proof.now };
+  const {
+    issueCurrent341ScopedExecution, issueCurrent341ScopedReportAssociation, resolveCurrent341ScopedReportAssociation,
+  } = await import("./scoped-qualification-bootstrap.mjs");
+  const capability = await issueCurrent341ScopedExecution(proof.qualification);
+  const reportAssociation = await issueCurrent341ScopedReportAssociation(capability);
+  const inventoryBinding = await resolveCurrent341ScopedReportAssociation(reportAssociation);
+  const protectedRoot = path.join(root, "protected-selector"), maintenanceRoot = path.join(root, "maintenance");
+  const authorityFile = path.join(root, "scoped-execution.json"), requestFile = path.join(root, "scoped-request.json");
+  await proof.selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: a.stageDirectory,
+    authorityFile, expectedCurrentHash: null }, capability);
+  writeNew(requestFile, { owner: proof.owner.owner, epoch: proof.owner.ownerEpoch,
+    assignment: { selectionHash: a.selectionHash, cohort: proof.owner.cohort } });
+  const { descriptor } = verifyCurrent884AnchorArtifacts(c);
+  const { CatalogLedger } = await import(pathToFileURL(path.join(a.nativeTestVerifier.root, "lib/control-plane.mjs")).href);
+  const { verifiedRuntimeLedgerOptions } = await import(pathToFileURL(path.join(a.runtimeRoot, "lib/runtime-ledger.mjs")).href);
+  const { trustPolicies } = await import("../freshness-pilot-environment.mjs");
+  const options = verifiedRuntimeLedgerOptions({ runtimePackageRoot: a.runtimeRoot, ledgerOptions: trustPolicies(a.watcherEnvironment) });
+  const { createScopedWorkerPipeline } = await import("./scoped-worker-pipeline.mjs");
+  const { runPairedScopedMaintenanceHarness } = await import("./scoped-maintenance-harness.mjs");
+  const { scopedOccurrenceStatus } = await import("../freshness-scoped-occurrence.mjs");
+  const occurrence = "daily:" + handoff.record.civilDate;
+  const context = { occurrence, owner: proof.owner.owner, selectionHash: inventoryBinding.selectionHash,
+    cohortHash: inventoryBinding.cohortHash };
+  const monitor = await armC339ScopedTestMonitor(c, handoff);
+  let ledger, worker, submittedHash, submissions = 0;
+  try {
+    worker = createScopedWorkerPipeline({ context, authority: proof.admission, inventoryBinding, databaseRoot: root,
+      pilot: JSON.parse(readProtected(root, a.manifestFile, 0o600).bytes) });
+    const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification, pair, requestFile,
+      authorityFile, maintenanceRoot, protectedRoot, stageDirectory: a.stageDirectory, reportAssociation,
+      compiler: {
+        get catalogLedger() {
+          monitor.result();
+          paired.check();
+          if (ledger) fail("C339_TEST_MULTIPLE_COMPILATIONS_REFUSED");
+          ledger = new CatalogLedger(path.join(a.stateRoot, "catalog-control.sqlite"), options.ledgerOptions);
+          return ledger;
+        },
+        nativeRuntimeRoot: a.nativeTestVerifier.root, releaseDirectory: descriptor.anchors.currentDirectory,
+      },
+      reportScoped: async report => {
+        const compared = monitor.result();
+        await paired.refresh();
+        if (submissions !== 0 || !ledger || report.occurrence !== occurrence || report.denominator !== 341
+          || report.authorityEvidence?.attemptId !== compared.attemptId)
+          fail("C339_TEST_UNSETTLED_REPORT_REFUSED");
+        submissions++;
+        const response = await worker.dispatch(report);
+        if (response.status !== 201) fail("C339_TEST_WORKER_REPORT_REFUSED_" + response.status);
+        submittedHash = hash(JSON.stringify(report));
+        throw new Error("C339_TEST_ACK_LOST_AFTER_SQL_COMMIT");
+      } });
+    assert.equal(result.outcome.result?.code, 0, JSON.stringify(result.outcome));
+    assert.equal(result.outcome.status, "REPORT_PENDING");
+    assert.equal(submissions, 1);
+    assert.ok(submittedHash);
+    const settled = monitor.result(), sql = worker.snapshot();
+    assert.equal(result.execution.attemptId, settled.attemptId);
+    assert.equal(sql.reports.length, 1);
+    assert.equal(sql.reports[0].status, "COMPLETED");
+    const row = scopedOccurrenceStatus(maintenanceRoot).rows.find(item => item.id === occurrence);
+    assert.equal(row.report.digest, submittedHash);
+    assert.equal(row.report.accepted, false);
+    assert.equal(row.executionEvidence.attemptId, settled.attemptId);
+    assert.equal(row.assignmentIdentity, worker.standing.assignmentIdentity);
+    assert.equal(settled.activeLedgerSha256, hash(fs.readFileSync(a.ledgerPath)));
+    assert.equal(worker.requests.length + worker.webhookPosts.length, 0);
+    const databaseReference = worker.databaseReference();
+    worker.close();
+    worker = null;
+    ledger.close();
+    ledger = null;
+    const receipt = { type: "C339_K2_SCOPED_PENDING_STATUS_TEST_ONLY", contextDigest: c.contextDigest,
+      sourceCommit: c.tuple.implementation.commit, occurrence, assignmentIdentity: row.assignmentIdentity,
+      owner: row.owner, epoch: row.epoch, attemptId: settled.attemptId, claimPid: process.pid,
+      handoffSha256: handoff.handoffSha256, holdSha256: handoff.record.registrationHoldSha256,
+      admissionHash: row.claimEvidence.admissionCanonicalHash, executionHash: row.claimEvidence.executionCanonicalHash,
+      reportSha256: submittedHash, ledgerSha256: settled.activeLedgerSha256,
+      nativeDatabaseSha256: hash(fs.readFileSync(path.join(a.stateRoot, "catalog-control.sqlite"))),
+      workerDatabaseSha256: hash(fs.readFileSync(databaseReference.file)), databaseReference,
+      comparedTables: settled.compared.comparedTables, workerReports: sql.reports.length,
+      initiatedProviderRequests: 0, counted: false, executionAuthority: false };
+    writeNew(path.join(root, "c339-k2-TEST-scoped-worker-pending.json"), receipt);
+    return { occurrence, reportSha256: submittedHash, attemptId: settled.attemptId,
+      workerReports: sql.reports.length, status: row.status, reportDenominator: 341,
+      exactNativeComparison: true, comparedTables: settled.compared.comparedTables, counted: false };
+  } finally { worker?.close(); ledger?.close(); monitor.dispose(); }
+}
+
+/** A fresh fixed process verifies the retained report and reconciles using one authenticated GET. */
+export async function reconcileC339ScopedTestStatus(c) {
+  if (c !== globalThis[contextSymbol] || c?.role !== "scoped-status" || !Object.isFrozen(c)
+    || c.anchor.k2TestScenario !== C339_K2_SCOPED_TEST_SCENARIO || c.anchor.k2ObservedFullRegistration !== true)
+    fail("C339_TEST_STATUS_ROLE_REFUSED");
+  const root = fixtureRoot(c);
+  const read = file => readProtected(root, file, 0o600);
+  const pending = read(path.join(root, "c339-k2-TEST-scoped-worker-pending.json")), receipt = JSON.parse(pending.bytes);
+  const handoffFile = read(path.join(root, "c339-k2-TEST-scoped-handoff.json")), handoff = JSON.parse(handoffFile.bytes);
+  const terminal = JSON.parse(read(path.join(root, "c339-k2-TEST-scoped-terminal.json")).bytes);
+  const databaseFile = path.join(root, "scoped-worker-test.sqlite");
+  const nativeDatabaseFile = path.join(c.anchor.stateRoot, "catalog-control.sqlite");
+  if (receipt.type !== "C339_K2_SCOPED_PENDING_STATUS_TEST_ONLY" || receipt.counted !== false
+    || receipt.executionAuthority !== false || receipt.workerReports !== 1 || receipt.initiatedProviderRequests !== 0
+    || receipt.handoffSha256 !== handoffFile.sha256 || receipt.holdSha256 !== handoff.registrationHoldSha256
+    || receipt.contextDigest !== handoff.contextDigest || receipt.sourceCommit !== handoff.sourceCommit
+    || receipt.occurrence !== "daily:" + handoff.civilDate || receipt.owner !== c.anchor.scopedOwner.owner
+    || receipt.epoch !== 1 || receipt.claimPid !== handoff.parentPid || receipt.claimPid === process.pid
+    || receipt.attemptId !== terminal.attempt?.attemptId || handoff.nonce !== terminal.nonce
+    || receipt.databaseReference?.file !== databaseFile || handoff.executionAuthority !== false)
+    fail("C339_TEST_STATUS_RECEIPT_REFUSED");
+  const retainedHashes = () => [c.anchor.ledgerPath, nativeDatabaseFile, databaseFile].map(file => hash(fs.readFileSync(file)));
+  const expectedHashes = [receipt.ledgerSha256, receipt.nativeDatabaseSha256, receipt.workerDatabaseSha256];
+  assert.deepEqual(retainedHashes(), expectedHashes);
+  const { reconstructC339ScopedStatusReadAssociation } = await import("./scoped-qualification-bootstrap.mjs");
+  const { inventoryBinding, manifest: pilot, admission } = await reconstructC339ScopedStatusReadAssociation(c, receipt);
+  const { createScopedWorkerPipeline } = await import("./scoped-worker-pipeline.mjs");
+  const { scopedOccurrenceStatus, reconcileScopedOccurrence } = await import("../freshness-scoped-occurrence.mjs");
+  const maintenanceRoot = path.join(root, "maintenance");
+  const before = scopedOccurrenceStatus(maintenanceRoot).rows;
+  assert.equal(before.length, 1);
+  const [row] = before;
+  if (row.id !== receipt.occurrence || row.status !== "REPORT_PENDING" || row.report.digest !== receipt.reportSha256
+    || row.report.accepted !== false || row.assignmentIdentity !== receipt.assignmentIdentity || row.claimPid !== receipt.claimPid
+    || row.executionEvidence.attemptId !== receipt.attemptId)
+    fail("C339_TEST_STATUS_PENDING_CLAIM_REFUSED");
+  const worker = createScopedWorkerPipeline({ context: { occurrence: receipt.occurrence, owner: receipt.owner,
+    selectionHash: inventoryBinding.selectionHash, cohortHash: inventoryBinding.cohortHash }, authority: admission, pilot, inventoryBinding,
+    databaseRoot: root, resumeDatabase: receipt.databaseReference, readOnlyStatus: true });
+  let reads = 0, postAttempts = 0;
+  try {
+    await assert.rejects(worker.status({ occurrence: receipt.occurrence, assignmentIdentity: "a".repeat(64) }),
+      /SCOPED_WORKER_STATUS_ONLY_ASSOCIATION_REFUSED/);
+    const result = await reconcileScopedOccurrence({ root: maintenanceRoot, owner: receipt.owner, epoch: receipt.epoch,
+      now: new Date().toISOString(), occurrence: receipt.occurrence,
+      report: () => { postAttempts++; fail("C339_TEST_COLD_POST_REFUSED"); },
+      status: async input => {
+        reads++;
+        const readback = await worker.status(input);
+        assert.equal(readback.report.status, "COMPLETED");
+        assert.equal(readback.report.assignment_identity, receipt.assignmentIdentity);
+        assert.equal(hash(JSON.stringify(JSON.parse(readback.report.payload_json))), receipt.reportSha256);
+        return readback;
+      } });
+    assert.equal(result.status, "COMPLETED");
+    assert.equal(result.reconciled, true);
+    assert.equal(result.dispatched, 0);
+    assert.equal(reads, 1);
+    assert.equal(postAttempts, 0);
+    const [complete] = scopedOccurrenceStatus(maintenanceRoot).rows;
+    assert.equal(complete.report.accepted, true);
+    assert.equal(complete.result.reported, true);
+    assert.equal(complete.report.digest, receipt.reportSha256);
+    assert.equal(worker.snapshot().reports.length, 1);
+    assert.deepEqual(worker.databaseReference(), receipt.databaseReference);
+    assert.deepEqual(retainedHashes(), expectedHashes);
+    const recovered = { type: "C339_K2_SCOPED_COLD_GET_RECOVERY_TEST_ONLY", pendingSha256: pending.sha256,
+      contextDigest: c.contextDigest, sourceCommit: c.tuple.implementation.commit, occurrence: receipt.occurrence,
+      claimPid: receipt.claimPid, recoveryPid: process.pid, attemptId: receipt.attemptId,
+      reportSha256: receipt.reportSha256, status: result.status, reads, postAttempts, dispatched: result.dispatched,
+      unchangedLedgerAndDatabases: true, counted: false, executionAuthority: false };
+    writeNew(path.join(root, "c339-k2-TEST-scoped-worker-recovered.json"), recovered);
+    return recovered;
+  } finally { worker.close(); }
 }

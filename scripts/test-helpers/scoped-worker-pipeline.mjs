@@ -13,7 +13,9 @@ const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 
 // Construct before admission. This adapter never creates a claim, runs execution,
 // or rewrites a compiler capability; reportScoped receives the real projection.
-export function createScopedWorkerPipeline({ context, authority, pilot, inventoryBinding = null, databaseRoot = null, resumeDatabase = null }) {
+export function createScopedWorkerPipeline({ context, authority, pilot, inventoryBinding = null, databaseRoot = null, resumeDatabase = null, readOnlyStatus = false }) {
+  if (readOnlyStatus !== false && (readOnlyStatus !== true || !databaseRoot || !resumeDatabase || !inventoryBinding))
+    throw new Error("SCOPED_WORKER_STATUS_ONLY_BINDING_REQUIRED");
   const cohort = pilot.selectedRecords.map(row => row.recordId).sort();
   const date = context.occurrence.slice(6);
   const identity = digest(JSON.stringify([authority.authorityId, authority.authorityEpoch, context.selectionHash, context.cohortHash]));
@@ -46,7 +48,7 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
   };
   if (databaseFile) verifyDatabaseFile();
   let closed = false;
-  const database = new DatabaseSync(databaseFile || ":memory:");
+  const database = new DatabaseSync(databaseFile || ":memory:", { readOnly: readOnlyStatus });
   for (const name of resumeDatabase?[]:["0029_catalog_control_heartbeats.sql", "0035_catalog_control_scoped_occurrences.sql",
     "0036_catalog_control_scoped_outbox_delivery.sql", "0037_catalog_control_scoped_occurrence_resolutions.sql", "0038_catalog_control_scoped_outbox_escalation.sql"]) {
     database.exec(fs.readFileSync(new URL(`../../worker/migrations/${name}`, import.meta.url), "utf8"));
@@ -69,12 +71,18 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
     DISCORD_CATALOG_CONTROL_WEBHOOK_URL: "https://discord.com/api/webhooks/1/fixture-token" };
   const webhookFetch = async (_url, init) => { webhookPosts.push(JSON.parse(init.body).content); return new Response("", { status: 200 }); };
   const dispatch = async (body, credential = token) => {
+    if (readOnlyStatus) throw new Error("SCOPED_WORKER_STATUS_ONLY_POST_REFUSED");
     const request = new Request("https://fixture.invalid/api/admin/catalog-control/scoped-occurrence-report", {
       method: "POST", headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     return handleCatalogControlRoute({ request, url: new URL(request.url), env, workerLog() {} });
   };
-  const status = async () => {
+  const status = async ({ occurrence = context.occurrence, assignmentIdentity = identity } = {}) => {
+    if (readOnlyStatus) {
+      verifyDatabaseFile();
+      if (occurrence !== context.occurrence || assignmentIdentity !== identity)
+        throw new Error("SCOPED_WORKER_STATUS_ONLY_ASSOCIATION_REFUSED");
+    }
     const request = new Request(`https://fixture.invalid/api/admin/catalog-control/scoped-occurrence-status?occurrence=${context.occurrence}`, { headers: { Authorization: `Bearer ${token}` } });
     const response = await handleCatalogControlRoute({ request, url: new URL(request.url), env, workerLog() {} });
     assert.equal(response.status, 200);
@@ -92,6 +100,10 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
     assert.equal((await dispatch(payload)).status, 201);
     submissions.push(structuredClone(payload));
   };
+  if (readOnlyStatus) return Object.freeze({ status, snapshot,
+    close() { if (!closed) { database.close(); closed = true; } },
+    databaseReference() { verifyDatabaseFile(); return { file: databaseFile, identity: { ...databaseIdentity } }; },
+  });
   return { reportScoped, status, dispatch, snapshot, submissions, requests, webhookPosts, standing, env,
     databaseReference:()=>{verifyDatabaseFile();return {file:databaseFile,identity:{...databaseIdentity}};},
     // The real production dispatcher, over the real alert lane, with only the webhook injected.
@@ -123,7 +135,8 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
       assert.equal((await this.deliver()).status, "sent");
       await this.deliver();
       assert.equal(requests.length, 1);
-      const persisted = database.prepare("SELECT * FROM catalog_control_scoped_occurrence_outbox").get();
+      const persisted = database.prepare("SELECT * FROM catalog_control_scoped_occurrence_outbox WHERE assignment_identity=? AND occurrence=?")
+        .get(identity, context.occurrence);
       assert.deepEqual(JSON.parse(requests[0].body).to, [persisted.recipient]);
       assert.equal(requests[0].headers["Idempotency-Key"], persisted.idempotency_key);
       assert.equal(persisted.provider_id, "fixture-provider-id");

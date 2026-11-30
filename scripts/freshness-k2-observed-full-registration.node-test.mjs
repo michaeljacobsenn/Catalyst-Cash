@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
-import { launchCurrent884NativeRenewal, prepareCurrent884RuntimeContext,
+import { launchC339ScopedTestStatus, launchCurrent884NativeRenewal, prepareCurrent884RuntimeContext,
   RUNTIME_TEST_APPLICATION, RUNTIME_TEST_ROOT } from "./test-helpers/current884-runtime-context.mjs";
 import { configureC339K2TestFixture, runC339K2NativeDriver } from "./test-helpers/c339-k2-full-test-fixture.mjs";
 import { C339_K2_SCOPED_TEST_SCENARIO } from "./test-helpers/c339-k2-scoped-test-profile.mjs";
@@ -97,9 +97,11 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
     const before = fs.readFileSync(c339.context.anchor.ledgerPath);
     const canary = root + "-forbidden.txt";
     fs.writeFileSync(canary, "TEST_BOUNDARY_CANARY", { flag: "wx", mode: 0o600 });
-    let result;
-    try { result = launchCurrent884NativeRenewal(c339); }
-    finally { fs.unlinkSync(canary); }
+    let result, recovery;
+    try {
+      result = launchCurrent884NativeRenewal(c339);
+      if (mode === C339_K2_SCOPED_TEST_SCENARIO && result.status === 0) recovery = launchC339ScopedTestStatus(c339);
+    } finally { fs.unlinkSync(canary); }
     console.log(result.stdout);
     const duringSigning = ["SECOND_SIGNER_FLOOR_CHANGED", "SECOND_ACK_DELEGATION_CHANGED"].includes(mode);
     if (mode !== "REGISTER" && mode !== C339_K2_SCOPED_TEST_SCENARIO && !duringSigning) {
@@ -136,6 +138,23 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
         assert.equal(genesis.policyHash, authority.policyHash);
         assert.equal(genesis.authorityEpoch, 1);
       }
+      assert.equal(receipt.scoped.reportDenominator, 341);
+      assert.equal(receipt.scoped.exactNativeComparison, true);
+      assert.equal(receipt.scoped.comparedTables, 23);
+      assert.equal(receipt.scoped.workerReports, 1);
+      assert.equal(receipt.scoped.status, "REPORT_PENDING");
+      assert.equal(recovery?.status, 0, recovery?.stderr || recovery?.error?.message);
+      console.log(recovery.stdout);
+      const recovered = load("c339-k2-TEST-scoped-worker-recovered.json");
+      assert.equal(recovered.reportSha256, receipt.scoped.reportSha256);
+      assert.equal(recovered.attemptId, receipt.scoped.attemptId);
+      assert.equal(recovered.status, "COMPLETED");
+      assert.equal(recovered.reads, 1);
+      assert.equal(recovered.postAttempts, 0);
+      assert.equal(recovered.dispatched, 0);
+      assert.equal(recovered.unchangedLedgerAndDatabases, true);
+      assert.notEqual(recovered.claimPid, recovered.recoveryPid);
+      assert.equal(recovered.counted, false);
     }
     assert.equal(receipt.registration.denominator, 341);
     assert.equal(receipt.registration.signingAcknowledgements.length, 2);

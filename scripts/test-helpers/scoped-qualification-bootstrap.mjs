@@ -329,7 +329,13 @@ export async function issueCurrent341ScopedReportAssociation(executionCapability
   if (canonicalHash(verified.evidence) !== canonicalHash(held.verified.evidence))
     fail("SCOPED_TEST_STAGE_PAIR_MISMATCH");
   const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-  if (c?.role !== "scoped-driver" || c.root !== verified.files.root)
+  const c339 = c?.role === "native-driver" && c.anchor?.k2ObservedFullRegistration === true
+    && c.anchor.k2TestScenario === "SCOPED_REPORT";
+  if (c339) {
+    const { readPilotK2ScopedTestHandoff } = await import("../freshness-pilot-day-state.mjs");
+    readPilotK2ScopedTestHandoff(c);
+  }
+  if ((c?.role !== "scoped-driver" && !c339) || c.root !== verified.files.root)
     fail("SCOPED_TEST_FIXED_REPORT_DRIVER_REQUIRED");
   const manifest = JSON.parse(regular(path.dirname(verified.stage.manifestFile), path.basename(verified.stage.manifestFile)));
   const admission = privateJson(verified.files.root, verified.files.admission);
@@ -348,6 +354,38 @@ export async function resolveCurrent341ScopedReportAssociation(capability) {
     fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
   return ownData(entry.binding);
 }
+/** Recover the 341 TEST read association from the sealed pair and the exact selected stage. */
+export async function reconstructC339ScopedStatusReadAssociation(c, receipt) {
+  if (c !== globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] || c?.role !== "scoped-status"
+    || c.anchor?.k2ObservedFullRegistration !== true || c.anchor.k2TestScenario !== "SCOPED_REPORT"
+    || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false
+    || receipt.contextDigest !== c.contextDigest || receipt.sourceCommit !== c.tuple.implementation.commit)
+    fail("SCOPED_TEST_STATUS_CONTEXT_REQUIRED");
+  const { root, contextDigest } = c;
+  const owner = ownData(c.anchor.scopedOwner);
+  validateOwner(owner, root);
+  verifyExactTuple({ tuple: c.tuple, applicationRoot: c.applicationRoot, implementationRoot: LOCAL, runtimeRoot: c.candidateRoot });
+  const [admission, execution, policy] = ["admission", "execution", "policy"].map(name =>
+    privateJson(root, path.join(root, "scoped-" + name + ".json")));
+  const pair = await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
+  if (receipt.admissionHash !== pair.admissionHash || receipt.executionHash !== pair.executionHash)
+    fail("SCOPED_TEST_STATUS_AUTHORITY_CHANGED");
+  if (childReadContext !== null) fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  childReadContext = ownData(c);
+  let stage;
+  try {
+    const selector = await import(pathToFileURL(path.join(LOCAL, SELECTOR)).href);
+    stage = await selector.verifyExecutableSelection(c.anchor.stageDirectory);
+  } finally { childReadContext = null; }
+  const manifest = JSON.parse(regular(path.dirname(stage.manifestFile), path.basename(stage.manifestFile)));
+  if (stage.selectionHash !== c.anchor.selectionHash || stage.candidate.rootHash !== c.productionRuntimeRootHash
+    || execution.selectionHash !== stage.selectionHash || admission.stateRoot !== path.join(root, "scoped-admission-state")
+    || execution.stateRoot !== c.anchor.stateRoot)
+    fail("SCOPED_TEST_STATUS_STAGE_CHANGED");
+  const inventoryBinding = bindReportReadEntry({ root, contextDigest, stage, manifest, admission,
+    admissionHash: pair.admissionHash, executionHash: pair.executionHash });
+  return { inventoryBinding, admission, manifest, owner };
+}
 // Only the canonical child's already-checked source/OS boundary can set this temporary read context.
 let childReadContext = null;
 export function readCurrent341ScopedChildReconstructionContext({root,candidateRoot,tupleDigest}) {
@@ -359,13 +397,17 @@ export function readCurrent341ScopedChildReconstructionContext({root,candidateRo
 export async function assertCurrent341ScopedChildHandoff(ticket,context) {
   ticket=ownData(ticket);
   const c=ownData(context),joined=c.anchor?.originalFullRegistrationTest===true;
+  const c339 = c.anchor.k2ObservedFullRegistration === true && c.anchor.k2TestScenario === "SCOPED_REPORT";
   if(!exact(ticket,["admissionSha256","authoritySha256","contextDigest","contextPath","contextSha256","driverPid",
-    ...(joined?["canonicalHandoffSha256"]:[])]))fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+    ...(joined?["canonicalHandoffSha256"]:[]), ...(c339?["nativeObservation"]:[])]))fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
   if(!joined)return;
-  const root=c.root,bytes=regular(root,"original-full-TEST-scoped-handoff.json"),handoff=privateJson(root,path.join(root,"original-full-TEST-scoped-handoff.json"));
+  const root = c.root;
+  const handoffName = c339 ? "c339-k2-TEST-scoped-handoff.json" : "original-full-TEST-scoped-handoff.json";
+  const bytes = regular(root, handoffName), handoff = privateJson(root, path.join(root, handoffName));
   const{readCurrent884OriginalFullScopedBoundary}=await import("./current884-test-ledger-continuity.mjs");
   const boundary=readCurrent884OriginalFullScopedBoundary(c);
-  if(ticket.canonicalHandoffSha256!==sha256(bytes)||handoff.type!=="ORIGINAL_SCOPED_HANDOFF_CONSUMED_TEST_ONLY"
+  if(ticket.canonicalHandoffSha256!==sha256(bytes)
+    || handoff.type !== (c339 ? "C339_K2_SCOPED_HANDOFF_CONSUMED_TEST_ONLY" : "ORIGINAL_SCOPED_HANDOFF_CONSUMED_TEST_ONLY")
     ||handoff.contextDigest!==c.contextDigest||handoff.sourceCommit!==c.tuple.implementation.commit
     ||handoff.runtimeRootHash!==c.anchor.runtimeRootHash||handoff.selectionHash!==c.anchor.selectionHash
     ||handoff.manifestDigest!==c.anchor.manifestDigest||handoff.canonicalClaimSha256!==boundary.canonicalClaimSha256
@@ -374,6 +416,13 @@ export async function assertCurrent341ScopedChildHandoff(ticket,context) {
     ||handoff.releaseDirectory!==privateJson(root,c.anchor.descriptorFile).anchors.currentDirectory
     ||handoff.canonicalOwnerClosed!==true||handoff.executionAuthority!==false||handoff.counted!==false)
     fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  if (c339) {
+    const outcome = path.join(c.anchor.stateRoot, "pilot-anchor-renewal", "cycle-days", boundary.civilDate + ".outcome.json");
+    const tracked = regular(path.dirname(outcome), path.basename(outcome));
+    if (!/^[a-f0-9]{64}$/u.test(handoff.nonce) || handoff.registrationHoldSha256 !== sha256(tracked)
+      || JSON.parse(tracked).receipt?.stoppedAt !== "K2_TEST_FULL_REGISTERED_HOLD" || handoff.parentPid !== ticket.driverPid)
+      fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");
+  }
 }
 // Each child reconstructs only read association, never driver execution capability.
 export async function reconstructCurrent341ScopedChildReadAssociation() {

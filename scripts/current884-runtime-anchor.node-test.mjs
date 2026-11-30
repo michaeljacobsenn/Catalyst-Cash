@@ -12,11 +12,15 @@ import { verifyCurrent884AnchorArtifacts } from "./test-helpers/current884-ancho
 import crypto, { createHash } from "node:crypto";
 
 const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-if (!c || !["registration-driver", "anchor-driver", "native-driver", "scoped-driver"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
+if (!c || !["registration-driver", "anchor-driver", "native-driver", "scoped-driver", "scoped-status"].includes(c.role) || c.operationalAuthorization !== false || c.counted !== false) throw new Error("FIXED_ANCHOR_DRIVER_REQUIRED");
 const a = c.anchor, { descriptor, config } = verifyCurrent884AnchorArtifacts(c);
 const currentContinuity=()=>a.originalFullRegistrationTest===true&&fs.existsSync(path.join(c.root,"original-full-TEST-completion-prefix.json"))
   ?verifyCurrent884OriginalFullScopedRuntimeContinuity(c):verifyCurrent884TestLedgerContinuity({root:c.root,fixtureAt:c.data.descriptor.fixtureAt});
-if (c.role === "scoped-driver") {
+if (c.role === "scoped-status") {
+  const { reconcileC339ScopedTestStatus } = await import("./test-helpers/c339-k2-scoped-test-profile.mjs");
+  const result = await reconcileC339ScopedTestStatus(c);
+  console.log("C339_K2_SCOPED_RECONCILIATION " + JSON.stringify(result));
+} else if (c.role === "scoped-driver") {
   const before = currentContinuity();
   const { produceCurrent884ScopedRuntimePair } = await import("./test-helpers/current884-anchor-fixture.mjs");
   const { issueCurrent341ScopedReportAssociation, resolveCurrent341ScopedReportAssociation, current341ScopedTestExecutionHash, issueCurrent341ScopedExecution } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
