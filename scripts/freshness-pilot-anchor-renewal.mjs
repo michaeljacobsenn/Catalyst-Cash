@@ -543,19 +543,29 @@ export async function inspectC339K2TestDelegation(root, fullEvidence) {
     fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
   assertInvocationMode(config, {});
   const policy = readProtectedJson(config.revocation.policyFile, "TEST A6 issuance policy").value;
-  for (const key of ["scope", "stateRoot", "appSnapshotCommit", "runtimeRootHash", "manifestDigest",
+  const paired = fullEvidence.phaseBScopedTest === true
+    ? (await import("./test-helpers/c339-k2-scoped-test-profile.mjs")).readC339ScopedTestAuthority(config.configSha256, fullEvidence)
+    : null;
+  if (policy.stateRoot !== (paired ? path.join(path.dirname(fullEvidence.contextFile), "scoped-admission-state") : fullEvidence.stateRoot))
+    fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
+  for (const key of ["scope", "appSnapshotCommit", "runtimeRootHash", "manifestDigest",
     "selectionHash", "sourceGroupsHash", "releaseBindingHash"])
     if (policy[key] !== fullEvidence[key]) fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
   if (policy.ledgerPath !== config.ledgerPath) fail("K2_TEST_DELEGATION_CONTEXT_REFUSED");
   const checkFiles = () => {
     assertCurrent884K2TestFullConfigurationFiles(fullEvidence);
     if (readAnchorRenewalConfiguration(root).configSha256 !== config.configSha256) fail("K2_TEST_DELEGATION_CONTEXT_CHANGED");
+    if (paired) {
+      paired.check();
+      return paired.floorSha256;
+    }
     const floor = path.join(config.stateRoot, "a6-authority-revocations");
     return sha256(JSON.stringify(["genesis.json", "floor.json"].map(file =>
       fs.existsSync(path.join(floor, file)) ? readProtectedJson(path.join(floor, file), "TEST floor").sha256 : null)));
   };
   const floorSha256 = checkFiles();
-  const verified = await delegatedPreflight({ config, mode: "QUALIFICATION", clock: () => new Date() });
+  const verified = await delegatedPreflight({ config, mode: "QUALIFICATION", clock: () => new Date(),
+    revocationSource: paired?.refresh ?? null });
   if (verified.refusal) fail(verified.refusal.stoppedAt, verified.refusal.reason);
   for (const role of ["reviewer", "judge"]) {
     const delegated = verified.roleKeys[role], issued = policy.roleKeys[role];
@@ -668,7 +678,7 @@ export async function renewConfiguredPilotAnchor({ root, environment, supervisor
   } else {
     try {
       delegation = await delegatedPreflight({ config, mode, clock, pinnedKeys: qualification?.pinnedKeys,
-        revocationSource: qualification?.revocationSource ?? null });
+        revocationSource: k2Observed ? ownership.readPilotK2ScopedTestRevocation(dayOwnership) : qualification?.revocationSource ?? null });
     } catch (error) {
       return refusedWithEvidence("DELEGATION_UNUSABLE", codeOf(error), messageOf(error));
     }

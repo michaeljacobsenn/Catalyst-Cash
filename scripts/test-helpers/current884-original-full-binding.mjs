@@ -131,6 +131,7 @@ function authenticateFullConfiguration(options, k2) {
   if(hash(fs.readFileSync(providerFile))!==providerHash)fail();
   const binding=freeze({type:k2 ? "C339_K2_ORIGINAL_FULL_CONFIGURATION_TEST_ONLY" : "CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
     ...(k2 ? { configSha256:configFile.sha256, scope:d.acceptance.scope, manifestDigest:a.manifestDigest,
+      ...(a.k2TestScenario === "SCOPED_REPORT" ? { phaseBScopedTest: true } : {}),
       selectionHash:a.selectionHash, sourceGroupsHash:a.sourceGroupsHash,
       releaseBindingHash:hash(fs.readFileSync(d.governedRelease.binding)) } : {}), stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
     provider:{sourceFile:providerFile,pageTablePath:a.pageTable,pageTableSha256:pageTableFile.sha256},assembly,files,executionAuthority:false,captureAllowed:false,counted:false});

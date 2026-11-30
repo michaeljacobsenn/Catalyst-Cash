@@ -606,6 +606,21 @@ export async function claimPilotK2TestObservedDay(root, environment) {
 export function isPilotK2TestObservedOwner(handle) {
   return owners.get(handle)?.k2Test !== undefined;
 }
+/** Only an already bound Phase B TEST owner can identify the paired floor for renewal. */
+export function readPilotK2ScopedTestRevocation(handle) {
+  const owner = liveOwner(handle);
+  if (owner.domain !== "TEST" || !owner.k2Test) fail("DAY_K2_TEST_OWNER_REFUSED");
+  if (owner.k2Test.fullEvidence.phaseBScopedTest !== true) return null;
+  return async () => {
+    try {
+      await owner.k2Test.delegation.refresh();
+      return Object.freeze({ revoked: false, detail: "verified paired TEST floors" });
+    } catch (error) {
+      return Object.freeze({ revoked: null, detail: error.code ?? "K2_TEST_PAIRED_FLOOR_UNKNOWN" });
+    }
+  };
+}
+
 export async function refreshPilotK2TestObservedOwner(handle) {
   const owner = liveOwner(handle);
   if (owner.domain !== "TEST" || !owner.k2Test) fail("DAY_K2_TEST_OWNER_REFUSED");

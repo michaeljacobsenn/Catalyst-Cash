@@ -18,6 +18,7 @@ import { CYCLE_STEPS } from "../freshness-daily-cycle.mjs";
 import { prepareC217SingleAuthorityTestData } from "./c217-scoped-test-authority.mjs";
 import { verifyCurrent884AnchorArtifacts } from "./current884-anchor-fixture.mjs";
 import { scanGeneratedContent } from "../scan-generated-content.mjs";
+import { C339_K2_SCOPED_TEST_SCENARIO, prepareC339ScopedTestPolicy, provisionC339ScopedTestAuthority } from "./c339-k2-scoped-test-profile.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const iso = ms => new Date(ms).toISOString();
@@ -115,7 +116,7 @@ async function provisionFloor({ c, policy, contexts, now, appSigner }) {
 }
 
 export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
-  assert.ok(["REGISTER", "WRONG_PROFILE", "EXPIRED", "UNKNOWN_FLOOR", "MALFORMED_FLOOR", ...interruptedSigning].includes(mode));
+  assert.ok(["REGISTER", "WRONG_PROFILE", "EXPIRED", "UNKNOWN_FLOOR", "MALFORMED_FLOOR", C339_K2_SCOPED_TEST_SCENARIO, ...interruptedSigning].includes(mode));
   assert.equal(process.platform, "darwin");
   const c = prepared.context, a = c.anchor;
   assert.ok(c.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep));
@@ -145,6 +146,7 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
     if (previousHome === undefined) delete process.env.HOME;
     else process.env.HOME = previousHome;
   }
+  if (mode === C339_K2_SCOPED_TEST_SCENARIO) policy = await prepareC339ScopedTestPolicy({ context: c, config, policy });
   const contexts = await verifiedTestRoles(a), now = new Date();
   const { delegation, roleKeys } = signedDelegation(config, await baseline(a, descriptor), contexts, now.getTime(), mode === "EXPIRED");
   write(documentFile, delegation);
@@ -155,6 +157,7 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
   const { contextDigest, ...body } = c;
   assert.equal(contextDigest, sha256Canonical(body));
   body.anchor = { ...a, k2ObservedFullRegistration: true, k2TestScenario: mode,
+    ...(mode === C339_K2_SCOPED_TEST_SCENARIO ? { scopedOwner: { ...a.scopedOwner, owner: config.ownerPrincipalId } } : {}),
     configFile, descriptorFile, artifacts };
   const context = { ...body, contextDigest: sha256Canonical(body) };
   verifyCurrent884AnchorArtifacts(context);
@@ -215,7 +218,9 @@ export async function runC339K2NativeDriver(c) {
   const a = c.anchor, root = path.dirname(a.configFile);
   const { descriptor } = verifyCurrent884AnchorArtifacts(c);
   const config = readAnchorRenewalConfiguration(root), before = fs.readFileSync(a.ledgerPath);
-  if (a.k2TestScenario !== "UNKNOWN_FLOOR") {
+  if (a.k2TestScenario === C339_K2_SCOPED_TEST_SCENARIO)
+    await provisionC339ScopedTestAuthority({ context: c, config, contexts: await verifiedTestRoles(a) });
+  else if (a.k2TestScenario !== "UNKNOWN_FLOOR") {
     const appSigner = fs.readFileSync(path.join(c.root, "scoped-admission-test-key.der"));
     try {
       await provisionFloor({ c, policy: read(config.revocation.policyFile), contexts: await verifiedTestRoles(a),
