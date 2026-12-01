@@ -224,8 +224,8 @@ export async function runC339FirstScopedTestOccurrence(c, handoff) {
   const monitor = await armC339ScopedTestMonitor(c, handoff);
   let ledger, worker, submittedHash, submissions = 0;
   try {
-    worker = createScopedWorkerPipeline({ context, authority: proof.admission, inventoryBinding, databaseRoot: root,
-      pilot: JSON.parse(readProtected(root, a.manifestFile, 0o600).bytes) });
+    const pilot = JSON.parse(readProtected(root, a.manifestFile, 0o600).bytes);
+    worker = createScopedWorkerPipeline({ context, authority: proof.admission, inventoryBinding, databaseRoot: root, pilot });
     const result = await runPairedScopedMaintenanceHarness({ qualification: proof.qualification, pair, requestFile,
       authorityFile, maintenanceRoot, protectedRoot, stageDirectory: a.stageDirectory, reportAssociation,
       compiler: {
@@ -256,6 +256,9 @@ export async function runC339FirstScopedTestOccurrence(c, handoff) {
     assert.ok(submittedHash);
     const settled = monitor.result(), sql = worker.snapshot();
     assert.equal(result.execution.attemptId, settled.attemptId);
+    assert.equal(result.compiled.accounting.recordDenominator, 341);
+    assert.equal(result.compiled.accounting.selectedRecordCount, 2);
+    assert.equal(result.compiled.reportCapability.occurrence.claimToken, result.claim.claimToken);
     assert.equal(sql.reports.length, 1);
     assert.equal(sql.reports[0].status, "COMPLETED");
     const row = scopedOccurrenceStatus(maintenanceRoot).rows.find(item => item.id === occurrence);
@@ -263,6 +266,8 @@ export async function runC339FirstScopedTestOccurrence(c, handoff) {
     assert.equal(row.report.accepted, false);
     assert.equal(row.executionEvidence.attemptId, settled.attemptId);
     assert.equal(row.assignmentIdentity, worker.standing.assignmentIdentity);
+    assert.deepEqual(row.report.payload, JSON.parse(sql.reports[0].payload_json));
+    assert.equal(fs.readdirSync(a.stateRoot).some(name => name.startsWith(".scoped-context-")), false);
     assert.equal(settled.activeLedgerSha256, hash(fs.readFileSync(a.ledgerPath)));
     assert.equal(worker.requests.length + worker.webhookPosts.length, 0);
     const databaseReference = worker.databaseReference();
@@ -281,6 +286,35 @@ export async function runC339FirstScopedTestOccurrence(c, handoff) {
       comparedTables: settled.compared.comparedTables, workerReports: sql.reports.length,
       initiatedProviderRequests: 0, counted: false, executionAuthority: false };
     writeNew(path.join(root, "c339-k2-TEST-scoped-worker-pending.json"), receipt);
+
+    // Use a separate empty Worker database and synthetic civil times for the monitor.
+    // This exercises the actual scheduled check without touching the retained report or contacting a provider.
+    const { latestCalendarOccurrence } = await import("../freshness-calendar-owner.mjs");
+    const scheduled = latestCalendarOccurrence(proof.now.toISOString());
+    assert.equal(scheduled.id, occurrence);
+    const checkAt = new Date(Date.parse(scheduled.dueAt) + 30 * 60000).toISOString();
+    const beforeCheck = new Date(Date.parse(checkAt) - 1).toISOString();
+    const observer = createScopedWorkerPipeline({ context, authority: proof.admission, inventoryBinding, pilot });
+    try {
+      assert.equal((await observer.monitor(beforeCheck)).ok, true);
+      assert.equal(observer.snapshot().incidents.length, 0);
+      assert.equal((await observer.monitor(checkAt)).ok, true);
+      assert.equal((await observer.monitor(checkAt)).ok, true);
+      const { reports, incidents, outbox } = observer.snapshot();
+      assert.equal(reports.length, 0);
+      assert.equal(incidents.length, 1);
+      assert.equal(outbox.length, 1);
+      assert.equal(incidents[0].status, "MISSING");
+      assert.equal(incidents[0].assignment_identity, receipt.assignmentIdentity);
+      assert.equal(outbox[0].occurrence, receipt.occurrence);
+      assert.equal(outbox[0].assignment_identity, receipt.assignmentIdentity);
+      assert.match(outbox[0].message, /No local capture was reported at all by 09:30/u);
+      assert.equal(observer.requests.length + observer.webhookPosts.length, 0);
+      writeNew(path.join(root, "c339-k2-TEST-scoped-worker-monitor.json"), {
+        type: "C339_K2_SCOPED_SEPARATE_MONITOR_TEST_ONLY", occurrence, assignmentIdentity: receipt.assignmentIdentity,
+        syntheticCheckAt: checkAt, incidents: incidents.length, outboxRows: outbox.length, providerRequests: 0, counted: false,
+      });
+    } finally { observer.close(); }
     return { occurrence, reportSha256: submittedHash, attemptId: settled.attemptId,
       workerReports: sql.reports.length, status: row.status, reportDenominator: 341,
       exactNativeComparison: true, comparedTables: settled.compared.comparedTables, counted: false };

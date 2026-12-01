@@ -31,7 +31,6 @@ export function createC339K2ScopedSettlementBarrier({ nonce, wrapperPid, timeout
   const timer = setTimeout(() => refuse("C339_TEST_SETTLEMENT_TIMEOUT"), timeoutMs);
 
   function refuse(reason) {
-    if (state === "CONSUMED") return false;
     state = "REFUSED";
     refusal ??= reason;
     clearTimeout(timer);
@@ -64,6 +63,9 @@ export function createC339K2ScopedSettlementBarrier({ nonce, wrapperPid, timeout
     },
     discontinuity() {
       return refuse("C339_TEST_SETTLEMENT_CHANNEL_LOST");
+    },
+    get releaseCode() {
+      return state === "CONSUMED" ? 0 : 78;
     },
     async finish() {
       await ready;
@@ -481,6 +483,9 @@ export function relayC339ScopedTestWatcher(c, child, request) {
     void sendIPC(child, ack).catch(refuse);
   });
   process.once("disconnect", refuse);
+  process.once("exit", () => {
+    if (barrier.releaseCode !== 0) process.exitCode = barrier.releaseCode;
+  });
   child.on("message", (frame, handle) => {
     if (handle || !matchesNativeFrame(frame, request, wrapperPid, nativePid)) { handle?.destroy?.(); refuse(); return; }
     if (phase === "NATIVE_RUNNING" && frame.type === C339_SCOPED_TEST_PAUSE) {

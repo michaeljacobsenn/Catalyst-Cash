@@ -111,7 +111,7 @@ export function createScopedWorkerPipeline({ context, authority, pilot, inventor
     alertRows: () => database.prepare("SELECT fingerprint, status FROM catalog_control_alert_outbox ORDER BY fingerprint").all(),
     resolutions: () => database.prepare("SELECT * FROM catalog_control_scoped_occurrence_resolutions").all(),
     outboxRows: () => database.prepare("SELECT occurrence, status, provider_id FROM catalog_control_scoped_occurrence_outbox ORDER BY occurrence").all(),
-    monitor: () => monitorScopedOccurrences(env, { now: new Date(`${date}T14:30:00.000Z`) }),
+    monitor: (at = date + "T14:30:00.000Z") => monitorScopedOccurrences(env, { now: new Date(at) }),
     deliver: () => consumeScopedOccurrenceOutbox({ db, assignmentIdentity: identity, occurrence: context.occurrence,
       now: `${date}T14:31:00.000Z`, transport }),
     async verify({ compiled, claim }) {

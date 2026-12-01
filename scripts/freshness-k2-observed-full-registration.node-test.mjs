@@ -31,6 +31,9 @@ test("C339 TEST native exit zero waits for matched comparison before wrapper suc
   assert.equal(settlement.compared(compared), true);
   assert.deepEqual(await completion, { code: 0, stoppedAt: null });
   assert.equal((await settlement.finish()).code, 78);
+  assert.equal(settlement.releaseCode, 0);
+  assert.equal(settlement.compared(compared), false);
+  assert.equal(settlement.releaseCode, 78);
 });
 
 test("C339 TEST settlement refuses early, mismatched, failed and repeated messages", async () => {
@@ -155,6 +158,12 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
       assert.equal(recovered.unchangedLedgerAndDatabases, true);
       assert.notEqual(recovered.claimPid, recovered.recoveryPid);
       assert.equal(recovered.counted, false);
+      const monitor = load("c339-k2-TEST-scoped-worker-monitor.json");
+      assert.equal(monitor.occurrence, receipt.scoped.occurrence);
+      assert.equal(monitor.incidents, 1);
+      assert.equal(monitor.outboxRows, 1);
+      assert.equal(monitor.providerRequests, 0);
+      assert.equal(monitor.counted, false);
     }
     assert.equal(receipt.registration.denominator, 341);
     assert.equal(receipt.registration.signingAcknowledgements.length, 2);
