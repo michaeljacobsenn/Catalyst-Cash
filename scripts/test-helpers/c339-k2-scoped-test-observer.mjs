@@ -326,27 +326,27 @@ export async function armC339ScopedTestMonitor(c, handoff) {
     || JSON.stringify(sourceUrls.map(row => row.url).sort()) !== JSON.stringify(Object.keys(c.anchor.scopedOwner.offlineTransport.bodies).sort()))
     refuseGraph();
   const comparison = await loadC339ScopedTestComparison(c, handoff.registration);
-  const reference = comparison.prepare(handoff.retainedInventory);
-  const state = { handoff, comparison, reference, sourceUrls, prepared: false, attached: false, settled: false, result: null };
+  const state = { handoff, comparison, reference: null, sourceUrls, prepared: false, attached: false, settled: false, result: null };
   parentMonitors.set(c, state);
   return Object.freeze({
     result() {
       if (!state.settled || !state.result) refuseGraph();
       return state.result;
     },
-    dispose: () => comparison.discard(reference),
+    dispose: () => { if (state.reference) comparison.discard(state.reference); },
   });
 }
 
 /** Called only by the preloaded fixed-lane broker after it authenticates the original SCOPED claim file. */
-export function c339ScopedNativeRequest(c, scopedOccurrence) {
+export function c339ScopedNativeRequest(c, contextPath, contextBytes) {
   checkedContext(c, "native-driver");
-  const state = parentMonitors.get(c);
+  const state = parentMonitors.get(c), scopedOccurrence = JSON.parse(contextBytes);
   if (!state || state.prepared || scopedOccurrence.occurrence !== "daily:" + state.handoff.record.civilDate
     || scopedOccurrence.selectionHash !== c.anchor.selectionHash || scopedOccurrence.owner !== c.anchor.scopedOwner.owner
     || scopedOccurrence.ownerEpoch !== 1 || scopedOccurrence.authorityEpoch !== 1)
     refuseGraph();
   state.prepared = true;
+  state.reference = state.comparison.prepare(state.handoff.prepareNativeInventory(contextPath, hash(contextBytes)));
   const request = Object.freeze({ schemaVersion: 1, domain: C339_SCOPED_NATIVE_DOMAIN,
     runtimeRoot: c.anchor.runtimeRoot, runtimeRootHash: c.anchor.runtimeRootHash, stateRoot: c.anchor.stateRoot,
     ledgerPath: c.anchor.ledgerPath, sourceIds: state.sourceUrls.map(row => row.sourceId), sourceUrls: state.sourceUrls,
@@ -378,13 +378,19 @@ export function attachC339ScopedTestParent(c, child, request) {
     phase = "REFUSED";
     state.settled = false;
     state.result = null;
-    if (child.connected) child.disconnect();
-    child.kill("SIGTERM");
+    if (!child.connected) return;
+    // A refusal crosses the same channel as success. The wrapper owns native cancellation
+    // and stdio closure, allowing the selector to observe a real nonzero exit.
+    void sendIPC(child, { type: C339_K2_SCOPED_SETTLEMENT, nonce: request.nonce, wrapperPid,
+      nativePid, terminalSha256: null, compared: false }).catch(() => child.kill("SIGTERM"));
   };
   child.on("message", (frame, handle) => {
     if (handle) { handle.destroy?.(); refuse(); return; }
     void receive(frame).catch(error => {
-      process.stderr.write("C339_SCOPED_TEST_COMPARISON_REFUSED " + String(error.code ?? error.message).slice(0, 200) + "\n");
+      const sites = String(error?.stack ?? "").match(/(?:freshness-k1-[a-z-]+|c339-k2-scoped-test-observer)\.mjs:\d+:\d+/gu) ?? [];
+      process.stderr.write("C339_SCOPED_TEST_COMPARISON_REFUSED " + JSON.stringify({
+        phase, code: String(error.code ?? error.message).slice(0, 160), sites: sites.slice(0, 8),
+      }) + "\n");
       refuse();
     });
   });
@@ -401,11 +407,11 @@ export function attachC339ScopedTestParent(c, child, request) {
       phase = "PAUSE_COMPARING";
       const before = await verifyScopedSuffix(c);
       const observed = await state.handoff.observeNativeState("retention");
+      retainFrame(c.root, "c339-k2-TEST-scoped-pause.json", frame);
+      retainFrame(c.root, "c339-k2-TEST-scoped-pause-state.json", observed);
       prefix = await state.comparison.comparePause({ frame, ticket: state.reference, ...observed });
       const after = await verifyScopedSuffix(c);
       if (phase !== "PAUSE_COMPARING" || after.activeSha256 !== before.activeSha256) refuseGraph();
-      retainFrame(c.root, "c339-k2-TEST-scoped-pause.json", frame);
-      retainFrame(c.root, "c339-k2-TEST-scoped-pause-state.json", observed);
       ledgerHash = after.activeSha256;
       retentionInventory = observed.files;
       phase = "PAUSE_ACK";
@@ -427,9 +433,9 @@ export function attachC339ScopedTestParent(c, child, request) {
     const observed = await state.handoff.observeNativeState("closed");
     const metering = await verifyScopedSuffix(c);
     if (metering.activeSha256 !== ledgerHash || phase !== "FINAL_COMPARING") refuseGraph();
-    const compared = state.comparison.compareClosed({ prefix, frame: terminal, retentionInventory, ...observed });
     retainFrame(c.root, "c339-k2-TEST-scoped-terminal.json", terminal);
     retainFrame(c.root, "c339-k2-TEST-scoped-terminal-state.json", observed);
+    const compared = state.comparison.compareClosed({ prefix, frame: terminal, retentionInventory, ...observed });
     const attemptId = terminal.attempt.attemptId;
     if (path.basename(compared.artifactPath) !== attemptId || compared.comparedTables !== 23) refuseGraph();
     state.result = Object.freeze({ attemptId, compared, activeLedgerSha256: ledgerHash });

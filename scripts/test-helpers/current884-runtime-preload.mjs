@@ -411,7 +411,7 @@ if (scopedRole || c339Parent) {
         fail("SCOPED_CHILD_ENV_REFUSED");
       const contextBytes = privateBytes(contextPath, 0o600);
       const handoffName = c339Parent ? "c339-k2-TEST-scoped-handoff.json" : "original-full-TEST-scoped-handoff.json";
-      if (c339Parent) nativeObservation = scopedObserver.c339ScopedNativeRequest(fixedContext, JSON.parse(contextBytes));
+      if (c339Parent) nativeObservation = scopedObserver.c339ScopedNativeRequest(fixedContext, contextPath, contextBytes);
       fs.writeFileSync(path.join(root, "scoped-child-ticket.json"), JSON.stringify({ contextDigest, driverPid: process.pid,
         contextPath, contextSha256: hash(contextBytes), ...(c339Parent ? { nativeObservation } : {}),
         ...(c.anchor.originalFullRegistrationTest===true?{canonicalHandoffSha256:hash(privateBytes(path.join(root,handoffName),0o600))}:{}),

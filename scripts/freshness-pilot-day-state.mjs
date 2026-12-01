@@ -2320,9 +2320,38 @@ export function consumePilotK2ScopedTestHandoff(token, context) {
   const file = path.join(state.fixtureRoot, "c339-k2-TEST-scoped-handoff.json");
   create(file, record);
   const handoffSha256 = presenceRead(file).sha256;
+  const retained = k1ManagedInventory(owner.config.stateRoot);
+  let nativePrepared = false;
   const witness = Object.freeze({
     record: Object.freeze(structuredClone(record)), handoffSha256,
-    registration: state.registered.reference, retainedInventory: [...k1ManagedInventory(owner.config.stateRoot)],
+    registration: state.registered.reference,
+    prepareNativeInventory(contextFile, contextSha256) {
+      const directory = path.dirname(contextFile);
+      if (nativePrepared || path.dirname(directory) !== owner.config.stateRoot
+        || path.basename(contextFile) !== "context.json"
+        || !/^\.scoped-context-[A-Za-z0-9]+$/u.test(path.basename(directory)))
+        fail("DAY_K2_TEST_SCOPED_CONTEXT_REFUSED");
+      nativePrepared = true;
+      owner.k2Test.delegation.check();
+      if (presenceRead(file)?.sha256 !== handoffSha256
+        || presenceRead(owner.files.outcome)?.sha256 !== bound.receipt
+        || hash(k1Ledger(owner.config)) !== record.fullBoundary.fullPrefixSha256)
+        fail("DAY_K2_TEST_SCOPED_CONTEXT_REFUSED");
+      const inventory = k1ManagedInventory(owner.config.stateRoot);
+      const context = inventory.get(contextFile), parent = inventory.get(directory);
+      if (inventory.size !== retained.size + 2 || retained.has(contextFile) || retained.has(directory)
+        || context?.kind !== "file" || context.sha256 !== contextSha256 || (Number(context.identity[3]) & 0o777) !== 0o600
+        || parent?.kind !== "directory" || (Number(parent.identity[3]) & 0o777) !== 0o700)
+        fail("DAY_K2_TEST_SCOPED_CONTEXT_REFUSED");
+      for (const [name, previous] of retained) {
+        const current = inventory.get(name);
+        if (name === owner.config.stateRoot
+          ? current?.kind !== "directory" || json(current.identity.slice(0, 4)) !== json(previous.identity.slice(0, 4))
+            || BigInt(current.identity[4]) !== BigInt(previous.identity[4]) + 1n
+          : json(current) !== json(previous)) fail("DAY_K2_TEST_SCOPED_CONTEXT_REFUSED");
+      }
+      return [...inventory];
+    },
     async observeNativeState(phase) {
       owner.k2Test.delegation.check();
       if (presenceRead(file)?.sha256 !== handoffSha256 || presenceRead(owner.files.outcome)?.sha256 !== bound.receipt)

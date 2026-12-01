@@ -337,8 +337,10 @@ export async function reconcileC339ScopedTestStatus(c) {
         reads++;
         const readback = await worker.status(input);
         assert.equal(readback.report.status, "COMPLETED");
-        assert.equal(readback.report.assignment_identity, receipt.assignmentIdentity);
-        assert.equal(hash(JSON.stringify(JSON.parse(readback.report.payload_json))), receipt.reportSha256);
+        const stored = JSON.parse(readback.report.payload_json);
+        assert.equal(stored.assignmentIdentity, receipt.assignmentIdentity);
+        assert.equal(stored.occurrence, receipt.occurrence);
+        assert.equal(hash(JSON.stringify(stored)), receipt.reportSha256);
         return readback;
       } });
     assert.equal(result.status, "COMPLETED");
