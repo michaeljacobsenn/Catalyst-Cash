@@ -79,6 +79,7 @@ const COMPARISON_PINS = Object.freeze({
   "freshness-k1-scoped-witness-inputs.mjs": "8538d79a450c288778f5418f9581b94743113cb6e488064dc3022099b50ed6d4",
   "freshness-k1-original-full-input-contract.mjs": "be18829c9422408464b10b5cb75984e440d56e4cb30708364f4ac3b82e7e0fae",
   "freshness-k1-production-scoped-observer.mjs": "36cf99582206a0d1f00151830748af5744ea0eae3453cf71b84f0349ee45c6ac",
+  "freshness-k1-full-artifact-bytes.mjs": "c3c2c8a3cb4ef69e0d36ddd2c6806179116800fa3c449f44264e198adb5c43a3",
   "freshness-k1-full-native-views.mjs": "532b69667b8dfb3b6760802196a8637f06c7574c03ff6a7f7379abd6b4e94b5a",
 });
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -115,24 +116,31 @@ function comparisonGraphURL(c, name) {
 
 function comparisonGraph(c) {
   const reference = "freshness-k1-scoped-native-reference.mjs", witness = "freshness-k1-scoped-witness-inputs.mjs";
-  const contract = "freshness-k1-original-full-input-contract.mjs";
+  const contract = "freshness-k1-original-full-input-contract.mjs", artifacts = "freshness-k1-full-artifact-bytes.mjs";
   const canonicalRegistration = "freshness-k1-full-native-views.mjs";
   comparisonSource(c, canonicalRegistration);
   const result = new Map();
-  for (const name of [contract, witness, reference]) {
+  for (const name of [contract, artifacts, witness, reference]) {
     const original = comparisonSource(c, name);
     let source = original.toString("utf8");
     if (name === contract) {
       source = replaceExact(source, 'value.headers["content-type"] !== "text/html; charset=utf-8"',
-        'value.headers["content-type"] !== "text/html"');
+        'value.headers["content-type"] !== (runKind === "SCOPED" ? "text/html" : "text/html; charset=utf-8")');
+    } else if (name === artifacts) {
+      // The terminal predictor independently parses the same unmodified wire values.
+      source = replaceExact(source, JSON.stringify("./" + contract), JSON.stringify(comparisonGraphURL(c, contract)));
+      source = replaceExact(source, 'r.mediaType !== "text/html; charset=utf-8"',
+        'r.mediaType !== (full ? "text/html; charset=utf-8" : "text/html")');
     } else {
       source = replaceExact(source, JSON.stringify("./" + contract), JSON.stringify(comparisonGraphURL(c, contract)));
       source = replaceExact(source, JSON.stringify("./" + canonicalRegistration),
         JSON.stringify(pathToFileURL(path.join(directory, canonicalRegistration)).href));
       source = replaceExact(source, "K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION", C339_SCOPED_TEST_PAUSE);
       source = replaceExact(source, "K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION", C339_SCOPED_TEST_TERMINAL, name === witness ? 2 : 1);
-      if (name === reference)
+      if (name === reference) {
         source = replaceExact(source, JSON.stringify("./" + witness), JSON.stringify(comparisonGraphURL(c, witness)));
+        source = replaceExact(source, JSON.stringify("./" + artifacts), JSON.stringify(comparisonGraphURL(c, artifacts)));
+      }
     }
     result.set(comparisonGraphURL(c, name), { originalSha256: hash(original), source });
   }
