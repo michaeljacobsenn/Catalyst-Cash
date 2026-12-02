@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CURRENT884_TEST_LEDGER } from "./current884-test-data.mjs";
+import { c339RetainedPhaseRoot, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new TypeError("current884 TEST continuity: " + code); };
@@ -61,7 +62,7 @@ export function verifyCurrent884OriginalFullScopedTestLedgerContinuity(options) 
   return verifyContinuity({ root: options.root, fixtureAt: options.fixtureAt }, options.openingStarts,
     { closing: options.fullClosingStarts, prefixSha256: options.fullPrefixSha256, marker: options.fullAttemptMarker });
 }
-function verifyContinuity(options, openingStarts, scopedJoin = null) {
+function verifyContinuity(options, openingStarts, scopedJoin = null, retained = null) {
   if (!options || Object.getPrototypeOf(options) !== Object.prototype
     || Object.keys(options).sort().join("\n") !== "fixtureAt\nroot") fail("EXACT_OPTIONS_REQUIRED");
   const { root, fixtureAt } = options;
@@ -70,7 +71,10 @@ function verifyContinuity(options, openingStarts, scopedJoin = null) {
   const stat = fs.lstatSync(root);
   if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) fail("PRIVATE_ROOT_REQUIRED");
   const start = typeof fixtureAt === "string" ? Date.parse(fixtureAt) : NaN, now = Date.now();
-  if (!Number.isFinite(start) || new Date(start).toISOString() !== fixtureAt || start > now || now >= start + 3_600_000) {
+  const secondAt = retained ? start + retained.calendar.offsetMs : null;
+  const windowEnd = retained ? Date.parse(retained.calendar.expiresAt) : start + 3_600_000;
+  if (!Number.isFinite(start) || new Date(start).toISOString() !== fixtureAt || start > now || now >= windowEnd
+    || retained && now < secondAt) {
     fail("TEST_WINDOW_INVALID");
   }
   const seedPath = path.join(root, "full884-seed.jsonl"), ledgerPath = path.join(root, "shared-acquisition-ledger.jsonl");
@@ -94,6 +98,18 @@ function verifyContinuity(options, openingStarts, scopedJoin = null) {
     if (appends.length < end || hash(prefix) !== scopedJoin.prefixSha256) fail("FULL_SCOPED_PREFIX_CHANGED");
   }
   const phases = { registration: 0, anchor: 0, scoped: 0 }, groups = [0, 0], registrationAttempts = new Map();
+  const secondGroups = [0, 0], secondHosts = new Set();
+  let secondMarker = null;
+  if (retained) {
+    if (appends.length < 6 || appends.length > 10 || openingStarts !== 886 || scopedJoin?.closing !== 888) fail("RETAINED_TEST_COUNT_REFUSED");
+    const endOfFirst = seed.length + Buffer.byteLength(suffix.split("\n").slice(0, 6).join("\n") + "\n");
+    if (hash(active.subarray(0, endOfFirst)) !== retained.firstClosingHash) fail("RETAINED_TEST_PREFIX_CHANGED");
+    if (retained.secondFull) {
+      const endOfFull = seed.length + Buffer.byteLength(suffix.split("\n").slice(0, 8).join("\n") + "\n");
+      if (appends.length < 8 || hash(active.subarray(0, endOfFull)) !== retained.secondFull.fullPrefixSha256)
+        fail("RETAINED_TEST_FULL_PREFIX_CHANGED");
+    }
+  }
   if (openingStarts !== null && openingStarts > 884 + appends.length) fail("FULL_OPENING_NOT_REACHED");
   let latest = start, attributedId = null, ordinal = 0, index = 0;
   for (const row of appends) {
@@ -101,12 +117,25 @@ function verifyContinuity(options, openingStarts, scopedJoin = null) {
       || row.type !== "START" || typeof row.at !== "string" || typeof row.campaign !== "string"
       || typeof row.transport !== "string" || !HOSTS.includes(row.host)) fail("APPEND_SHAPE_OR_HOST_INVALID");
     const at = Date.parse(row.at);
-    if (!Number.isFinite(at) || new Date(at).toISOString() !== row.at || at < latest || at > now || at >= start + 3_600_000) {
-      fail("APPEND_TIME_INVALID");
-    }
+    const nextDate = retained && index >= 6;
+    if (!Number.isFinite(at) || new Date(at).toISOString() !== row.at || at < latest || at > now
+      || (nextDate ? at < secondAt || at >= windowEnd : at >= start + 3_600_000)) fail("APPEND_TIME_INVALID");
     latest = at;
     let phase;
-    if (openingStarts !== null && 884 + index >= openingStarts && (!scopedJoin || 884 + index < scopedJoin.closing)) {
+    if (nextDate && index < 8) {
+      const marker = /^accounted:([a-f0-9]{32}):([12])$/u.exec(row.transport);
+      if (row.campaign !== "pilot-record-anchor-capture" || !marker || Number(marker[2]) !== index - 5
+        || marker[1] === scopedJoin.marker || secondMarker !== null && marker[1] !== secondMarker || secondHosts.has(row.host)
+        || retained.secondFull && marker[1] !== retained.secondFull.fullAttemptMarker)
+        fail("RETAINED_TEST_FULL_ATTRIBUTION_REFUSED");
+      secondMarker = marker[1];
+      secondHosts.add(row.host);
+      phase = { phase: "anchor", group: null };
+    } else if (nextDate) {
+      phase = phaseOf(row);
+      if (!retained.secondFull || phase.phase !== "scoped" || ++secondGroups[phase.group] !== 1)
+        fail("RETAINED_TEST_SCOPED_ATTRIBUTION_REFUSED");
+    } else if (openingStarts !== null && 884 + index >= openingStarts && (!scopedJoin || 884 + index < scopedJoin.closing)) {
       const marker = /^accounted:([a-f0-9]{32}):([1-4])$/.exec(row.transport);
       if (row.campaign !== "pilot-record-anchor-capture" || !marker || ++ordinal > 4
         || Number(marker[2]) !== ordinal || attributedId !== null && attributedId !== marker[1]
@@ -134,6 +163,8 @@ function verifyContinuity(options, openingStarts, scopedJoin = null) {
     seedPath, ledgerPath, seedBytes: seed.length, seedSha256: pin.sha256, baselineStarts: 884,
     activeBytes: active.length, activeSha256: hash(active), appendedStarts: appends.length, starts: 884 + appends.length,
     nextStartOrdinal: 885 + appends.length, phaseStarts: Object.freeze(phases), groupStarts: Object.freeze(groups),
+    ...(retained ? { retainedDateStarts: Object.freeze({ anchor: secondHosts.size, scoped: secondGroups.reduce((a, b) => a + b, 0),
+      groupStarts: Object.freeze(secondGroups) }) } : {}),
     operatingCeiling: 913, globalCeiling: 1250, reservationStarts: 103 });
 }
 
@@ -143,8 +174,9 @@ export function readCurrent884OriginalFullScopedBoundary(context) {
   if(c?.mode!=="OFFLINE_QUALIFICATION"||c.operationalAuthorization!==false||c.counted!==false
     ||a?.originalFullRegistrationTest!==true||typeof c.root!=="string"
     ||!c.root.startsWith(fs.realpathSync(os.tmpdir())+path.sep)||!a.stateRoot?.startsWith(c.root+path.sep))fail("FULL_SCOPED_CONTEXT_REQUIRED");
-  const boundary=JSON.parse(privateRead(path.join(c.root,"original-full-TEST-completion-prefix.json"),0o600));
-  const ticket=JSON.parse(privateRead(path.join(c.root,"native-anchor-child-ticket.json"),0o600)),request=JSON.parse(ticket.fullRequest);
+  const evidenceRoot = c339RetainedPhaseRoot(c);
+  const boundary=JSON.parse(privateRead(path.join(evidenceRoot,"original-full-TEST-completion-prefix.json"),0o600));
+  const ticket=JSON.parse(privateRead(path.join(evidenceRoot,"native-anchor-child-ticket.json"),0o600)),request=JSON.parse(ticket.fullRequest);
   if(Object.keys(boundary).sort().join()!=="canonicalClaimSha256,captureAttemptId,civilDate,contextDigest,fullAttemptMarker,fullClosingStarts,fullPrefixSha256,openingStarts,sourceCommit,type"
     ||boundary.type!=="ORIGINAL_FULL_SCOPED_PREFIX_TEST_ONLY"||boundary.contextDigest!==c.contextDigest
     ||boundary.sourceCommit!==c.tuple.implementation.commit||boundary.openingStarts!==request.openingStarts
@@ -155,6 +187,24 @@ export function readCurrent884OriginalFullScopedBoundary(context) {
   return Object.freeze(boundary);
 }
 export function verifyCurrent884OriginalFullScopedRuntimeContinuity(context) {
+  if (context?.retainedPhase === "SECOND") {
+    const phaseRoot = c339RetainedPhaseRoot(context);
+    const { fixtureAt, retainedK2Calendar } = context.data.descriptor;
+    const calendar = verifyC339RetainedTestCalendar(retainedK2Calendar, fixtureAt);
+    const first = readCurrent884OriginalFullScopedBoundary({ ...context, retainedPhase: undefined });
+    const seal = JSON.parse(privateRead(path.join(context.root, "c339-retained-first-occurrence.json"), 0o600));
+    const secondFull = fs.existsSync(path.join(phaseRoot, "original-full-TEST-completion-prefix.json"))
+      ? readCurrent884OriginalFullScopedBoundary(context) : null;
+    if (seal.type !== "C339_RETAINED_FIRST_OCCURRENCE_EVIDENCE_TEST_ONLY" || seal.contextDigest !== context.contextDigest
+      || seal.sourceCommit !== context.tuple.implementation.commit || seal.firstCivilDate !== calendar.firstCivilDate
+      || seal.nextCivilDate !== calendar.nextCivilDate || seal.executionAuthority !== false || seal.counted !== false
+      || first.civilDate !== calendar.firstCivilDate || !/^[a-f0-9]{64}$/u.test(seal.ledgerSha256)
+      || secondFull && (secondFull.civilDate !== calendar.nextCivilDate || secondFull.openingStarts !== 890 || secondFull.fullClosingStarts !== 892))
+      fail("RETAINED_TEST_LEDGER_CONTEXT_REFUSED");
+    return verifyContinuity({ root: context.root, fixtureAt }, first.openingStarts,
+      { closing: first.fullClosingStarts, prefixSha256: first.fullPrefixSha256, marker: first.fullAttemptMarker },
+      { calendar, firstClosingHash: seal.ledgerSha256, secondFull });
+  }
   const boundary=readCurrent884OriginalFullScopedBoundary(context);
   return verifyCurrent884OriginalFullScopedTestLedgerContinuity({root:context.root,fixtureAt:context.data.descriptor.fixtureAt,
     openingStarts:boundary.openingStarts,fullClosingStarts:boundary.fullClosingStarts,

@@ -1,6 +1,6 @@
 // Fixed offline source/runtime probes only. No operational or production launch authority.
 import fs from "node:fs";
-import { makeC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
+import { c339RetainedPhaseRoot, makeC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -204,18 +204,21 @@ export function validateCurrent884OriginalFullRequest(c, encoded, proofPath) {
 export function current884AnchorEnvironment(context, role) {
   if (!["registration-driver", "anchor-driver", "anchor", "native-driver", "native-anchor", "native-register"].includes(role) || !context.anchor) fail("ANCHOR_ROLE_REFUSED");
   const a = context.anchor, watcherEnvironment = current884AnchorWatcherEnvironment(context);
+  const ticketRoot = c339RetainedPhaseRoot(context);
   const proofPath = ["anchor", "native-anchor"].includes(role)
-    ? JSON.parse(fs.readFileSync(path.join(context.root, role === "anchor" ? "anchor-child-ticket.json" : "native-anchor-child-ticket.json"))).proofPath : a.proofPath;
+    ? JSON.parse(fs.readFileSync(path.join(ticketRoot, role === "anchor" ? "anchor-child-ticket.json" : "native-anchor-child-ticket.json"))).proofPath : a.proofPath;
   const startup = a.originalStartupTest === true && role === "native-anchor"
-    ? JSON.parse(fs.readFileSync(path.join(context.root, "native-anchor-child-ticket.json"))).startupRequest : null;
+    ? JSON.parse(fs.readFileSync(path.join(ticketRoot, "native-anchor-child-ticket.json"))).startupRequest : null;
   if (startup !== null) validateCurrent884OriginalStartupRequest(context, startup, proofPath);
   const full = a.originalFullTest === true && role === "native-anchor"
-    ? JSON.parse(fs.readFileSync(path.join(context.root, "native-anchor-child-ticket.json"))).fullRequest : null;
+    ? JSON.parse(fs.readFileSync(path.join(ticketRoot, "native-anchor-child-ticket.json"))).fullRequest : null;
   if (full !== null) validateCurrent884OriginalFullRequest(context, full, proofPath);
   return { ...current884RuntimeEnvironment(context.root), ...watcherEnvironment,
     ...(startup !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startup } : {}),
     ...(full !== null ? { CC_K1_ORIGINAL_FULL_TEST: full } : {}),
-    CC_CURRENT884_ANCHOR_ROLE: role, CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
+    CC_CURRENT884_ANCHOR_ROLE: role,
+    ...(context.retainedPhase === "SECOND" ? { CC_CURRENT884_RETAINED_PHASE: "SECOND" } : {}),
+    CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot,
     ANCHOR_PAGE_NETWORK: role === "registration-driver" ? a.registrationPageTable : a.pageTable, ANCHOR_PAGE_NETWORK_LOG: a.pageLog,
     CC_ACQUISITION_LEDGER: a.ledgerPath, CATALYST_ANCHOR_ACCOUNTING_MODULE: path.join(a.runtimeRoot, "lib/acquisition-grant-ledger.mjs"),
     CATALYST_ANCHOR_CAMPAIGN: "pilot-record-anchor-capture", CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath,
@@ -224,7 +227,8 @@ export function current884AnchorEnvironment(context, role) {
 export function current884AnchorCaptureArgs(context) {
   const d = JSON.parse(fs.readFileSync(context.anchor.descriptorFile));
   return ["--release-bundle", d.governedRelease.bundle, "--release-binding", d.governedRelease.binding,
-    "--expected-app-commit", context.tuple.application.commit, "--max-bundle-age-seconds", "600",
+    "--expected-app-commit", context.tuple.application.commit, "--max-bundle-age-seconds",
+    context.retainedPhase === "SECOND" ? "604800" : "600",
     "--pilot-anchor-manifest", context.anchor.manifestFile, "--pilot-anchor-digest", context.anchor.manifestDigest,
     "--maximum-starts", "4"];
 }
@@ -234,7 +238,7 @@ export function current884AnchorNodeArgs(context, role) {
   if (["anchor-driver", "native-driver"].includes(role)) return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
     path.join(RUNTIME_TEST_ROOT, RUNTIME_ANCHOR_ENTRY), role];
   if (role === "native-register") {
-    const ticket = JSON.parse(fs.readFileSync(path.join(context.root, "native-release-ticket.json")));
+    const ticket = JSON.parse(fs.readFileSync(path.join(c339RetainedPhaseRoot(context), "native-release-ticket.json")));
     return ["--experimental-test-module-mocks", "--import", path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_PRELOAD),
       path.join(context.anchor.runtimeRoot, "tools/sync-record-release.mjs"), "--release", ticket.directory,
       "--expected-app-commit", context.tuple.application.commit, "--max-age-seconds", "600"];
@@ -260,9 +264,25 @@ export function launchCurrent884Registration(prepared) {
 
 export function launchCurrent884NativeRenewal(prepared) {
   const c = prepared.context;
+  if (c.retainedPhase !== undefined) fail("RETAINED_PHASE_DISPATCH_REFUSED");
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, "native-driver"), process.execPath,
     ...current884AnchorNodeArgs(c, "native-driver")], { cwd: RUNTIME_TEST_ROOT,
     env: current884AnchorEnvironment(c, "native-driver"), encoding: "utf8", timeout: c.anchor.connectedDay === true ? 360000 : 120000, maxBuffer: 4 * 1024 * 1024 });
+}
+
+/** The one next-date TEST controller stays inside the original private fixture. */
+export function launchC339RetainedNativeRenewal(prepared, stage) {
+  const c = { ...prepared.context, retainedPhase: "SECOND" }, role = "native-driver";
+  const phaseRoot = c339RetainedPhaseRoot(c);
+  if (!["ISSUE", "READBACK"].includes(stage) || prepared.context.retainedPhase !== undefined
+    || prepared.contextPath !== path.join(c.root, "runtime-context.json"))
+    fail("RETAINED_PHASE_DISPATCH_REFUSED");
+  if (stage === "ISSUE") fs.mkdirSync(phaseRoot, { mode: 0o700 });
+  else if (!fs.existsSync(path.join(phaseRoot, "scoped-paired-epoch-2-issued.json"))
+    || fs.existsSync(path.join(phaseRoot, "scoped-paired-epoch-2-readback.json"))) fail("RETAINED_PHASE_DISPATCH_REFUSED");
+  return spawnSync("/usr/bin/sandbox-exec", ["-p", current884AnchorSandboxProfile(c, role), process.execPath,
+    ...current884AnchorNodeArgs(c, role)], { cwd: RUNTIME_TEST_ROOT, env: current884AnchorEnvironment(c, role),
+    encoding: "utf8", timeout: 360000, maxBuffer: 4 * 1024 * 1024 });
 }
 
 // Separate source-only gate vectors. Existing probe and anchor vectors remain unchanged.
@@ -370,14 +390,16 @@ export function current884ScopedNodeArgs(context, role) {
 export function current884ScopedEnvironment(context, role) {
   context = scopedOwnContext(context);
   current884ScopedNodeArgs(context, role);
-  if (role === "scoped-status")
-    return { ...current884RuntimeEnvironment(context.root), CC_CURRENT884_SCOPED_ROLE: role };
+  const identity = { CC_CURRENT884_SCOPED_ROLE: role,
+    ...(context.retainedPhase === "SECOND" ? { CC_CURRENT884_RETAINED_PHASE: "SECOND" } : {}) };
+  if (role === "scoped-status") return { ...current884RuntimeEnvironment(context.root), ...identity };
   const a = context.anchor, env = { ...current884RuntimeEnvironment(context.root),
-    ...current884AnchorWatcherEnvironment(context), CC_CURRENT884_SCOPED_ROLE: role,
+    ...current884AnchorWatcherEnvironment(context), ...identity,
     CC_REPO: context.applicationRoot, WATCHER_STATE_DIR: a.stateRoot };
   if (role !== "scoped-driver") {
-    const ticket = JSON.parse(fs.readFileSync(path.join(context.root, "scoped-child-ticket.json")));
-    env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH = path.join(context.root, "scoped-execution.json");
+    const ticketRoot = c339RetainedPhaseRoot(context);
+    const ticket = JSON.parse(fs.readFileSync(path.join(ticketRoot, "scoped-child-ticket.json")));
+    env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH = path.join(ticketRoot, "scoped-execution.json");
     env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH = ticket.contextPath;
   }
   return env;
@@ -398,8 +420,10 @@ export function launchCurrent884ScopedRuntime(prepared) {
 }
 
 /** Fresh fixed TEST process with only the retained report-status entry. */
-export function launchC339ScopedTestStatus(prepared) {
-  const context = scopedOwnContext(prepared.context), role = "scoped-status";
+export function launchC339ScopedTestStatus(prepared, second = false) {
+  const context = scopedOwnContext(second ? { ...prepared.context, retainedPhase: "SECOND" } : prepared.context), role = "scoped-status";
+  if (second && !fs.existsSync(path.join(c339RetainedPhaseRoot(context), "c339-k2-TEST-scoped-worker-pending.json")))
+    fail("RETAINED_PHASE_DISPATCH_REFUSED");
   return spawnSync("/usr/bin/sandbox-exec", ["-p", current884ScopedSandboxProfile(context, role), process.execPath,
     ...current884ScopedNodeArgs(context, role)], { cwd: RUNTIME_TEST_ROOT,
     env: current884ScopedEnvironment(context, role), encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });

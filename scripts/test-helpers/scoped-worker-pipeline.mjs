@@ -16,6 +16,15 @@ const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 export function createScopedWorkerPipeline({ context, authority, pilot, inventoryBinding = null, databaseRoot = null, resumeDatabase = null, readOnlyStatus = false }) {
   if (readOnlyStatus !== false && (readOnlyStatus !== true || !databaseRoot || !resumeDatabase || !inventoryBinding))
     throw new Error("SCOPED_WORKER_STATUS_ONLY_BINDING_REQUIRED");
+  if (resumeDatabase && !readOnlyStatus) {
+    const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+    if (!c || c.role !== "native-driver" || !Object.isFrozen(c) || c.retainedPhase !== "SECOND"
+      || c.anchor?.k2RetainedTestProfile !== "RETAINED_TWO_DATES" || c.root !== databaseRoot
+      || c.mode !== "OFFLINE_QUALIFICATION" || c.operationalAuthorization !== false || c.authorizedStarts !== 0
+      || c.counted !== false || authority.mode !== "SUPERVISED" || authority.authorityEpoch !== 2
+      || inventoryBinding?.authorityEpoch !== 2)
+      throw new Error("SCOPED_WORKER_RETAINED_WRITE_BINDING_REQUIRED");
+  }
   const cohort = pilot.selectedRecords.map(row => row.recordId).sort();
   const date = context.occurrence.slice(6);
   const identity = digest(JSON.stringify([authority.authorityId, authority.authorityEpoch, context.selectionHash, context.cohortHash]));

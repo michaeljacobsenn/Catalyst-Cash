@@ -277,7 +277,7 @@ export async function readOriginalPilotTestSigningContext(ticket) {
   }
   return { domain: "TEST", owner: active.dayOwnership, generatedAt: active.generatedAt, supervisor: active.supervisor,
     ...state.signingInputs, registrationTest:state.registrationTest===true,
-    fixtureRoot:path.dirname(state.metadata.fullEvidence.contextFile),contextDigest:state.metadata.fullEvidence.contextDigest,
+    fixtureRoot:state.metadata.fullEvidence.phaseRoot ?? path.dirname(state.metadata.fullEvidence.contextFile),contextDigest:state.metadata.fullEvidence.contextDigest,
     runtimeRoot:state.metadata.runtimeRoot,runtimeRootHash:state.metadata.runtimeRootHash,openingStarts:state.metadata.openingStarts,
     ...(()=>{const context=JSON.parse(fs.readFileSync(state.metadata.fullEvidence.contextFile));return {sourceCommit:context.tuple.implementation.commit,
       selectionHash:context.anchor.selectionHash,manifestDigest:context.anchor.manifestDigest,
@@ -711,7 +711,12 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
       for (const name of HEARTBEAT_VARIABLES) delete inherited[name];
       const result = await anchorCaptureAttempt({
         runtimeRoot, stateRoot: descriptor.stateRoot, ledgerPath: config.ledgerPath, proofPath,
-        entry: path.join(runtimeRoot, "run.mjs"), args: [...productionCaptureCommand({ descriptor, config })],
+        entry: path.join(runtimeRoot, "run.mjs"), args: [...productionCaptureCommand({
+          descriptor: fullTest && state.metadata.fullEvidence.retainedTestPhase === "SECOND"
+            ? { ...descriptor, governedRelease: { ...descriptor.governedRelease,
+              maxBundleAgeSeconds: state.metadata.fullEvidence.governedMaxBundleAgeSeconds } }
+            : descriptor, config,
+        })],
         watcherEnvironment: { ...descriptor.watcherEnvironment, CC_REPO: descriptor.runtime.applicationCheckout },
         cwd: runtimeRoot, timeoutMs: closedTest && !fullTest && !productionFull ? 30_000 : descriptor.capture.timeoutMs, inherited, maximumStarts: config.maximumStarts,
         preloadByArgument: productionFull || launch?.preloadByArgument === true, commandPrefix: launch?.commandPrefix ?? [],
@@ -731,7 +736,7 @@ export function productionCaptureAttempt({ descriptor, config, ledger, journalRo
         // Preserve accepted protocol inputs before comparison can refuse. Private TEST evidence is not qualification.
         if (result.fullFrame !== null && result.fullProtocolError === null) {
           assertOriginalPilotTestFullEvidence(state.metadata.fullEvidence);
-          const root = path.dirname(state.metadata.fullEvidence.contextFile), stat = fs.lstatSync(root);
+          const root = state.metadata.fullEvidence.phaseRoot ?? path.dirname(state.metadata.fullEvidence.contextFile), stat = fs.lstatSync(root);
           const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: "ORIGINAL_FULL_PROTOCOL_INPUTS_TEST_ONLY",
             qualification: "UNQUALIFIED_PROTOCOL_INPUTS_NOT_EXECUTION_PROOF", result,
             executionAuthority: false, captureAllowed: false, counted: false }) + "\n");

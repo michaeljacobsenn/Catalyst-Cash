@@ -22,7 +22,7 @@ import { countedInventoryMatches } from "./freshness-counted-inventory.mjs";
 import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
-import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles, predictK2TestRecordReservation, predictK2TestSigningJournalAppend } from "./freshness-k1-signing-files.mjs";
+import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles, predictK2TestRecordReservation, predictK2TestSigningJournalAppend, predictK2RetainedTestSigningJournalAppend } from "./freshness-k1-signing-files.mjs";
 import {predictK1RetainedProductionSigningJournalAppend} from "./freshness-k1-signing-files.mjs";
 import { readRecordSigningReservationWriterReceipt } from "./freshness-record-signing-reservation.mjs";
 import { readOriginalSigningJournalWriterReceipt, readOriginalObservedRenewalOutcome } from "./freshness-pilot-anchor-renewal.mjs";
@@ -569,7 +569,7 @@ export function assertPilotTestDayConfinement(config, qualification) {
 const K2_TEST_OBSERVED_SCOPE = "K2_DELEGATED_TEST_OBSERVED_OWNER_ONLY";
 const k2RegistrationHolds = new WeakMap();
 
-export async function claimPilotK2TestObservedDay(root, environment) {
+export async function claimPilotK2TestObservedDay(root, environment, retainedHistory = null) {
   const { readOriginalPilotK2TestPreparedFull } = await import("./freshness-pilot-environment.mjs");
   const fullEvidence = readOriginalPilotK2TestPreparedFull(root, environment);
   const config = readAnchorRenewalConfiguration(root);
@@ -581,6 +581,19 @@ export async function claimPilotK2TestObservedDay(root, environment) {
   if (!readPilotDayState(stable, now).newDayAllowed) fail("DAY_ALREADY_OWNED");
   const prefix = k1Ledger(stable);
   const identity = k1Identity(stable);
+  let retained = null;
+  if (fullEvidence.retainedTestPhase === "SECOND") {
+    const { readC339RetainedHistoricalPrediction } = await import("./test-helpers/c339-k2-retained-test-recovery.mjs");
+    const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+    retained = readC339RetainedHistoricalPrediction(c, retainedHistory);
+    if (retained.nextCivilDate !== files.civilDate || hash(prefix) !== retained.ledgerSha256
+      || fullEvidence.contextDigest !== c.contextDigest || fullEvidence.stateRoot !== stable.stateRoot)
+      fail("DAY_K2_TEST_RETAINED_BASELINE_CHANGED");
+    const previous = readPilotDayState(stable, new Date(retained.firstCivilDate + "T12:00:00.000Z"));
+    if (previous.newDayAllowed || previous.receipt?.stoppedAt !== "K2_TEST_FULL_REGISTERED_HOLD"
+      || JSON.stringify(previous.completedSteps) !== JSON.stringify(CYCLE_STEPS.slice(0, 3)))
+      fail("DAY_K2_TEST_RETAINED_BASELINE_CHANGED");
+  } else if (retainedHistory !== null) fail("DAY_K2_TEST_RETAINED_BASELINE_CHANGED");
   prepareDayDirectories(files);
   const observedBaseline = { files: k1ManagedInventory(stable.stateRoot), wall: Date.now(), monotonic: process.hrtime.bigint() };
   const logical = await inspectPilotReadonlyLogicalState(stable.stateRoot);
@@ -592,6 +605,7 @@ export async function claimPilotK2TestObservedDay(root, environment) {
   const ownedContext = { identity, ledgerPrefixSha256: hash(prefix), contextDigest: fullEvidence.contextDigest,
     delegationSha256: delegation.delegationSha256, floorSha256: delegation.floorSha256,
     logicalStateSha256: logical.logicalStateSha256, managedInventorySha256: inventoryDigest(observedBaseline.files),
+    ...(retained ? { retainedFirstEvidenceSha256: retained.firstEvidenceSha256 } : {}),
     metering: { expectedSourceCount: config.expectedSourceCount, expectedHosts: [...config.expectedHosts],
       maximumStarts: config.maximumStarts } };
   const k2 = { type: "pilot-K2-observed-TEST-claim-evidence", ownedContext,
@@ -600,7 +614,7 @@ export async function claimPilotK2TestObservedDay(root, environment) {
   const owner = owners.get(handle);
   try {
     advanceK1ManagedBaseline({ config: stable, observedBaseline }, [[files.claim, presenceRead(files.claim)]], [files.cycles]);
-    owner.k2Test = { delegation, fullEvidence };
+    owner.k2Test = { delegation, fullEvidence, retained };
     owner.observedPreclaim = observedBaseline;
     owner.observedPhase = "CANONICAL_CLAIM";
     return handle;
@@ -925,11 +939,29 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
       ledgerPath: owner.config.ledgerPath, proofPath, sourceIds: metadata.sourceIds, nonce: crypto.randomBytes(32).toString("hex"),
       ...(production ? { observationProtocolHash: metadata.observationProtocolHash, sourceUrls: metadata.sourceUrls }
         : { runOverlay: metadata.runOverlay }), openingStarts: metadata.openingStarts });
-    const probe = { production, handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
+    const retainedTest = Boolean(owner.k2Test?.retained);
+    const probe = { production, retainedTest, handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
     owner.fullDiagnostic=probe;
     if (production || owner.k2Test?.fullEvidence.k2HistoricalTestWitness)
       preserveK1ReplaySnapshot(owner, "before-full", owner.observedPreclaim.files);
-    if(production){
+    if (retainedTest) {
+      if (fullEvidence.retainedTestPhase !== "SECOND" || owner.value.civilDate !== owner.k2Test.retained.nextCivilDate
+        || request.openingStarts !== 890 || hash(prefix) !== owner.k2Test.retained.ledgerSha256)
+        fail("DAY_K2_TEST_RETAINED_BASELINE_CHANGED");
+      const model = await import("./freshness-k1-scoped-native-reference.mjs");
+      probe.retainedReference = model.prepareOriginalRetainedFullBaseline({
+        comparison: owner.k2Test.retained.comparison, files: [...owner.observedPreclaim.files],
+      });
+      probe.discardRetainedReference = () => {
+        if (probe.retainedReference) {
+          model.discardOriginalScopedNativeReference(probe.retainedReference);
+          probe.retainedReference = null;
+        }
+      };
+      const baseline = model.readOriginalRetainedFullBaseline(probe.retainedReference);
+      if (hash(JSON.stringify(baseline.expectedSql)) !== logical.logicalStateSha256)
+        fail("DAY_K2_TEST_RETAINED_BASELINE_CHANGED");
+    } else if(production){
       let prior=retainedK1ScopedModels.get(owner.config.stateRoot);
       const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
       if(nonempty){
@@ -1069,8 +1101,16 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
   try {
     if (probe.pause !== null) fail("DAY_K1_FULL_PAUSE_REUSED");
     probe.pause = { attempted: true };
-    const frame = k1Data(message, ["schemaVersion", "type", "nonce", "pid", "ppid", "attemptId", "atRestRuntimeRootHash",
-      fullProtocolField(probe), "inputPrefix", "pausedAt", "executionAuthority", ...(probe.production ? ["trace", "inputTrace"] : [])]);
+    const messageKeys = ["schemaVersion", "type", "nonce", "pid", "ppid", "attemptId", "atRestRuntimeRootHash",
+      fullProtocolField(probe), "inputPrefix", "pausedAt", "executionAuthority"];
+    const notice = k1Data(message, [...messageKeys, ...(probe.production ? ["trace", "inputTrace"] : [])]);
+    let frame = notice;
+    if (probe.retainedTest) {
+      const target = path.join(probe.fullEvidence.phaseRoot, "c339-retained-TEST-full-pause.json");
+      const observed = k1Data(presenceRead(target).value, [...messageKeys, "trace", "inputTrace"]);
+      if (messageKeys.some(key => json(observed[key]) !== json(notice[key]))) fail("DAY_K2_TEST_RETAINED_PAUSE_REFUSED");
+      frame = observed;
+    }
     const inputPrefix = k1Data(frame.inputPrefix, ["count", "sha256"]);
     if (!Number.isSafeInteger(inputPrefix.count) || inputPrefix.count < 3 || inputPrefix.count > 512
       || !/^[a-f0-9]{64}$/.test(inputPrefix.sha256)) fail("DAY_K1_FULL_INPUT_PREFIX_REFUSED");
@@ -1088,6 +1128,15 @@ export async function observePilotK1OriginalFullRetention(request, message, chil
       startedAt: new Date(probe.wall).toISOString(), completedAt: frame.pausedAt, expectedHosts: ["paypal.com", "onepay.com"] });
     const logical = await inspectPilotReadonlyRetentionBoundary(owner.config.stateRoot);
     const externalObservation = probe.production ? await revalidateProductionFullPause(probe, ledger, files, frame) : null;
+    if (probe.retainedTest) {
+      const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+      const { verifyCurrent884OriginalFullScopedRuntimeContinuity } = await import("./test-helpers/current884-test-ledger-continuity.mjs");
+      const matched = verifyCurrent884OriginalFullScopedRuntimeContinuity(c);
+      if (matched.starts !== 892 || matched.retainedDateStarts?.anchor !== 2 || matched.retainedDateStarts.scoped !== 0
+        || matched.activeSha256 !== hash(ledger)) fail("DAY_K2_TEST_RETAINED_FULL_METER_REFUSED");
+      inspectOriginalFullHttpsInputTrace({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attemptId,
+        stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: false, starts: null, bindings: probe.sourceUrls });
+    }
     if(probe.retainedReference){
       const model=await import("./freshness-k1-scoped-native-reference.mjs"),baseline=model.readOriginalRetainedFullBaseline(probe.retainedReference),e=probe.fullEvidence;
       probe.retainedPrefix=await model.deriveOriginalRetainedFullPreRetentionReference({ticket:probe.retainedReference,frame,
@@ -1132,7 +1181,7 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       || frame.diagnosticError !== null || frame.ledgerClosed !== true || frame.released !== true
       || frame.retentionAcknowledgments !== 1 || frame.executionAuthority !== false || frame.captureAllowed !== false || frame.counted !== false)
       fail("DAY_K1_FULL_SETTLEMENT_REFUSED");
-    if (probe.production && (json(frame.trace.slice(0, probe.pause.frame.trace.length)) !== json(probe.pause.frame.trace)
+    if ((probe.production || probe.retainedTest) && (json(frame.trace.slice(0, probe.pause.frame.trace.length)) !== json(probe.pause.frame.trace)
       || json(frame.inputTrace.slice(0, probe.pause.frame.inputTrace.length)) !== json(probe.pause.frame.inputTrace)))
       fail("DAY_K1_FULL_PAUSE_PREFIX_CHANGED");
     const accounting = k1Data(frame.accounting, ["phase", "fullAttemptId", "attributionId", "appendedStarts", "executionAuthority"]);
@@ -1180,8 +1229,9 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
     }
     if (hash(ledger) !== probe.pause.ledgerSha256) fail("DAY_K1_FULL_AFTER_PAUSE_START_REFUSED");
     const starts = ledger.subarray(probe.prefix.length).toString("utf8").trimEnd().split("\n").map(line => JSON.parse(line));
-    const inputObservation = (probe.production ? inspectOriginalFullHttpsInputTrace : inspectOriginalFullInputTrace)({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
-      stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts, ...(probe.production ? { bindings: probe.sourceUrls } : {}) });
+    const finite = probe.production || probe.retainedTest;
+    const inputObservation = (finite ? inspectOriginalFullHttpsInputTrace : inspectOriginalFullInputTrace)({ inputTrace: frame.inputTrace, trace: frame.trace, attemptId: frame.attempt.attemptId,
+      stateRoot: owner.config.stateRoot, prefix: frame.inputPrefix, terminal: true, starts, ...(finite ? { bindings: probe.sourceUrls } : {}) });
     assertOriginalFullJournalSources(frame.inputTrace, probe.sourceUrls);
     const logical = await inspectPilotReadonlyLogicalState(owner.config.stateRoot);
     if (inventoryDigest(k1ManagedInventory(owner.config.stateRoot)) !== inventoryDigest(files)
@@ -1206,14 +1256,14 @@ export async function completePilotK1OriginalFull(handle, binding, request, resu
       runtimeRoot: e.runtimeRoot, runtimeRootHash: e.runtimeRootHash, ...e.policies,
       ...(probe.production ? { expectedAppCommit: owner.config.appSnapshotCommit }
         : owner.k2Test ? { expectedAppCommit: e.appSnapshotCommit } : {}),
-      provider: probe.production ? { kind: "ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS", inputTrace: frame.inputTrace, prefix: frame.inputPrefix } : e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
+      provider: finite ? { kind: "ORIGINAL_FINITE_HTTPS_PREWRITE_INPUTS", inputTrace: frame.inputTrace, prefix: frame.inputPrefix } : e.provider, governedBundleRoot: e.governedBundleRoot, governedReceiptPath: e.governedReceiptPath },
       originalInputs: inputObservation.originalInputs, policies: e.policies,
       logicalAtRetention: probe.pause.logical.logicalState, logicalAfter: logical.logicalState,
       filesBefore: [...owner.observedPreclaim.files], filesAtRetention: [...probe.pause.files], filesAfter: [...files],
       proofPath: request.proofPath, proofBytes: proofBytes.toString("utf8") };
     // Retain actual owner observations before composition can refuse; this is never a continuation permit.
     probe.checkEvidence(e);
-    const privateRoot = probe.production ? owner.productionPrepared.evidenceRoot : path.dirname(e.contextFile), privateStat = fs.lstatSync(privateRoot);
+    const privateRoot = probe.production ? owner.productionPrepared.evidenceRoot : e.phaseRoot ?? path.dirname(e.contextFile), privateStat = fs.lstatSync(privateRoot);
     const privateBytes = Buffer.from(JSON.stringify({ schemaVersion: 1, type: probe.production ? "ORIGINAL_FULL_COMPARISON_INPUTS_PRODUCTION_UNQUALIFIED" : "ORIGINAL_FULL_COMPARISON_INPUTS_TEST_ONLY",
       qualification: "UNQUALIFIED_OWNER_OBSERVATIONS_NOT_EXECUTION_PROOF", comparisonInput,
       executionAuthority: false, captureAllowed: false, counted: false }) + "\n");
@@ -2004,7 +2054,12 @@ export function preparePilotTestObservedSigningJournal(handle, row) {
     fail("DAY_K1_SIGNING_JOURNAL_REFUSED");
   const previousText = signingJournalPrefix(owner), token = signingOperation(handle, "JOURNAL", record);
   const operation = signingOperations.get(token);
-  const predict=owner.domain==="PRODUCTION"?(owner.fullCompared.retained?predictK1RetainedProductionSigningJournalAppend:predictK1ProductionSigningJournalAppend):owner.k2Test?predictK2TestSigningJournalAppend:predictK1TestSigningJournalAppend;
+  let predict = predictK1TestSigningJournalAppend;
+  if (owner.domain === "PRODUCTION") {
+    predict = owner.fullCompared.retained ? predictK1RetainedProductionSigningJournalAppend : predictK1ProductionSigningJournalAppend;
+  } else if (owner.k2Test) {
+    predict = owner.k2Test.retained ? predictK2RetainedTestSigningJournalAppend : predictK2TestSigningJournalAppend;
+  }
   operation.model=predict({stateRoot:owner.config.stateRoot,before:[...operation.before],previousText,row});
   operation.rowHash = hash(JSON.stringify(row) + "\n"); operation.next = row.type === "SIGNED" ? "SIGNED" : "REQUESTED"; return token;
 }

@@ -8,6 +8,7 @@ import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { scanGeneratedContent } from "../scan-generated-content.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, current884AnchorWatcherEnvironment } from "./current884-runtime-context.mjs";
+import { c339RetainedPhaseRoot } from "./c339-k2-retained-test-recovery.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new Error("current884 anchor fixture: " + code); };
@@ -461,9 +462,11 @@ export async function produceCurrent884ScopedRuntimePair() {
   const originalJoin=a.originalFullRegistrationTest===true;
   const continuity=originalJoin?verifyCurrent884OriginalFullScopedRuntimeContinuity(c):verifyCurrent884TestLedgerContinuity({root,fixtureAt:c.data.descriptor.fixtureAt});
   const fullBoundary=originalJoin?readCurrent884OriginalFullScopedBoundary(c):null;
+  const second = c.retainedPhase === "SECOND";
   const baselineStarts=originalJoin?fullBoundary.fullClosingStarts:890,anchorStarts=originalJoin?fullBoundary.fullClosingStarts-fullBoundary.openingStarts:4;
-  if(continuity.starts!==baselineStarts||continuity.phaseStarts.scoped!==0||continuity.phaseStarts.registration!==2
-    ||continuity.phaseStarts.anchor!==anchorStarts||continuity.groupStarts.some(value=>value!==0))fail("SCOPED_GENUINE_FULL_PREFIX_REQUIRED");
+  const active = second ? continuity.retainedDateStarts : { ...continuity.phaseStarts, groupStarts: continuity.groupStarts };
+  if(continuity.starts!==baselineStarts||active?.scoped!==0||continuity.phaseStarts.registration!==2
+    ||active.anchor!==anchorStarts||active.groupStarts.some(value=>value!==0))fail("SCOPED_GENUINE_FULL_PREFIX_REQUIRED");
   const remainingStarts=1250-baselineStarts-103;
   const prefix = fs.readFileSync(a.ledgerPath), manifest = JSON.parse(protectedFile(root, a.manifestFile));
   const { bootstrapScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
@@ -478,8 +481,14 @@ export async function produceCurrent884ScopedRuntimePair() {
   const stage = await selector.verifyExecutableSelection(a.stageDirectory);
   if (stage.selectionHash !== a.selectionHash) fail("SCOPED_STAGE_CHANGED");
   const c339 = c.role === "native-driver";
-  for (const directory of c339 ? ["protected-selector", "maintenance"] : ["protected-selector", "maintenance", "scoped-admission-state"])
-    fs.mkdirSync(path.join(root, directory), { mode: 0o700 });
+  for (const directory of c339 ? ["protected-selector", "maintenance"] : ["protected-selector", "maintenance", "scoped-admission-state"]) {
+    const directoryPath = path.join(root, directory);
+    if (second) {
+      const stat = fs.lstatSync(directoryPath);
+      if (!stat.isDirectory() || fs.realpathSync(directoryPath) !== directoryPath
+        || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) fail("SCOPED_RETAINED_OWNER_REQUIRED");
+    } else fs.mkdirSync(directoryPath, { mode: 0o700 });
+  }
   const initializeOwner = async () => {
     phase = "INITIALIZE_ORIGINAL_OWNER";
     const { initializeCalendar } = await import("../freshness-calendar-owner.mjs");
@@ -491,10 +500,11 @@ export async function produceCurrent884ScopedRuntimePair() {
   if (c339) {
     phase = "VERIFY_PREBOUND_K2_TEST_PAIR";
     const filenames = ["admission", "execution", "policy"];
-    const [admission, execution, policy] = filenames.map(name => JSON.parse(protectedFile(root, path.join(root, "scoped-" + name + ".json"))));
+    const inputRoot = c339RetainedPhaseRoot(c);
+    const [admission, execution, policy] = filenames.map(name => JSON.parse(protectedFile(root, path.join(inputRoot, "scoped-" + name + ".json"))));
     const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
     await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now });
-    await initializeOwner();
+    if (!second) await initializeOwner();
     return { qualification, selector, owner, admission, execution, policy, now, prefix };
   }
   const native = name => import(pathToFileURL(path.join(a.runtimeRoot, name)).href);

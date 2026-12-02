@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import {copyOriginalFullSqlModelData as copy} from "../freshness-k1-full-sql-tail.mjs";
 import {sha256Canonical} from "../catalog-maintenance-adapter-contracts.mjs";
 import {verifyCurrent884AnchorArtifacts} from "./current884-anchor-fixture.mjs";
-import {C339_RETAINED_TEST_SCENARIO,c339RetainedWitnessRoot,verifyC339RetainedTestCalendar} from "./c339-k2-retained-test-recovery.mjs";
+import {C339_RETAINED_TEST_SCENARIO,c339RetainedPhaseRoot,c339RetainedWitnessRoot,verifyC339RetainedTestCalendar} from "./c339-k2-retained-test-recovery.mjs";
 import {RUNTIME_TEST_ROOT,RUNTIME_TEST_APPLICATION,RUNTIME_ANCHOR_ENTRY,current884AnchorEnvironment,current884AnchorNodeArgs} from "./current884-runtime-context.mjs";
 const fail=()=>{throw new Error("K1_ORIGINAL_FULL_CONFIGURATION_REFUSED");};
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
@@ -83,6 +83,12 @@ function authenticateFullConfiguration(options, k2) {
     ||c.operationalAuthorization!==false||c.authorizedStarts!==0||c.counted!==false||c.root!==root||c.implementationRoot!==RUNTIME_TEST_ROOT
     ||c.tuple?.application?.commit!==RUNTIME_TEST_APPLICATION||c.anchor?.originalFullTest!==true||c.anchor.originalStartupTest===true)fail();
   assertCurrent884OriginalFullLoadedContext(c,contextDigest);
+  const loaded = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  if (loaded.retainedPhase !== undefined) {
+    if (!k2 || loaded.retainedPhase !== "SECOND") fail();
+    c.retainedPhase = loaded.retainedPhase;
+  }
+  const phaseRoot = c339RetainedPhaseRoot(c);
   const args=current884AnchorNodeArgs(c,"native-driver");
   if(process.argv.length!==3||process.argv[1]!==path.join(RUNTIME_TEST_ROOT,RUNTIME_ANCHOR_ENTRY)||process.argv[2]!=="native-driver"
     ||JSON.stringify(process.execArgv)!==JSON.stringify(args.slice(0,3))||sha256Canonical(process.env)!==sha256Canonical(current884AnchorEnvironment(c,"native-driver")))fail();
@@ -108,7 +114,7 @@ function authenticateFullConfiguration(options, k2) {
   if (k2) {
     if (a.k2RetainedTestProfile === C339_RETAINED_TEST_SCENARIO && a.k2TestScenario === "SCOPED_REPORT") {
       const calendar = verifyC339RetainedTestCalendar(c.data.descriptor.retainedK2Calendar,c.data.descriptor.fixtureAt);
-      k2HistoricalTestWitness = {calendar,root:c339RetainedWitnessRoot(root,a.stateRoot)};
+      if (c.retainedPhase !== "SECOND") k2HistoricalTestWitness = {calendar,root:c339RetainedWitnessRoot(root,a.stateRoot)};
     } else if (a.k2RetainedTestProfile !== undefined || c.data.descriptor.retainedK2Calendar !== undefined) fail();
     const sealed = JSON.parse(configFile.bytes);
     if (a.k2ObservedFullRegistration !== true || a.originalFullRegistrationTest !== true || a.connectedDay !== true
@@ -138,6 +144,7 @@ function authenticateFullConfiguration(options, k2) {
   const binding=freeze({type:k2 ? "C339_K2_ORIGINAL_FULL_CONFIGURATION_TEST_ONLY" : "CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
     ...(k2 ? { configSha256:configFile.sha256, scope:d.acceptance.scope, manifestDigest:a.manifestDigest,
       ...(a.k2TestScenario === "SCOPED_REPORT" ? { phaseBScopedTest: true } : {}),
+      ...(c.retainedPhase === "SECOND" ? { retainedTestPhase: "SECOND", phaseRoot, governedMaxBundleAgeSeconds: 604800 } : {}),
       ...(k2HistoricalTestWitness ? { k2HistoricalTestWitness } : {}),
       selectionHash:a.selectionHash, sourceGroupsHash:a.sourceGroupsHash,
       releaseBindingHash:hash(fs.readFileSync(d.governedRelease.binding)) } : {}), stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,

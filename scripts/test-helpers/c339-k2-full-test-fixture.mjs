@@ -18,8 +18,10 @@ import { CYCLE_STEPS } from "../freshness-daily-cycle.mjs";
 import { prepareC217SingleAuthorityTestData } from "./c217-scoped-test-authority.mjs";
 import { verifyCurrent884AnchorArtifacts } from "./current884-anchor-fixture.mjs";
 import { scanGeneratedContent } from "../scan-generated-content.mjs";
-import { C339_K2_SCOPED_TEST_SCENARIO, prepareC339ScopedTestPolicy, provisionC339ScopedTestAuthority } from "./c339-k2-scoped-test-profile.mjs";
-import { C339_RETAINED_TEST_SCENARIO, c339RetainedWitnessRoot, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
+import { C339_K2_SCOPED_TEST_SCENARIO, prepareC339ScopedTestPolicy, provisionC339ScopedTestAuthority,
+  provisionC339RetainedScopedSuccessor, readbackC339RetainedScopedSuccessor } from "./c339-k2-scoped-test-profile.mjs";
+import { C339_RETAINED_TEST_SCENARIO, c339RetainedPhaseRoot, c339RetainedWitnessRoot,
+  reconstructC339RetainedHistoricalPrediction, verifyC339RetainedPreviousWorkerReport, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const iso = ms => new Date(ms).toISOString();
@@ -227,7 +229,22 @@ export async function runC339K2NativeDriver(c) {
   const a = c.anchor, root = path.dirname(a.configFile);
   const { descriptor } = verifyCurrent884AnchorArtifacts(c);
   const config = readAnchorRenewalConfiguration(root), before = fs.readFileSync(a.ledgerPath);
-  if (a.k2TestScenario === C339_K2_SCOPED_TEST_SCENARIO)
+  const target = c339RetainedPhaseRoot(c), second = c.retainedPhase === "SECOND";
+  let historical = null;
+  if (second) {
+    historical = await reconstructC339RetainedHistoricalPrediction(c);
+    const issuance = path.join(target, "scoped-paired-epoch-2-issued.json");
+    if (!fs.existsSync(issuance)) {
+      await verifyC339RetainedPreviousWorkerReport(c, historical);
+      await provisionC339RetainedScopedSuccessor({ context: c, config, contexts: await verifiedTestRoles(a), historical });
+      assert.deepEqual(fs.readFileSync(a.ledgerPath), before);
+      return { pairedSuccessorIssued: true, futureClaimRequiresFreshReadback: true, counted: false };
+    }
+    await readbackC339RetainedScopedSuccessor({ context: c, config, historical });
+    const { reconstructC339ScopedStatusReadAssociation } = await import("./scoped-qualification-bootstrap.mjs");
+    const { readC339RetainedHistoricalPrediction } = await import("./c339-k2-retained-test-recovery.mjs");
+    await reconstructC339ScopedStatusReadAssociation(c, readC339RetainedHistoricalPrediction(c, historical).pending, historical);
+  } else if (a.k2TestScenario === C339_K2_SCOPED_TEST_SCENARIO)
     await provisionC339ScopedTestAuthority({ context: c, config, contexts: await verifiedTestRoles(a) });
   else if (a.k2TestScenario !== "UNKNOWN_FLOOR") {
     const appSigner = fs.readFileSync(path.join(c.root, "scoped-admission-test-key.der"));
@@ -247,8 +264,8 @@ export async function runC339K2NativeDriver(c) {
     await prepareOriginalPilotK2TestFullRegistrationEnvironment(environment);
     sealed = true;
     await assert.rejects(claimPilotK2TestObservedDay(c.root, environment), /ORIGINAL_K2_TEST_FULL_ENVIRONMENT_REQUIRED/);
-    handle = await claimPilotK2TestObservedDay(root, environment);
-    await assert.rejects(claimPilotK2TestObservedDay(root, environment), /DAY_ALREADY_OWNED/);
+    handle = await claimPilotK2TestObservedDay(root, environment, historical);
+    await assert.rejects(claimPilotK2TestObservedDay(root, environment, historical), /DAY_ALREADY_OWNED/);
     const restore = installSigningInterruption(c, config);
     let interruption, fault;
     let result;
@@ -262,7 +279,7 @@ export async function runC339K2NativeDriver(c) {
           assert.equal(renewal.code, 0, JSON.stringify({ stoppedAt: renewal.stoppedAt, reason: renewal.reason, detail: renewal.detail }));
           const anchor = renewal.renewal;
           await recordProgress({ step: CYCLE_STEPS[1], evidence: { anchorReceipt: anchor.receipt } });
-          write(path.join(c.root, "native-release-ticket.json"), { type: "fixed-current884-native-release",
+          write(path.join(target, "native-release-ticket.json"), { type: "fixed-current884-native-release",
             contextDigest: c.contextDigest, directory: anchor.directory, releaseId: anchor.receipt.releaseId });
           const captured = fs.readFileSync(a.ledgerPath);
           const promoted = await bindDailyCycleEnvironment({ config, root, dayOwnership: handle }).registerAnchor({ anchor });
@@ -313,7 +330,7 @@ export async function runC339K2NativeDriver(c) {
     assert.deepEqual(day.receipt, terminal);
     assert.deepEqual(result.completedSteps, CYCLE_STEPS.slice(0, 3));
     const journal = readSigningJournal(path.join(a.stateRoot, RENEWAL_JOURNAL_DIRECTORY, "record-judge-signing.jsonl"));
-    assert.equal(journal.rows.length, 4);
+    assert.equal(journal.rows.length, second ? 8 : 4);
     assert.deepEqual(fs.readFileSync(a.ledgerPath).subarray(0, before.length), before);
     assert.equal(fs.existsSync(descriptor.scopedRun.selectionRoot), false);
     assert.equal(fs.existsSync(path.join(c.root, "original-full-TEST-scoped-handoff.json")), false);
@@ -324,7 +341,7 @@ export async function runC339K2NativeDriver(c) {
       const ticket = await preparePilotK2ScopedTestHandoff(handle, c);
       const handoff = consumePilotK2ScopedTestHandoff(ticket, c);
       assert.throws(() => consumePilotK2ScopedTestHandoff(ticket, c), /DAY_K2_TEST_SCOPED_HANDOFF_REFUSED/);
-      scoped = await runC339FirstScopedTestOccurrence(c, handoff);
+      scoped = await runC339FirstScopedTestOccurrence(c, handoff, historical);
     }
     return { registration: result.registration, stoppedAt: result.stoppedAt, completedSteps: result.completedSteps,
       ...(scoped ? { scoped } : {}), durableReadback: true, operationalAuthorization: false, counted: false, authorizedStarts: 0 };

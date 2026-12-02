@@ -8,11 +8,11 @@ import { test } from "node:test";
 import { createExactTuple } from "./freshness-exact-tuple.mjs";
 import { prepareFreshnessRuntime } from "./prepare-freshness-runtime.mjs";
 import { prepareCurrent884AnchorFixture } from "./test-helpers/current884-anchor-fixture.mjs";
-import { launchC339ScopedTestStatus, launchCurrent884NativeRenewal, prepareCurrent884RuntimeContext,
+import { launchC339RetainedNativeRenewal, launchC339ScopedTestStatus, launchCurrent884NativeRenewal, prepareCurrent884RuntimeContext,
   RUNTIME_TEST_APPLICATION, RUNTIME_TEST_ROOT } from "./test-helpers/current884-runtime-context.mjs";
 import { configureC339K2TestFixture, runC339K2NativeDriver } from "./test-helpers/c339-k2-full-test-fixture.mjs";
 import { C339_K2_SCOPED_TEST_SCENARIO } from "./test-helpers/c339-k2-scoped-test-profile.mjs";
-import { makeC339RetainedTestCalendar, verifyC339RetainedTestCalendar, makeC339RetainedFirstOccurrenceEvidence }
+import { C339_RETAINED_TEST_SCENARIO, c339RetainedPairCommonMatches, makeC339RetainedTestCalendar, verifyC339RetainedTestCalendar, makeC339RetainedFirstOccurrenceEvidence }
   from "./test-helpers/c339-k2-retained-test-recovery.mjs";
 import { C339_K2_SCOPED_SETTLEMENT, createC339K2ScopedSettlementBarrier } from "./test-helpers/c339-k2-scoped-test-observer.mjs";
 
@@ -99,12 +99,23 @@ test("C339 retained TEST calendar refuses a pre-due or rollover first interval a
     /C339_RETAINED_TEST_HISTORICAL_WITNESS_REFUSED/);
 });
 
+test("C339 retained pair projection refuses unsealed use even with matching common fields", async () => {
+  const first = { authorityEpoch: 1, supersedes: null };
+  const second = { authorityEpoch: 2, supersedes: { authorityEpoch: 1 } };
+  for (const pair of [first, second]) {
+    await assert.rejects(c339RetainedPairCommonMatches(pair, pair, pair, pair),
+      /C339_RETAINED_TEST_HISTORICAL_WITNESS_REFUSED/u);
+  }
+});
+
 const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT;
 const priorRuntime = process.env.CURRENT884_RUNTIME_PRIOR_RUNTIME;
 const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
 const mounted = process.platform === "darwin" && applicationRoot && priorRuntime && evidenceRoot;
 const mode = process.env.C339_FIXED_TEST_CASE || "REGISTER";
-test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, timeout: 360000 }, async () => {
+const retained = mode === C339_RETAINED_TEST_SCENARIO;
+const connected = retained || mode === C339_K2_SCOPED_TEST_SCENARIO;
+test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, timeout: retained ? 1380000 : 360000 }, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-current884-")));
   const implementationCommit = execFileSync("/usr/bin/git", ["rev-parse", "HEAD"], {
     cwd: RUNTIME_TEST_ROOT, encoding: "utf8",
@@ -131,11 +142,44 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
     let result, recovery;
     try {
       result = launchCurrent884NativeRenewal(c339);
-      if (mode === C339_K2_SCOPED_TEST_SCENARIO && result.status === 0) recovery = launchC339ScopedTestStatus(c339);
+      if (connected && result.status === 0) recovery = launchC339ScopedTestStatus(c339);
+      if (retained && recovery?.status === 0) {
+        const firstLedger = fs.readFileSync(c339.context.anchor.ledgerPath);
+        assert.equal(firstLedger.toString("utf8").trimEnd().split("\n").length, 890);
+        const firstReportFile = path.join(root, "c339-k2-TEST-scoped-worker-recovered.json");
+        const firstReportBefore = fs.readFileSync(firstReportFile);
+        const issued = launchC339RetainedNativeRenewal(c339, "ISSUE");
+        console.log(issued.stdout);
+        assert.equal(issued.status, 0, issued.stderr || issued.error?.message);
+        assert.deepEqual(fs.readFileSync(c339.context.anchor.ledgerPath), firstLedger);
+        const continued = launchC339RetainedNativeRenewal(c339, "READBACK");
+        console.log(continued.stdout);
+        assert.equal(continued.status, 0, continued.stderr || continued.error?.message);
+        const cold = launchC339ScopedTestStatus(c339, true);
+        console.log(cold.stdout);
+        assert.equal(cold.status, 0, cold.stderr || cold.error?.message);
+        const ledger = fs.readFileSync(c339.context.anchor.ledgerPath);
+        assert.equal(ledger.toString("utf8").trimEnd().split("\n").length, 894);
+        assert.deepEqual(ledger.subarray(0, firstLedger.length), firstLedger);
+        assert.deepEqual(fs.readFileSync(firstReportFile), firstReportBefore);
+        const phase = path.join(root, "c339-retained-second-date");
+        const current = JSON.parse(fs.readFileSync(path.join(phase, "c339-k2-TEST-scoped-worker-recovered.json")));
+        const previous = JSON.parse(firstReportBefore);
+        assert.notEqual(current.occurrence, previous.occurrence);
+        assert.notEqual(current.assignmentIdentity, previous.assignmentIdentity);
+        assert.notEqual(current.attemptId, previous.attemptId);
+        assert.equal(current.dispatched, 0);
+        assert.equal(current.reads, 1);
+        assert.equal(current.counted, false);
+        const readback = JSON.parse(fs.readFileSync(path.join(phase, "scoped-paired-epoch-2-readback.json")));
+        assert.notEqual(readback.issuingPid, readback.verifyingPid);
+        assert.deepEqual(readback.bothSequences, [1, 1]);
+        assert.equal(readback.priorFloorRefused, true);
+      }
     } finally { fs.unlinkSync(canary); }
     console.log(result.stdout);
     const duringSigning = ["SECOND_SIGNER_FLOOR_CHANGED", "SECOND_ACK_DELEGATION_CHANGED"].includes(mode);
-    if (mode !== "REGISTER" && mode !== C339_K2_SCOPED_TEST_SCENARIO && !duringSigning) {
+    if (mode !== "REGISTER" && !connected && !duringSigning) {
       const refusal = { WRONG_PROFILE: /C339_K2_NATIVE_DRIVER_PROFILE_REFUSED/,
         EXPIRED: /DELEGATION_UNUSABLE/, UNKNOWN_FLOOR: /DELEGATION_REVOCATION_UNKNOWN/,
         MALFORMED_FLOOR: /DELEGATION_REVOCATION_UNKNOWN/ }[mode];
@@ -156,7 +200,7 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
       assert.equal(receipt.counted, false);
       return;
     }
-    if (mode === C339_K2_SCOPED_TEST_SCENARIO) {
+    if (connected) {
       const load = name => JSON.parse(fs.readFileSync(path.join(root, name), "utf8"));
       const admission = load("scoped-admission.json"), execution = load("scoped-execution.json");
       assert.equal(admission.mode, "SUPERVISED");

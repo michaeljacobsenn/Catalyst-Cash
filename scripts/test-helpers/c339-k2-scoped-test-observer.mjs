@@ -6,6 +6,7 @@ import path from "node:path";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { originalFullMechanicalInput, ORIGINAL_FULL_MECHANICAL_PINS } from "../freshness-k1-original-full-mechanics.mjs";
+import { c339RetainedPhaseRoot } from "./c339-k2-retained-test-recovery.mjs";
 
 export const C339_K2_SCOPED_SETTLEMENT = "C339_K2_SCOPED_SETTLEMENT_TEST_ONLY";
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
@@ -82,6 +83,7 @@ const COMPARISON_PINS = Object.freeze({
   "freshness-k1-original-full-input-contract.mjs": "be18829c9422408464b10b5cb75984e440d56e4cb30708364f4ac3b82e7e0fae",
   "freshness-k1-production-scoped-observer.mjs": "36cf99582206a0d1f00151830748af5744ea0eae3453cf71b84f0349ee45c6ac",
   "freshness-k1-full-artifact-bytes.mjs": "c3c2c8a3cb4ef69e0d36ddd2c6806179116800fa3c449f44264e198adb5c43a3",
+  "freshness-k1-full-prediction-connection.mjs": "1ab75657cd144fb00461622ea92cf9603eba1fbbf21a36599c594970aaf99823",
   "freshness-k1-full-native-views.mjs": "532b69667b8dfb3b6760802196a8637f06c7574c03ff6a7f7379abd6b4e94b5a",
 });
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -149,6 +151,51 @@ function comparisonGraph(c) {
   return result;
 }
 
+const RETAINED_CONNECTION = "freshness-k1-full-prediction-connection.mjs";
+const RETAINED_MODEL_SOURCES = Object.freeze([
+  "freshness-k1-original-full-input-contract.mjs",
+  "freshness-k1-full-artifact-bytes.mjs",
+  "freshness-k1-full-native-views.mjs",
+  "freshness-k1-scoped-witness-inputs.mjs",
+  "freshness-k1-scoped-native-reference.mjs",
+  RETAINED_CONNECTION,
+]);
+const C339_RETAINED_FULL_PAUSE = "K1_ORIGINAL_FULL_RETENTION_PAUSE_TEST";
+const C339_RETAINED_FULL_TERMINAL = "K1_ORIGINAL_FULL_DIAGNOSTIC_TEST";
+
+/** One load graph for the private cold model, second FULL, registrar and subsequent SCOPED. */
+export function c339RetainedCanonicalModelOverlays(c) {
+  if (c.retainedPhase !== "SECOND" || c.anchor?.k2RetainedTestProfile !== "RETAINED_TWO_DATES"
+    || c.anchor?.k2TestScenario !== "SCOPED_REPORT" || c.mode !== "OFFLINE_QUALIFICATION"
+    || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false)
+    refuseGraph();
+  const modules = new Map();
+  for (const name of RETAINED_MODEL_SOURCES) {
+    const filename = path.join(directory, name);
+    const original = COMPARISON_PINS[name] ? comparisonSource(c, name) : fs.readFileSync(filename);
+    if (hash(original) !== c.tuple.implementation.files["scripts/" + name]?.sha256) refuseGraph();
+    let content = original.toString("utf8");
+    if (name === "freshness-k1-original-full-input-contract.mjs") {
+      content = replaceExact(content, 'value.headers["content-type"] !== "text/html; charset=utf-8"',
+        'value.headers["content-type"] !== (runKind === "SCOPED" ? "text/html" : "text/html; charset=utf-8")');
+    } else if (name === "freshness-k1-full-artifact-bytes.mjs") {
+      content = replaceExact(content, 'r.mediaType !== "text/html; charset=utf-8"',
+        'r.mediaType !== (full ? "text/html; charset=utf-8" : "text/html")');
+    } else if (name === "freshness-k1-scoped-witness-inputs.mjs" || name === "freshness-k1-scoped-native-reference.mjs") {
+      content = replaceExact(content, "K1_ORIGINAL_SCOPED_RETENTION_PAUSE_PRODUCTION", C339_SCOPED_TEST_PAUSE);
+      content = replaceExact(content, "K1_ORIGINAL_SCOPED_OBSERVATION_PRODUCTION", C339_SCOPED_TEST_TERMINAL,
+        name === "freshness-k1-scoped-witness-inputs.mjs" ? 2 : 1);
+      if (name === "freshness-k1-scoped-native-reference.mjs") {
+        content = replaceExact(content, "proof.openingStarts<1367", "proof.openingStarts!==890");
+        content = replaceExact(content, "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION", C339_RETAINED_FULL_PAUSE);
+        content = replaceExact(content, "K1_ORIGINAL_FULL_OBSERVATION_PRODUCTION", C339_RETAINED_FULL_TERMINAL);
+      }
+    }
+    modules.set(pathToFileURL(filename).href, { original, test: Buffer.from(content) });
+  }
+  return modules;
+}
+
 const PROBE = "freshness-k1-production-scoped-observer.mjs";
 export const C339_SCOPED_NATIVE_DOMAIN = "C339_K2_NATIVE_SCOPED_OBSERVATION_TEST_ONLY";
 
@@ -187,15 +234,80 @@ function installComparisonGraph(c, role) {
   } });
 }
 
+function observeRawHttpsInputs(text) {
+  text = replaceExact(text, "  const bytes = await readResponseBytes(response, maximumBytes);",
+    '  const bytes = await readResponseBytes(response, maximumBytes);\n'
+    + '  _k1FullInput("https-hop-input", { hopUrl: parsed.href, status, headers: Object.fromEntries(["content-type", "content-length", "location", "etag", "last-modified", "retry-after"].map(key => [key, response.headers[key] ?? null])), rawBodyHash: createHash("sha256").update(bytes).digest("hex"), rawBodyByteLength: bytes.length });');
+  return replaceExact(text, "  return {\n    status: hop.status,\n    finalUrl: parsed.href,",
+    '  _k1FullInput("https-final-input", { rawFinalUrl: parsed.href, rawRedirectHosts: [...new Set([...redirectHosts, parsed.hostname])], rawBodyHash: createHash("sha256").update(hop.bytes).digest("hex"), rawBodyByteLength: hop.bytes.length });\n  return {\n    status: hop.status,\n    finalUrl: parsed.href,');
+}
+
+function finiteTestCapture(text) {
+  return replaceExact(text, "      requestScheduler,\n      conditionalCache,\n    });",
+    "      requestScheduler,\n      conditionalCache: null,\n    });");
+}
+
+/** Keep the signed TEST request and IPC exchange; retain the larger pause witness privately. */
+export function c339RetainedFullInputOverlays(c, testPackage) {
+  if (c.retainedPhase !== "SECOND" || c.anchor?.k2RetainedTestProfile !== "RETAINED_TWO_DATES"
+    || c.anchor.k2TestScenario !== "SCOPED_REPORT" || c.mode !== "OFFLINE_QUALIFICATION"
+    || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false) refuseGraph();
+  const modules = new Map();
+  for (const item of testPackage.modules) {
+    let source = item.bytes.toString("utf8");
+    if (item.relativePath === "run.mjs") source = finiteTestCapture(source);
+    if (item.relativePath === "lib/secure-transport.mjs") source = observeRawHttpsInputs(source);
+    modules.set(pathToFileURL(path.join(c.anchor.runtimeRoot, item.relativePath)).href,
+      { original: item.original, test: Buffer.from(source) });
+  }
+  const observer = path.join(directory, "freshness-k1-original-full-preload.mjs");
+  const productionObserver = path.join(directory, "freshness-k1-production-full-observer.mjs");
+  const original = fs.readFileSync(observer), production = fs.readFileSync(productionObserver);
+  for (const [file, bytes] of [[observer, original], [productionObserver, production]]) {
+    if (hash(bytes) !== c.tuple.implementation.files["scripts/" + path.basename(file)]?.sha256) refuseGraph();
+  }
+  let text = original.toString("utf8"), productionText = production.toString("utf8");
+  const enrichment = '    let observed = value;';
+  const lexical = '    const row = { index: state.inputTrace.length';
+  const start = productionText.indexOf(enrichment), end = productionText.indexOf(lexical, start);
+  if (start < 0 || end <= start) refuseGraph();
+  const association = replaceExact(productionText.slice(start, end),
+    "state.request.sourceUrls.some(item => item.sourceId === data.sourceId && item.url === data.url)",
+    "state.request.sourceIds.includes(data.sourceId)");
+  text = replaceExact(text, "    const data = parseOriginalFullInput(kind, value);", association.trimEnd());
+  text = replaceExact(text, "error: null, trace: [], traceBytes: 0,", "error: null, journal: new Map(), trace: [], traceBytes: 0,");
+  text = replaceExact(text, "inspectOriginalFullInputTrace }", "inspectOriginalFullHttpsInputTrace }");
+  text = replaceExact(text, "inspectOriginalFullInputTrace({ inputTrace: state.inputTrace, trace: state.trace, attemptId: state.attempt?.attemptId,\n        stateRoot: request.stateRoot, prefix: state.inputPrefix, terminal: true });",
+    "inspectOriginalFullHttpsInputTrace({ inputTrace: state.inputTrace, trace: state.trace, attemptId: state.attempt?.attemptId,\n        stateRoot: request.stateRoot, prefix: state.inputPrefix, terminal: true, starts: null, bindings: retainedBindings(state) });");
+  text = replaceExact(text, "    inspectOriginalFullInputTrace({ inputTrace: s.inputTrace, trace: s.trace, attemptId: s.attempt.attemptId, stateRoot: s.request.stateRoot });\n    s.inputPrefix = originalFullInputPrefix(s.inputTrace);",
+    "    s.inputPrefix = originalFullInputPrefix(s.inputTrace);\n    inspectOriginalFullHttpsInputTrace({ inputTrace: s.inputTrace, trace: s.trace, attemptId: s.attempt.attemptId, stateRoot: s.request.stateRoot, prefix: s.inputPrefix, terminal: false, starts: null, bindings: retainedBindings(s) });");
+  text = replaceExact(text, "  await new Promise((resolve, reject) => {",
+    '  retainC339FullPause({ ...message, trace: s.trace, inputTrace: s.inputTrace });\n  await new Promise((resolve, reject) => {');
+  text = 'import { retainC339FullPause } from ' + JSON.stringify(import.meta.url) + ';\n'
+    + 'const retainedBindings = s => [...s.journal.values()].map(({ sourceId, url }) => ({ sourceId, url }));\n' + text;
+  modules.set(pathToFileURL(observer).href, { original, test: Buffer.from(text) });
+  return modules;
+}
+
+export function retainC339FullPause(frame) {
+  const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+  if (!c || c.role !== "native-anchor" || !Object.isFrozen(c) || c.retainedPhase !== "SECOND"
+    || frame?.type !== C339_RETAINED_FULL_PAUSE || frame.pid !== process.pid || frame.ppid !== process.ppid
+    || frame.executionAuthority !== false) refuseGraph();
+  retainFrame(c339RetainedPhaseRoot(c), "c339-retained-TEST-full-pause.json", frame);
+}
+
 /** Retain the canonical native registration object across the same parent's exact TEST graph. */
 export async function loadC339ScopedTestComparison(c, registration) {
   checkedContext(c, "native-driver");
   const canonical = await import("../freshness-k1-full-native-views.mjs");
   canonical.readOriginalFullRegistrationBaseline(registration);
-  const hook = installComparisonGraph(c, "native-driver");
+  const retained = c.retainedPhase === "SECOND";
+  const hook = retained ? null : installComparisonGraph(c, "native-driver");
+  const modelURL = name => retained ? pathToFileURL(path.join(directory, name)).href : comparisonGraphURL(c, name);
   try {
-    const native = await import(comparisonGraphURL(c, "freshness-k1-scoped-native-reference.mjs"));
-    const witness = await import(comparisonGraphURL(c, "freshness-k1-scoped-witness-inputs.mjs"));
+    const native = await import(modelURL("freshness-k1-scoped-native-reference.mjs"));
+    const witness = await import(modelURL("freshness-k1-scoped-witness-inputs.mjs"));
     return Object.freeze({
       prepare: beforeFiles => native.prepareOriginalScopedNativeReference({ registration, beforeFiles }),
       comparePause: async ({ frame, ticket, logical, files }) => {
@@ -211,7 +323,7 @@ export async function loadC339ScopedTestComparison(c, registration) {
       },
       discard: native.discardOriginalScopedNativeReference,
     });
-  } finally { hook.deregister(); }
+  } finally { hook?.deregister(); }
 }
 
 /** Byte-pinned TEST observations over the original capture mechanics. No request writer. */
@@ -224,13 +336,7 @@ export function c339ScopedNativeOverlays(c, role) {
     const filename = path.join(c.anchor.runtimeRoot, relative);
     const original = fs.readFileSync(filename);
     let text = originalFullMechanicalInput(relative, original);
-    if (relative === "lib/secure-transport.mjs") {
-      text = replaceExact(text, "  const bytes = await readResponseBytes(response, maximumBytes);",
-        '  const bytes = await readResponseBytes(response, maximumBytes);\n'
-        + '  _k1FullInput("https-hop-input", { hopUrl: parsed.href, status, headers: Object.fromEntries(["content-type", "content-length", "location", "etag", "last-modified", "retry-after"].map(key => [key, response.headers[key] ?? null])), rawBodyHash: createHash("sha256").update(bytes).digest("hex"), rawBodyByteLength: bytes.length });');
-      text = replaceExact(text, "  return {\n    status: hop.status,\n    finalUrl: parsed.href,",
-        '  _k1FullInput("https-final-input", { rawFinalUrl: parsed.href, rawRedirectHosts: [...new Set([...redirectHosts, parsed.hostname])], rawBodyHash: createHash("sha256").update(hop.bytes).digest("hex"), rawBodyByteLength: hop.bytes.length });\n  return {\n    status: hop.status,\n    finalUrl: parsed.href,');
-    }
+    if (relative === "lib/secure-transport.mjs") text = observeRawHttpsInputs(text);
     const binding = 'import { observeC339NativeScopedInput as _k1FullInput'
       + (relative === "run.mjs" ? ', pauseC339NativeScopedRetention as pauseK1OriginalFullRetention' : '') + ' } from ' + observer + ';\n';
     if (relative === "run.mjs") text = replaceExact(text, "#!/usr/bin/env node\n", "#!/usr/bin/env node\n" + binding);
@@ -353,7 +459,7 @@ export function c339ScopedNativeRequest(c, contextPath, contextBytes) {
   const state = parentMonitors.get(c), scopedOccurrence = JSON.parse(contextBytes);
   if (!state || state.prepared || scopedOccurrence.occurrence !== "daily:" + state.handoff.record.civilDate
     || scopedOccurrence.selectionHash !== c.anchor.selectionHash || scopedOccurrence.owner !== c.anchor.scopedOwner.owner
-    || scopedOccurrence.ownerEpoch !== 1 || scopedOccurrence.authorityEpoch !== 1)
+    || scopedOccurrence.ownerEpoch !== 1 || scopedOccurrence.authorityEpoch !== (c.retainedPhase === "SECOND" ? 2 : 1))
     refuseGraph();
   state.prepared = true;
   state.reference = state.comparison.prepare(state.handoff.prepareNativeInventory(contextPath, hash(contextBytes)));
@@ -370,7 +476,10 @@ export function c339ScopedNativeRequest(c, contextPath, contextBytes) {
 async function verifyScopedSuffix(c) {
   const { verifyCurrent884OriginalFullScopedRuntimeContinuity } = await import("./current884-test-ledger-continuity.mjs");
   const summary = verifyCurrent884OriginalFullScopedRuntimeContinuity(c);
-  if (summary.starts !== 890 || summary.phaseStarts.anchor !== 2 || summary.phaseStarts.scoped !== 2
+  if (c.retainedPhase === "SECOND") {
+    if (summary.starts !== 894 || summary.retainedDateStarts?.anchor !== 2 || summary.retainedDateStarts.scoped !== 2
+      || summary.retainedDateStarts.groupStarts.join(",") !== "1,1" || summary.groupStarts.join(",") !== "2,2") refuseGraph();
+  } else if (summary.starts !== 890 || summary.phaseStarts.anchor !== 2 || summary.phaseStarts.scoped !== 2
     || summary.groupStarts.join(",") !== "1,1") refuseGraph();
   return summary;
 }
@@ -382,6 +491,7 @@ export function attachC339ScopedTestParent(c, child, request) {
   if (!state || state.attached || state.request !== request || !child.connected || !pid(child.pid)) refuseGraph();
   state.attached = true;
   const wrapperPid = child.pid;
+  const evidenceRoot = c339RetainedPhaseRoot(c);
   let phase = "WRAPPER_START", nativePid = null, terminal = null, prefix = null, retentionInventory = null, ledgerHash = null;
   const refuse = () => {
     if (phase === "REFUSED") return;
@@ -417,8 +527,8 @@ export function attachC339ScopedTestParent(c, child, request) {
       phase = "PAUSE_COMPARING";
       const before = await verifyScopedSuffix(c);
       const observed = await state.handoff.observeNativeState("retention");
-      retainFrame(c.root, "c339-k2-TEST-scoped-pause.json", frame);
-      retainFrame(c.root, "c339-k2-TEST-scoped-pause-state.json", observed);
+      retainFrame(evidenceRoot, "c339-k2-TEST-scoped-pause.json", frame);
+      retainFrame(evidenceRoot, "c339-k2-TEST-scoped-pause-state.json", observed);
       prefix = await state.comparison.comparePause({ frame, ticket: state.reference, ...observed });
       const after = await verifyScopedSuffix(c);
       if (phase !== "PAUSE_COMPARING" || after.activeSha256 !== before.activeSha256) refuseGraph();
@@ -443,8 +553,8 @@ export function attachC339ScopedTestParent(c, child, request) {
     const observed = await state.handoff.observeNativeState("closed");
     const metering = await verifyScopedSuffix(c);
     if (metering.activeSha256 !== ledgerHash || phase !== "FINAL_COMPARING") refuseGraph();
-    retainFrame(c.root, "c339-k2-TEST-scoped-terminal.json", terminal);
-    retainFrame(c.root, "c339-k2-TEST-scoped-terminal-state.json", observed);
+    retainFrame(evidenceRoot, "c339-k2-TEST-scoped-terminal.json", terminal);
+    retainFrame(evidenceRoot, "c339-k2-TEST-scoped-terminal-state.json", observed);
     const compared = state.comparison.compareClosed({ prefix, frame: terminal, retentionInventory, ...observed });
     const attemptId = terminal.attempt.attemptId;
     if (path.basename(compared.artifactPath) !== attemptId || compared.comparedTables !== 23) refuseGraph();

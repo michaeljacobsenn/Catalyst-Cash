@@ -128,6 +128,9 @@ export function predictK1RetainedProductionSigningJournalAppend(options) {
 export function predictK2TestSigningJournalAppend(options) {
   return predictSigningJournalAppend(options, K2_TEST_SCOPE);
 }
+export function predictK2RetainedTestSigningJournalAppend(options) {
+  return predictSigningJournalAppend(options, K2_TEST_SCOPE, true);
+}
 function predictSigningJournalAppend(options, scope, retained=false) {
   const data = input(options, ["previousText", "row"]), value = data.row;
   if (!["SIGNING_REQUESTED", "SIGNED"].includes(value?.type)
@@ -145,7 +148,8 @@ function predictSigningJournalAppend(options, scope, retained=false) {
       const old = JSON.parse(line); if (JSON.stringify(old) !== line) fail(); return old;
     });
   } catch { fail(); }
-  if (history.length >= (retained?32:4)) fail();
+  const limit = retained ? (scope === K2_TEST_SCOPE ? 2 : 8) : 1;
+  if (history.length >= limit * 4) fail();
   let requested = new Map(), signed = new Set(), lastAt = null, commonOwner = null, group=null,groups=0;
   const owners=new Set();
   for (const old of [...history, value]) {
@@ -156,7 +160,7 @@ function predictSigningJournalAppend(options, scope, retained=false) {
       ||!retained&&(old.civilDate!==value.civilDate||old.attemptId!==value.attemptId)) fail();
     if(retained&&(!group||old.civilDate!==group.civilDate||old.attemptId!==group.attemptId)){
       if(group&&(old.civilDate<=group.civilDate||requested.size!==2||signed.size!==2))fail();
-      if(++groups>8)fail();group={civilDate:old.civilDate,attemptId:old.attemptId};
+      if(++groups>limit)fail();group={civilDate:old.civilDate,attemptId:old.attemptId};
       requested=new Map();signed=new Set();commonOwner=null;
     }
     lastAt = old.at;
@@ -164,8 +168,9 @@ function predictSigningJournalAppend(options, scope, retained=false) {
       association(old.dayOwnership, scope);
       if (commonOwner && !equal(commonOwner, old.dayOwnership)) fail();
       if(retained&&!commonOwner){
-        if(owners.has(old.dayOwnership.k1Nonce)||owners.has(old.dayOwnership.claimToken))fail();
-        owners.add(old.dayOwnership.k1Nonce);owners.add(old.dayOwnership.claimToken);
+        const binding = scope === K2_TEST_SCOPE ? old.dayOwnership.k2ContextSha256 : old.dayOwnership.k1Nonce;
+        if(owners.has(binding)||owners.has(old.dayOwnership.claimToken))fail();
+        owners.add(binding);owners.add(old.dayOwnership.claimToken);
       }
       commonOwner = old.dayOwnership;
       const reservation = state.before.get(path.join(data.stateRoot, "pilot-anchor-renewal/record-signing-reservations", reservationName(old)));
@@ -173,6 +178,7 @@ function predictSigningJournalAppend(options, scope, retained=false) {
       requested.set(old.recordId, old);
     } else { if (!requested.has(old.recordId) || signed.has(old.recordId)) fail(); signed.add(old.recordId); }
   }
+  if (retained && scope === K2_TEST_SCOPE && groups !== 2) fail();
   const bytes = Buffer.from(data.previousText + JSON.stringify(value) + "\n");
   const expected = { sha256: hash(bytes), size: String(bytes.length), mode: 0o600 };
   (prior ? state.appended : state.added).set(file, expected);

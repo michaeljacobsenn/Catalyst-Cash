@@ -19,6 +19,7 @@ import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } f
 import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullTestLedgerContinuity, verifyCurrent884OriginalFullScopedRuntimeContinuity, readCurrent884OriginalFullScopedBoundary } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
+import { c339RetainedPhaseRoot, installC339RetainedTestClock } from "./c339-k2-retained-test-recovery.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
   CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
@@ -51,13 +52,20 @@ function privateBytes(target, mode) {
     || (stat.mode & 0o777) !== mode || fs.realpathSync(target) !== target) fail("RUNTIME_TEST_PRIVATE_FILE_REFUSED");
   return fs.readFileSync(target);
 }
-const { contextDigest, ...c } = JSON.parse(privateBytes(file, 0o600));
-if (contextDigest !== sha256Canonical(c) || c.schemaVersion !== 1 || c.type !== "current884-runtime-child-test-context"
+const { contextDigest, ...body } = JSON.parse(privateBytes(file, 0o600));
+const retainedPhase = process.env.CC_CURRENT884_RETAINED_PHASE;
+const second = retainedPhase === "SECOND";
+if (Object.hasOwn(body, "retainedPhase") || (retainedPhase !== undefined && (!second
+  || !["native-driver", "native-anchor", "native-register", "scoped-wrapper", "scoped-run", "scoped-status"].includes(role))))
+  fail("RETAINED_TEST_ROLE_REFUSED");
+const c = second ? { ...body, retainedPhase } : body;
+if (contextDigest !== sha256Canonical(body) || c.schemaVersion !== 1 || c.type !== "current884-runtime-child-test-context"
   || c.mode !== "OFFLINE_QUALIFICATION" || c.operationalAuthorization !== false || c.authorizedStarts !== 0
   || c.counted !== false || c.root !== root || c.implementationRoot !== ROOT
   || c.entry !== (gateRole ? CURRENT341_SCOPED_GATE_ENTRY : RUNTIME_TEST_ENTRY) || c.preload !== RUNTIME_TEST_PRELOAD
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
 
+const phaseRoot = c339RetainedPhaseRoot(c);
 const c339 = isC339ScopedTestContext(c);
 const c339Parent = c339 && anchorRole === "native-driver";
 const scopedController = role === "scoped-driver" || c339Parent;
@@ -68,7 +76,7 @@ function testContinuity() {
   if(c.anchor?.originalFullRegistrationTest===true&&fs.existsSync(path.join(root,"original-full-TEST-completion-prefix.json")))
     return verifyCurrent884OriginalFullScopedRuntimeContinuity({contextDigest,...c});
   if (c.anchor?.originalFullTest === true && ["native-driver", "native-anchor"].includes(role)) {
-    const ticketPath = path.join(root, "native-anchor-child-ticket.json");
+    const ticketPath = path.join(phaseRoot, "native-anchor-child-ticket.json");
     if (fs.existsSync(ticketPath)) {
       const ticket = JSON.parse(privateBytes(ticketPath, 0o600));
       if (Object.keys(ticket).sort().join() !== "contextDigest,fullRequest,proofPath,type"
@@ -106,7 +114,7 @@ if (scopedRole) {
   if (c.anchor?.boundaryProfileSha256 !== hash(Buffer.from(current884AnchorSandboxProfile(c, role)))) fail("ANCHOR_PROFILE_REFUSED");
   if (["anchor", "native-anchor"].includes(role)) {
     const nativeCapture = role === "native-anchor";
-    const ticket = JSON.parse(privateBytes(path.join(root, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"), 0o600));
+    const ticket = JSON.parse(privateBytes(path.join(phaseRoot, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"), 0o600));
     if (Object.keys(ticket).sort().join() !== (c.anchor.originalStartupTest === true && nativeCapture
       ? "contextDigest,proofPath,startupRequest,type" : c.anchor.originalFullTest === true && nativeCapture
         ? "contextDigest,fullRequest,proofPath,type" : "contextDigest,proofPath,type")
@@ -148,6 +156,11 @@ if (digest !== sha256Canonical(tuple) || tuple.mode !== "LOCAL_SYNTHETIC_PREP" |
   || tuple.transport !== "SYNTHETIC_ONLY" || tuple.runtimeAI !== 0 || tuple.application?.commit !== RUNTIME_TEST_APPLICATION
   || tuple.application?.digest !== "b277fa520674bb73b9af8e479b7abfa45bf2c314dec95a620dfceb91b2a14199") fail("RUNTIME_TEST_TUPLE_REFUSED");
 sourceClosure(c.applicationRoot, tuple.application); sourceClosure(ROOT, tuple.implementation);
+if (second) {
+  for (const name of ["scripts/test-helpers/c339-k2-retained-test-recovery.mjs", "scripts/test-helpers/c339-k2-scoped-test-observer.mjs"])
+    if (!tuple.implementation.files[name]) fail("RETAINED_TEST_SOURCE_REFUSED");
+  installC339RetainedTestClock({ ...c, contextDigest });
+}
 if (gateRole) for (const name of [CURRENT341_SCOPED_GATE_ENTRY, "scripts/current341-scoped-gate.test.mjs",
   "scripts/test-helpers/current341-scoped-gate-fixture.mjs", "scripts/test-helpers/scoped-qualification-bootstrap.mjs"]) {
   if (!tuple.implementation.files[name]) fail("GATE_SOURCE_REFUSED");
@@ -189,6 +202,10 @@ if (gateRole) {
 const runtimeRoots = gateRole ? [c.candidateRoot, c.gate.runtimeRoot] : (anchorRole || scopedRole) ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
 const before = testContinuity();
 const modules = new Map();
+if (second && role === "native-driver") {
+  const { c339RetainedCanonicalModelOverlays } = await import("./c339-k2-scoped-test-observer.mjs");
+  for (const [url, source] of c339RetainedCanonicalModelOverlays(c)) modules.set(url, source);
+}
 for (const [name, source] of Object.entries(data.modules)) {
   modules.set(pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], test: Buffer.from(source) });
 }
@@ -202,6 +219,32 @@ for (const runtimeRoot of runtimeRoots) for (const [source, runtime] of Object.e
   const test = runtimeDataSourceBytes(runtime, Buffer.from(data.modules[source]));
   if (hash(fs.readFileSync(path.join(runtimeRoot, runtime))) !== hash(original)) fail("RUNTIME_TEST_RUNTIME_SOURCE_REFUSED");
   modules.set(pathToFileURL(path.join(runtimeRoot, runtime)).href, { original, test });
+}
+if (second) {
+  const pairSourceFile = "scripts/test-helpers/scoped-authority-pair.mjs";
+  const pairFile = path.join(ROOT, pairSourceFile), pairOriginal = fs.readFileSync(pairFile);
+  const pairHash = "174d8d129e1294a133afc62169de9fe20397aa08521f2bf6e14ea84bc2bd5f1f";
+  const comparison = "canonicalCatalogJson(common(admission)) !== canonicalCatalogJson(common(execution))";
+  const pairText = pairOriginal.toString("utf8");
+  if (hash(pairOriginal) !== pairHash || pairHash !== c.tuple.implementation.files[pairSourceFile]?.sha256
+    || pairText.split(comparison).length !== 2) fail("RETAINED_TEST_PAIR_SOURCE_REFUSED");
+  const pairOverlay = 'import { c339RetainedPairCommonMatches } from "./c339-k2-retained-test-recovery.mjs";\n'
+    + pairText.replace(comparison, "!await c339RetainedPairCommonMatches(admission, execution, common(admission), common(execution))");
+  modules.set(pathToFileURL(pairFile).href, { original: pairOriginal, test: Buffer.from(pairOverlay) });
+  const name = "lib/a6-authority-revocation-floor.mjs";
+  const sourceFile = "scripts/runtime-patches/bounded-executable/revocation-floor.mjs";
+  const source = fs.readFileSync(path.join(ROOT, sourceFile));
+  const filename = path.join(c.anchor.runtimeRoot, name);
+  const original = fs.readFileSync(filename);
+  if (hash(source) !== c.tuple.implementation.files[sourceFile]?.sha256
+    || !original.equals(runtimeDataSourceBytes(name, source))) fail("RETAINED_TEST_FLOOR_SOURCE_REFUSED");
+  const testPin = c.anchor.scopedOwner.admissionKeys["catalog-p256-2026-07-30"];
+  if (typeof testPin !== "string" || !/^[A-Za-z0-9_-]{122}$/u.test(testPin)) fail("RETAINED_TEST_FLOOR_KEY_REFUSED");
+  const lookup = "const pinned = PINNED_CATALOG_PUBLIC_KEYS[signature.keyId];";
+  const originalText = original.toString("utf8");
+  if (originalText.split(lookup).length !== 2) fail("RETAINED_TEST_FLOOR_OPERAND_REFUSED");
+  modules.set(pathToFileURL(filename).href, { original,
+    test: Buffer.from(originalText.replace(lookup, "const pinned = " + JSON.stringify(testPin) + ";")) });
 }
 // Explicit local TEST predicate adaptation; original at-rest production guards unchanged.
 const scopedReportPredicateOverlay = {};
@@ -246,6 +289,10 @@ if (role === "native-anchor" && c.anchor?.originalFullTest === true) {
       fail("ORIGINAL_FULL_OVERLAY_REFUSED");
     modules.set(pathToFileURL(path.join(c.anchor.runtimeRoot, item.relativePath)).href,
       { original: item.original, test: item.bytes, executingTestSha256: item.descriptor.executingTestSha256 });
+  }
+  if (second) {
+    const { c339RetainedFullInputOverlays } = await import("./c339-k2-scoped-test-observer.mjs");
+    for (const [url, source] of c339RetainedFullInputOverlays(c, overlay)) modules.set(url, source);
   }
 }
 registerHooks({ load(url, loadContext, nextLoad) {
@@ -405,7 +452,7 @@ if (scopedRole || c339Parent) {
         || !/^\.scoped-context-[A-Za-z0-9]+$/.test(path.basename(path.dirname(contextPath)))) fail("SCOPED_CONTEXT_PATH_REFUSED");
       const expectedEnv = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root,
         ...c.anchor.watcherEnvironment, CC_REPO: c.applicationRoot, WATCHER_STATE_DIR: c.anchor.stateRoot,
-        CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: path.join(root, "scoped-execution.json"),
+        CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: path.join(phaseRoot, "scoped-execution.json"),
         CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH: contextPath };
       if (sha256Canonical(suppliedEnv) !== sha256Canonical(expectedEnv)
         || sha256Canonical(options) !== sha256Canonical({ cwd: c.anchor.runtimeRoot, env: suppliedEnv, stdio: ["ignore", "pipe", "pipe"] }))
@@ -413,21 +460,21 @@ if (scopedRole || c339Parent) {
       const contextBytes = privateBytes(contextPath, 0o600);
       const handoffName = c339Parent ? "c339-k2-TEST-scoped-handoff.json" : "original-full-TEST-scoped-handoff.json";
       if (c339Parent) nativeObservation = scopedObserver.c339ScopedNativeRequest(fixedContext, contextPath, contextBytes);
-      fs.writeFileSync(path.join(root, "scoped-child-ticket.json"), JSON.stringify({ contextDigest, driverPid: process.pid,
+      fs.writeFileSync(path.join(phaseRoot, "scoped-child-ticket.json"), JSON.stringify({ contextDigest, driverPid: process.pid,
         contextPath, contextSha256: hash(contextBytes), ...(c339Parent ? { nativeObservation } : {}),
-        ...(c.anchor.originalFullRegistrationTest===true?{canonicalHandoffSha256:hash(privateBytes(path.join(root,handoffName),0o600))}:{}),
-        authoritySha256: hash(privateBytes(path.join(root, "scoped-execution.json"), 0o600)),
-        admissionSha256: hash(privateBytes(path.join(root, "scoped-admission.json"), 0o600)) }) + "\n",
+        ...(c.anchor.originalFullRegistrationTest===true?{canonicalHandoffSha256:hash(privateBytes(path.join(phaseRoot,handoffName),0o600))}:{}),
+        authoritySha256: hash(privateBytes(path.join(phaseRoot, "scoped-execution.json"), 0o600)),
+        admissionSha256: hash(privateBytes(path.join(phaseRoot, "scoped-admission.json"), 0o600)) }) + "\n",
         { flag: "wx", mode: 0o600 });
     } else if (sha256Canonical(options) !== sha256Canonical({ env: current884ScopedEnvironment(c, role), stdio: "inherit" }))
       fail("SCOPED_DESCENDANT_ENV_REFUSED");
-    if (scopedNativeTest) nativeObservation = JSON.parse(privateBytes(path.join(root, "scoped-child-ticket.json"), 0o600)).nativeObservation;
+    if (scopedNativeTest) nativeObservation = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-child-ticket.json"), 0o600)).nativeObservation;
     dispatched = true;
-    fs.appendFileSync(path.join(root, "scoped-processes.jsonl"), JSON.stringify({ role: nextRole, parentPid: process.pid,
+    fs.appendFileSync(path.join(phaseRoot, "scoped-processes.jsonl"), JSON.stringify({ role: nextRole, parentPid: process.pid,
       entry: wantedArgs[0], args: wantedArgs.slice(1), cwd: c.anchor.runtimeRoot, contextDigest,
       selectionHash: c.anchor.selectionHash, ledgerSha256: hash(privateBytes(data.descriptor.ledgerPath, 0o600)) }) + "\n", { mode: 0o600 });
     const diagnosticFd=c.anchor.originalFullRegistrationTest===true&&scopedController
-      ?fs.openSync(path.join(root,"scoped-wrapper-TEST-execution.json"),fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600):null;
+      ?fs.openSync(path.join(phaseRoot,"scoped-wrapper-TEST-execution.json"),fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,0o600):null;
     let child;
     try{child=originalSpawn(process.execPath,current884ScopedNodeArgs(c,nextRole),{cwd:c.anchor.runtimeRoot,
       env:current884ScopedEnvironment(c,nextRole),stdio:c339
@@ -460,7 +507,7 @@ if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (exe
     && Object.getOwnPropertyDescriptor(args, "0")?.value === path.join(c.anchor.runtimeRoot, "tools/run-bounded-pilot.mjs"))
     return spawnScoped(executable, args, options);
   if (role === "native-driver" && args?.[0] === path.join(c.anchor.runtimeRoot, "tools/sync-record-release.mjs")) {
-    const ticket = JSON.parse(privateBytes(path.join(root, "native-release-ticket.json"), 0o600));
+    const ticket = JSON.parse(privateBytes(path.join(phaseRoot, "native-release-ticket.json"), 0o600));
     if (Object.keys(ticket).sort().join() !== "contextDigest,directory,releaseId,type"
       || ticket.type !== "fixed-current884-native-release" || ticket.contextDigest !== contextDigest
       || typeof ticket.directory !== "string" || path.dirname(ticket.directory) !== path.join(c.anchor.stateRoot, "pilot-anchors/staging")
@@ -485,7 +532,9 @@ if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (exe
     ? validateCurrent884OriginalStartupRequest({ ...c, root }, options?.env?.CC_K1_ORIGINAL_STARTUP_TEST, proofPath) : null;
   const fullRequest = nativeCapture && c.anchor.originalFullTest === true
     ? validateCurrent884OriginalFullRequest({ ...c, root }, options?.env?.CC_K1_ORIGINAL_FULL_TEST, proofPath) : null;
-  if (fullRequest !== null && JSON.parse(fullRequest).openingStarts !== verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts)
+  const opening = second ? testContinuity().starts
+    : verifyCurrent884TestLedgerContinuity({ root, fixtureAt: data.descriptor.fixtureAt }).starts;
+  if (fullRequest !== null && JSON.parse(fullRequest).openingStarts !== opening)
     fail("ORIGINAL_FULL_OPENING_CHANGED");
   const expectedOptions = { cwd: c.anchor.runtimeRoot, env: { ...current884AnchorEnvironment(c, role),
     CATALYST_ANCHOR_ACCOUNTING_PROOF: proofPath, ...(startupRequest !== null ? { CC_K1_ORIGINAL_STARTUP_TEST: startupRequest } : {}),
@@ -493,7 +542,7 @@ if (["anchor-driver", "native-driver"].includes(role)) childProcess.spawn = (exe
     stdio: ["ignore", "pipe", "pipe", ...(startupRequest !== null || fullRequest !== null ? ["ipc"] : [])] };
   if (executable !== process.execPath || sha256Canonical(args) !== sha256Canonical(expectedArgs)
     || sha256Canonical(options) !== sha256Canonical(expectedOptions)) fail("RUNTIME_TEST_CHILD_REFUSED");
-  fs.writeFileSync(path.join(root, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"),
+  fs.writeFileSync(path.join(phaseRoot, nativeCapture ? "native-anchor-child-ticket.json" : "anchor-child-ticket.json"),
     JSON.stringify({ type: nativeCapture ? "fixed-current884-native-anchor-child" : "fixed-current884-anchor-child", contextDigest, proofPath, ...(startupRequest !== null ? { startupRequest } : {}), ...(fullRequest !== null ? { fullRequest } : {}) }) + "\n", { flag: "wx", mode: 0o600 });
   const child = originalSpawn(process.execPath, current884AnchorNodeArgs(c, nativeCapture ? "native-anchor" : "anchor"),
     { ...expectedOptions, env: current884AnchorEnvironment(c, nativeCapture ? "native-anchor" : "anchor") });
@@ -538,15 +587,16 @@ if (["source", "runtime", "expiry", "general-source", "general-runtime", "anchor
   for (const admissionFile of [path.join(ROOT, "scripts/a6-bounded-watcher-admission.mjs"),
     ...runtimeRoots.map(runtimeRoot => path.join(runtimeRoot, "lib/a6-bounded-watcher-admission.mjs"))]) {
     const url = pathToFileURL(admissionFile).href, actual = await import(url);
+    const operatingCeiling = second ? (role === "native-anchor" ? 892 : 894) : 913;
     const qualified = input => {
       if (!input || input.qualification !== true || input.ledgerPath !== data.descriptor.ledgerPath) fail("RUNTIME_TEST_ADMISSION_REFUSED");
-      if (testContinuity().starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+      if (testContinuity().starts >= operatingCeiling) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
     };
     mock.module(url, { namedExports: { ...actual, createBoundedWatcherAdmission(dependencies) {
       const admission = actual.createBoundedWatcherAdmission({ ...dependencies,
         withLedgerLock(ledgerPath, critical, options) {
           return dependencies.withLedgerLock(ledgerPath, () => {
-            if (testContinuity().starts >= 913) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
+            if (testContinuity().starts >= operatingCeiling) fail("RUNTIME_TEST_OPERATING_CEILING_REFUSED");
             return critical();
           }, options);
         } });
@@ -748,7 +798,7 @@ if (anchorRole || scopedRole) {
         } } });
     }
     if (role === "native-register") {
-      const ticket = JSON.parse(privateBytes(path.join(root, "native-release-ticket.json"), 0o600));
+      const ticket = JSON.parse(privateBytes(path.join(phaseRoot, "native-release-ticket.json"), 0o600));
       if (ticket.contextDigest !== contextDigest || path.dirname(ticket.directory) !== path.join(c.anchor.stateRoot, "pilot-anchors/staging")
         || fs.realpathSync(ticket.directory) !== ticket.directory) fail("NATIVE_RELEASE_TICKET_REFUSED");
       const control = await import(pathToFileURL(path.join(c.anchor.nativeTestVerifier.root, "lib/control-plane.mjs")).href);
@@ -771,8 +821,12 @@ if (anchorRole || scopedRole) {
   } finally { reconstructing = false; }
 }
 
+if (second) globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = fixedContext = Object.freeze({
+  contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity, scopedReportPredicateOverlay,
+});
+
 if (scopedRole && ["scoped-wrapper", "scoped-run"].includes(role)) {
-  const ticket = JSON.parse(privateBytes(path.join(root, "scoped-child-ticket.json"), 0o600));
+  const ticket = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-child-ticket.json"), 0o600));
   const ticketKeys = ["admissionSha256","authoritySha256","contextDigest","contextPath","contextSha256","driverPid",
     ...(c.anchor.originalFullRegistrationTest === true ? ["canonicalHandoffSha256"] : []),
     ...(scopedNativeTest ? ["nativeObservation"] : [])];
@@ -782,15 +836,15 @@ if (scopedRole && ["scoped-wrapper", "scoped-run"].includes(role)) {
     || path.dirname(path.dirname(ticket.contextPath)) !== c.anchor.stateRoot
     || !/^\.scoped-context-[A-Za-z0-9]+$/.test(path.basename(path.dirname(ticket.contextPath)))
     || hash(privateBytes(ticket.contextPath, 0o600)) !== ticket.contextSha256
-    || hash(privateBytes(path.join(root, "scoped-execution.json"), 0o600)) !== ticket.authoritySha256
-    || hash(privateBytes(path.join(root, "scoped-admission.json"), 0o600)) !== ticket.admissionSha256) fail("SCOPED_TICKET_REFUSED");
-  const owner = c.anchor.scopedOwner, admission = JSON.parse(privateBytes(path.join(root, "scoped-admission.json"), 0o600)),
-    execution = JSON.parse(privateBytes(path.join(root, "scoped-execution.json"), 0o600)),
-    policy = JSON.parse(privateBytes(path.join(root, "scoped-policy.json"), 0o600)),
+    || hash(privateBytes(path.join(phaseRoot, "scoped-execution.json"), 0o600)) !== ticket.authoritySha256
+    || hash(privateBytes(path.join(phaseRoot, "scoped-admission.json"), 0o600)) !== ticket.admissionSha256) fail("SCOPED_TICKET_REFUSED");
+  const owner = c.anchor.scopedOwner, admission = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-admission.json"), 0o600)),
+    execution = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-execution.json"), 0o600)),
+    policy = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-policy.json"), 0o600)),
     claimContext = JSON.parse(privateBytes(ticket.contextPath, 0o600));
   const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
   await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now: new Date() });
-  fs.appendFileSync(path.join(root, "scoped-child-association-progress.jsonl"),
+  fs.appendFileSync(path.join(phaseRoot, "scoped-child-association-progress.jsonl"),
     JSON.stringify({ role, phase: "BOOTSTRAP_IMPORT_BEGIN", observedAt: new Date().toISOString() }) + "\n", { mode: 0o600 });
   const { reconstructCurrent341ScopedChildReadAssociation } = await import("./scoped-qualification-bootstrap.mjs");
   await reconstructCurrent341ScopedChildReadAssociation();
@@ -805,14 +859,14 @@ if (scopedRole && ["scoped-wrapper", "scoped-run"].includes(role)) {
   const { verifyA6RuntimeRevocationFloor } = await import(pathToFileURL(path.join(c.anchor.runtimeRoot, "lib/a6-authority-revocation-floor.mjs")).href);
   verifyA6RuntimeRevocationFloor({ root: path.join(execution.stateRoot, "a6-authority-revocations"), authority: execution });
   const pointer = JSON.parse(privateBytes(path.join(root, "protected-selector/current.json"), 0o600));
-  if (pointer.authorityFile !== path.join(root, "scoped-execution.json") || pointer.authorityHash !== ticket.authoritySha256
+  if (pointer.authorityFile !== path.join(phaseRoot, "scoped-execution.json") || pointer.authorityHash !== ticket.authoritySha256
     || pointer.selectionHash !== c.anchor.selectionHash || pointer.stageDirectory !== c.anchor.stageDirectory)
     fail("SCOPED_CHILD_POINTER_REFUSED");
 }
 
 if(scopedRole&&role!=="scoped-status"&&c.anchor?.originalFullRegistrationTest===true){
   const handoffName = c339 ? "c339-k2-TEST-scoped-handoff.json" : "original-full-TEST-scoped-handoff.json";
-  const bytes=privateBytes(path.join(root,handoffName),0o600),handoff=JSON.parse(bytes);
+  const bytes=privateBytes(path.join(phaseRoot,handoffName),0o600),handoff=JSON.parse(bytes);
   const boundary=readCurrent884OriginalFullScopedBoundary({contextDigest,...c});
   const claim=privateBytes(path.join(c.anchor.stateRoot,"pilot-anchor-renewal/cycle-days",boundary.civilDate+".claim.json"),0o600);
   if(handoff.type!==(c339?"C339_K2_SCOPED_HANDOFF_CONSUMED_TEST_ONLY":"ORIGINAL_SCOPED_HANDOFF_CONSUMED_TEST_ONLY")||handoff.contextDigest!==contextDigest
@@ -835,7 +889,7 @@ if(scopedRole&&role!=="scoped-status"&&c.anchor?.originalFullRegistrationTest===
   if(acknowledgements.length!==2||sha256Canonical(acknowledgements.map(ack=>hash(Buffer.from(JSON.stringify(ack,null,2)+"\n"))).sort())!==sha256Canonical(handoff.ackHashes))
     fail("CONNECTED_SCOPED_HANDOFF_ACK_CHANGED");
   if(role!=="scoped-driver"){
-    const childTicket=JSON.parse(privateBytes(path.join(root,"scoped-child-ticket.json"),0o600));
+    const childTicket=JSON.parse(privateBytes(path.join(phaseRoot,"scoped-child-ticket.json"),0o600));
     if(childTicket.canonicalHandoffSha256!==hash(bytes))fail("CONNECTED_SCOPED_HANDOFF_REQUIRED");
     if (c339 && (childTicket.nativeObservation?.nonce !== handoff.nonce
       || childTicket.nativeObservation.canonicalClaimSha256 !== handoff.canonicalClaimSha256
@@ -845,7 +899,7 @@ if(scopedRole&&role!=="scoped-status"&&c.anchor?.originalFullRegistrationTest===
   }
 }
 
-globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = fixedContext = Object.freeze({
+if (!fixedContext) globalThis[Symbol.for("CatalystCash.current884.runtimeTest")] = fixedContext = Object.freeze({
   contextDigest, ...c, role, before, descriptor: data.descriptor, runtimeOverlay, nativeGuardLedgerIdentity, scopedReportPredicateOverlay,
 });
 
@@ -855,7 +909,7 @@ if (scopedNativeTest && role === "scoped-run") {
     if (modules.has(url)) fail("SCOPED_TEST_OBSERVER_OVERLAY_COLLISION");
     modules.set(url, source);
   }
-  const ticket = JSON.parse(privateBytes(path.join(root, "scoped-child-ticket.json"), 0o600));
+  const ticket = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-child-ticket.json"), 0o600));
   await scopedObserver.installC339NativeScopedObserver(fixedContext, ticket.nativeObservation);
 }
 
