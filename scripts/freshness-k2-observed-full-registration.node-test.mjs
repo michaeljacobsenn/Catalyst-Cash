@@ -129,7 +129,10 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
     nodeModules: process.env.C339_RUNTIME_NODE_MODULES || path.join(RUNTIME_TEST_ROOT, "node_modules") });
   const prepared = await prepareCurrent884RuntimeContext({
     root, applicationRoot, candidateRoot: path.join(output, "runtime"), implementationCommit,
+    ...(retained ? { retainedK2Test: true } : {}),
   });
+  assert.equal(Boolean(prepared.context.data.descriptor.retainedK2Calendar), retained,
+    "The exact date profile must be sealed before any fixture setup runs");
   const setup = await prepareCurrent884AnchorFixture({ prepared, evidenceRoot, priorRuntime,
     profile: "OPAQUE_POSTSTAGE_SCOPED_RUNTIME_ONLY", connectedDay: true, originalFullTest: true,
     originalFullRenewalTest: true, originalFullSigningTest: true, originalFullRegistrationTest: true,
