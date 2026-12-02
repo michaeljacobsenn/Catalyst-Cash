@@ -1,6 +1,7 @@
 // Data-only TEST fixture construction. No loader, admission, transport or production authority is installed.
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 import os from "node:os";
 import path from "node:path";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
@@ -88,9 +89,13 @@ export function reconstructCurrent884TestDataAfterStarts(options, originalFullCo
 }
 
 function constructTestData(options, recordedAppends = false, originalFullContext = null) {
-  if (!exact(options, ["sources", "ledgerBytes", "root", "at"])
+  const hasCalendar = Object.hasOwn(options ?? {}, "retainedK2Calendar");
+  if (!exact(options, ["sources", "ledgerBytes", "root", "at", ...(hasCalendar ? ["retainedK2Calendar"] : [])])
     || !exact(options.sources, Object.keys(CURRENT884_TEST_DATA_PINS))) fail("EXACT_OPTIONS_REQUIRED");
   const { sources, ledgerBytes, root, at } = options;
+  const retainedK2Calendar = hasCalendar ? verifyC339RetainedTestCalendar(options.retainedK2Calendar, at) : null;
+  if (originalFullContext && JSON.stringify(originalFullContext.data.descriptor.retainedK2Calendar ?? null) !== JSON.stringify(retainedK2Calendar))
+    fail("FULL_CONTEXT_MISMATCH");
   const binding = ledgerBinding(ledgerBytes);
   const stamp = typeof at === "string" ? Date.parse(at) : NaN;
   if (!Number.isFinite(stamp) || new Date(stamp).toISOString() !== at
@@ -100,10 +105,10 @@ function constructTestData(options, recordedAppends = false, originalFullContext
     return [file, sources[file].toString("utf8")];
   }));
   const ledgerPath = privateFixture(root, ledgerBytes, recordedAppends ? at : null, originalFullContext);
-  const contextId = sha256Canonical({ root, at, ledgerSha256: binding.sha256 });
+  const contextId = sha256Canonical({ root, at, ledgerSha256: binding.sha256, ...(retainedK2Calendar ? { retainedK2Calendar } : {}) });
   const capacityGrantId = "TEST-current884-freshness-" + contextId.slice(0, 24);
   const catalogGrantId = "TEST-current884-catalog-" + contextId.slice(0, 24);
-  const expiresAt = new Date(stamp + 3_600_000).toISOString();
+  const expiresAt = retainedK2Calendar?.expiresAt ?? new Date(stamp + 3_600_000).toISOString();
   const capacitySpan = span(original[CAPACITY], "export const A6_FRESHNESS_CAPACITY = Object.freeze({", "\n});");
   const capacity = JSON.parse(capacitySpan.text.slice(capacitySpan.text.indexOf("{"), -2));
   const testCapacity = { ...capacity, grantId: capacityGrantId,
@@ -145,6 +150,7 @@ function constructTestData(options, recordedAppends = false, originalFullContext
   const body = { schemaVersion: 1, type: "current884-offline-test-data-overlay", domain: "OFFLINE_QUALIFICATION_ONLY",
     executionAdmission: "NOT_INSTALLED", operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextId, root, ledgerPath, fixtureAt: at, fixtureExpiresAt: expiresAt,
+    ...(retainedK2Calendar ? { retainedK2Calendar } : {}),
     ledger: { ...CURRENT884_TEST_LEDGER }, sourceClosure, testCapacity, testSuccessor };
   return { descriptor: { ...body, descriptorDigest: sha256Canonical(body) }, modules };
 }

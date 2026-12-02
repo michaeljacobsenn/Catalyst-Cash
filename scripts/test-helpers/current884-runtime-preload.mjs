@@ -167,7 +167,8 @@ const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(na
 const originalFullContext = c.anchor?.originalFullRegistrationTest === true
   && fs.existsSync(path.join(root,"original-full-TEST-completion-prefix.json")) ? {contextDigest,...c} : null;
 const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes: privateBytes(path.join(root, "full884-seed.jsonl"), 0o400),
-  root, at: c.data?.descriptor?.fixtureAt }, originalFullContext);
+  root, at: c.data?.descriptor?.fixtureAt,
+  ...(c.data?.descriptor?.retainedK2Calendar ? { retainedK2Calendar: c.data.descriptor.retainedK2Calendar } : {}) }, originalFullContext);
 if (sha256Canonical(data) !== sha256Canonical(c.data)) fail("RUNTIME_TEST_DATA_REFUSED");
 if (anchorRole || scopedRole) {
   const { verifyCurrent884AnchorArtifacts } = await import("./current884-anchor-fixture.mjs");
@@ -719,12 +720,14 @@ if (anchorRole || scopedRole) {
     const { buildCurrent341TestDerivative, authenticateCurrent341TestDerivative } = await import("./current341-test-derivative.mjs");
     const rebuilt = await buildCurrent341TestDerivative({ applicationRoot: c.applicationRoot, implementationRoot: ROOT,
       candidateRoot: c.candidateRoot, exactTuple: c.tuple, root, at: c.data.descriptor.fixtureAt,
-      basisManifestFile: c.anchor.basisManifestFile, basisTupleFile: c.anchor.basisTupleFile }, originalFullContext);
+      basisManifestFile: c.anchor.basisManifestFile, basisTupleFile: c.anchor.basisTupleFile,
+      ...(c.data.descriptor.retainedK2Calendar ? { retainedK2Calendar: c.data.descriptor.retainedK2Calendar } : {}) }, originalFullContext);
     if (!rebuilt.bytes.equals(privateBytes(c.anchor.manifestFile, 0o600))) fail("RUNTIME_TEST_COMPLETE_MANIFEST_REFUSED");
     if (role === "native-driver") {
       const capability = await authenticateCurrent341TestDerivative(rebuilt.bytes, { applicationRoot: c.applicationRoot, implementationRoot: ROOT,
         candidateRoot: c.candidateRoot, exactTuple: c.tuple, root, at: c.data.descriptor.fixtureAt,
-        basisManifestFile: c.anchor.basisManifestFile, basisTupleFile: c.anchor.basisTupleFile }, originalFullContext);
+        basisManifestFile: c.anchor.basisManifestFile, basisTupleFile: c.anchor.basisTupleFile,
+      ...(c.data.descriptor.retainedK2Calendar ? { retainedK2Calendar: c.data.descriptor.retainedK2Calendar } : {}) }, originalFullContext);
       const custody = await import("../native-reviewed-candidate-custody.test-adapter.mjs");
       custody.configureCurrent341TestCandidateCustody(capability);
       await custody.provisionTestReviewedCandidateCustody(c.candidateRoot);

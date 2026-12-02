@@ -12,6 +12,8 @@ import { launchC339ScopedTestStatus, launchCurrent884NativeRenewal, prepareCurre
   RUNTIME_TEST_APPLICATION, RUNTIME_TEST_ROOT } from "./test-helpers/current884-runtime-context.mjs";
 import { configureC339K2TestFixture, runC339K2NativeDriver } from "./test-helpers/c339-k2-full-test-fixture.mjs";
 import { C339_K2_SCOPED_TEST_SCENARIO } from "./test-helpers/c339-k2-scoped-test-profile.mjs";
+import { makeC339RetainedTestCalendar, verifyC339RetainedTestCalendar, makeC339RetainedFirstOccurrenceEvidence }
+  from "./test-helpers/c339-k2-retained-test-recovery.mjs";
 import { C339_K2_SCOPED_SETTLEMENT, createC339K2ScopedSettlementBarrier } from "./test-helpers/c339-k2-scoped-test-observer.mjs";
 
 const settlementNonce = "a".repeat(64);
@@ -69,6 +71,32 @@ test("C339 TEST wrapper refuses a missing comparison or closed parent channel", 
 
 test("C339 refuses a native driver without its authenticated role and sealed preload", async () => {
   await assert.rejects(runC339K2NativeDriver({ role: "native-driver" }));
+});
+
+
+test("C339 retained TEST calendar fixes the next civil date across Eastern clock changes", () => {
+  const cases = [
+    ["2026-10-31T14:05:00.000Z", "2026-11-01", 25],
+    ["2026-03-07T15:05:00.000Z", "2026-03-08", 23],
+    ["2026-12-02T15:05:00.000Z", "2026-12-03", 24],
+  ];
+  for (const [start, next, hours] of cases) {
+    const calendar = makeC339RetainedTestCalendar(start);
+    assert.equal(calendar.nextCivilDate, next);
+    assert.equal(calendar.offsetMs, hours * 3_600_000);
+    assert.equal(Date.parse(calendar.expiresAt), Date.parse(start) + (hours + 1) * 3_600_000);
+    assert.deepEqual(verifyC339RetainedTestCalendar(structuredClone(calendar), start), calendar);
+    assert.throws(() => verifyC339RetainedTestCalendar({ ...calendar, offsetMs: calendar.offsetMs + 60_000 }, start),
+      /C339_RETAINED_TEST_CALENDAR_REFUSED/);
+  }
+});
+
+test("C339 retained TEST calendar refuses a pre-due or rollover first interval and unsealed evidence", () => {
+  for (const invalid of ["2026-12-02T13:59:59.999Z", "2026-12-03T04:55:00.000Z", "2026-12-02"]) {
+    assert.throws(() => makeC339RetainedTestCalendar(invalid), /C339_RETAINED_TEST_CALENDAR_REFUSED/);
+  }
+  assert.throws(() => makeC339RetainedFirstOccurrenceEvidence(Object.freeze({ role: "scoped-status" }), {}),
+    /C339_RETAINED_TEST_HISTORICAL_WITNESS_REFUSED/);
 });
 
 const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT;

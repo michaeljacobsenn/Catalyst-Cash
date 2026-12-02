@@ -395,6 +395,11 @@ export async function reconcileC339ScopedTestStatus(c) {
       reportSha256: receipt.reportSha256, status: result.status, reads, postAttempts, dispatched: result.dispatched,
       unchangedLedgerAndDatabases: true, counted: false, executionAuthority: false };
     writeNew(path.join(root, "c339-k2-TEST-scoped-worker-recovered.json"), recovered);
+    if (c.anchor.k2RetainedTestProfile !== undefined) {
+      const { makeC339RetainedFirstOccurrenceEvidence } = await import("./c339-k2-retained-test-recovery.mjs");
+      const historical = makeC339RetainedFirstOccurrenceEvidence(c, recovered);
+      writeNew(path.join(root, "c339-retained-first-occurrence.json"), historical);
+    }
     return recovered;
   } finally { worker.close(); }
 }

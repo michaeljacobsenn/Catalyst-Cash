@@ -158,7 +158,8 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
   const options = { applicationRoot, implementationRoot: ROOT, candidateRoot: c.candidateRoot, exactTuple: tuple,
     basisManifestFile: path.join(evidenceRoot, "current341-reconciled-0b15faef-C231/manifest.json"),
     basisTupleFile: path.join(evidenceRoot, "current341-reconciled-0b15faef-C231/exact-local-tuple.json"),
-    root, at: c.data.descriptor.fixtureAt };
+    root, at: c.data.descriptor.fixtureAt,
+    ...(c.data.descriptor.retainedK2Calendar ? { retainedK2Calendar: c.data.descriptor.retainedK2Calendar } : {}) };
   const result = await buildCurrent341TestDerivative(options), pilot = result.manifest;
   const derivative = await authenticateCurrent341TestDerivative(result.bytes, options);
   const { buildDisposableSelector, buildDisposableContract } = await import("../disposable-governed-tuple.mjs");
@@ -197,7 +198,8 @@ export async function prepareCurrent884AnchorFixture({ prepared, evidenceRoot, p
     const qualification = await bootstrapScopedQualification({ implementationRoot: ROOT, applicationRoot,
       candidateRoot: c.candidateRoot, runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: pilot.manifestDigest,
       manifestFile, exactTuple: tuple, current341Test: { basisManifestFile: options.basisManifestFile,
-        basisTupleFile: options.basisTupleFile, root, at: options.at }, scopedTestOwner: scopedOwner });
+        basisTupleFile: options.basisTupleFile, root, at: options.at,
+        ...(options.retainedK2Calendar ? { retainedK2Calendar: options.retainedK2Calendar } : {}) }, scopedTestOwner: scopedOwner });
     const stage = await stageScopedQualification(qualification, { output: path.join(root, "anchor-stage"),
       priorRuntime, fullPlist: path.join(ROOT, "scripts/test-fixtures/qualified-full.plist") });
     const runtimeRoot = path.join(stage.directory, "runtime");
@@ -468,7 +470,8 @@ export async function produceCurrent884ScopedRuntimePair() {
   const pins = { implementationRoot: ROOT, applicationRoot: c.applicationRoot, candidateRoot: c.candidateRoot,
     runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: a.manifestDigest, manifestFile: a.manifestFile,
     exactTuple: c.tuple, current341Test: { root, at: c.data.descriptor.fixtureAt,
-      basisManifestFile: a.basisManifestFile, basisTupleFile: a.basisTupleFile }, scopedTestOwner: owner };
+      basisManifestFile: a.basisManifestFile, basisTupleFile: a.basisTupleFile,
+      ...(c.data.descriptor.retainedK2Calendar ? { retainedK2Calendar: c.data.descriptor.retainedK2Calendar } : {}) }, scopedTestOwner: owner };
   phase = "REBUILD_PRESTAGE_BOOTSTRAP";
   const qualification = await bootstrapScopedQualification(pins);
   const { selector } = await (await import("./scoped-qualification-bootstrap.mjs")).verifiedScopedQualification(qualification);

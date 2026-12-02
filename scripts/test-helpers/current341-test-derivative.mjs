@@ -108,8 +108,9 @@ function assertProductCompatibility(tuple) {
   }
 }
 function normalizedOptions(options) {
+  const profile = Object.hasOwn(options ?? {}, "retainedK2Calendar") ? ["retainedK2Calendar"] : [];
   if (!exact(options, ["applicationRoot", "implementationRoot", "candidateRoot", "basisManifestFile",
-    "basisTupleFile", "root", "at", "exactTuple"]) || options.implementationRoot !== ROOT) fail("EXACT_OPTIONS_REQUIRED");
+    "basisTupleFile", "root", "at", "exactTuple", ...profile]) || options.implementationRoot !== ROOT) fail("EXACT_OPTIONS_REQUIRED");
   return structuredClone(options);
 }
 
@@ -130,7 +131,8 @@ export async function buildCurrent341TestDerivative(options, originalFullContext
   const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS).map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
   const ledgerBytes = fs.readFileSync(path.join(ROOT, "scripts/test-fixtures/approved-ledger-prefix-884.jsonl"));
   // Revalidate the sealed full884 seed and every append without rebasing manifest identity or usage.
-  const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes, root: pinned.root, at: pinned.at }, originalFullContext);
+  const data = reconstructCurrent884TestDataAfterStarts({ sources, ledgerBytes, root: pinned.root, at: pinned.at,
+    ...(Object.hasOwn(pinned, "retainedK2Calendar") ? { retainedK2Calendar: pinned.retainedK2Calendar } : {}) }, originalFullContext);
   if (Date.now() >= Date.parse(data.descriptor.fixtureExpiresAt)) fail("TEST_WINDOW_EXPIRED");
   const { manifestDigest: _basisDigest, ...body } = structuredClone(basis.manifest);
   const originalAccounting = structuredClone(body.accounting), originalInputs = structuredClone(body.inputs);

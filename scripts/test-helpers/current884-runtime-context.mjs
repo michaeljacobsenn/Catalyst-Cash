@@ -1,5 +1,6 @@
 // Fixed offline source/runtime probes only. No operational or production launch authority.
 import fs from "node:fs";
+import { makeC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -32,7 +33,9 @@ export function current884RuntimeNodeArgs(role) {
     path.join(RUNTIME_TEST_ROOT, RUNTIME_TEST_ENTRY), role];
 }
 export async function prepareCurrent884RuntimeContext(options) {
-  if (!options || Object.keys(options).sort().join("\n") !== "applicationRoot\ncandidateRoot\nimplementationCommit\nroot") fail("EXACT_OPTIONS_REQUIRED");
+  const retained = options?.retainedK2Test === true;
+  const keys = ["applicationRoot", "candidateRoot", "implementationCommit", ...(retained ? ["retainedK2Test"] : []), "root"];
+  if (!options || Object.keys(options).sort().join("\n") !== keys.join("\n")) fail("EXACT_OPTIONS_REQUIRED");
   const { root, applicationRoot, candidateRoot, implementationCommit } = options;
   const tuple = createExactTuple({ applicationRoot, implementationRoot: RUNTIME_TEST_ROOT,
     applicationCommit: RUNTIME_TEST_APPLICATION, implementationCommit });
@@ -51,7 +54,9 @@ export async function prepareCurrent884RuntimeContext(options) {
   fs.writeFileSync(path.join(root, "shared-acquisition-ledger.jsonl"), seed, { flag: "wx", mode: 0o600 });
   const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS)
     .map(name => [name, fs.readFileSync(path.join(RUNTIME_TEST_ROOT, name))]));
-  const data = buildCurrent884TestData({ sources, ledgerBytes: seed, root, at: new Date(Date.now() - 1000).toISOString() });
+  const at = new Date(Date.now() - 1000).toISOString();
+  const data = buildCurrent884TestData({ sources, ledgerBytes: seed, root, at,
+    ...(retained ? { retainedK2Calendar: makeC339RetainedTestCalendar(at) } : {}) });
   const runtimeOverlay = Object.fromEntries(Object.entries(EXECUTABLE_INPUTS)
     .filter(([, source]) => Object.hasOwn(data.modules, source)).map(([runtime, source]) => [runtime, {
       source, originalSha256: hash(executableInputSourceBytes(runtime, sources[source])),

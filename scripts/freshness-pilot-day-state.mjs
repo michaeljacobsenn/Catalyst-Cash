@@ -499,9 +499,12 @@ export function assertK1RetainedDayCompleted(config, retainedDate, currentDate) 
 // Historical witness bytes only. Keys remain outside the native state namespace, and the target
 // SQLite/WAL/SHM files are never copied into a reference snapshot or accepted as expected SQL.
 function preserveK1ReplaySnapshot(owner,label,files){
-  if(!["before-full","before-registration","before-scoped"].includes(label)||owner.domain!=="PRODUCTION")
-    fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
-  const source=owner.config.stateRoot,root=owner.productionPrepared.evidenceRoot;
+  if (!["before-full", "before-registration", "before-scoped"].includes(label)) fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
+  const source = owner.config.stateRoot;
+  const testWitness = owner.domain === "TEST" ? owner.k2Test?.fullEvidence.k2HistoricalTestWitness : null;
+  const root = owner.domain === "PRODUCTION" ? owner.productionPrepared.evidenceRoot : testWitness?.root;
+  if (!root || testWitness && (owner.files.civilDate !== testWitness.calendar.firstCivilDate
+    || !source.startsWith(path.dirname(root) + path.sep))) fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
   directory(root);const destination=path.join(root,label);fs.mkdirSync(destination,{mode:0o700});
   const rows=[...files],folders=[];
   for(const[name,entry]of rows.sort((a,b)=>a[0].length-b[0].length||a[0].localeCompare(b[0]))){
@@ -924,7 +927,8 @@ export async function preparePilotK1OriginalFull(handle, binding, proofPath) {
         : { runOverlay: metadata.runOverlay }), openingStarts: metadata.openingStarts });
     const probe = { production, handle, owner, binding, request, prefix, fullEvidence, checkEvidence, sourceUrls: metadata.sourceUrls, wall: Date.now(), monotonic: process.hrtime.bigint(), pause: null };
     owner.fullDiagnostic=probe;
-    if(production)preserveK1ReplaySnapshot(owner,"before-full",owner.observedPreclaim.files);
+    if (production || owner.k2Test?.fullEvidence.k2HistoricalTestWitness)
+      preserveK1ReplaySnapshot(owner, "before-full", owner.observedPreclaim.files);
     if(production){
       let prior=retainedK1ScopedModels.get(owner.config.stateRoot);
       const nonempty=logical.logicalState.tables.find(table=>table.name==="attempts")?.rows.length;
@@ -2106,7 +2110,8 @@ export async function preparePilotTestObservedNativeRegistration(handle,anchor,d
     if (owner.domain === "PRODUCTION") await refreshOriginalProductionContinuation(handle);
     pending.reference=await prepareOriginalFullRegistrationReference({comparison:owner.fullCompared.comparison,
       directory:state.release,beforeFiles:[...pending.before]});
-    if(owner.domain==="PRODUCTION")preserveK1ReplaySnapshot(owner,"before-registration",pending.before);
+    if (owner.domain === "PRODUCTION" || owner.k2Test?.fullEvidence.k2HistoricalTestWitness)
+      preserveK1ReplaySnapshot(owner, "before-registration", pending.before);
     assertPilotTestComparedFullRenewal(handle,owner.fullCompared.binding,owner.fullCompared.comparison);
     const request={type:owner.domain === "PRODUCTION" ? "ORIGINAL_REGISTRATION_REQUEST_PRODUCTION" : "ORIGINAL_REGISTRATION_REQUEST_TEST_ONLY",nonce:crypto.randomBytes(32).toString("hex"),
       contextDigest:state.contextDigest,parentPid:process.pid,runtimeRootHash:state.runtimeRootHash,sourceCommit:state.sourceCommit,
@@ -2350,6 +2355,7 @@ export function consumePilotK2ScopedTestHandoff(token, context) {
             || BigInt(current.identity[4]) !== BigInt(previous.identity[4]) + 1n
           : json(current) !== json(previous)) fail("DAY_K2_TEST_SCOPED_CONTEXT_REFUSED");
       }
+      if (owner.k2Test.fullEvidence.k2HistoricalTestWitness) preserveK1ReplaySnapshot(owner, "before-scoped", inventory);
       return [...inventory];
     },
     async observeNativeState(phase) {

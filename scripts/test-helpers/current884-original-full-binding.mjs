@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import {copyOriginalFullSqlModelData as copy} from "../freshness-k1-full-sql-tail.mjs";
 import {sha256Canonical} from "../catalog-maintenance-adapter-contracts.mjs";
 import {verifyCurrent884AnchorArtifacts} from "./current884-anchor-fixture.mjs";
+import {C339_RETAINED_TEST_SCENARIO,c339RetainedWitnessRoot,verifyC339RetainedTestCalendar} from "./c339-k2-retained-test-recovery.mjs";
 import {RUNTIME_TEST_ROOT,RUNTIME_TEST_APPLICATION,RUNTIME_ANCHOR_ENTRY,current884AnchorEnvironment,current884AnchorNodeArgs} from "./current884-runtime-context.mjs";
 const fail=()=>{throw new Error("K1_ORIGINAL_FULL_CONFIGURATION_REFUSED");};
 const hash=v=>crypto.createHash("sha256").update(v).digest("hex");
@@ -103,7 +104,12 @@ function authenticateFullConfiguration(options, k2) {
     ||input.config.stateRoot!==a.stateRoot||input.config.ledgerPath!==a.ledgerPath
     || input.config.signingPath !== (k2 ? "K2_DELEGATED" : "K1_SUPERVISED") || input.config.activation !== "INACTIVE") fail();
   const delegationFiles = [];
+  let k2HistoricalTestWitness = null;
   if (k2) {
+    if (a.k2RetainedTestProfile === C339_RETAINED_TEST_SCENARIO && a.k2TestScenario === "SCOPED_REPORT") {
+      const calendar = verifyC339RetainedTestCalendar(c.data.descriptor.retainedK2Calendar,c.data.descriptor.fixtureAt);
+      k2HistoricalTestWitness = {calendar,root:c339RetainedWitnessRoot(root,a.stateRoot)};
+    } else if (a.k2RetainedTestProfile !== undefined || c.data.descriptor.retainedK2Calendar !== undefined) fail();
     const sealed = JSON.parse(configFile.bytes);
     if (a.k2ObservedFullRegistration !== true || a.originalFullRegistrationTest !== true || a.connectedDay !== true
       || sealed.signingPath !== "K2_DELEGATED" || sealed.activation !== "INACTIVE"
@@ -132,6 +138,7 @@ function authenticateFullConfiguration(options, k2) {
   const binding=freeze({type:k2 ? "C339_K2_ORIGINAL_FULL_CONFIGURATION_TEST_ONLY" : "CURRENT884_ORIGINAL_FULL_CONFIGURATION_BINDING_TEST_ONLY",contextFile:file,contextSha256:contextFile.sha256,contextDigest,
     ...(k2 ? { configSha256:configFile.sha256, scope:d.acceptance.scope, manifestDigest:a.manifestDigest,
       ...(a.k2TestScenario === "SCOPED_REPORT" ? { phaseBScopedTest: true } : {}),
+      ...(k2HistoricalTestWitness ? { k2HistoricalTestWitness } : {}),
       selectionHash:a.selectionHash, sourceGroupsHash:a.sourceGroupsHash,
       releaseBindingHash:hash(fs.readFileSync(d.governedRelease.binding)) } : {}), stateRoot:a.stateRoot,runtimeRoot:a.runtimeRoot,runtimeRootHash:a.runtimeRootHash,appSnapshotCommit:d.appSnapshotCommit,policies,governedBundleRoot:d.governedRelease.bundle,governedReceiptPath:d.governedRelease.binding,
     provider:{sourceFile:providerFile,pageTablePath:a.pageTable,pageTableSha256:pageTableFile.sha256},assembly,files,executionAuthority:false,captureAllowed:false,counted:false});

@@ -19,6 +19,7 @@ import { prepareC217SingleAuthorityTestData } from "./c217-scoped-test-authority
 import { verifyCurrent884AnchorArtifacts } from "./current884-anchor-fixture.mjs";
 import { scanGeneratedContent } from "../scan-generated-content.mjs";
 import { C339_K2_SCOPED_TEST_SCENARIO, prepareC339ScopedTestPolicy, provisionC339ScopedTestAuthority } from "./c339-k2-scoped-test-profile.mjs";
+import { C339_RETAINED_TEST_SCENARIO, c339RetainedWitnessRoot, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const iso = ms => new Date(ms).toISOString();
@@ -76,12 +77,12 @@ async function baseline(a, descriptor) {
   } finally { ledger.close(); }
 }
 
-function signedDelegation(config, records, contexts, now, expired) {
+function signedDelegation(config, records, contexts, now, expired, retainedCalendar) {
   const core = { schemaVersion: 1, type: DELEGATION_TYPE, delegationId: "c339-fixed-observed-test",
     ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch,
     timezone: "America/New_York", maxAnchorsPerCivilDay: 1, releaseClass: "SCOPED_PILOT",
     appSnapshotCommit: config.appSnapshotCommit, stateRoot: config.stateRoot,
-    windowStart: iso(now - 120000), windowEnd: iso(now + (expired ? -1000 : 30 * 60000)), baseline: records };
+    windowStart: iso(now - 120000), windowEnd: retainedCalendar?.expiresAt ?? iso(now + (expired ? -1000 : 30 * 60000)), baseline: records };
   const roleKeys = { schemaVersion: 1, type: ROLE_KEYS_TYPE, environment: "TEST" };
   const authorizations = {};
   for (const role of ["reviewer", "judge"]) {
@@ -116,9 +117,14 @@ async function provisionFloor({ c, policy, contexts, now, appSigner }) {
 }
 
 export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
-  assert.ok(["REGISTER", "WRONG_PROFILE", "EXPIRED", "UNKNOWN_FLOOR", "MALFORMED_FLOOR", C339_K2_SCOPED_TEST_SCENARIO, ...interruptedSigning].includes(mode));
+  assert.ok(["REGISTER", "WRONG_PROFILE", "EXPIRED", "UNKNOWN_FLOOR", "MALFORMED_FLOOR", C339_K2_SCOPED_TEST_SCENARIO,
+    C339_RETAINED_TEST_SCENARIO, ...interruptedSigning].includes(mode));
   assert.equal(process.platform, "darwin");
   const c = prepared.context, a = c.anchor;
+  const retainedCalendar = mode === C339_RETAINED_TEST_SCENARIO
+    ? verifyC339RetainedTestCalendar(c.data.descriptor.retainedK2Calendar, c.data.descriptor.fixtureAt) : null;
+  assert.equal(Boolean(c.data.descriptor.retainedK2Calendar), Boolean(retainedCalendar));
+  if (retainedCalendar) mode = C339_K2_SCOPED_TEST_SCENARIO;
   assert.ok(c.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep));
   assert.ok(path.basename(c.root).startsWith("bounded-offline-current884-"));
   assert.equal(fs.realpathSync(c.root), c.root);
@@ -148,7 +154,9 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
   }
   if (mode === C339_K2_SCOPED_TEST_SCENARIO) policy = await prepareC339ScopedTestPolicy({ context: c, config, policy });
   const contexts = await verifiedTestRoles(a), now = new Date();
-  const { delegation, roleKeys } = signedDelegation(config, await baseline(a, descriptor), contexts, now.getTime(), mode === "EXPIRED");
+  const { delegation, roleKeys } = signedDelegation(config, await baseline(a, descriptor), contexts, now.getTime(),
+    mode === "EXPIRED", retainedCalendar);
+  if (retainedCalendar) fs.mkdirSync(c339RetainedWitnessRoot(c.root, a.stateRoot), { mode: 0o700 });
   write(documentFile, delegation);
   write(roleKeysFile, roleKeys);
   write(policyFile, policy);
@@ -158,6 +166,7 @@ export async function configureC339K2TestFixture(prepared, mode = "REGISTER") {
   assert.equal(contextDigest, sha256Canonical(body));
   body.anchor = { ...a, k2ObservedFullRegistration: true, k2TestScenario: mode,
     ...(mode === C339_K2_SCOPED_TEST_SCENARIO ? { scopedOwner: { ...a.scopedOwner, owner: config.ownerPrincipalId } } : {}),
+    ...(retainedCalendar ? { k2RetainedTestProfile: C339_RETAINED_TEST_SCENARIO } : {}),
     configFile, descriptorFile, artifacts };
   const context = { ...body, contextDigest: sha256Canonical(body) };
   verifyCurrent884AnchorArtifacts(context);
