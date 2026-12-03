@@ -234,6 +234,28 @@ if (second && role === "native-driver") {
   const { c339RetainedCanonicalModelOverlays } = await import("./c339-k2-scoped-test-observer.mjs");
   for (const [url, source] of c339RetainedCanonicalModelOverlays(c)) modules.set(url, source);
 }
+if (second && role === "native-register") {
+  const name = "scripts/test-helpers/current884-registration-clock-observer.mjs";
+  const file = path.join(ROOT, name), original = fs.readFileSync(file);
+  const pin = "6240e05edda6bc4e9571ee540d0688275a031b9fca72c9db44561da4e40afbf0";
+  if (!c339 || anchorRole !== role || c.anchor.originalFullRegistrationTest !== true
+    || phaseRoot !== path.join(root, "c339-retained-second-date")
+    || hash(original) !== pin || c.tuple.implementation.files[name]?.sha256 !== pin)
+    fail("RETAINED_TEST_REGISTRAR_WITNESS_REFUSED");
+  let source = original.toString("utf8");
+  const witnessRoot = JSON.stringify(phaseRoot);
+  for (const [from, to] of [
+    ['path.join(c.root,"original-full-TEST-registration-request.json")',
+      'path.join(' + witnessRoot + ',"original-full-TEST-registration-request.json")'],
+    ['path.join(c.root,"original-full-TEST-registration-frame.json")',
+      'path.join(' + witnessRoot + ',"original-full-TEST-registration-frame.json")'],
+    ['fs.openSync(c.root,fs.constants.O_RDONLY)', 'fs.openSync(' + witnessRoot + ',fs.constants.O_RDONLY)'],
+  ]) {
+    if (source.split(from).length !== 2) fail("RETAINED_TEST_REGISTRAR_WITNESS_REFUSED");
+    source = source.replace(from, () => to);
+  }
+  modules.set(pathToFileURL(file).href, { original, test: Buffer.from(source) });
+}
 for (const [name, source] of Object.entries(data.modules)) {
   modules.set(pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], test: Buffer.from(source) });
 }

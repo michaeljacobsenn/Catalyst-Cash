@@ -1081,7 +1081,7 @@ export async function bindAnchorRenewalEnvironment({ config, root, qualification
           state.signedFacts.push(fact); originalAcknowledgements.set(receipt, fact);
           if (!state.k2Test) await ownership.observePilotTestOriginalAcknowledgement(state.dayOwnership, ticket, receipt);
           const root = state.productionContinuation ? ownership.originalProductionContinuationContext(state.dayOwnership).evidenceRoot
-            : path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root,
+            : state.metadata.fullEvidence.phaseRoot ?? path.dirname(state.metadata.fullEvidence.contextFile), file = path.join(root,
               (state.productionContinuation ? "original-full-production-judge-ack-" : "original-full-TEST-judge-ack-") + request.index + ".json");
           const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
           try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
