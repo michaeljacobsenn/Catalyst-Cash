@@ -249,7 +249,10 @@ function finiteTestCapture(text) {
 
 /** Keep the signed TEST request and IPC exchange; retain the larger pause witness privately. */
 export function c339RetainedFullInputOverlays(c, testPackage) {
-  if (c.retainedPhase !== "SECOND" || c.anchor?.k2RetainedTestProfile !== "RETAINED_TWO_DATES"
+  if (process.env.CC_CURRENT884_ANCHOR_ROLE !== "native-anchor" || c.retainedPhase !== "SECOND"
+    || c.anchor?.k2RetainedTestProfile !== "RETAINED_TWO_DATES" || c.anchor.k2ObservedFullRegistration !== true
+    || c.anchor.connectedDay !== true || c.anchor.originalFullTest !== true
+    || c.anchor.runtimeRoot !== path.join(c.root, "anchor-stage", "runtime")
     || c.anchor.k2TestScenario !== "SCOPED_REPORT" || c.mode !== "OFFLINE_QUALIFICATION"
     || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false) refuseGraph();
   const modules = new Map();
@@ -260,6 +263,26 @@ export function c339RetainedFullInputOverlays(c, testPackage) {
     modules.set(pathToFileURL(path.join(c.anchor.runtimeRoot, item.relativePath)).href,
       { original: item.original, test: Buffer.from(source) });
   }
+  // Reuse the original renewal reader for capture intake only. The unchanged cohort
+  // and runtime still verify their exact source registry and governed registration.
+  const cohortFile = path.join(c.anchor.runtimeRoot, "lib/pilot-cohort-manifest.mjs");
+  const cohort = fs.readFileSync(cohortFile);
+  const renewalPath = "scripts/runtime-patches/pilot-anchor/renewal-input-plan.mjs";
+  const renewalURL = pathToFileURL(path.join(path.dirname(directory), renewalPath));
+  const renewalPin = "babc0e5d5e45b338fde6395d18db611a5c7c7d72e0574a2aa16ed0dd46f337fc";
+  if (hash(cohort) !== "019550c4aec48077820f3c9f83256bd5d41bc0011c4db03432047d7efc9c9752"
+    || hash(fs.readFileSync(renewalURL)) !== renewalPin || c.tuple.implementation.files[renewalPath]?.sha256 !== renewalPin)
+    refuseGraph();
+  let cohortText = replaceExact(cohort.toString("utf8"),
+    'import { applyRegisteredCatalogRecordDiscoveryOverlay } from "./record-control.mjs";',
+    'import { readPilotRenewalCapturePlan } from ' + JSON.stringify(renewalURL.href) + ';\n'
+    + 'import * as recordControl from "./record-control.mjs";\nimport { hashJson } from "./control-plane.mjs";');
+  cohortText = replaceExact(cohortText,
+    '  const prepared = applyRegisteredCatalogRecordDiscoveryOverlay(ledger, governedManifest, { required: true });',
+    '  const input = readPilotRenewalCapturePlan({ ledger, recordControl, hashJson, expectedAppCommit: boundedPilot.applicationSnapshotCommit, now: ledger.clock() });\n'
+    + '  if (input.executionAuthority !== false || input.servingAllowed !== false || input.publicationAllowed !== false) fail("RENEWAL_INPUT_SCOPE");\n'
+    + '  const prepared = { manifest: governedManifest, report: { schemaVersion: 1, type: "pilot-renewal-capture-plan-inputs", inputBindingHash: input.inputBindingHash, servingAllowed: false, publicationAllowed: false } };');
+  modules.set(pathToFileURL(cohortFile).href, { original: cohort, test: Buffer.from(cohortText) });
   const observer = path.join(directory, "freshness-k1-original-full-preload.mjs");
   const productionObserver = path.join(directory, "freshness-k1-production-full-observer.mjs");
   const original = fs.readFileSync(observer), production = fs.readFileSync(productionObserver);
