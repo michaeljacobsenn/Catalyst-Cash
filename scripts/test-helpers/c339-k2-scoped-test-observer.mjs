@@ -189,6 +189,8 @@ export function c339RetainedCanonicalModelOverlays(c) {
         content = replaceExact(content, "proof.openingStarts<1367", "proof.openingStarts!==890");
         content = replaceExact(content, "K1_ORIGINAL_FULL_RETENTION_PAUSE_PRODUCTION", C339_RETAINED_FULL_PAUSE);
         content = replaceExact(content, "K1_ORIGINAL_FULL_OBSERVATION_PRODUCTION", C339_RETAINED_FULL_TERMINAL);
+        content = replaceExact(content, '"observationProtocolHash",...(!full?',
+          '...(full?["runOverlay"]:["observationProtocolHash"]),...(!full?');
       }
     }
     modules.set(pathToFileURL(filename).href, { original, test: Buffer.from(content) });
