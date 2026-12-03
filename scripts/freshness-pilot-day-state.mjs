@@ -527,8 +527,14 @@ function preserveK1ReplaySnapshot(owner,label,files){
         if(hash(bytes)!==entry.sha256||json(identity)!==json(["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(k=>String(after[k]))))
           fail("DAY_K1_REPLAY_SNAPSHOT_CHANGED");
       }finally{fs.closeSync(fd);}
-      const out=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,Number(stat.mode)&0o777);
-      try{fs.writeFileSync(out,bytes);fs.fsyncSync(out);}finally{fs.closeSync(out);}
+      const mode = Number(stat.mode) & 0o777;
+      const out=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,mode);
+      try {
+        fs.writeFileSync(out,bytes);
+        // The retained TEST model checks the recorded source mode, even with a stricter fixture umask.
+        if (testWitness) fs.fchmodSync(out, mode);
+        fs.fsyncSync(out);
+      } finally { fs.closeSync(out); }
     }
   }
   for(const[folder,mode]of folders.reverse()){fs.chmodSync(folder,mode);syncDirectory(folder);}
