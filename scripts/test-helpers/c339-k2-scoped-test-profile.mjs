@@ -199,7 +199,7 @@ function syncDirectory(directory) {
 }
 
 /** The normal writer stays bound to the admission policy root. Publish the one private native event here. */
-async function publishC339OfflineSuccessor(c, { control, verifier, prior }) {
+async function publishC339OfflineSuccessor(c, { control, verifier, prior, successor, previous }) {
   const root = nativeDriver(c), floor = floorRoot(c.anchor.stateRoot);
   protectedDirectory(root, floor);
   if (c339RetainedPhaseRoot(c) === root || control.sequence !== 1 || control.previousControlHash !== null
@@ -217,7 +217,27 @@ async function publishC339OfflineSuccessor(c, { control, verifier, prior }) {
     const events = path.join(floor, "events");
     fs.mkdirSync(events, { mode: 0o700 });
     syncDirectory(floor);
-    writeNew(path.join(events, eventName), control);
+    const eventFile = path.join(events, eventName), headFile = path.join(floor, "floor.json");
+    writeNew(eventFile, control);
+    // Exercise the actual half-published boundary while the sole fixture writer holds its lease.
+    // Both epochs must refuse. The same event is then completed once under that lease.
+    const refused = error => error?.code === "ENOENT" && error.path === headFile;
+    assert.throws(() => verifier({ root: floor, authority: prior }), refused);
+    assert.throws(() => verifier({ root: floor, authority: successor }), refused);
+    const phase = c339RetainedPhaseRoot(c), nextClaim = path.join(c.anchor.stateRoot,
+      "pilot-anchor-renewal", "cycle-days", previous.nextCivilDate + ".claim.json");
+    if (fs.existsSync(headFile) || fs.existsSync(nextClaim)
+      || fs.existsSync(path.join(phase, "native-anchor-child-ticket.json"))
+      || fs.existsSync(path.join(phase, "c339-k2-TEST-scoped-worker-pending.json"))
+      || hash(readProtected(root, c.anchor.ledgerPath, 0o600).bytes) !== previous.ledgerSha256)
+      fail("C339_RETAINED_PARTIAL_FLOOR_EVIDENCE_REFUSED");
+    writeNew(path.join(phase, "scoped-paired-epoch-2-partial-refusal.json"), {
+      type: "C339_TEST_DURABLE_EVENT_BEFORE_HEAD_REFUSAL", contextDigest: c.contextDigest, pid: process.pid,
+      sequence: 1, signedEventSha256: readProtected(root, eventFile, 0o600).sha256,
+      priorAndSuccessorRefused: true, headAbsent: true, secondClaimAbsent: true,
+      secondStartCount: 0, secondReportAbsent: true, retainedLedgerSha256: previous.ledgerSha256,
+      executionAuthority: false, counted: false,
+    });
     const head = { schemaVersion: 1, type: "a6-authority-revocation-floor", sequence: 1, eventCount: 1,
       controlHash, revocationAuthorityId: control.revocationAuthorityId, lifecycleId: control.lifecycleId,
       manifestDigest: control.manifestDigest, appSnapshotCommit: control.appSnapshotCommit,
@@ -225,7 +245,7 @@ async function publishC339OfflineSuccessor(c, { control, verifier, prior }) {
     // The event and its directory are durable before the head can become visible.
     const pending = path.join(lock, "head.json");
     writeNew(pending, head);
-    fs.linkSync(pending, path.join(floor, "floor.json"));
+    fs.linkSync(pending, headFile);
     fs.unlinkSync(pending);
     syncDirectory(floor);
   } finally {
@@ -298,7 +318,8 @@ export async function provisionC339RetainedScopedSuccessor({ context: c, config,
   for (const [name, value] of [["admission", admission], ["execution", execution], ["policy", policy]])
     writeNew(path.join(target, "scoped-" + name + ".json"), value);
   await applyA6AuthorityControl({ root: admissionRoot, policy, control: admissionControl, now, pinnedKeys });
-  await publishC339OfflineSuccessor(c, { control: executionControl, verifier: verifyA6RuntimeRevocationFloor, prior: priorExecution });
+  await publishC339OfflineSuccessor(c, { control: executionControl, verifier: verifyA6RuntimeRevocationFloor,
+    prior: priorExecution, successor: execution, previous });
   const after = await assertA6AuthorityNotRevoked({ root: admissionRoot, policy, authority: admission, pinnedKeys, now });
   const nativeHead = verifyA6RuntimeRevocationFloor({ root: executionRoot, authority: execution });
   if (after.floorSequence !== 1 || after.unsignedAuthorityHash !== expected.admissionHash || nativeHead.sequence !== 1
@@ -320,6 +341,7 @@ export async function readbackC339RetainedScopedSuccessor({ context: c, config, 
     || config.revocation?.policyFile !== path.join(root, "c339-k2-owner", "issuance-policy.json"))
     fail("C339_RETAINED_SUCCESSOR_CONTEXT_REFUSED");
   const issuedFile = path.join(target, "scoped-paired-epoch-2-issued.json");
+  const partialFile = path.join(target, "scoped-paired-epoch-2-partial-refusal.json");
   const read = file => JSON.parse(readProtected(root, file, 0o600).bytes);
   const issued = read(issuedFile);
   if (issued.contextDigest !== c.contextDigest || issued.pid === process.pid || !Number.isSafeInteger(issued.pid)
@@ -336,9 +358,17 @@ export async function readbackC339RetainedScopedSuccessor({ context: c, config, 
     fail("C339_RETAINED_SUCCESSOR_READBACK_REFUSED");
   const pair = { admission, execution, policy, ...owner, harnessRoot: root };
   const admissionRoot = floorRoot(policy.stateRoot), offlineRoot = floorRoot(a.stateRoot);
+  const partial = read(partialFile), eventFile = path.join(offlineRoot, "events", eventName);
+  if (partial.type !== "C339_TEST_DURABLE_EVENT_BEFORE_HEAD_REFUSAL" || partial.contextDigest !== c.contextDigest
+    || partial.pid !== issued.pid || partial.sequence !== 1
+    || partial.signedEventSha256 !== readProtected(root, eventFile, 0o600).sha256
+    || partial.priorAndSuccessorRefused !== true || partial.headAbsent !== true || partial.secondClaimAbsent !== true
+    || partial.secondStartCount !== 0 || partial.secondReportAbsent !== true || partial.executionAuthority !== false
+    || partial.counted !== false || partial.retainedLedgerSha256 !== previous.ledgerSha256)
+    fail("C339_RETAINED_PARTIAL_FLOOR_EVIDENCE_REFUSED");
   const floorPaths = [admissionRoot, offlineRoot].flatMap(dir =>
     [path.join(dir, "genesis.json"), path.join(dir, "events", eventName), path.join(dir, "floor.json")]);
-  const snapshots = [issuedFile, a.configFile, config.revocation.policyFile, ...pairPaths, ...floorPaths]
+  const snapshots = [issuedFile, partialFile, a.configFile, config.revocation.policyFile, ...pairPaths, ...floorPaths]
     .map(file => ({ file, ...readProtected(root, file, 0o600) }));
   const floorSha256 = hash(canonicalCatalogJson(snapshots.slice(-6).map(value => value.sha256)));
   const native = name => import(pathToFileURL(path.join(a.runtimeRoot, "lib", name)).href);

@@ -19,7 +19,7 @@ import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } f
 import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullTestLedgerContinuity, verifyCurrent884OriginalFullScopedRuntimeContinuity, readCurrent884OriginalFullScopedBoundary } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
-import { c339RetainedPhaseRoot, installC339RetainedTestClock } from "./c339-k2-retained-test-recovery.mjs";
+import { c339RetainedPhaseRoot, installC339RetainedTestClock, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
   CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
@@ -70,7 +70,21 @@ const c339 = isC339ScopedTestContext(c);
 const c339Parent = c339 && anchorRole === "native-driver";
 const scopedController = role === "scoped-driver" || c339Parent;
 const scopedNativeTest = c339 && ["scoped-wrapper", "scoped-run"].includes(role);
+const retainedCustody = c339Parent && c.anchor.k2RetainedTestProfile === "RETAINED_TWO_DATES";
+const custodySource = "scripts/native-reviewed-candidate-custody.test-adapter.mjs";
 let scopedObserver, fixedContext;
+
+function custodyRecordIdentity(file) {
+  const fields = ["dev", "ino", "uid", "mode", "nlink", "size", "mtimeNs", "ctimeNs"];
+  const identity = () => {
+    const s = fs.lstatSync(file, { bigint: true });
+    return Object.fromEntries(fields.map(key => [key, String(s[key])]));
+  };
+  const before = identity(), bytes = privateBytes(file, 0o600);
+  if (before.size !== String(bytes.length) || sha256Canonical(before) !== sha256Canonical(identity()))
+    fail("RETAINED_TEST_CUSTODY_RECORD_CHANGED");
+  return { sha256: hash(bytes), identity: before };
+}
 
 function testContinuity() {
   if(c.anchor?.originalFullRegistrationTest===true&&fs.existsSync(path.join(root,"original-full-TEST-completion-prefix.json")))
@@ -202,6 +216,20 @@ if (gateRole) {
 const runtimeRoots = gateRole ? [c.candidateRoot, c.gate.runtimeRoot] : (anchorRole || scopedRole) ? [c.candidateRoot, c.anchor.runtimeRoot] : [c.candidateRoot];
 const before = testContinuity();
 const modules = new Map();
+if (second && retainedCustody) {
+  const file = path.join(ROOT, custodySource), original = fs.readFileSync(file);
+  const sourcePin = "3186cba128a21daca5b10f17c5eff1ff1b94056bf9513b12cf693391e7c6c143";
+  const calendar = verifyC339RetainedTestCalendar(c.data.descriptor.retainedK2Calendar, c.data.descriptor.fixtureAt);
+  const expiry = "Date.parse(options.at) + 3_600_000";
+  const source = original.toString("utf8");
+  if (hash(original) !== sourcePin || c.tuple.implementation.files[custodySource]?.sha256 !== sourcePin
+    || source.split(expiry).length !== 2) fail("RETAINED_TEST_CUSTODY_SOURCE_REFUSED");
+  const exactWindow = "(options.root === " + JSON.stringify(root)
+    + " && options.at === " + JSON.stringify(calendar.fixtureAt)
+    + " && options.retainedK2Calendar?.expiresAt === " + JSON.stringify(calendar.expiresAt)
+    + " ? " + Date.parse(calendar.expiresAt) + " : 0)";
+  modules.set(pathToFileURL(file).href, { original, test: Buffer.from(source.replace(expiry, exactWindow)) });
+}
 if (second && role === "native-driver") {
   const { c339RetainedCanonicalModelOverlays } = await import("./c339-k2-scoped-test-observer.mjs");
   for (const [url, source] of c339RetainedCanonicalModelOverlays(c)) modules.set(url, source);
@@ -779,8 +807,37 @@ if (anchorRole || scopedRole) {
         basisManifestFile: c.anchor.basisManifestFile, basisTupleFile: c.anchor.basisTupleFile,
       ...(c.data.descriptor.retainedK2Calendar ? { retainedK2Calendar: c.data.descriptor.retainedK2Calendar } : {}) }, originalFullContext);
       const custody = await import("../native-reviewed-candidate-custody.test-adapter.mjs");
-      custody.configureCurrent341TestCandidateCustody(capability);
-      await custody.provisionTestReviewedCandidateCustody(c.candidateRoot);
+      const configuredCustody = custody.configureCurrent341TestCandidateCustody(capability);
+      const recordFile = path.join(configuredCustody.directory, "native-reviewed-candidate.json");
+      const baselineFile = path.join(root, "c339-retained-first-custody.json");
+      const attribution = { type: "C339_RETAINED_FIRST_CUSTODY_TEST_ONLY", contextDigest, tupleDigest: c.tuple.digest,
+        sourceCommit: c.tuple.implementation.commit, recordFile, counted: false };
+      const checkCustody = () => {
+        const expected = JSON.parse(privateBytes(baselineFile, 0o600));
+        const actual = { ...attribution, ...custodyRecordIdentity(recordFile) };
+        if (sha256Canonical(expected) !== sha256Canonical(actual)) fail("RETAINED_TEST_CUSTODY_RECORD_CHANGED");
+      };
+      function resolveCustody() {
+        if (second) checkCustody();
+        const result = custody.resolveReviewedCandidateCustody();
+        if (second) checkCustody();
+        return result;
+      }
+      if (second) {
+        if (!retainedCustody || configuredCustody.directory !== path.join(root, "current341-native-reviewed-custody"))
+          fail("RETAINED_TEST_CUSTODY_ROLE_REFUSED");
+        resolveCustody();
+      } else {
+        await custody.provisionTestReviewedCandidateCustody(c.candidateRoot);
+        if (retainedCustody) {
+          const baseline = { ...attribution, ...custodyRecordIdentity(recordFile) };
+          const fd = fs.openSync(baselineFile, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+          try { fs.writeFileSync(fd, JSON.stringify(baseline) + "\n"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+          const parent = fs.openSync(root, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+          try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
+          checkCustody();
+        }
+      }
       // The original renewal guard must compare against the actual protected identity, not the TEST accounting alias.
       const extensionName = "scripts/acquisition-approved-extension.mjs", extensionURL = pathToFileURL(path.join(ROOT, extensionName)).href;
       const testExtension = await import(extensionURL);
@@ -794,7 +851,7 @@ if (anchorRole || scopedRole) {
       mock.module(pathToFileURL(path.join(ROOT, "scripts/native-reviewed-candidate-custody.mjs")).href, {
         namedExports: { resolveReviewedCandidateCustody() {
           reconstructing = true;
-          try { return custody.resolveReviewedCandidateCustody(); } finally { reconstructing = false; }
+          try { return resolveCustody(); } finally { reconstructing = false; }
         } } });
     }
     if (role === "native-register") {
