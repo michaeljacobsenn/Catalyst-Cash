@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { types } from "node:util";
 import { canonicalCatalogJson } from "../../shared/catalogEnvelopeSignature.js";
 import { authenticateScopedAuthorityPair } from "./scoped-authority-pair.mjs";
 import { admitAuthenticatedScopedOccurrence } from "../freshness-scoped-admission.mjs";
@@ -60,7 +61,8 @@ export async function runPairedScopedMaintenanceHarness({ qualification, pair, r
     || request.epoch !== pinned.admission.standingPolicy.ownerEpoch
     || request.assignment.selectionHash !== stage.selectionHash
     || canonicalCatalogJson(request.assignment.cohort?.slice().sort()) !== canonicalCatalogJson(cohort)) fail("SCOPED_HARNESS_ASSIGNMENT_MISMATCH");
-  const now = pinned.now instanceof Date ? pinned.now.toISOString() : pinned.now;
+  // structuredClone uses the native Date prototype, including under the retained TEST clock.
+  const now = types.isDate(pinned.now) ? Date.prototype.toISOString.call(pinned.now) : pinned.now;
   const trusted = { authority: pinned.admission, policy: pinned.policy, pinnedKeys: pinned.admissionKeys,
     floorRoot: path.join(pinned.admission.stateRoot, "a6-authority-revocations"), cohort };
   const authorityEvidence = Object.freeze({ admissionCanonicalHash: authenticatedPair.admissionHash,
