@@ -12,7 +12,7 @@ import { launchC339RetainedNativeRenewal, launchC339ScopedTestStatus, launchCurr
   RUNTIME_TEST_APPLICATION, RUNTIME_TEST_ROOT } from "./test-helpers/current884-runtime-context.mjs";
 import { configureC339K2TestFixture, runC339K2NativeDriver } from "./test-helpers/c339-k2-full-test-fixture.mjs";
 import { C339_K2_SCOPED_TEST_SCENARIO } from "./test-helpers/c339-k2-scoped-test-profile.mjs";
-import { C339_RETAINED_TEST_SCENARIO, c339RetainedPairCommonMatches, makeC339RetainedTestCalendar, verifyC339RetainedTestCalendar, makeC339RetainedFirstOccurrenceEvidence }
+import { C339_RETAINED_TEST_SCENARIO, c339RetainedPairCommonMatches, c339ScopedExecutionPath, makeC339RetainedTestCalendar, verifyC339RetainedTestCalendar, makeC339RetainedFirstOccurrenceEvidence }
   from "./test-helpers/c339-k2-retained-test-recovery.mjs";
 import { C339_K2_SCOPED_SETTLEMENT, createC339K2ScopedSettlementBarrier } from "./test-helpers/c339-k2-scoped-test-observer.mjs";
 
@@ -108,6 +108,21 @@ test("C339 retained pair projection refuses unsealed use even with matching comm
   }
 });
 
+test("C339 retained TEST execution authority shares the ledger root while keeping the first file distinct", () => {
+  const root = path.join(os.tmpdir(), "bounded-offline-current884-path-only");
+  const fixtureAt = "2026-12-02T15:05:00.000Z";
+  const context = { root, retainedPhase: "SECOND", mode: "OFFLINE_QUALIFICATION", operationalAuthorization: false,
+    authorizedStarts: 0, counted: false, data: { descriptor: { fixtureAt, retainedK2Calendar: makeC339RetainedTestCalendar(fixtureAt) } },
+    anchor: { k2RetainedTestProfile: C339_RETAINED_TEST_SCENARIO,
+      k2ObservedFullRegistration: true, k2TestScenario: C339_K2_SCOPED_TEST_SCENARIO } };
+  assert.equal(c339ScopedExecutionPath({ root }), path.join(root, "scoped-execution.json"));
+  assert.equal(c339ScopedExecutionPath(context), path.join(root, "scoped-execution-epoch-2.json"));
+  for (const changed of [{ mode: "SUPERVISED" }, { operationalAuthorization: true }, { authorizedStarts: 1 },
+    { counted: true }, { retainedPhase: "THIRD" }, { anchor: {} }]) {
+    assert.throws(() => c339ScopedExecutionPath({ ...context, ...changed }), /C339_RETAINED_TEST_HISTORICAL_WITNESS_REFUSED/);
+  }
+});
+
 const applicationRoot = process.env.CURRENT884_RUNTIME_APPLICATION_ROOT;
 const priorRuntime = process.env.CURRENT884_RUNTIME_PRIOR_RUNTIME;
 const evidenceRoot = process.env.CURRENT884_ANCHOR_EVIDENCE_ROOT;
@@ -178,6 +193,10 @@ test("C339 registered native TEST FULL boundary " + mode, { skip: !mounted, time
         assert.notEqual(readback.issuingPid, readback.verifyingPid);
         assert.deepEqual(readback.bothSequences, [1, 1]);
         assert.equal(readback.priorFloorRefused, true);
+        const pointer = JSON.parse(fs.readFileSync(path.join(root, "protected-selector", "current.json"), "utf8"));
+        const priorPointer = JSON.parse(Buffer.from(pointer.previousBase64, "base64"));
+        assert.equal(pointer.authorityFile, path.join(root, "scoped-execution-epoch-2.json"));
+        assert.equal(priorPointer.authorityFile, path.join(root, "scoped-execution.json"));
       }
     } finally { fs.unlinkSync(canary); }
     console.log(result.stdout);

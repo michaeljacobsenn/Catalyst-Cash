@@ -8,7 +8,7 @@ import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { scanGeneratedContent } from "../scan-generated-content.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
 import { RUNTIME_TEST_ROOT as ROOT, current884RuntimeEnvironment, current884AnchorSandboxProfile, authenticateCurrent884AnchorNullSink, current884AnchorWatcherEnvironment } from "./current884-runtime-context.mjs";
-import { c339RetainedPhaseRoot } from "./c339-k2-retained-test-recovery.mjs";
+import { c339RetainedPhaseRoot, c339ScopedExecutionPath } from "./c339-k2-retained-test-recovery.mjs";
 
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const fail = code => { throw new Error("current884 anchor fixture: " + code); };
@@ -499,9 +499,10 @@ export async function produceCurrent884ScopedRuntimePair() {
   };
   if (c339) {
     phase = "VERIFY_PREBOUND_K2_TEST_PAIR";
-    const filenames = ["admission", "execution", "policy"];
     const inputRoot = c339RetainedPhaseRoot(c);
-    const [admission, execution, policy] = filenames.map(name => JSON.parse(protectedFile(root, path.join(inputRoot, "scoped-" + name + ".json"))));
+    const [admission, execution, policy] = [
+      path.join(inputRoot, "scoped-admission.json"), c339ScopedExecutionPath(c), path.join(inputRoot, "scoped-policy.json"),
+    ].map(file => JSON.parse(protectedFile(root, file)));
     const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
     await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now });
     if (!second) await initializeOwner();

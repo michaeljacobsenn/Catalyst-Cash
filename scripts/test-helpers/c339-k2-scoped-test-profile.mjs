@@ -14,7 +14,7 @@ import { applyA6AuthorityControl, assertA6AuthorityNotRevoked, initializeA6Autho
 import { signTestStandingPolicy } from "./a6-standing-test-signer.mjs";
 import { authenticateScopedAuthorityPair } from "./scoped-authority-pair.mjs";
 import { verifyCurrent884AnchorArtifacts } from "./current884-anchor-fixture.mjs";
-import { c339RetainedPhaseRoot, readC339RetainedHistoricalPrediction, readC339RetainedHistoricalReportBinding,
+import { c339RetainedPhaseRoot, c339ScopedExecutionPath, readC339RetainedHistoricalPrediction, readC339RetainedHistoricalReportBinding,
   requireC339RetainedStatusBeforeEpochChange } from "./c339-k2-retained-test-recovery.mjs";
 
 export const C339_K2_SCOPED_TEST_SCENARIO = "SCOPED_REPORT";
@@ -269,9 +269,8 @@ export async function provisionC339RetainedScopedSuccessor({ context: c, config,
     fail("C339_RETAINED_SUCCESSOR_LEDGER_REFUSED");
   verifyCurrent884AnchorArtifacts(c);
   protectedDirectory(root, target);
-  for (const name of ["admission", "execution", "policy"]) {
-    if (fs.existsSync(path.join(target, "scoped-" + name + ".json"))) fail("C339_RETAINED_SUCCESSOR_REPLAY_REFUSED");
-  }
+  const pairPaths = [path.join(target, "scoped-admission.json"), c339ScopedExecutionPath(c), path.join(target, "scoped-policy.json")];
+  if (pairPaths.some(file => fs.existsSync(file))) fail("C339_RETAINED_SUCCESSOR_REPLAY_REFUSED");
   pairedAuthorities.set(c, null);
   const read = file => JSON.parse(readProtected(root, file, 0o600).bytes);
   const [priorAdmission, priorExecution, policy] = ["admission", "execution", "policy"].map(lane =>
@@ -315,8 +314,8 @@ export async function provisionC339RetainedScopedSuccessor({ context: c, config,
   const admissionControl = await signDisposable(root, "admission", pinnedKeys[keyId], keyId, admissionRequest);
   const executionControl = await signDisposable(root, "admission", pinnedKeys[keyId], keyId, executionRequest);
   await verifySignedA6AuthorityControl(executionControl, policy, { now, pinnedKeys });
-  for (const [name, value] of [["admission", admission], ["execution", execution], ["policy", policy]])
-    writeNew(path.join(target, "scoped-" + name + ".json"), value);
+  for (const [file, value] of [[pairPaths[0], admission], [pairPaths[1], execution], [pairPaths[2], policy]])
+    writeNew(file, value);
   await applyA6AuthorityControl({ root: admissionRoot, policy, control: admissionControl, now, pinnedKeys });
   await publishC339OfflineSuccessor(c, { control: executionControl, verifier: verifyA6RuntimeRevocationFloor,
     prior: priorExecution, successor: execution, previous });
@@ -349,7 +348,7 @@ export async function readbackC339RetainedScopedSuccessor({ context: c, config, 
     || issued.executionAuthority !== false || issued.counted !== false
     || hash(readProtected(root, a.ledgerPath, 0o600).bytes) !== issued.previousLedgerSha256)
     fail("C339_RETAINED_SUCCESSOR_READBACK_REFUSED");
-  const pairPaths = ["admission", "execution", "policy"].map(name => path.join(target, "scoped-" + name + ".json"));
+  const pairPaths = [path.join(target, "scoped-admission.json"), c339ScopedExecutionPath(c), path.join(target, "scoped-policy.json")];
   const [admission, execution, policy] = pairPaths.map(read);
   const owner = a.scopedOwner;
   if (canonicalCatalogJson(read(config.revocation.policyFile)) !== canonicalCatalogJson(policy)
@@ -433,7 +432,7 @@ export async function runC339FirstScopedTestOccurrence(c, handoff, historical = 
   const reportAssociation = await issueCurrent341ScopedReportAssociation(capability);
   const inventoryBinding = await resolveCurrent341ScopedReportAssociation(reportAssociation);
   const protectedRoot = path.join(root, "protected-selector"), maintenanceRoot = path.join(root, "maintenance");
-  const authorityFile = path.join(target, "scoped-execution.json"), requestFile = path.join(target, "scoped-request.json");
+  const authorityFile = c339ScopedExecutionPath(c), requestFile = path.join(target, "scoped-request.json");
   const expectedCurrentHash = prior?.selectorPointerSha256 ?? null;
   await proof.selector.cutoverExecutableSelection({ root: protectedRoot, stageDirectory: a.stageDirectory,
     authorityFile, expectedCurrentHash }, capability);

@@ -15,7 +15,7 @@ import { calendarStatus, verifyLocalOwnerClaim } from "../freshness-calendar-own
 import { scopedClaimAuthorityEvidence } from "../freshness-scoped-authority-evidence.mjs";
 import { pilotInventoryContract } from "../../shared/a6PilotInventory.js";
 import { validCurrentScopedInventoryBinding } from "../../shared/a6ScopedInventoryBinding.js";
-import { c339RetainedPhaseRoot, readC339RetainedHistoricalReportBinding } from "./c339-k2-retained-test-recovery.mjs";
+import { c339RetainedPhaseRoot, c339ScopedExecutionPath, readC339RetainedHistoricalReportBinding } from "./c339-k2-retained-test-recovery.mjs";
 
 const capabilities = new WeakMap(), executionCapabilities = new WeakMap(), consumedClaims = new Set();
 const HELPER = "scripts/test-helpers/scoped-qualification-bootstrap.mjs";
@@ -156,10 +156,11 @@ function locations(value) {
   const root = value.pins.current341Test.root, runtime = value.pins.scopedTestOwner?.profile === RUNTIME_PROFILE;
   if (runtime && !value.runtimeBinding) fail("SCOPED_TEST_NATIVE_BINDING_REQUIRED");
   const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
-  const inputRoot = runtime && c?.root === root ? c339RetainedPhaseRoot(c) : root;
+  const scopeContext = runtime && c?.root === root ? c : { root };
+  const inputRoot = c339RetainedPhaseRoot(scopeContext);
   return { root, stage: path.join(root, runtime ? "anchor-stage" : "inactive-stage"), protected: path.join(root, "protected-selector"),
     maintenance: path.join(root, "maintenance"), admission: path.join(inputRoot, "scoped-admission.json"),
-    execution: path.join(inputRoot, "scoped-execution.json"), policy: path.join(inputRoot, "scoped-policy.json"),
+    execution: c339ScopedExecutionPath(scopeContext), policy: path.join(inputRoot, "scoped-policy.json"),
     admissionState: path.join(root, "scoped-admission-state"), executionState: runtime ? value.runtimeBinding.stateRoot : path.join(root, "scoped-execution-state") };
 }
 function privatePath(root, file, isDirectory) {
@@ -265,9 +266,18 @@ export async function resolveCurrent341ScopedExecution(capability, operation, in
   if (!binding) fail("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED");
   const args = ownData(input), files = locations(binding.value);
   if (operation === "cutover") {
+    const c = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
+    const second = c?.retainedPhase === "SECOND";
+    const expectedCurrentHash = second ? retainedReportHistory?.selectorPointerSha256 : null;
+    if (second && (c.role !== "native-driver" || c.root !== files.root || !binding.value.runtimeBinding
+      || !/^[a-f0-9]{64}$/u.test(expectedCurrentHash ?? "")
+      || retainedReportCurrent?.admissionHash !== binding.verified.evidence.admissionCanonicalHash
+      || retainedReportCurrent?.executionHash !== binding.verified.evidence.executionCanonicalHash))
+      fail("SCOPED_TEST_OPERATION_REFUSED");
     if (args.length !== 1 || !exact(args[0], ["root", "stageDirectory", "authorityFile", "expectedCurrentHash"])
       || args[0].root !== files.protected || args[0].stageDirectory !== files.stage
-      || args[0].authorityFile !== files.execution || args[0].expectedCurrentHash !== null) fail("SCOPED_TEST_OPERATION_REFUSED");
+      || args[0].authorityFile !== files.execution || args[0].expectedCurrentHash !== expectedCurrentHash)
+      fail("SCOPED_TEST_OPERATION_REFUSED");
   } else if (operation === "supervised") {
     if (args.length !== 2 || args[0] !== files.protected || !exact(args[1], ["claim", "authorityHash"])
       || args[1].authorityHash !== binding.verified.evidence.executionCanonicalHash) fail("SCOPED_TEST_OPERATION_REFUSED");
@@ -293,7 +303,8 @@ export async function resolveCurrent341ScopedExecution(capability, operation, in
 const reportAssociations = new WeakMap(), reportReadEntries = new Map();
 let reportContext = null;
 let retainedReportHistory = null, retainedReportCurrent = null;
-function bindReportReadEntry({ root, contextDigest, stage, manifest, admission, executionHash, admissionHash, historical = false }) {
+function bindReportReadEntry({ root, contextDigest, stage, manifest, admission, executionHash, admissionHash,
+  historical = false, selectorPointerSha256 = null }) {
   if (import.meta.url !== pathToFileURL(path.join(LOCAL, HELPER)).href
     || manifest.schemaVersion !== 2
     || admissionHash === executionHash) fail("SCOPED_TEST_REPORT_ASSOCIATION_REQUIRED");
@@ -314,16 +325,22 @@ function bindReportReadEntry({ root, contextDigest, stage, manifest, admission, 
     if (c.root !== root || c.contextDigest !== contextDigest || c339RetainedPhaseRoot(c) === root
       || reportContext !== null) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
     const identity = canonicalHash({ root, contextDigest, selectionHash: stage.selectionHash, manifestDigest,
-      authorityId: admission.authorityId, cohort });
+      lifecycleId: admission.lifecycleId, cohort });
     if (historical) {
       if (admission.authorityEpoch !== 1 || retainedReportCurrent
-        || (retainedReportHistory && retainedReportHistory.context !== context)) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
-      retainedReportHistory = { context, identity };
+        || (selectorPointerSha256 !== null && (c.role !== "native-driver"
+          || !/^[a-f0-9]{64}$/u.test(selectorPointerSha256)))
+        || (retainedReportHistory && (retainedReportHistory.context !== context
+          || retainedReportHistory.selectorPointerSha256 !== selectorPointerSha256)))
+        fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
+      retainedReportHistory = { context, identity, authorityId: admission.authorityId, admissionHash, selectorPointerSha256 };
     } else {
-      if (admission.authorityEpoch !== 2 || retainedReportHistory?.identity !== identity
-        || retainedReportHistory.context === context
-        || (retainedReportCurrent && retainedReportCurrent !== context)) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
-      retainedReportCurrent = context;
+      const prior = retainedReportHistory, predecessor = admission.supersedes;
+      if (admission.authorityEpoch !== 2 || prior?.identity !== identity || prior.context === context
+        || predecessor?.authorityEpoch !== 1 || predecessor.authorityId !== prior.authorityId
+        || predecessor.unsignedAuthorityHash !== prior.admissionHash || admission.authorityId === prior.authorityId
+        || (retainedReportCurrent && retainedReportCurrent.context !== context)) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
+      retainedReportCurrent = { context, admissionHash, executionHash };
     }
   } else {
     if (historical || (reportContext !== null && reportContext !== context)) fail("SCOPED_TEST_REPORT_CONTEXT_CHANGED");
@@ -384,7 +401,7 @@ export async function reconstructC339ScopedStatusReadAssociation(c, receipt, ret
     || c.operationalAuthorization !== false || c.authorizedStarts !== 0 || c.counted !== false
     || receipt.contextDigest !== c.contextDigest || receipt.sourceCommit !== c.tuple.implementation.commit)
     fail("SCOPED_TEST_STATUS_CONTEXT_REQUIRED");
-  let now = new Date();
+  let now = new Date(), selectorPointerSha256 = null;
   if (!historical && c.retainedPhase === "SECOND") await bindRetainedPreviousReport(c);
   if (historical) {
     const { readC339RetainedHistoricalPrediction } = await import("./c339-k2-retained-test-recovery.mjs");
@@ -392,8 +409,9 @@ export async function reconstructC339ScopedStatusReadAssociation(c, receipt, ret
     if (canonicalHash(previous.pending) !== canonicalHash(receipt)) fail("SCOPED_TEST_STATUS_CONTEXT_REQUIRED");
     // Verify the historic signatures at the recorded cold observation. This cannot authorize a new occurrence.
     now = new Date(previous.cold.recoveredAt);
+    selectorPointerSha256 = previous.selectorPointerSha256;
   }
-  return bindC339StatusPair(c, receipt, now, historical);
+  return bindC339StatusPair(c, receipt, now, historical, selectorPointerSha256);
 }
 
 async function bindRetainedPreviousReport(c) {
@@ -401,14 +419,16 @@ async function bindRetainedPreviousReport(c) {
   return bindC339StatusPair(c, pending, new Date(at), true);
 }
 
-async function bindC339StatusPair(c, receipt, now, historical) {
+async function bindC339StatusPair(c, receipt, now, historical, selectorPointerSha256 = null) {
   const { root, contextDigest } = c;
   const owner = ownData(c.anchor.scopedOwner);
   validateOwner(owner, root);
   verifyExactTuple({ tuple: c.tuple, applicationRoot: c.applicationRoot, implementationRoot: LOCAL, runtimeRoot: c.candidateRoot });
-  const inputRoot = historical ? root : c339RetainedPhaseRoot(c);
-  const [admission, execution, policy] = ["admission", "execution", "policy"].map(name =>
-    privateJson(root, path.join(inputRoot, "scoped-" + name + ".json")));
+  const scopeContext = historical ? { root } : c;
+  const inputRoot = c339RetainedPhaseRoot(scopeContext);
+  const [admission, execution, policy] = [
+    path.join(inputRoot, "scoped-admission.json"), c339ScopedExecutionPath(scopeContext), path.join(inputRoot, "scoped-policy.json"),
+  ].map(file => privateJson(root, file));
   const pair = await authenticateScopedAuthorityPair({ admission, execution, policy, ...owner, harnessRoot: root, now });
   if (receipt.admissionHash !== pair.admissionHash || receipt.executionHash !== pair.executionHash)
     fail("SCOPED_TEST_STATUS_AUTHORITY_CHANGED");
@@ -425,7 +445,7 @@ async function bindC339StatusPair(c, receipt, now, historical) {
     || execution.stateRoot !== c.anchor.stateRoot)
     fail("SCOPED_TEST_STATUS_STAGE_CHANGED");
   const inventoryBinding = bindReportReadEntry({ root, contextDigest, stage, manifest, admission,
-    admissionHash: pair.admissionHash, executionHash: pair.executionHash, historical });
+    admissionHash: pair.admissionHash, executionHash: pair.executionHash, historical, selectorPointerSha256 });
   return { inventoryBinding, admission, manifest, owner };
 }
 // Only the canonical child's already-checked source/OS boundary can set this temporary read context.
@@ -508,13 +528,14 @@ export async function reconstructCurrent341ScopedChildReadAssociation() {
   const { verifyCurrent884AnchorArtifacts } = await import("./current884-anchor-fixture.mjs");
   verifyCurrent884AnchorArtifacts(context);
   const owner = ownData(c.anchor.scopedOwner); validateOwner(owner, root);
+  const executionFile = c339ScopedExecutionPath(context);
   const admission = privateJson(root, path.join(inputRoot, "scoped-admission.json")),
-    execution = privateJson(root, path.join(inputRoot, "scoped-execution.json")),
+    execution = privateJson(root, executionFile),
     policy = privateJson(root, path.join(inputRoot, "scoped-policy.json")),
     ticket = privateJson(root, path.join(inputRoot, "scoped-child-ticket.json"));
   await assertCurrent341ScopedChildHandoff(ticket,context);
   if (ticket.contextDigest !== contextDigest || !Number.isSafeInteger(ticket.driverPid)
-    || ticket.authoritySha256 !== sha256(regular(inputRoot, "scoped-execution.json"))
+    || ticket.authoritySha256 !== sha256(regular(root, path.relative(root, executionFile)))
     || ticket.admissionSha256 !== sha256(regular(inputRoot, "scoped-admission.json"))
     || admission.stateRoot !== path.join(root, "scoped-admission-state") || execution.stateRoot !== c.anchor.stateRoot)
     fail("SCOPED_TEST_REPORT_CHILD_REQUIRED");

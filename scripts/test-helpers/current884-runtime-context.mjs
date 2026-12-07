@@ -1,6 +1,6 @@
 // Fixed offline source/runtime probes only. No operational or production launch authority.
 import fs from "node:fs";
-import { c339RetainedPhaseRoot, makeC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
+import { c339RetainedPhaseRoot, c339ScopedExecutionPath, makeC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -399,7 +399,7 @@ export function current884ScopedEnvironment(context, role) {
   if (role !== "scoped-driver") {
     const ticketRoot = c339RetainedPhaseRoot(context);
     const ticket = JSON.parse(fs.readFileSync(path.join(ticketRoot, "scoped-child-ticket.json")));
-    env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH = path.join(ticketRoot, "scoped-execution.json");
+    env.CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH = c339ScopedExecutionPath(context);
     env.CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH = ticket.contextPath;
   }
   return env;

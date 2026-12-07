@@ -19,7 +19,7 @@ import { reconstructCurrent884TestDataAfterStarts, CURRENT884_TEST_DATA_PINS } f
 import { verifyCurrent884TestLedgerContinuity, verifyCurrent884OriginalFullTestLedgerContinuity, verifyCurrent884OriginalFullScopedRuntimeContinuity, readCurrent884OriginalFullScopedBoundary } from "./current884-test-ledger-continuity.mjs";
 import { sha256Canonical } from "../catalog-maintenance-adapter-contracts.mjs";
 import { current884AccountingSandboxProfile } from "./current884-accounting-context.mjs";
-import { c339RetainedPhaseRoot, installC339RetainedTestClock, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
+import { c339RetainedPhaseRoot, c339ScopedExecutionPath, installC339RetainedTestClock, verifyC339RetainedTestCalendar } from "./c339-k2-retained-test-recovery.mjs";
 import { current884RuntimeNodeArgs, current884RuntimeEnvironment, RUNTIME_TEST_APPLICATION,
   RUNTIME_TEST_ENTRY, RUNTIME_TEST_PRELOAD, RUNTIME_TEST_ROOT as ROOT,
   CURRENT341_SCOPED_GATE_ENTRY, current341ScopedGateNodeArgs, current341ScopedGateEnvironment, current341ScopedGateSandboxProfile,
@@ -66,6 +66,7 @@ if (contextDigest !== sha256Canonical(body) || c.schemaVersion !== 1 || c.type !
   || c.boundaryProfileSha256 !== hash(Buffer.from(current884AccountingSandboxProfile(root)))) fail("RUNTIME_TEST_CONTEXT_REFUSED");
 
 const phaseRoot = c339RetainedPhaseRoot(c);
+const scopedExecutionFile = c339ScopedExecutionPath(c);
 const c339 = isC339ScopedTestContext(c);
 const c339Parent = c339 && anchorRole === "native-driver";
 const scopedController = role === "scoped-driver" || c339Parent;
@@ -502,7 +503,7 @@ if (scopedRole || c339Parent) {
         || !/^\.scoped-context-[A-Za-z0-9]+$/.test(path.basename(path.dirname(contextPath)))) fail("SCOPED_CONTEXT_PATH_REFUSED");
       const expectedEnv = { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root,
         ...c.anchor.watcherEnvironment, CC_REPO: c.applicationRoot, WATCHER_STATE_DIR: c.anchor.stateRoot,
-        CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: path.join(phaseRoot, "scoped-execution.json"),
+        CATALOG_BOUNDED_PILOT_AUTHORIZATION_PATH: scopedExecutionFile,
         CATALOG_SCOPED_OCCURRENCE_CONTEXT_PATH: contextPath };
       if (sha256Canonical(suppliedEnv) !== sha256Canonical(expectedEnv)
         || sha256Canonical(options) !== sha256Canonical({ cwd: c.anchor.runtimeRoot, env: suppliedEnv, stdio: ["ignore", "pipe", "pipe"] }))
@@ -513,7 +514,7 @@ if (scopedRole || c339Parent) {
       fs.writeFileSync(path.join(phaseRoot, "scoped-child-ticket.json"), JSON.stringify({ contextDigest, driverPid: process.pid,
         contextPath, contextSha256: hash(contextBytes), ...(c339Parent ? { nativeObservation } : {}),
         ...(c.anchor.originalFullRegistrationTest===true?{canonicalHandoffSha256:hash(privateBytes(path.join(phaseRoot,handoffName),0o600))}:{}),
-        authoritySha256: hash(privateBytes(path.join(phaseRoot, "scoped-execution.json"), 0o600)),
+        authoritySha256: hash(privateBytes(scopedExecutionFile, 0o600)),
         admissionSha256: hash(privateBytes(path.join(phaseRoot, "scoped-admission.json"), 0o600)) }) + "\n",
         { flag: "wx", mode: 0o600 });
     } else if (sha256Canonical(options) !== sha256Canonical({ env: current884ScopedEnvironment(c, role), stdio: "inherit" }))
@@ -915,10 +916,10 @@ if (scopedRole && ["scoped-wrapper", "scoped-run"].includes(role)) {
     || path.dirname(path.dirname(ticket.contextPath)) !== c.anchor.stateRoot
     || !/^\.scoped-context-[A-Za-z0-9]+$/.test(path.basename(path.dirname(ticket.contextPath)))
     || hash(privateBytes(ticket.contextPath, 0o600)) !== ticket.contextSha256
-    || hash(privateBytes(path.join(phaseRoot, "scoped-execution.json"), 0o600)) !== ticket.authoritySha256
+    || hash(privateBytes(scopedExecutionFile, 0o600)) !== ticket.authoritySha256
     || hash(privateBytes(path.join(phaseRoot, "scoped-admission.json"), 0o600)) !== ticket.admissionSha256) fail("SCOPED_TICKET_REFUSED");
   const owner = c.anchor.scopedOwner, admission = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-admission.json"), 0o600)),
-    execution = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-execution.json"), 0o600)),
+    execution = JSON.parse(privateBytes(scopedExecutionFile, 0o600)),
     policy = JSON.parse(privateBytes(path.join(phaseRoot, "scoped-policy.json"), 0o600)),
     claimContext = JSON.parse(privateBytes(ticket.contextPath, 0o600));
   const { authenticateScopedAuthorityPair } = await import("./scoped-authority-pair.mjs");
@@ -938,7 +939,7 @@ if (scopedRole && ["scoped-wrapper", "scoped-run"].includes(role)) {
   const { verifyA6RuntimeRevocationFloor } = await import(pathToFileURL(path.join(c.anchor.runtimeRoot, "lib/a6-authority-revocation-floor.mjs")).href);
   verifyA6RuntimeRevocationFloor({ root: path.join(execution.stateRoot, "a6-authority-revocations"), authority: execution });
   const pointer = JSON.parse(privateBytes(path.join(root, "protected-selector/current.json"), 0o600));
-  if (pointer.authorityFile !== path.join(phaseRoot, "scoped-execution.json") || pointer.authorityHash !== ticket.authoritySha256
+  if (pointer.authorityFile !== scopedExecutionFile || pointer.authorityHash !== ticket.authoritySha256
     || pointer.selectionHash !== c.anchor.selectionHash || pointer.stageDirectory !== c.anchor.stageDirectory)
     fail("SCOPED_CHILD_POINTER_REFUSED");
 }

@@ -385,6 +385,12 @@ export function c339RetainedPhaseRoot(c) {
   return path.join(c.root, "c339-retained-second-date");
 }
 
+/** Keep the distinct successor execution authority beside the exact shared TEST ledger. */
+export function c339ScopedExecutionPath(c) {
+  c339RetainedPhaseRoot(c);
+  return path.join(c.root, c.retainedPhase === "SECOND" ? "scoped-execution-epoch-2.json" : "scoped-execution.json");
+}
+
 /** Called by the sealed preload after kernel, exact role, checkout and context validation. */
 export function installC339RetainedTestClock(c) {
   const root = c339RetainedPhaseRoot(c);
