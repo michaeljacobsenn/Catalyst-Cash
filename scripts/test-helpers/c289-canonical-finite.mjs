@@ -167,7 +167,8 @@ export async function runCanonicalFiniteFixture(input) {
     if (name === "freshness-k1-retained-recovery.mjs" && firstDayOnBootstrap) copied = copied
       .replace("readRecordedNativeProgramme().find(window=>window.schemaVersion===15&&window.windowIndex===0)",
         prefix + ".windowZeroSource()")
-      .replace("scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile", prefix + ".windowZeroPolicy()");
+      .replace("scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile) : null;",
+        prefix + ".windowZeroPolicy()) : null;");
     if (name === "bounded-scoped-selector-execution.mjs") copied = copied
       .replaceAll("const child=spawn(process.execPath,args,", "const child="+prefix+".spawnScoped(process.execPath,args,")
       .replace('fileURLToPath(new URL("./freshness-scoped-accounting-preload.mjs",import.meta.url))',
