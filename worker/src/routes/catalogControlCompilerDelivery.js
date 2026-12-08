@@ -5,6 +5,7 @@ import { a6PilotScope, isExactA6PilotScope } from "../../../shared/a6PilotScopes
 import { signCompilerDeliveredEnvelope } from "./catalogCompilerDeliverySigning.js";
 import { areAuthorityTokensSeparated, enforceAuthorityRateLimit } from "./catalogControlA6Authority.js";
 import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
+import { C341_PUBLIC_HOLD, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 
 export const A6_COMPILER_DELIVERY_PATH = "/api/admin/catalog-control/a6-compiler-delivery";
 const HASH = /^[a-f0-9]{64}$/;
@@ -126,6 +127,7 @@ async function finalise(db, hash, response, status, resultStatus, { attestation 
 
 export async function handleCatalogControlCompilerDeliveryRoute({ request, url, env, workerLog, dependencies = {} }) {
   if (url.pathname !== A6_COMPILER_DELIVERY_PATH) return null;
+  if (c341PublicCatalogHeld()) return jsonResponse({ error: C341_PUBLIC_HOLD }, 503);
   const token = String(env?.CATALOG_A6_COMPILER_DELIVERY_TOKEN || "").trim();
   if (token.length < 43 || token.length > 512 || !env?.DB) return jsonResponse({ error: "a6_compiler_delivery_not_configured" }, 503);
   if (!isAuthorized(request, token)) return jsonResponse({ error: "unauthorized" }, 401);

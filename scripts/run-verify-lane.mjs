@@ -21,6 +21,21 @@ function runStep(step) {
   };
 }
 
+async function runIntegrationCancellationStep(step) {
+  const started = Date.now();
+  const { inspectC341IntegrationPurpose } = await import("./freshness-k1-pilot-purpose.mjs");
+  try {
+    const proof = await inspectC341IntegrationPurpose();
+    if (proof) {
+      console.log(JSON.stringify(proof));
+      return { step, ok: true, exitCode: 0, durationMs: Date.now() - started };
+    }
+  } catch {
+    console.log("No verified C341 pilot purpose. Running the standard cancellation evidence check.");
+  }
+  return runStep(step);
+}
+
 const { laneId, flags, unknown } = parseArguments(process.argv.slice(2));
 
 if (unknown.length > 0) {
@@ -53,7 +68,9 @@ console.log(`\n=== ${lane.title}${reportOnly ? " (report-only)" : ""}: ${lane.st
 // it and the structural gates were never demonstrated at all.
 const results = [];
 for (const step of lane.steps) {
-  results.push(runStep(step));
+  results.push(lane.id === "catalog-integration" && step === "catalog:cancellation-links:check"
+    ? await runIntegrationCancellationStep(step)
+    : runStep(step));
 }
 
 const failures = results.filter((result) => !result.ok);

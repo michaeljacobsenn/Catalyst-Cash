@@ -87,6 +87,8 @@ jobs:
 
       # Fail structural prerequisites before paying for the full code suite.
       # A successful verify still requires all 17 structural and all 10 code gates.
+      # The cancellation slot can prove withholding only for the signed C341
+      # Git candidate. Publication always runs the independent strict lane.
       - name: Structural integration verification
         run: npm run verify:catalog-integration
 

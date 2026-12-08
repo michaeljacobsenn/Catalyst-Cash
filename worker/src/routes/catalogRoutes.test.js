@@ -17,6 +17,58 @@ import {
   hashCatalogValue,
 } from "../../../shared/recordCurrentness.js";
 import { FDIC_STANDARD_DEPOSIT_INSURANCE } from "../../../shared/idleCashRatePolicy.js";
+import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
+import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
+import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
+import { loadCatalogServingReadiness } from "./catalogRuntimeValidity.js";
+
+const compiledPilot = vi.hoisted(() => ({ active: false }));
+vi.mock("./catalogControlK1PilotPurpose.js", async (importOriginal) => ({
+  ...await importOriginal(),
+  c341PublicCatalogHeld: () => compiledPilot.active,
+}));
+
+it("refuses public reads, publication and app signing before any cached or external operation on a C341 Worker", async () => {
+  compiledPilot.active = true;
+  try {
+    const env = { DB: { prepare: vi.fn(() => { throw new Error("unexpected D1 read or write"); }) } };
+    const egress = vi.fn();
+    const readiness = vi.fn();
+    const catalogRead = new Request("https://fixture.invalid/data/catalog.json");
+    const refresh = new Request("https://fixture.invalid/api/admin/catalog/refresh", { method: "POST" });
+    for (const request of [catalogRead, refresh]) {
+      const response = await handleCatalogRoute({
+        request, url: new URL(request.url), env, cors: {}, buildHeaders,
+        fetchWithTimeout: egress, getCatalogControlLiveReadiness: readiness,
+      });
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.json()).toEqual({ error: "catalog_unavailable" });
+    }
+    await expect(publishLatestPublicCatalog(env, { fetchWithTimeout: egress })).rejects.toThrow("catalog_held_for_supervised_pilot");
+    expect(await loadCatalogControlLiveReadiness(env)).toMatchObject({ catalogReady: false });
+    const proveCatalogSigningKeyPin = vi.fn();
+    expect(await loadCatalogServingReadiness(env, { proveCatalogSigningKeyPin })).toMatchObject({ catalogServingReady: false });
+    expect(proveCatalogSigningKeyPin).not.toHaveBeenCalled();
+    const compiler = new Request("https://fixture.invalid/api/admin/catalog-control/a6-compiler-delivery", { method: "POST" });
+    expect((await handleCatalogControlCompilerDeliveryRoute({ request: compiler, url: new URL(compiler.url), env })).status).toBe(503);
+
+    const monitorCatalogControl = vi.fn(async () => ({ ok: true, pendingAlertCount: 0 }));
+    const publish = vi.fn();
+    const scheduled = await runCatalogControlScheduled({ cron: "0 4 * * *" }, env, {
+      monitorCatalogControl, publishLatestPublicCatalog: publish, workerLog: vi.fn(),
+      purgeCatalogControlHistory: vi.fn(async () => ({})), purgeExpiredAuditLogs: vi.fn(async () => ({})),
+    });
+    expect(scheduled.publication).toBeNull();
+    expect(monitorCatalogControl).toHaveBeenCalledOnce();
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(egress).not.toHaveBeenCalled();
+    expect(readiness).not.toHaveBeenCalled();
+  } finally {
+    compiledPilot.active = false;
+  }
+});
 
 class CatalogFakeD1 {
   constructor() {

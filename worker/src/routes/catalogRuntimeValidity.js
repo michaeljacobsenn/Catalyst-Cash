@@ -9,6 +9,7 @@ import {
   ACTIVE_CATALOG_SIGNING_KEY_ID,
   PINNED_CATALOG_PUBLIC_KEYS,
 } from "../../../shared/catalogSigningKeys.js";
+import { C341_PUBLIC_HOLD, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 
 export async function inspectStoredPublicCatalog(
   stored,
@@ -114,6 +115,7 @@ export async function loadStoredPublicCatalogSnapshot(db) {
 }
 
 export async function loadCatalogServingReadiness(env = {}, options = {}) {
+  if (c341PublicCatalogHeld()) return { catalogServingReady: false, reason: C341_PUBLIC_HOLD };
   const now = options.now instanceof Date
     ? options.now
     : new Date(options.now || Date.now());

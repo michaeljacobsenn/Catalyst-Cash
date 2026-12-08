@@ -5,6 +5,7 @@ import {
 import { fetchWithTimeout } from "../lib/http.js";
 import { workerLog } from "../lib/observability.js";
 import { publishLatestPublicCatalog } from "./catalogRoutes.js";
+import { c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 import {
   monitorCatalogControl,
   purgeCatalogControlHistory,
@@ -76,12 +77,14 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
         log
       )
     );
-    catalogPublicationJob = Promise.resolve()
-      .then(() => publishCatalog(env, { fetchWithTimeout: fetchWithDeadline, workerLog: log }))
-      .catch((error) => {
-        log(env, "error", "catalog", "Scheduled public catalog publication failed.", { error });
-        throw error;
-      });
+    if (!c341PublicCatalogHeld()) {
+      catalogPublicationJob = Promise.resolve()
+        .then(() => publishCatalog(env, { fetchWithTimeout: fetchWithDeadline, workerLog: log }))
+        .catch((error) => {
+          log(env, "error", "catalog", "Scheduled public catalog publication failed.", { error });
+          throw error;
+        });
+    }
   }
 
   const scheduledAt = Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date();

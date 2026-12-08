@@ -21,6 +21,7 @@ import {
   inspectStoredPublicCatalog,
 } from "./catalogRuntimeValidity.js";
 import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
+import { C341_PUBLIC_HOLD, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
@@ -331,6 +332,7 @@ async function loadSourceCatalog(env, { fetchWithTimeout, timeoutMs = PUBLIC_CAT
 }
 
 export async function publishLatestPublicCatalog(env, options = {}) {
+  if (c341PublicCatalogHeld()) throw new Error(C341_PUBLIC_HOLD);
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const { catalog, sourceUrl } = await loadSourceCatalog(env, options);
   const sourceCanonicalHash = await assertGovernedCatalogSource(catalog, env);
@@ -375,6 +377,10 @@ export async function handleCatalogRoute({
   const isCatalogRead = CATALOG_ROUTE_PATHS.has(url.pathname);
   const isAdminRefresh = url.pathname === "/api/admin/catalog/refresh";
   if (!isCatalogRead && !isAdminRefresh) return null;
+  if (c341PublicCatalogHeld()) {
+    return jsonResponse({ error: "catalog_unavailable" }, 503, cors, buildHeaders,
+      { "X-Catalog-Control": "blocked" });
+  }
 
   if (isAdminRefresh) {
     if (request.method !== "POST") {

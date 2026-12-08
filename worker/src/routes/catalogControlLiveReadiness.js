@@ -1,5 +1,6 @@
 import { loadMonitorStatus } from "./catalogControlAlerts.js";
 import { evaluateControlStatus } from "./catalogControlReadiness.js";
+import { C341_PUBLIC_HOLD, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 import {
   expectedCatalogControlBindingFromEnv,
   parseBoundedHours,
@@ -10,6 +11,9 @@ const CATALOG_CONTROL_LIVE_HEALTHY_TTL_MS = 30_000;
 const CATALOG_CONTROL_LIVE_BLOCKED_TTL_MS = 2_000;
 
 export async function loadCatalogControlLiveReadiness(env = {}, options = {}) {
+  if (c341PublicCatalogHeld()) {
+    return { catalogReady: false, livenessHealthy: false, reason: C341_PUBLIC_HOLD };
+  }
   const now = options.now instanceof Date ? options.now : new Date();
   const nowMs = now.getTime();
   const staleHours = parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27);
