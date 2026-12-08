@@ -111,6 +111,14 @@ async function exerciseC341Registration({root,native,base,pilot,records,ledgerPa
   assert.throws(()=>intake({templates:[wrong,JSON.parse(fs.readFileSync(templateFiles[1]))]}),/C341_REGISTRATION_TEMPLATE_MISMATCH/);
   const missingDb={db:{prepare:()=>({get:()=>null})}};
   assert.throws(()=>intake({ledger:missingDb}),/C341_REGISTRATION_NATIVE_RECEIPT_MISMATCH/);
+  // Match staged G1 custody before invoking any native subprocess.
+  for(const entry of fs.readdirSync(native.runtimeRoot,{recursive:true,withFileTypes:true})){
+    assert.ok(entry.isFile()||entry.isDirectory());
+    if(entry.isFile()){
+      const file=path.join(entry.parentPath,entry.name);
+      fs.chmodSync(file,fs.statSync(file).mode&0o555);
+    }
+  }
   const apply=()=>registerCapturedSources({descriptor,boundedPilot:pilot,ledger:native.ledger,registration,
     hashJson:native.control.hashJson,invoke:args=>spawnSync(process.execPath,args,{cwd:native.runtimeRoot,env:base.env,
       encoding:"utf8",timeout:30000}),runtimeRoot:native.runtimeRoot,templateFiles,settledCaptures,
