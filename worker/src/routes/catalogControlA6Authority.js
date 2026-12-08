@@ -26,6 +26,8 @@ import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin,
   scopedCaptureLivenessAllowed } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { scopedCaptureLivenessReady } from "./catalogControlCaptureLiveness.js";
 
+import { c341CheckEffect, c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
+
 function loadPolicy(env) {
   const encoded = String(env?.CATALOG_A6_ISSUANCE_POLICY_JSON || "").trim();
   if (!encoded || new TextEncoder().encode(encoded).length > 64 * 1024) {
@@ -94,19 +96,20 @@ export function areAuthorityTokensSeparated(env, authorityToken, ownBinding = "C
     });
 }
 
-function prepareAuthorityInsert(db, authority, unsignedHash) {
+function prepareAuthorityInsert(db, authority, unsignedHash, guard) {
   const supersedes = authority.supersedes;
   return db.prepare(
     "INSERT OR IGNORE INTO a6_authority_issuances (" +
       "lifecycle_id, authority_epoch, authority_id, supersedes_authority_id, " +
       "supersedes_unsigned_authority_hash, unsigned_authority_hash, signed_authority_json" +
-    ") SELECT ?, ?, ?, ?, ?, ?, ? WHERE " +
+    ") SELECT ?, ?, ?, ?, ?, ?, ? WHERE (" +
       "(? = 1 AND NOT EXISTS (SELECT 1 FROM a6_authority_issuances WHERE lifecycle_id = ?)) OR " +
       "(? > 1 AND EXISTS (SELECT 1 FROM a6_authority_issuances WHERE lifecycle_id = ? AND authority_epoch = ? " +
         "AND authority_id = ? AND unsigned_authority_hash = ?) " +
       "AND EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ? AND action = 'SUPERSEDE' " +
         "AND authority_id = ? AND authority_epoch = ? AND unsigned_authority_hash = ? " +
-        "AND successor_authority_id = ? AND successor_authority_epoch = ? AND successor_unsigned_authority_hash = ?))"
+        "AND successor_authority_id = ? AND successor_authority_epoch = ? AND successor_unsigned_authority_hash = ?)))"
+      + (guard ? " AND (" + guard.predicate + ")" : "")
   ).bind(
     authority.lifecycleId,
     authority.authorityEpoch,
@@ -129,11 +132,12 @@ function prepareAuthorityInsert(db, authority, unsignedHash) {
     authority.authorityId,
     authority.authorityEpoch,
     unsignedHash,
+    ...(guard?.args ?? []),
   );
 }
 
-async function persistAuthority(db, authority, unsignedHash) {
-  const result = await prepareAuthorityInsert(db, authority, unsignedHash).run();
+async function persistAuthority(db, authority, unsignedHash, guard) {
+  const result = await prepareAuthorityInsert(db, authority, unsignedHash, guard).run();
   if (Number(result?.meta?.changes || 0) === 1) return authority;
   const existing = await db.prepare(
     "SELECT unsigned_authority_hash, signed_authority_json FROM a6_authority_issuances " +
@@ -267,12 +271,19 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     workerLog?.(env, "error", "catalog-control", "A6 release readiness check failed.", { error });
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
-  if (!await validateConfiguredCatalogSigningKeyPair(env)) {
-    return jsonResponse({ error: "a6_authority_signer_not_ready" }, 503);
-  }
-
+  const purpose = c341WorkerPurpose(env);
+  const subject = { lifecycleId: authority.lifecycleId, authorityId: authority.authorityId, epoch: authority.authorityEpoch };
+  const currentGuard = () => c341WriteGuard(purpose, "bootstrap", subject);
   try {
+    if (!await c341CheckEffect(env.DB, currentGuard())) {
+      return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
+    }
+    if (!await validateConfiguredCatalogSigningKeyPair(env)) {
+      return jsonResponse({ error: "a6_authority_signer_not_ready" }, 503);
+    }
     await validateUnsignedA6Authority(authority, policy);
+    const guard = currentGuard();
+    if (!await c341CheckEffect(env.DB, guard)) return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
     const signed = await signCatalogEnvelope(authority, {
       keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
       privateKeyPkcs8: String(env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "").trim(),
@@ -281,6 +292,7 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
       env.DB,
       signed,
       unsignedHash,
+      guard,
     ) }, 201);
   } catch (error) {
     if (error?.code === "A6_AUTHORITY_CONFLICT") {

@@ -3,12 +3,15 @@ import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertK1PermitCurrent, K1_WORKER_RELEASE_HOLD, exactKeys,
-  readK1PrivateReleaseFile, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
+import { assertK1PermitCurrent, K1_WORKER_RELEASE_HOLD, exactKeys, releaseCanonical,
+  readC341WorkerRollbackPermit, readK1PrivateReleaseFile, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, K1_WORKER_RELEASE_ROLE_FILES } from "./worker-k1-release-provider.mjs";
-import { runK1WorkerRelease } from "./worker-k1-release.mjs";
+import { runC341PostBootstrapRollback, runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
-import { K1_PRE_BOOTSTRAP_READ_SQL, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
+import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapReadSql, c341PostBootstrapRollbackFacts,
+  k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
+import { readC341ProtectedReleasePurpose } from "./freshness-k1-pilot-purpose.mjs";
+import { C341_WORKER_PURPOSE_CORE_ID, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [operation, ...argv] = process.argv.slice(2);
@@ -17,20 +20,22 @@ const option = name => {
   return options.length === 1 ? options[0].slice(name.length + 1) : null;
 };
 
-try {
+async function run() {
   const permitPath = option("--worker-permit");
   if (!permitPath) throw new Error(K1_WORKER_RELEASE_HOLD);
-  const permit = readK1WorkerPermit(permitPath);
+  const rollback = operation === "rollback-c341";
+  const permit = rollback ? readC341WorkerRollbackPermit(permitPath) : readK1WorkerPermit(permitPath);
   const reconcile = argv.includes("--reconcile");
   const inputsPath = option("--inputs");
   const credentialPath = option("--credential-file");
-  if (!inputsPath || !credentialPath || !permit.operations.includes(operation)
+  if (!inputsPath || !credentialPath || (!rollback && !permit.operations.includes(operation))
     || ![3, 4].includes(argv.length) || (argv.length === 4 && !reconcile)) {
     throw new Error("K1_WORKER_EXACT_ARGUMENTS_REQUIRED");
   }
   if (!reconcile) assertK1PermitCurrent(permit);
   const inputs = JSON.parse(readK1PrivateReleaseFile(inputsPath, 128 * 1024));
-  if (!exactKeys(inputs, ["assignment", "recordControl", "nativeRequest", "operating"])) {
+  if (!exactKeys(inputs, rollback ? ["pauseReceipt"]
+    : ["assignment", "recordControl", "nativeRequest", "operating", ...(permit.c341 ? ["c341"] : [])])) {
     throw new Error("K1_WORKER_EXACT_INPUTS_REQUIRED");
   }
   const verifyProtectedHead = () => {
@@ -39,13 +44,6 @@ try {
     if (head !== permit.commit + "\trefs/heads/main") throw new Error("K1_WORKER_PROTECTED_HEAD_DRIFT");
   };
   verifyProtectedHead();
-  const roleRoot = path.join(os.homedir(), ".config", "catalystcash", "freshness");
-  const roleSecrets = permit.nativeHandoff ? {} : Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
-    ([name, file]) => [name, readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim()],
-  ));
-  const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets, operating: inputs.operating };
-  const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
-  const provider = createK1WorkerProvider({ permit, token });
   const verifyMigrationStatus = () => {
     verifyProtectedHead();
     execFileSync(process.execPath, ["scripts/check-remote-migrations.mjs", "--strict"], {
@@ -53,19 +51,60 @@ try {
       env: { ...process.env, D1_DATABASE: "catalyst-cash-db", WRANGLER_SEND_METRICS: "false", CI: "1" },
     });
   };
+  const readDatabase = (sql) => {
+    verifyProtectedHead();
+    const response = execFileSync(process.execPath, [
+      "node_modules/wrangler/bin/wrangler.js", "d1", "execute", "catalyst-cash-db",
+      "--config", "worker/wrangler.release.toml", "--remote", "--json", "--command", sql,
+    ], { cwd: root, encoding: "utf8", timeout: 40_000, maxBuffer: 4 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" } });
+    return JSON.parse(response);
+  };
+  if (rollback) {
+    if (permit.purposeCoreId !== C341_WORKER_PURPOSE_CORE_ID) throw new Error("K1_WORKER_C341_ROLLBACK_HELD");
+    const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
+    const provider = createK1WorkerProvider({ permit, token });
+    const readRollbackState = async () => {
+      const schedules = await provider.readSchedules();
+      const snapshot = readDatabase(c341PostBootstrapReadSql(permit));
+      return c341PostBootstrapRollbackFacts(snapshot, schedules, APPROVED_ACQUISITION_LEDGER, inputs.pauseReceipt, permit);
+    };
+    return runC341PostBootstrapRollback({ root, permit, provider, reconcile, verifyMigrationStatus, readRollbackState });
+  }
+  if ((C341_WORKER_PURPOSE_CORE_ID !== null) !== Boolean(permit.c341)) throw new Error("K1_WORKER_C341_RELEASE_HELD");
+  if (permit.c341) {
+    const { descriptor, descriptorSha256 } = readC341ProtectedReleasePurpose(permit.commit);
+    const purpose = validateC341WorkerBinding(releaseCanonical(inputs.c341), C341_WORKER_PURPOSE_CORE_ID);
+    const [bootstrap, ...days] = descriptor.core.windows;
+    if (!purpose || descriptorSha256 !== permit.c341.descriptorSha256 || descriptorSha256 !== purpose.descriptorSha256
+      || descriptor.purposeCoreId !== C341_WORKER_PURPOSE_CORE_ID || descriptor.purposeCoreId !== permit.c341.purposeCoreId
+      || purpose.assignmentIdentity !== inputs.assignment?.assignmentIdentity || purpose.mode !== permit.c341.mode
+      || purpose.bootstrapFrom !== bootstrap.effectiveFrom || purpose.bootstrapUntil !== bootstrap.expiresAt
+      || purpose.recoveryUntil !== descriptor.core.recoveryUntil
+      || days.some((day, index) => purpose.days[index].date !== day.civilDate
+        || purpose.days[index].from !== day.effectiveFrom || purpose.days[index].until !== day.expiresAt)) {
+      throw new Error("K1_WORKER_C341_RELEASE_BINDING_CHANGED");
+    }
+  }
+  const roleRoot = path.join(os.homedir(), ".config", "catalystcash", "freshness");
+  const roleSecrets = permit.nativeHandoff ? {} : Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
+    ([name, file]) => [name, readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim()],
+  ));
+  const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets, operating: inputs.operating,
+    ...(permit.c341 ? { c341: inputs.c341 } : {}) };
+  const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
+  const provider = createK1WorkerProvider({ permit, token });
   const readRollbackState = async () => {
     verifyProtectedHead();
     const schedules = await provider.readSchedules();
-    const response = execFileSync(process.execPath, [
-      "node_modules/wrangler/bin/wrangler.js", "d1", "execute", "catalyst-cash-db",
-      "--config", "worker/wrangler.release.toml", "--remote", "--json", "--command", K1_PRE_BOOTSTRAP_READ_SQL,
-    ], { cwd: root, encoding: "utf8", timeout: 40_000,
-      stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" } });
-    return k1PreBootstrapRollbackFacts(JSON.parse(response), schedules, APPROVED_ACQUISITION_LEDGER);
+    return k1PreBootstrapRollbackFacts(readDatabase(K1_PRE_BOOTSTRAP_READ_SQL), schedules, APPROVED_ACQUISITION_LEDGER);
   };
-  const result = await runK1WorkerRelease({ root, operation, permit, delta, nativeRequest: inputs.nativeRequest,
+  return runK1WorkerRelease({ root, operation, permit, delta, nativeRequest: inputs.nativeRequest,
     provider, reconcile, verifyMigrationStatus, readRollbackState });
-  console.log(JSON.stringify(result));
+}
+
+try {
+  console.log(JSON.stringify(await run()));
 } catch (error) {
   // The provider module also redacts responses. Keep uncaught errors from
   // printing a credential, provider body, local path or input value.

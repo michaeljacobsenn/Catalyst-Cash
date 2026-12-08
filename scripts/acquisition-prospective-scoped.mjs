@@ -4,15 +4,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createTestFullCapture, prepareRecordedNativeCapture, installNativeFullCapture } from "./acquisition-prospective-full.mjs";
 import { bindProspectiveCapture } from "./acquisition-prospective-integration.mjs";
-import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
 import { a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 export const RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS = Object.freeze([]);
 const refuse = detail => { throw Object.assign(new Error("prospective SCOPED: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
 export async function createRecordedScopedCapture(services, input) {
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_SCOPED_ADOPTIONS.length)
-    throw Object.assign(new Error("prospective SCOPED: explicit authenticated adoption not recorded"),
-      { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
   const prepared = await prepareRecordedNativeCapture(services, input, "SCOPED");
   let reserving = false;
   const guarded = { ...prepared.services, withLedgerLock(file, operation, options) {

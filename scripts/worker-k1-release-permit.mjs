@@ -9,6 +9,7 @@ export const K1_WORKER_RELEASE_ID = "e7ffd53cb73d46e6800f0d4cb4f622a7";
 export const K1_WORKER_RELEASE_NAME = "catalystcash-api";
 export const K1_WORKER_RELEASE_HOLD = WORKER_207_PUBLICATION_HOLD;
 const K1_RELEASE_SIGNER = "catalystcash-worker-expected-adoption-v1";
+const C341_ROLLBACK_SIGNER = "catalystcash-c341-worker-rollback-v1";
 const K1_RELEASE_SIGNER_WINDOW = Object.freeze({
   start: Date.parse("2026-11-19T13:34:59.702Z"),
   end: Date.parse("2026-12-02T20:09:37.000Z"),
@@ -19,6 +20,8 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4Abu
 iQnDd+i1KPaIgD8PREGgKESdmAabYKyXXRTz2gCYFCc/+KLJKxBSd25E2w==
 -----END PUBLIC KEY-----`,
 });
+// Later dated adoption only. The existing release signer cannot authorize this operation.
+const C341_ROLLBACK_KEYS = Object.freeze({});
 
 const hex = /^[0-9a-f]{64}$/;
 const commit = /^[0-9a-f]{40}$/;
@@ -54,10 +57,11 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
   if (!exactKeys(packet, ["body", "keyId", "signature"]) || typeof packet.keyId !== "string"
     || !Object.hasOwn(keyring, packet.keyId)) throw new Error(K1_WORKER_RELEASE_HOLD);
   const { body } = packet;
+  const purposeRelease = body?.schemaVersion === 2 && body.type === "catalyst-c341-k1-worker-release";
   if (!exactKeys(body, ["type", "schemaVersion", "accountId", "workerId", "workerName", "actor", "approvalId",
     "effectiveAt", "expiresAt", "commit", "sourceSha256", "bundleSha256", "moduleSha256", "stagedConfigSha256",
-    "predecessor", "assignmentSha256", "bindingDeltaSha256", "operations", "nativeHandoff"])
-    || body.type !== "catalyst-k1-worker-release" || body.schemaVersion !== 1
+    "predecessor", "assignmentSha256", "bindingDeltaSha256", "operations", "nativeHandoff", ...(purposeRelease ? ["c341"] : [])])
+    || (!purposeRelease && (body.type !== "catalyst-k1-worker-release" || body.schemaVersion !== 1))
     || body.accountId !== K1_WORKER_RELEASE_ACCOUNT || body.workerId !== K1_WORKER_RELEASE_ID
     || body.workerName !== K1_WORKER_RELEASE_NAME || !actors.includes(body.actor)
     || typeof body.approvalId !== "string" || !uuid.test(body.approvalId)
@@ -70,8 +74,14 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     || !exactKeys(body.predecessor, ["versionId", "deploymentId", "moduleSha256", "bindingsSha256"])
     || ![body.predecessor.versionId, body.predecessor.deploymentId].every(v => typeof v === "string" && uuid.test(v))
     || ![body.predecessor.moduleSha256, body.predecessor.bindingsSha256].every(v => typeof v === "string" && hex.test(v))
-    || !Array.isArray(body.operations) || ![2, 3].includes(body.operations.length)
+    || !Array.isArray(body.operations) || (!purposeRelease && ![2, 3].includes(body.operations.length))
     || !body.operations.every((op, i) => op === phases[i])) throw new Error("K1_WORKER_PERMIT_INVALID");
+  if (purposeRelease && (!exactKeys(body.c341, ["purposeCoreId", "descriptorSha256", "mode"])
+    || !hex.test(body.c341.purposeCoreId) || !hex.test(body.c341.descriptorSha256)
+    || !["ACTIVE", "RECOVERY_READ_ONLY"].includes(body.c341.mode) || body.nativeHandoff !== null
+    || body.operations.join() !== (body.c341.mode === "ACTIVE" ? "upload,activate" : "upload"))) {
+    throw new Error("K1_WORKER_C341_RELEASE_PERMIT_INVALID");
+  }
   if (body.nativeHandoff !== null && (!exactKeys(body.nativeHandoff, ["predecessorPacketSha256", "presenceAttemptSha256"])
     || !hex.test(body.nativeHandoff.predecessorPacketSha256)
     || !hex.test(body.nativeHandoff.presenceAttemptSha256))) throw new Error("K1_WORKER_NATIVE_HANDOFF_INVALID");
@@ -92,6 +102,7 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     throw new Error("K1_WORKER_PERMIT_SIGNATURE_INVALID");
   }
   return Object.freeze({ ...body, predecessor: Object.freeze({ ...body.predecessor }),
+    ...(purposeRelease ? { c341: Object.freeze({ ...body.c341 }) } : {}),
     operations: Object.freeze([...body.operations]), nativeHandoff: body.nativeHandoff && Object.freeze({ ...body.nativeHandoff }),
     sha256: releaseHash(bytes) });
 }
@@ -122,6 +133,48 @@ export function readK1WorkerPermit(path) {
   // Default hold happens before touching a credential or production path.
   if (Object.keys(K1_WORKER_RELEASE_KEYS).length === 0) throw new Error(K1_WORKER_RELEASE_HOLD);
   return verifyK1WorkerPermit(JSON.parse(readK1PrivateReleaseFile(path, 32 * 1024)));
+}
+
+export function verifyC341WorkerRollbackPermit(packet, { keyring = C341_ROLLBACK_KEYS } = {}) {
+  if (!exactKeys(packet, ["body", "keyId", "signature"]) || packet.keyId !== C341_ROLLBACK_SIGNER
+    || !Object.hasOwn(keyring, packet.keyId)) throw new Error("K1_WORKER_C341_ROLLBACK_HELD");
+  const { body } = packet;
+  const version = value => exactKeys(value, ["versionId", "moduleSha256", "bindingsSha256"])
+    && uuid.test(value.versionId) && hex.test(value.moduleSha256) && hex.test(value.bindingsSha256);
+  if (!exactKeys(body, ["type", "schemaVersion", "accountId", "workerId", "workerName", "actor", "approvalId",
+    "effectiveAt", "expiresAt", "commit", "purposeCoreId", "descriptorSha256", "assignmentIdentity", "lifecycleId",
+    "rolloutApprovalId", "rolloutPermitSha256", "uploadReceiptSha256", "activationReceiptSha256", "activatedDeploymentId",
+    "activated", "recoveryTarget", "snapshotSha256", "pauseReceiptSha256"])
+    || body.type !== "catalyst-c341-worker-post-bootstrap-rollback" || body.schemaVersion !== 1
+    || body.accountId !== K1_WORKER_RELEASE_ACCOUNT || body.workerId !== K1_WORKER_RELEASE_ID
+    || body.workerName !== K1_WORKER_RELEASE_NAME || !actors.includes(body.actor)
+    || !uuid.test(body.approvalId) || !uuid.test(body.rolloutApprovalId) || body.approvalId === body.rolloutApprovalId
+    || !uuid.test(body.activatedDeploymentId) || !commit.test(body.commit) || !/^a6-[a-f0-9]{64}$/u.test(body.lifecycleId)
+    || !iso(body.effectiveAt) || !iso(body.expiresAt) || Date.parse(body.effectiveAt) >= Date.parse(body.expiresAt)
+    || Date.parse(body.expiresAt) - Date.parse(body.effectiveAt) > 86_400_000
+    || !version(body.activated) || !version(body.recoveryTarget) || body.activated.versionId === body.recoveryTarget.versionId
+    || body.activated.moduleSha256 !== body.recoveryTarget.moduleSha256
+    || body.activated.bindingsSha256 === body.recoveryTarget.bindingsSha256
+    || ![body.purposeCoreId, body.descriptorSha256, body.assignmentIdentity, body.rolloutPermitSha256,
+      body.uploadReceiptSha256, body.activationReceiptSha256, body.snapshotSha256, body.pauseReceiptSha256].every(value => hex.test(value))
+    || typeof packet.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/u.test(packet.signature)) {
+    throw new Error("K1_WORKER_C341_ROLLBACK_PERMIT_INVALID");
+  }
+  const key = createPublicKey(keyring[packet.keyId]);
+  const signature = Buffer.from(packet.signature, "base64url");
+  const bytes = Buffer.from(releaseCanonical(body));
+  if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1"
+    || signature.toString("base64url") !== packet.signature
+    || !verify("sha256", bytes, { key, dsaEncoding: "ieee-p1363" }, signature)) {
+    throw new Error("K1_WORKER_C341_ROLLBACK_SIGNATURE_INVALID");
+  }
+  return Object.freeze({ ...body, activated: Object.freeze({ ...body.activated }),
+    recoveryTarget: Object.freeze({ ...body.recoveryTarget }), sha256: releaseHash(bytes) });
+}
+
+export function readC341WorkerRollbackPermit(path) {
+  if (!Object.hasOwn(C341_ROLLBACK_KEYS, C341_ROLLBACK_SIGNER)) throw new Error("K1_WORKER_C341_ROLLBACK_HELD");
+  return verifyC341WorkerRollbackPermit(JSON.parse(readK1PrivateReleaseFile(path, 64 * 1024)));
 }
 
 export function assertK1WorkerArtifact(permit, { head, releaseRootCommit, deployableContent }, actor = permit.actor) {

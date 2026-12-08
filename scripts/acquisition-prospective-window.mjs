@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { validateAllTrailsDiagnosticWindow, allTrailsDiagnosticCapacity } from "./acquisition-alltrails-diagnostic-policy.mjs";
-import { A6_C265_FINITE_SOURCE, a6FinitePilotProgrammeWindows, A6_C249_CAPACITY, A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_C265_FINITE_SOURCE, a6FinitePilotProgrammeWindows, A6_C249_CAPACITY, A6_FINITE_PILOT_DESIGN, A6_PROSPECTIVE_WINDOW_DESIGN, A6_INTEGRATION_SETTLED_TARGETS, A6_MAX_DIAGNOSTIC_POLICY, isC341FinitePilotWindow, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { BARKBOX_DIAGNOSTIC_POLICY, BARKBOX_DIAGNOSTIC_SCHEMA, validateBarkBoxDiagnosticWindow } from "./acquisition-barkbox-diagnostic-policy.mjs";
 import { C260_COMPLETION_SCHEMA, C260_WIX_URL, C261_COMPLETION_SCHEMA,
   C263_COMPLETION_SCHEMA, C265_COMPLETION_SCHEMA, completionSourceCapacity, isCompletionSourceWindow, validateCancellationCompletionWindow } from "./acquisition-cancellation-completion-policy.mjs";
@@ -26,6 +26,7 @@ import { validateAcquisitionRecord } from "./acquisition-grant-ledger.mjs";
 import { a6PilotScope, a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { PROSPECTIVE_TRANSPORT_POLICY,
   validateProspectiveWindowTransportBinding, prospectiveWindowPolicySha256, validateProspectiveWindowTransportHop } from "./acquisition-prospective-transport-policy.mjs";
+import { readC341AdoptedProgramme } from "./freshness-k1-pilot-purpose.mjs";
 
 export const RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS = Object.freeze([]);
 export const PROSPECTIVE_WINDOW_LAPSE_SUFFIX = ".prospective-window-lapses.jsonl";
@@ -112,8 +113,9 @@ export function validateProspectiveWindowLedger(record, bytes, ledgerPath) {
   if (window.schemaVersion === 15) {
     const source = window.sourceBasis ?? A6_C265_FINITE_SOURCE;
     const sourceEnd = source.ledgerBytes;
-    const predecessor = [C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, C326_CONSUMED_DIAGNOSTIC, C327_CONSUMED_SOURCE_STOP]
-      .find(item => item.recordSha256 === source.diagnosticRecordSha256);
+    const predecessor = isC341FinitePilotWindow(window) ? C327_CONSUMED_SOURCE_STOP
+      : [C322_CONSUMED_DIAGNOSTIC, C324_CONSUMED_DIAGNOSTIC, C326_CONSUMED_DIAGNOSTIC, C327_CONSUMED_SOURCE_STOP]
+        .find(item => item.recordSha256 === source.diagnosticRecordSha256);
     if (snapshot.length < sourceEnd || snapshot[sourceEnd - 1] !== 10
       || digest(snapshot.subarray(0, sourceEnd)) !== source.ledgerSha256
       || (predecessor && digest(snapshot.subarray(0, predecessor.ledgerBytes)) !== predecessor.ledgerSha256)
@@ -237,7 +239,11 @@ export function validateProspectiveWindowRecords(records) {
     const sourceIdentity = digest(canonicalJson(source));
     const sourcePredecessor = isPartialSourceSuccessor(source) ? partialSourcePredecessor(source) : null;
     const plan = sourcePredecessor ? source.partialPlan : source.renewalPlan;
-    const sourceMatches = renewal ? Boolean(basis && plan
+    const sourceMatches = isC341FinitePilotWindow(first)
+      ? isC328SourceSuccessor(source) && basis.recordSha256 === sourceIdentity
+        && instant(basis.lastSettledAt) >= instant(source.effectiveFrom)
+        && instant(basis.lastSettledAt) < instant(source.expiresAt)
+      : renewal ? Boolean(basis && plan
       && basis.recordSha256 === sourceIdentity && basis.requiredThrough === plan.requiredThrough
       && (sourcePredecessor ? basis.diagnosticRecordSha256 === sourcePredecessor.recordSha256
         && basis.maximumSourceStarts === sourcePredecessor.starts - A6_C265_FINITE_SOURCE.starts + source.phaseMaxima.integration
@@ -680,10 +686,23 @@ export function prospectiveWindowResolverUnder(records, options) {
   Object.defineProperty(confined, "inspect", { value: (bytes, input) => { verify(); return resolve.inspect(bytes, input); } });
   return Object.freeze(confined);
 }
-export const resolveRecordedProspectiveWindow = bindWindowResolver(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS,
-  ledgerPath => ledgerPath + PROSPECTIVE_WINDOW_LAPSE_SUFFIX);
+const productionWitness = (ledgerPath) => ledgerPath + PROSPECTIVE_WINDOW_LAPSE_SUFFIX;
+const resolveOriginalRecordedWindow = bindWindowResolver(RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS, productionWitness);
+
+/** The private adopted programme is distinct from the original inactive registries. */
+export function readRecordedNativeProgramme() {
+  return validateProspectiveWindowRecords(readC341AdoptedProgramme()?.records ?? RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS);
+}
+
+export function resolveRecordedProspectiveWindow(bytes, input) {
+  const adopted = readC341AdoptedProgramme();
+  if (!adopted) return resolveOriginalRecordedWindow(bytes, input);
+  return bindWindowResolver(adopted.records, productionWitness)(bytes, { ledgerPath: input?.ledgerPath, now: new Date() });
+}
 
 /** Actual-clock, fixed recorded-window inspection only; caller records/clocks cannot authorize production. */
 export function inspectRecordedProspectiveWindow(bytes, { ledgerPath } = {}) {
-  return resolveRecordedProspectiveWindow.inspect(bytes, { ledgerPath, now: new Date() });
+  const adopted = readC341AdoptedProgramme();
+  const resolve = adopted ? bindWindowResolver(adopted.records, productionWitness) : resolveOriginalRecordedWindow;
+  return resolve.inspect(bytes, { ledgerPath, now: new Date() });
 }

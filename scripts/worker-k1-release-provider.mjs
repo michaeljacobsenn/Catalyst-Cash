@@ -5,6 +5,7 @@ import { a6AuthorityId, a6AuthorityLifecycleId, validateA6IssuancePolicy } from 
 import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
 import { catalogControlScopedOccurrenceInternals } from "../worker/src/routes/catalogControlScopedOccurrence.js";
+import { C341_WORKER_PURPOSE_BINDING, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 import { exactKeys, releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -90,8 +91,8 @@ function versionSettings(version) {
   return Object.fromEntries(VERSION_SETTINGS.filter(key => version[key] !== undefined).map(key => [key, version[key]]));
 }
 
-export function k1WorkerDeltaDigest({ recordControl, assignment, roleSecrets, operating }) {
-  return digest({ recordControl, assignment, operating, roleSecrets: Object.fromEntries(Object.entries(roleSecrets)
+export function k1WorkerDeltaDigest({ recordControl, assignment, roleSecrets, operating, c341 }) {
+  return digest({ recordControl, assignment, operating, ...(c341 ? { c341 } : {}), roleSecrets: Object.fromEntries(Object.entries(roleSecrets)
     .map(([name, text]) => [name, releaseHash(text)])) });
 }
 
@@ -152,7 +153,8 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
   }
   const priorBindings = k1VersionBindingFacts(predecessor.bindings);
   const rolesToAdd = permit.nativeHandoff ? [] : K1_WORKER_RELEASE_ROLES;
-  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating"]) || !exactKeys(delta.roleSecrets, rolesToAdd)
+  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating", ...(permit.c341 ? ["c341"] : [])])
+    || !exactKeys(delta.roleSecrets, rolesToAdd)
     || !exactKeys(delta.recordControl, Object.keys(RECORD_CONTROL)) || Object.entries(delta.recordControl).some(([key, value]) =>
       typeof value !== "string" || (key === "releaseId" ? !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value) : !HASH.test(value)))
     || rolesToAdd.some(name => typeof delta.roleSecrets[name] !== "string" || delta.roleSecrets[name].length < 43
@@ -170,6 +172,16 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
   }
   const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
   publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
+  if (permit.c341) {
+    const text = releaseCanonical(delta.c341);
+    const purpose = validateC341WorkerBinding(text, permit.c341.purposeCoreId);
+    if (!purpose || purpose.mode !== permit.c341.mode || purpose.descriptorSha256 !== permit.c341.descriptorSha256
+      || purpose.assignmentIdentity !== delta.assignment.assignmentIdentity
+      || purpose.lifecycleId !== a6AuthorityLifecycleId(delta.operating.issuancePolicy)) {
+      throw new Error("K1_WORKER_C341_BINDING_REFUSED");
+    }
+    publicDelta.push({ name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text });
+  }
   const operating = await operatingBindings(permit, priorBindings, delta);
   publicDelta.push(...operating.bindings);
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
@@ -192,6 +204,16 @@ export function assertK1StagedVersion(permit, version, expected, versionId) {
     || !Array.isArray(version.urls) || version.urls.length || version.migrations
     || k1VersionBindingDigest(version.bindings) !== expected.bindingsSha256
     || digest(versionSettings(version)) !== expected.runtimeSha256) throw new Error("K1_WORKER_STAGED_READBACK_DRIFT");
+}
+
+export function assertC341RollbackVersion(permit, identity, version, mode) {
+  const bindings = k1VersionBindingFacts(version.bindings);
+  const marker = bindings.find(row => row.name === C341_WORKER_PURPOSE_BINDING);
+  const purpose = marker?.type === "plain_text" && validateC341WorkerBinding(marker.text, permit.purposeCoreId);
+  if (version.id !== identity.versionId || moduleDigest(version) !== identity.moduleSha256
+    || k1VersionBindingDigest(version.bindings) !== identity.bindingsSha256 || !purpose || purpose.mode !== mode
+    || purpose.descriptorSha256 !== permit.descriptorSha256 || purpose.assignmentIdentity !== permit.assignmentIdentity
+    || purpose.lifecycleId !== permit.lifecycleId) throw new Error("K1_WORKER_C341_ROLLBACK_VERSION_DRIFT");
 }
 
 async function responseResult(response) {

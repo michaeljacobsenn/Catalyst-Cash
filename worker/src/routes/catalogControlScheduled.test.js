@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
+import * as pilotPurpose from "./catalogControlK1PilotPurpose.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING } from "../../../shared/a6ScopedCaptureLiveness.js";
 
 function makeDependencies(overrides = {}) {
@@ -17,6 +18,30 @@ function makeDependencies(overrides = {}) {
 }
 
 describe("catalog-control scheduled orchestration", () => {
+  it("preserves retained catalog state on the held pilot build and still evaluates the scoped tick", async () => {
+    const held = vi.spyOn(pilotPurpose, "c341PublicCatalogHeld").mockReturnValue(true);
+    const dependencies = makeDependencies({
+      monitorScopedOccurrences: vi.fn(async () => ({ ok: true, observations: [] })),
+      dispatchScopedOccurrenceNotices: vi.fn(),
+    });
+    const env = { DB: {}, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: "a".repeat(40) + ":" + "b".repeat(64),
+      CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 14 * * *" };
+    try {
+      const maintenance = await runCatalogControlScheduled({ cron: "0 4 * * *" }, env, dependencies);
+      const tick = await runCatalogControlScheduled({ cron: "30 14 * * *",
+        scheduledTime: Date.parse("2026-12-08T14:30:00.000Z") }, env, dependencies);
+      expect(maintenance).toEqual({ monitor: null, publication: null, maintenance: [], scopedOccurrence: null });
+      expect(tick.scopedOccurrence?.ok).toBe(true);
+      expect(dependencies.monitorScopedOccurrences).toHaveBeenCalledOnce();
+      expect(dependencies.monitorCatalogControl).not.toHaveBeenCalled();
+      expect(dependencies.purgeCatalogControlHistory).not.toHaveBeenCalled();
+      expect(dependencies.purgeExpiredAuditLogs).not.toHaveBeenCalled();
+      expect(dependencies.publishLatestPublicCatalog).not.toHaveBeenCalled();
+      expect(dependencies.dispatchScopedOccurrenceNotices).not.toHaveBeenCalled();
+    } finally {
+      held.mockRestore();
+    }
+  });
   it("records the guarded K1 tick while holding unadopted notification transport", async () => {
     const dependencies = makeDependencies({
       monitorScopedOccurrences: vi.fn(async () => ({ ok: true, observations: [{ occurrence: "daily:2026-11-25" }] })),

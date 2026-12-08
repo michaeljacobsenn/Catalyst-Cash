@@ -98,11 +98,48 @@ function assertProductCompatibility(tuple) {
         "87c73e53b66c53f5257c6511618dfd73526be56f743b73632b2b571462ae41a8"],
     };
     // The Worker test remains exact-byte pinned too; no test-path wildcard is admitted.
+    const isolatedPairs = {
+      "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
+        "29b5a68e5c653ffa98089942e2391029acd8f0e28ddcd656f565cf556070b0b0"],
+      "worker/src/routes/catalogControlA6Authority.js": ["b5d34496b962b24a4cd8eb209f8bc8a61415c8be9238d030acb8fbb9a54880af",
+        "ab801d220543c889663104c5c53f47d638eaac142a96ff50e93f7fb1d8b21e03"],
+      "worker/src/routes/catalogControlA6AuthorityControl.js": ["52fdd4cef5e158e3ac2c9e68a4cf3b647c91b689ef592ae765195e10b668866d",
+        "728b9a92f98ad8a2172aec9a7c02f2de45468c495370cb711ea680aedcf8a5f1"],
+      "worker/src/routes/catalogControlCaptureLiveness.js": ["dd6c81ef3dc756bc368430e83d6e225c14d1883b214fda2a2674ee8840c82b87",
+        "66a751d59ed1426f90670603887773c8368d5e90558081d7ec943c1067accab8"],
+      "worker/src/routes/catalogControlCompilerDelivery.js": ["162f59bd9c9c3ac9523d0b91e9eabec6bbc498acb4a7fc069ccb34d88db76859",
+        "a1b49953943b86ff86c1d7033650e05525cd62bf4c9e0da0aad7c2eb19f7262d"],
+      "worker/src/routes/catalogControlK1PilotPurpose.js": [null,
+        "14b8ebb59db183116cf71bc1585dfa855917d6064fed56ee10822ece28eef317"],
+      "worker/src/routes/catalogControlLiveReadiness.js": ["730cb7a9d91671dc618f02ae1b793966e8a97ffefef141a3f57985b68e2fb80f",
+        "75b83d08bbe38d312c0dee1a8d066cfdfedce5a3e7f914b40ca38ae9c44e3875"],
+      "worker/src/routes/catalogControlScheduled.js": ["667efd5d19f5ec1ef650cb7c567a6c2b50b7b124cca54ff3ef6dcf27d66a4492",
+        "09dd98583cb5a8dfff1961fe1951c81b3ecde20f60f3db65465ee0b5b566f64c"],
+      "worker/src/routes/catalogControlScopedNotice.js": ["462108e14d9273e8b609b9579007650022ac33a60c9d3437e73cf7d8dbffabad",
+        "0703be1fefc18a422819f4bc2f8211eabcc9a9f22aaa5684c42f84bf5e1a12ba"],
+      "worker/src/routes/catalogControlScopedOccurrence.js": ["bc9d98b68e70796317330a7ccf29ba1cae8a0f007a8ff11db044844a5830b4ef",
+        "d5dabede24afe3d572ba077b72d77dd906aa87281d9716b41643c2fbae19b3a8"],
+      "worker/src/routes/catalogControlScopedOutbox.js": ["56306cb1006e6db31529ee3fc1296bbf94b309876da15a22018c163ed881605c",
+        "4031fecd23ceec827348e5fcb49525c10915534bc9d607a0b68a33f624713b06"],
+      "worker/src/routes/catalogRoutes.js": ["e0f6e5eb36513f6faf4c4ec42cb2d1563330eeb698ad4c3069db6e39e93340cb",
+        "f44af73a1128f4061960cf829690598d2eb751a41a453650994e0167fc7e6790"],
+      "worker/src/routes/catalogRoutes.test.js": ["87607f4258cffc7e4e2bfe908113dae44ad7be15977586b447ccf867c163c304",
+        "b679beadd62d30ac1a5730b39b8a1c4e6f9a488c9c93c537c311049eb498cf58"],
+      "worker/src/routes/catalogRuntimeValidity.js": ["a1924bedf5d3ba5c3ff475e2c6bc81ee9949672d0f7327e181d01b20730c6da4",
+        "2f173bcd21233ee19ad1b59fafbc024696e724aad3722cc86a9fe69ffe3b1bf4"],
+      "worker/src/routes/catalogControlScheduled.test.js": ["d184ef4fd65711373c3f0d692c99eb5af2113dbe04141bc8f0818c0ffc2304ca",
+        "2a8af672aaf1001347a1f1a14c752783caf7c72411ab5dfd093f8e6158336843"],
+    };
+    const pilot = Object.hasOwn(implementation, "worker/src/routes/catalogControlK1PilotPurpose.js");
+    if (pilot) {
+      for (const [name, pair] of Object.entries(isolatedPairs)) pairs[name] = pair;
+    }
     const normalized = { ...implementation };
     for (const [name, [before, after]] of Object.entries(pairs)) {
-      if (!same(app[name], { mode: "100644", sha256: before })
+      if (!(before === null ? app[name] === undefined : same(app[name], { mode: "100644", sha256: before }))
         || !same(implementation[name], { mode: "100644", sha256: after })) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
-      normalized[name] = app[name];
+      if (before === null) delete normalized[name];
+      else normalized[name] = app[name];
     }
     if (!same(app, normalized)) fail("IMPLEMENTATION_PRODUCT_BYTES_CHANGED");
   }

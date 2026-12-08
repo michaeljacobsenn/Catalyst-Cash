@@ -5,16 +5,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 import { canonicalCatalogJson, signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import { a6PilotScope } from "../shared/a6PilotScopes.js";
+import {
+  A6_C341_FINITE_PILOT_DECISION, A6_C341_SOURCE_HISTORY, a6C341FiniteCapacity, a6FinitePilotProgrammeWindows,
+} from "../shared/a6FreshnessCapacity.js";
 import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
 import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import {
   C341_HISTORICAL_BASIS, C341_PURPOSE_FILE, C341_SCOPE,
   c341GitProjection, c341PurposeCoreId, inspectC341IntegrationPurpose, qualifyC341PurposeInTest,
 } from "./freshness-k1-pilot-purpose.mjs";
+import { createRecordedRegistrationCapture } from "./acquisition-prospective-registration.mjs";
+import { readRecordedNativeProgramme } from "./acquisition-prospective-window.mjs";
+import { prospectiveWindowPolicySha256, prospectiveWindowTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
+import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
+import { c341WriteGuard } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repository = { full_name: "michaeljacobsenn/Catalyst-Cash" };
@@ -129,5 +138,67 @@ test("C341 refuses tampered Git projection and altered signed core", async (t) =
     const { pull } = candidate(descriptor, alterTree);
     await assert.rejects(qualifyC341PurposeInTest({ root, context: pull, now, keyId, publicKey }),
       alterTree ? /PURPOSE_OR_TREE_CHANGED/ : /DESCRIPTOR_INVALID/);
+  }
+});
+
+test("C341 finite metadata keeps the exact archival prefix and two-card phase ceilings", async () => {
+  const sourceBasis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: "5".repeat(64) };
+  const { starts, ledgerSha256 } = sourceBasis;
+  const capacity = a6C341FiniteCapacity(sourceBasis);
+  const [initial] = finitePilotWindowsForTest({
+    baselineLines: starts, baselineStarts: starts, baselineSha256: ledgerSha256,
+    starts: Array.from({ length: 8 }, (_, index) => "2027-01-" + (11 + index) + "T14:00:00.000Z"),
+  });
+  const root = { ...initial, schemaVersion: 15, approvalDecision: A6_C341_FINITE_PILOT_DECISION, sourceBasis,
+    baselineLines: starts, baselineStarts: starts, baselineSha256: ledgerSha256,
+    operatingCeilingBefore: 1676, operatingCeiling: 1674, globalCeiling: 1759,
+    sourceRecordSha256: sourceBasis.recordSha256, capacityPolicySha256: hash(capacity) };
+  root.transportPolicySha256 = prospectiveWindowPolicySha256(root);
+  const windows = a6FinitePilotProgrammeWindows(root);
+  assert.equal(windows.length, 8);
+  assert.equal(windows[0].phaseMaxima.registrationPayPal, 2);
+  assert.equal(windows[0].phaseMaxima.scoped, 0);
+  assert.equal(windows[1].phaseMaxima.registrationPayPal, 0);
+  assert.equal(windows[1].phaseMaxima.scoped, 4);
+  assert.throws(() => a6FinitePilotProgrammeWindows({ ...root, operatingCeiling: 1676 }), /finite_pilot_binding_invalid/);
+  assert.throws(() => a6C341FiniteCapacity({ ...sourceBasis, starts: 1617 }), /archival_source_binding_invalid/);
+  assert.throws(() => a6C341FiniteCapacity({ ...sourceBasis, requiredThrough: root.expiresAt }), /shape_invalid/);
+  assert.throws(() => prospectiveWindowTransportTarget(windows[0], { phase: "integration", initialUrl: "https://example.invalid" }));
+  assert.equal(readRecordedNativeProgramme().length, 0);
+  await assert.rejects(createRecordedRegistrationCapture({}, { recordId: "rewards-card:paypal-cashback-mastercard" }),
+    { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+});
+
+test("C341 checks the D1 clock and authority at mutation time after a JavaScript guard was issued", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("CREATE TABLE a6_active_authorities (authority_id TEXT, authority_epoch INTEGER, active INTEGER, valid_until TEXT);"
+      + "CREATE TABLE recorded (value TEXT);");
+    const clock = Date.now();
+    const iso = (time) => new Date(time).toISOString();
+    const assignmentIdentity = "3".repeat(64);
+    const subject = { authorityId: "test-authority", epoch: 1, assignmentIdentity };
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric",
+      month: "2-digit", day: "2-digit" }).format(clock);
+    subject.occurrence = "daily:" + date;
+    const purpose = { mode: "ACTIVE", assignmentIdentity,
+      days: [{ date, from: iso(clock - 10_000), monitorFrom: iso(clock - 1_000), until: iso(clock + 10_000) }] };
+    const insert = db.prepare("INSERT INTO a6_active_authorities VALUES (?, ?, ?, ?)");
+    insert.run(subject.authorityId, subject.epoch, 1, iso(clock + 10_000));
+    const guard = c341WriteGuard(purpose, "report", subject);
+    assert.ok(guard);
+    const mutate = db.prepare("INSERT INTO recorded SELECT 'TEST' WHERE " + guard.predicate);
+    assert.equal(mutate.run(...guard.args).changes, 1);
+    db.exec("UPDATE a6_active_authorities SET active = 0");
+    assert.equal(mutate.run(...guard.args).changes, 0);
+    db.exec("UPDATE a6_active_authorities SET active = 1, valid_until = '2000-01-01T00:00:00.000Z'");
+    assert.equal(mutate.run(...guard.args).changes, 0);
+    assert.ok(c341WriteGuard(purpose, "observe", subject));
+    assert.equal(c341WriteGuard({ ...purpose, mode: "RECOVERY_READ_ONLY" }, "report", subject), false);
+    assert.equal(c341WriteGuard(purpose, "observe", { ...subject, occurrence: "daily:2026-01-01" }), false);
+    assert.equal(c341WriteGuard(purpose, "report", { ...subject, assignmentIdentity: "4".repeat(64) }), false);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM recorded").get().n, 1);
+  } finally {
+    db.close();
   }
 });

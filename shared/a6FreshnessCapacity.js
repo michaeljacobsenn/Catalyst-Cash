@@ -338,6 +338,7 @@ export function validateA6FinitePilotWindow(value) {
 }
 export function a6WindowCapacity(input) {
   const window = validateA6AcquisitionWindow(input);
+  if (isC341FinitePilotWindow(window)) return a6C341FiniteCapacity(window.sourceBasis);
   return window.schemaVersion === 15 ? (window.sourceBasis ? a6C265RenewedFiniteCapacity(window.sourceBasis) : A6_C265_FINITE_CAPACITY)
     : [8, 9].includes(window.schemaVersion) ? A6_C249_CAPACITY
     : [5, 6].includes(window.schemaVersion) ? A6_C237_CAPACITY : A6_FRESHNESS_CAPACITY;
@@ -440,6 +441,35 @@ export const A6_C327_SOURCE_CAPACITY = Object.freeze({
 });
 export const A6_C327_STOPPED_SOURCE_RECORD_SHA256 = "b8fac9982509c7ccdf7eac084c941ba562e669649b82ba4ec5550026f333c7bf";
 export const A6_C328_SOURCE_CAPACITY = Object.freeze({ ...A6_C327_SOURCE_CAPACITY, integrationMaximum: 116 });
+export const A6_C341_FINITE_PILOT_DECISION = "AUTHORIZE_EXACT_C341_SUPERVISED_TWO_CARD_PROGRAMME";
+export const A6_C341_SOURCE_HISTORY = Object.freeze({
+  recordSha256: "219032398e2b27c6de58b73fa0a15fa78ad3e3eda896f2c777a7a38d4018f119",
+  artifactSha256: "47b47e808e38ac6e23c5438f23763334a1f4d839fec8a5a909b34499fc445ce0",
+  ledgerSha256: "165f859fbfa2fb7ea9c2ac1a74e9faeb91ce4cbfe867e636762bc21ba1f327f6",
+  ledgerBytes: 755994,
+  journalSha256: "466d2e23b296c3d4212f93d047730b5d2a30f0479df862288309042cd07c8961",
+  journalBytes: 1206447,
+  starts: 1618,
+  journalRequests: 734,
+  lastSettledAt: "2026-11-23T02:22:26.201Z",
+});
+
+export function isC341FinitePilotWindow(window) {
+  return window?.schemaVersion === 15 && window.approvalDecision === A6_C341_FINITE_PILOT_DECISION;
+}
+
+export function a6C341FiniteCapacity(basis) {
+  dataObject(basis, [...Object.keys(A6_C341_SOURCE_HISTORY), "purposeCoreId"]);
+  if (!validHash(basis.purposeCoreId)
+    || Object.entries(A6_C341_SOURCE_HISTORY).some(([key, value]) => basis[key] !== value)) {
+    fail("c341_archival_source_binding_invalid");
+  }
+  return Object.freeze({ ...A6_C265_FINITE_CAPACITY,
+    schemaVersion: 10, type: "a6-c341-supervised-two-card-pilot-capacity",
+    baselineLines: basis.starts, baselineStarts: basis.starts, baselineSha256: basis.ledgerSha256,
+    operatingCeiling: A6_C328_SOURCE_CAPACITY.operatingCeiling, globalCeiling: A6_C328_SOURCE_CAPACITY.globalCeiling });
+}
+
 const retainedSourceCapacity = new Map([
   [A6_C322_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C323_SOURCE_CAPACITY, maximumSourceStarts: 240, minimumClose: 1508 }],
   [A6_C324_DIAGNOSTIC_RECORD_SHA256, { capacity: A6_C325_SOURCE_CAPACITY, maximumSourceStarts: 250, minimumClose: 1518 }],
@@ -471,17 +501,20 @@ export function a6C265RenewedFiniteCapacity(basis) {
 /** Exact successor metadata only. Populated production adoption and original signed intake remain separate. */
 export function validateA6C265FinitePilotWindow(value) {
   const renewed = value?.approvalDecision === A6_C265_RENEWED_FINITE_PILOT_DECISION;
+  const isolated = isC341FinitePilotWindow(value);
   dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256", "sourceRecordSha256", "capacityPolicySha256",
-    ...(renewed ? ["sourceBasis"] : [])]);
-  const source = renewed ? value.sourceBasis : A6_C265_FINITE_SOURCE;
-  const capacity = renewed ? a6C265RenewedFiniteCapacity(source) : A6_C265_FINITE_CAPACITY;
-  if (value.schemaVersion !== 15 || (!renewed && value.approvalDecision !== A6_C265_FINITE_PILOT_DECISION)
+    ...(renewed || isolated ? ["sourceBasis"] : [])]);
+  const source = renewed || isolated ? value.sourceBasis : A6_C265_FINITE_SOURCE;
+  const capacity = isolated ? a6C341FiniteCapacity(source)
+    : renewed ? a6C265RenewedFiniteCapacity(source) : A6_C265_FINITE_CAPACITY;
+  if (value.schemaVersion !== 15 || (!renewed && !isolated && value.approvalDecision !== A6_C265_FINITE_PILOT_DECISION)
     || value.capacityPolicySha256 !== hashCatalogValueSync(capacity) || value.sourceRecordSha256 !== source.recordSha256
     || value.baselineLines !== source.starts || value.baselineStarts !== source.starts || value.baselineSha256 !== source.ledgerSha256
     || value.programme?.baselineLines !== source.starts || value.programme?.baselineStarts !== source.starts
     || value.programme?.baselineSha256 !== source.ledgerSha256 || value.operatingCeilingBefore !== capacity.operatingCeiling
     || value.operatingCeiling !== source.starts + A6_FINITE_PILOT_DESIGN.maximumNewStarts || value.globalCeiling !== capacity.globalCeiling
-    || (renewed && (instant(value.approvedAt) <= instant(source.lastSettledAt) || instant(value.approvedAt) > instant(source.requiredThrough))))
+    || ((renewed || isolated) && instant(value.approvedAt) <= instant(source.lastSettledAt))
+    || (renewed && instant(value.approvedAt) > instant(source.requiredThrough)))
     fail("c265_finite_pilot_binding_invalid");
   const { sourceRecordSha256: _source, capacityPolicySha256: _capacity, sourceBasis: _basis, ...legacy } = value;
   const validated = validateLegacyA6FinitePilotWindow({ ...legacy, schemaVersion: 2,
@@ -490,6 +523,6 @@ export function validateA6C265FinitePilotWindow(value) {
     operatingCeiling: 1133, globalCeiling: 1250,
     programme: { ...value.programme, baselineLines: 1077, baselineStarts: 1077 } });
   return Object.freeze({ ...value, phaseMaxima: validated.phaseMaxima,
-    ...(renewed ? { sourceBasis: Object.freeze({ ...source }) } : {}),
+    ...(renewed || isolated ? { sourceBasis: Object.freeze({ ...source }) } : {}),
     programme: Object.freeze({ ...value.programme, windows: validated.programme.windows }) });
 }

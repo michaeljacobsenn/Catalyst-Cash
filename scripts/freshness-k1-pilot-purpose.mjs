@@ -1,15 +1,19 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
+import { CATALOG_SIGNATURE_ALGORITHM, canonicalCatalogJson, catalogEnvelopeSignaturePayload } from "../shared/catalogEnvelopeSignature.js";
+import { A6_C341_SOURCE_HISTORY, a6FinitePilotProgrammeWindows, isC341FinitePilotWindow } from "../shared/a6FreshnessCapacity.js";
 import { a6PilotScope, isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentity.js";
 import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import { groupCancellationLinks, validateObservationArtifact } from "./catalog-cancellation-link-audit.mjs";
 import { exactKeys, isCanonicalIso } from "./catalog-maintenance-adapter-contracts.mjs";
+import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
+import { captureExactInputs } from "./freshness-exact-tuple.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const C341_SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
@@ -17,23 +21,23 @@ export const C341_PURPOSE_FILE = "catalog/k1-supervised-two-card-pilot-purpose.j
 export const C341_STATUS = "Cancellation links unavailable in this pilot. BODi’s direct cancellation link has not been reverified.";
 export const C341_HISTORY = "HISTORICAL_CANCELLATION_137_WITHHELD";
 export const C341_HISTORICAL_BASIS = Object.freeze({
-  sourceRecordSha256: "219032398e2b27c6de58b73fa0a15fa78ad3e3eda896f2c777a7a38d4018f119",
+  ...A6_C341_SOURCE_HISTORY,
   closeoutSha256: "46a6ac41615650a0e19ad7bb5223b9e76c2f4f977519a37326767d34633de279",
-  observationSha256: "47b47e808e38ac6e23c5438f23763334a1f4d839fec8a5a909b34499fc445ce0",
-  ledgerSha256: "165f859fbfa2fb7ea9c2ac1a74e9faeb91ce4cbfe867e636762bc21ba1f327f6",
-  journalSha256: "466d2e23b296c3d4212f93d047730b5d2a30f0479df862288309042cd07c8961",
-  ledgerBytes: 755994,
-  journalBytes: 1206447,
-  starts: 1618,
-  journalRequests: 734,
 });
 const CATALOG = "public/data/catalog.json";
 const OBSERVATIONS = "catalog/evidence/cancellation-link-observations.json";
 const REPOSITORY = "michaeljacobsenn/catalyst-cash";
 const TYPE = "catalystcash-c341-k1-pilot-purpose-v1";
 const PRODUCTION_KEY_ID = "catalystcash-c341-k1-pilot-purpose-v1";
+const ADOPTION_KEY_ID = "catalystcash-c341-k1-programme-adoption-v1";
 // Populated only by a separately reviewed exact owner decision.
 const PRODUCTION_TRUST = Object.freeze({});
+const ADOPTION_TRUST = Object.freeze({});
+const CONSUMERS = Object.freeze({
+  registration: "scripts/acquisition-prospective-registration.mjs",
+  full: "scripts/freshness-anchor-accounting-preload.mjs",
+  scoped: "scripts/freshness-scoped-accounting-preload.mjs",
+});
 const SHA = /^[a-f0-9]{64}$/u;
 const OID = /^[a-f0-9]{40}$/u;
 const DAY_MS = 86_400_000;
@@ -101,8 +105,10 @@ function validateCore(core, now) {
 }
 
 function git(root, args) {
-  return execFileSync("git", ["--no-replace-objects", ...args], {
-    cwd: root, maxBuffer: 32 * 1024 * 1024, timeout: 15_000, stdio: ["ignore", "pipe", "pipe"],
+  return execFileSync("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
+    cwd: root, env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: os.homedir(), LANG: "C", LC_ALL: "C",
+      GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat" },
+    maxBuffer: 32 * 1024 * 1024, timeout: 15_000, stdio: ["ignore", "pipe", "pipe"],
   });
 }
 
@@ -166,7 +172,7 @@ function verifyEvent(root, envelope, context, head) {
 function checkInventory(root, oid, core, now) {
   const catalogBytes = blob(root, oid, CATALOG);
   const observationBytes = blob(root, oid, OBSERVATIONS);
-  if (digest(catalogBytes) !== core.catalogSha256 || digest(observationBytes) !== core.history.observationSha256) {
+  if (digest(catalogBytes) !== core.catalogSha256 || digest(observationBytes) !== core.history.artifactSha256) {
     refuse("CATALOG_INPUT_CHANGED");
   }
   const catalog = JSON.parse(catalogBytes);
@@ -193,7 +199,19 @@ function checkInventory(root, oid, core, now) {
     || bodi.cancellationFlowProof !== "NOT_REVIEWED") refuse("RETAINED_BODI_STOP_INVALID");
 }
 
-async function verifiedPurpose(root, head, now, pinnedKeys, keyId) {
+function validSignature(envelope, pinnedKeys, keyId) {
+  if (!exactKeys(envelope.signature, ["algorithm", "keyId", "value"])
+    || envelope.signature.algorithm !== CATALOG_SIGNATURE_ALGORITHM || envelope.signature.keyId !== keyId
+    || !Object.hasOwn(pinnedKeys, keyId) || typeof envelope.signature.value !== "string"
+    || !/^[A-Za-z0-9_-]{86}$/u.test(envelope.signature.value)) return false;
+  const key = createPublicKey({ key: Buffer.from(pinnedKeys[keyId], "base64url"), type: "spki", format: "der" });
+  const signature = Buffer.from(envelope.signature.value, "base64url");
+  return key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1"
+    && signature.toString("base64url") === envelope.signature.value
+    && verify("sha256", Buffer.from(catalogEnvelopeSignaturePayload(envelope)), { key, dsaEncoding: "ieee-p1363" }, signature);
+}
+
+function verifiedPurpose(root, head, now, pinnedKeys, keyId) {
   const bytes = blob(root, head, C341_PURPOSE_FILE);
   if (bytes.length > 32_768) refuse("DESCRIPTOR_TOO_LARGE");
   const descriptor = JSON.parse(bytes);
@@ -205,14 +223,72 @@ async function verifiedPurpose(root, head, now, pinnedKeys, keyId) {
       (value) => typeof value === "string" && SHA.test(value))
     || !exactKeys(descriptor.consumerDigests, ["registration", "full", "scoped"])
     || !Object.values(descriptor.consumerDigests).every((value) => typeof value === "string" && SHA.test(value))
-    || !exactKeys(descriptor.signature, ["algorithm", "keyId", "value"]) || descriptor.signature.keyId !== keyId
-    || !Object.hasOwn(pinnedKeys, keyId)
-    || !(await verifyCatalogEnvelopeSignature(descriptor, { pinnedKeys })).valid) refuse("DESCRIPTOR_INVALID");
+    || !validSignature(descriptor, pinnedKeys, keyId)) refuse("DESCRIPTOR_INVALID");
   validateCore(descriptor.core, now);
   if (c341PurposeCoreId(descriptor.core) !== descriptor.purposeCoreId
     || c341GitProjection(root, head) !== descriptor.gitProjectionSha256) refuse("PURPOSE_OR_TREE_CHANGED");
   checkInventory(root, head, descriptor.core, now);
   return { descriptor, descriptorSha256: canonicalDigest(descriptor) };
+}
+
+function verifyProgramme(adoption, verified, asOf) {
+  const { descriptor, descriptorSha256 } = verified;
+  const { records, verification } = adoption;
+  if (adoption.descriptorSha256 !== descriptorSha256 || adoption.purposeCoreId !== descriptor.purposeCoreId
+    || !exactKeys(verification, ["event", "verify", "freshnessKernelQualification", "promptEvalSmoke", "publication"])
+    || verification.event !== "PROTECTED_MAIN_PUSH" || verification.verify !== "SUCCESS"
+    || verification.freshnessKernelQualification !== "SUCCESS" || verification.promptEvalSmoke !== "SUCCESS"
+    || verification.publication !== "FAILURE" || !Array.isArray(records) || records.length !== 27) {
+    refuse("ADOPTION_BINDING_INVALID");
+  }
+  const programme = records.slice(19);
+  const first = programme[0];
+  const dates = programme.map((record, index) => ({
+    civilDate: record.programme?.windows[index]?.civilDate, effectiveFrom: record.effectiveFrom, expiresAt: record.expiresAt,
+  }));
+  if (!isC341FinitePilotWindow(first) || first.sourceBasis?.purposeCoreId !== descriptor.purposeCoreId
+    || first.approvalReceiptSha256 !== adoption.sourceAuthoritySha256
+    || canonicalDigest(first) !== descriptor.programmeRootSha256
+    || canonicalCatalogJson(a6FinitePilotProgrammeWindows(first)) !== canonicalCatalogJson(programme)
+    || canonicalCatalogJson(dates) !== canonicalCatalogJson(descriptor.core.windows)
+    || asOf > timestamp(first.effectiveFrom)) refuse("ADOPTION_PROGRAMME_CHANGED");
+}
+
+/**
+ * Fixed owner-only read. Results describe existing authority metadata and cannot issue a grant.
+ * Admission and transport must still validate the current recorded window and effects.
+ */
+export function readC341AdoptedProgramme() {
+  if (!Object.hasOwn(PRODUCTION_TRUST, PRODUCTION_KEY_ID) || !Object.hasOwn(ADOPTION_TRUST, ADOPTION_KEY_ID)) return null;
+  const file = path.join(os.homedir(), ".config/catalystcash/freshness", "c341-adopted-programme.json");
+  const bytes = readK1PrivateReleaseFile(file, 512 * 1024);
+  const adoption = JSON.parse(bytes);
+  if (!exactKeys(adoption, ["type", "schemaVersion", "adoptedAt", "head", "descriptorSha256", "purposeCoreId",
+    "sourceAuthoritySha256", "renewalRoot", "verification", "records", "signature"])
+    || adoption.type !== "catalystcash-c341-k1-programme-adoption" || adoption.schemaVersion !== 1
+    || !OID.test(adoption.head) || !SHA.test(adoption.sourceAuthoritySha256)
+    || typeof adoption.renewalRoot !== "string" || !path.isAbsolute(adoption.renewalRoot)
+    || !validSignature(adoption, ADOPTION_TRUST, ADOPTION_KEY_ID)) refuse("ADOPTION_SIGNATURE_INVALID");
+  const adoptedAt = timestamp(adoption.adoptedAt);
+  if (Date.now() < adoptedAt || git(ROOT, ["rev-parse", "--verify", "HEAD"]).toString("ascii").trim() !== adoption.head) {
+    refuse("ADOPTED_CHECKOUT_CHANGED");
+  }
+  const verified = verifiedPurpose(ROOT, adoption.head, adoptedAt, PRODUCTION_TRUST, PRODUCTION_KEY_ID);
+  const [base, reviewedHead, ...others] = commitParents(ROOT, adoption.head);
+  if (base !== verified.descriptor.core.base || !reviewedHead || others.length
+    || c341GitProjection(ROOT, reviewedHead) !== verified.descriptor.gitProjectionSha256
+    || !blob(ROOT, adoption.head, C341_PURPOSE_FILE).equals(blob(ROOT, reviewedHead, C341_PURPOSE_FILE))) {
+    refuse("ADOPTION_PROTECTED_COMMIT_INVALID");
+  }
+  for (const [role, source] of Object.entries(CONSUMERS)) {
+    if (digest(blob(ROOT, adoption.head, source)) !== verified.descriptor.consumerDigests[role]) {
+      refuse("ADOPTION_NATIVE_CONSUMER_CHANGED");
+    }
+  }
+  verifyProgramme(adoption, verified, adoptedAt);
+  if (!readK1PrivateReleaseFile(file, 512 * 1024).equals(bytes)) refuse("ADOPTION_FILE_CHANGED");
+  return Object.freeze({ ...verified, records: adoption.records, renewalRoot: adoption.renewalRoot,
+    sourceAuthoritySha256: adoption.sourceAuthoritySha256, executionAuthority: false });
 }
 
 function readEvent(environment) {
@@ -221,14 +297,27 @@ function readEvent(environment) {
   return { name, ref, sha, event: JSON.parse(fs.readFileSync(eventPath)) };
 }
 
+export function readC341ProtectedReleasePurpose(head) {
+  if (!Object.hasOwn(PRODUCTION_TRUST, PRODUCTION_KEY_ID)) refuse("RELEASE_TRUST_HELD");
+  captureExactInputs(ROOT, head);
+  const verified = verifiedPurpose(ROOT, head, Date.now(), PRODUCTION_TRUST, PRODUCTION_KEY_ID);
+  const [base, reviewedHead, ...others] = commitParents(ROOT, head);
+  if (base !== verified.descriptor.core.base || !reviewedHead || others.length
+    || c341GitProjection(ROOT, reviewedHead) !== verified.descriptor.gitProjectionSha256
+    || !blob(ROOT, head, C341_PURPOSE_FILE).equals(blob(ROOT, reviewedHead, C341_PURPOSE_FILE))) {
+    refuse("RELEASE_PROTECTED_COMMIT_INVALID");
+  }
+  return verified;
+}
+
 /** The integration lane can only obtain a proof for the exact hosted candidate. */
 export async function inspectC341IntegrationPurpose() {
   if (!Object.hasOwn(PRODUCTION_TRUST, PRODUCTION_KEY_ID) || process.env.GITHUB_ACTIONS !== "true") return null;
   const head = git(ROOT, ["rev-parse", "--verify", "HEAD"]).toString("ascii").trim();
   const now = Date.now();
-  const verified = await verifiedPurpose(ROOT, head, now, PRODUCTION_TRUST, PRODUCTION_KEY_ID);
+  const verified = verifiedPurpose(ROOT, head, now, PRODUCTION_TRUST, PRODUCTION_KEY_ID);
   verifyEvent(ROOT, verified.descriptor, readEvent(process.env), head);
-  if (git(ROOT, ["status", "--porcelain=v1", "--untracked-files=all"]).length) refuse("WORKTREE_INPUT_CHANGED");
+  captureExactInputs(ROOT, head);
   if (Date.now() >= timestamp(verified.descriptor.core.expiresAt)) refuse("PURPOSE_NOT_CURRENT");
   return Object.freeze({
     type: C341_HISTORY, descriptorSha256: verified.descriptorSha256, observations: 137, aliases: 202,
@@ -241,7 +330,7 @@ export async function qualifyC341PurposeInTest({ root, context, now, keyId, publ
   if (!process.env.NODE_TEST_CONTEXT || !/^c341-test-[a-z0-9-]+$/u.test(keyId)
     || root === ROOT || root.startsWith(ROOT + path.sep)) refuse("TEST_CONFINEMENT_REQUIRED");
   const head = git(root, ["rev-parse", "--verify", "HEAD"]).toString("ascii").trim();
-  const verified = await verifiedPurpose(root, head, now, { [keyId]: publicKey }, keyId);
+  const verified = verifiedPurpose(root, head, now, { [keyId]: publicKey }, keyId);
   verifyEvent(root, verified.descriptor, context, head);
   return Object.freeze({ type: "C341_DISPOSABLE_TEST_ONLY", ...verified, executionAuthority: false });
 }

@@ -45,7 +45,8 @@ function selectorProgram(dependencies) {
 }
 const SUCCESSOR_BUILDER = 'option-b-pilot-manifest-successor/v1';
 const current341AdmissionBuilder = builder => builder === 'option-b-current-inventory-admission-preparation/v2'
-  || builder === 'option-b-current-inventory-admission-preparation/v3';
+  || builder === 'option-b-current-inventory-admission-preparation/v3'
+  || builder === 'option-b-current-inventory-admission-preparation/c341-v1';
 // Evidence a successor manifest may rest on in operation. TEST evidence (and any other label) never qualifies.
 const OPERATIONAL_EVIDENCE = new Set(['ACCOUNTED_V6', 'RETAINED_V5_BASIS', 'MIXED_ACCOUNTED_V6_AND_RETAINED_V5_BASIS']);
 export function requireReconciledOperationalPreparation(manifest) {
@@ -229,6 +230,8 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
   const dependencies = Object.fromEntries(['scripts/option-b-current-inventory-operational.mjs', 'scripts/freshness-k1-production-full-package.mjs', 'scripts/freshness-k1-production-full-observer.mjs', 'scripts/freshness-k1-production-scoped-observer.mjs', 'scripts/freshness-k1-production-scoped-preload.mjs', 'scripts/freshness-k1-production-observer-route.mjs', 'scripts/freshness-k1-production-registration-observer.mjs', 'scripts/freshness-k1-original-full-mechanics.mjs', 'scripts/freshness-k1-original-full-input-contract.mjs', 'scripts/option-b-protected-selection.mjs', 'scripts/option-b-installation-contract.mjs',
     'scripts/disposable-governed-tuple.mjs', 'scripts/executable-runtime-inputs.mjs',
     'scripts/acquisition-prospective-integration.mjs', 'scripts/acquisition-prospective-window.mjs',
+    'scripts/freshness-k1-pilot-purpose.mjs', 'scripts/acquisition-prospective-registration.mjs',
+    'scripts/freshness-k1-retained-recovery.mjs',
     'scripts/acquisition-prospective-transport-policy.mjs', 'scripts/acquisition-freshness-reservation.mjs',
     'scripts/acquisition-alltrails-diagnostic-policy.mjs',
     'scripts/acquisition-c265-renewal-policy.mjs', 'scripts/acquisition-microsoft-diagnostic-policy.mjs',
@@ -327,7 +330,8 @@ async function verifySelectionStage(directory, continuation) {
   const manifest = JSON.parse(readRegular(body.manifestFile)); validateBoundedPilotManifest(manifest, body.manifestDigest, body.app.applicationSnapshotCommit);
   let inactiveAdmission = null;
   if (continuation?.windowZeroBasis && (!productionPackage
-    || manifest.preparationQualification?.builder !== 'option-b-current-inventory-admission-preparation/v3'))
+    || !current341AdmissionBuilder(manifest.preparationQualification?.builder)
+    || manifest.preparationQualification?.builder === 'option-b-current-inventory-admission-preparation/v2'))
     fail('WINDOW_ZERO_PRODUCTION_STAGE_REQUIRED');
   if (productionPackage) {
     requireReconciledOperationalPreparation(manifest);
@@ -337,7 +341,7 @@ async function verifySelectionStage(directory, continuation) {
       if (continuation?.windowZeroBasis) {
         inactiveAdmission = await admission.validateCurrent341WindowZeroAdmission({ ...input, basis: continuation.windowZeroBasis });
       } else {
-        inactiveAdmission = continuation && manifest.preparationQualification.builder === admission.CURRENT341_C265_ADMISSION_BUILDER
+        inactiveAdmission = continuation && admission.isCurrent341FiniteAdmissionBuilder(manifest.preparationQualification.builder)
           ? await admission.validateCurrent341AdmissionContinuation({ ...input, ...continuation })
           : await admission.validateCurrent341AdmissionPreparation(input);
       }

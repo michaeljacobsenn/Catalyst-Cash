@@ -19,9 +19,11 @@ import {
   readRequestPayload,
 } from "./catalogControlSchema.js";
 
+import { c341CheckEffect, c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
+
 const CONTROL_MAX_AGE_MS = 5 * 60_000;
 
-function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = null, maxRenewals = null) {
+function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson, maxRenewals, guard) {
   return db.prepare(
     "INSERT OR IGNORE INTO a6_authority_controls (" +
       "lifecycle_id, sequence, control_id, action, authority_id, authority_epoch, unsigned_authority_hash, " +
@@ -36,6 +38,7 @@ function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = n
          "AND successor_authority_epoch = ? AND successor_unsigned_authority_hash = ?))) " +
        "AND (? IS NULL OR ? = 1 OR EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ? AND sequence = ? AND json_extract(signed_control_json, '$.policyHash') = ?)) " +
        "AND (? IS NULL OR (SELECT COUNT(*) FROM a6_authority_controls WHERE lifecycle_id = ? AND action = 'SUPERSEDE') < ?)"
+       + (guard ? " AND (" + guard.predicate + ")" : "")
   ).bind(
     control.lifecycleId,
     control.sequence,
@@ -72,6 +75,7 @@ function prepareControlInsert(db, control, unsignedHash, signedSuccessorJson = n
     maxRenewals,
     control.lifecycleId,
     maxRenewals,
+    ...(guard?.args ?? []),
   );
 }
 
@@ -108,12 +112,12 @@ async function findStoredControl(db, control, unsignedHash) {
       : null };
 }
 
-async function persistControl(db, control, unsignedHash, successor = null, successorHash = null, maxRenewals = null) {
+async function persistControl(db, control, unsignedHash, successor, successorHash, maxRenewals, guard) {
   if (successor && await a6UnsignedAuthorityHash(successor) !== successorHash) {
     throw new Error("a6_authority_control_successor_hash_mismatch");
   }
   const result = await prepareControlInsert(db, control, unsignedHash,
-    successor ? JSON.stringify(successor) : null, maxRenewals).run();
+    successor ? JSON.stringify(successor) : null, maxRenewals, guard).run();
   if (Number(result?.meta?.changes || 0) === 1) return { control, successorAuthority: successor };
   if (maxRenewals === null) return loadStoredControl(db, control, unsignedHash);
   const stored = await findStoredControl(db, control, unsignedHash);
@@ -228,14 +232,23 @@ export async function handleCatalogControlA6AuthorityControlRoute({ request, url
     workerLog?.(env, "error", "catalog-control", "A6 release readiness check failed.", { error });
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
-  if (!await validateConfiguredCatalogSigningKeyPair(env)) {
-    return jsonResponse({ error: "a6_authority_signer_not_ready" }, 503);
-  }
+  const purpose = c341WorkerPurpose(env);
+  const subject = { lifecycleId: control.lifecycleId, authorityId: control.authorityId, epoch: control.authorityEpoch };
+  const currentGuard = () => c341WriteGuard(purpose, control.action === "REVOKE" ? "revoke" : "supersede", subject);
   try {
+    if (!await c341CheckEffect(env.DB, currentGuard())) {
+      return jsonResponse({ error: "c341_authority_control_held" }, 409);
+    }
+    if (!await validateConfiguredCatalogSigningKeyPair(env)) {
+      return jsonResponse({ error: "a6_authority_signer_not_ready" }, 503);
+    }
+    const guard = currentGuard();
+    if (!await c341CheckEffect(env.DB, guard)) return jsonResponse({ error: "c341_authority_control_held" }, 409);
     const signed = await signCatalogEnvelope(control, {
       keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
       privateKeyPkcs8: String(env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "").trim(),
     });
+    if (successor && !await c341CheckEffect(env.DB, currentGuard())) return jsonResponse({ error: "c341_authority_control_held" }, 409);
     const signedSuccessor = successor
       ? await signCatalogEnvelope(successor, {
         keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
@@ -249,6 +262,7 @@ export async function handleCatalogControlA6AuthorityControlRoute({ request, url
       signedSuccessor,
       signedSuccessor ? await a6UnsignedAuthorityHash(signedSuccessor) : null,
       control.action === "SUPERSEDE" && policy.schemaVersion === 2 ? policy.standingPolicy.maxRenewals : null,
+      guard,
     );
     return jsonResponse({ control: persisted.control,
       ...(persisted.successorAuthority ? { successorAuthority: persisted.successorAuthority } : {}) }, 201);

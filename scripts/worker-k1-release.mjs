@@ -6,7 +6,7 @@ import { attestationDirectory, activeReleaseAttempt, confirmPublish, evaluateRel
   gatherPreflightFacts, reserveAttestation } from "./release-preflight.mjs";
 import { assertK1PermitCurrent, assertK1WorkerArtifact, assertK1WorkerNativeRequest, readK1PrivateReleaseFile,
   releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
-import { assertK1Predecessor, assertK1ServingDeployment, assertK1StagedVersion, prepareK1WorkerVersion }
+import { assertC341RollbackVersion, assertK1Predecessor, assertK1ServingDeployment, assertK1StagedVersion, prepareK1WorkerVersion }
   from "./worker-k1-release-provider.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
 
@@ -65,6 +65,62 @@ function requireAllowed(permit, operation, clock) {
 const ISO = ms => new Date(ms).toISOString();
 const expectedSchedules = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"];
 const sha = data => releaseHash(releaseCanonical(data));
+
+/** Recovery uses the previously guarded module and an independently dated decision. */
+export async function runC341PostBootstrapRollback({
+  root, permit, provider, verifyMigrationStatus, readRollbackState, reconcile = false, clock = Date.now,
+}) {
+  if (!reconcile) assertK1PermitCurrent(permit, clock());
+  const evidence = attestationDirectory(root);
+  const original = path.join(evidence, "k1-worker-releases", permit.rolloutApprovalId);
+  const upload = read(original, "upload");
+  const staged = read(original, "staged");
+  const activated = read(original, "activated");
+  if (!upload || !staged || !activated || sha(upload) !== permit.uploadReceiptSha256
+    || sha(activated) !== permit.activationReceiptSha256
+    || [upload, staged, activated].some(entry => entry.permitSha256 !== permit.rolloutPermitSha256
+      || entry.attemptId !== staged.attemptId)
+    || staged.versionId !== permit.activated.versionId || activated.versionId !== staged.versionId
+    || activated.deploymentId !== permit.activatedDeploymentId) throw new Error("K1_WORKER_C341_ORIGINAL_ROLLOUT_CHANGED");
+  const dir = releaseClaimRoot(evidence, permit);
+  const claim = read(dir, "post-bootstrap-rollback");
+  const expected = { permitSha256: permit.sha256, snapshotSha256: permit.snapshotSha256,
+    from: permit.activatedDeploymentId, target: permit.recoveryTarget.versionId };
+  if (reconcile ? !claim || sha(claim) !== sha(expected) : claim !== null) {
+    throw new Error("K1_WORKER_C341_ROLLBACK_CLAIM_REFUSED");
+  }
+  const verifyRetainedState = async () => {
+    if (typeof readRollbackState !== "function" || await readRollbackState() !== permit.snapshotSha256) {
+      throw new Error("K1_WORKER_C341_ROLLBACK_SNAPSHOT_CHANGED");
+    }
+  };
+  const tag = "k1-" + permit.approvalId + "-rollback";
+  const verifyTarget = async () => assertC341RollbackVersion(permit, permit.recoveryTarget,
+    await provider.readVersion(permit.recoveryTarget.versionId), "RECOVERY_READ_ONLY");
+  await verifyTarget();
+  if (!reconcile) {
+    if (typeof verifyMigrationStatus !== "function") throw new Error("K1_WORKER_STRICT_MIGRATION_CHECK_REQUIRED");
+    await verifyMigrationStatus();
+    assertC341RollbackVersion(permit, permit.activated, await provider.readVersion(permit.activated.versionId), "ACTIVE");
+    await verifyRetainedState();
+    assertK1ServingDeployment(await provider.readDeployment(), permit.activated.versionId, permit.activatedDeploymentId);
+    assertK1PermitCurrent(permit, clock());
+    record(dir, "post-bootstrap-rollback", expected);
+    await provider.deploy(permit.recoveryTarget.versionId, tag);
+  }
+  const deployment = await provider.readDeployment();
+  assertK1ServingDeployment(deployment, permit.recoveryTarget.versionId);
+  if (deployment.annotations?.["workers/message"] !== tag || deployment.id === permit.activatedDeploymentId) {
+    throw new Error("K1_WORKER_C341_ROLLBACK_READBACK_CHANGED");
+  }
+  await verifyTarget();
+  await verifyRetainedState();
+  const result = { ...expected, deploymentId: deployment.id, state: "C341_ROLLED_BACK_PUBLICATION_HELD" };
+  const retained = read(dir, "post-bootstrap-rolled-back");
+  if (!retained) record(dir, "post-bootstrap-rolled-back", result);
+  else if (sha(retained) !== sha(result)) throw new Error("K1_WORKER_C341_ROLLBACK_READBACK_CHANGED");
+  return result;
+}
 
 export async function runK1WorkerRelease({
   root, permit, delta, provider, operation, reconcile = false, clock = Date.now,

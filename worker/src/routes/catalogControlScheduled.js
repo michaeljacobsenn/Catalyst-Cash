@@ -42,7 +42,8 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   const monitorScoped = dependencies.monitorScopedOccurrences || monitorScopedOccurrences;
   const dispatchScopedNotices = dependencies.dispatchScopedOccurrenceNotices || dispatchScopedOccurrenceNotices;
 
-  const monitorJob = Promise.resolve()
+  const pilotHeld = c341PublicCatalogHeld();
+  const monitorJob = pilotHeld ? Promise.resolve(null) : Promise.resolve()
     .then(() => monitor(env))
     .then((result) => {
       if (!result?.ok) {
@@ -61,7 +62,7 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
 
   const maintenanceJobs = [];
   let catalogPublicationJob = Promise.resolve(null);
-  if (controller?.cron === FULL_MAINTENANCE_CRON) {
+  if (!pilotHeld && controller?.cron === FULL_MAINTENANCE_CRON) {
     const retentionDays = resolveRetentionDays(env);
     maintenanceJobs.push(
       runBestEffortMaintenance(
@@ -77,14 +78,12 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
         log
       )
     );
-    if (!c341PublicCatalogHeld()) {
-      catalogPublicationJob = Promise.resolve()
-        .then(() => publishCatalog(env, { fetchWithTimeout: fetchWithDeadline, workerLog: log }))
-        .catch((error) => {
-          log(env, "error", "catalog", "Scheduled public catalog publication failed.", { error });
-          throw error;
-        });
-    }
+    catalogPublicationJob = Promise.resolve()
+      .then(() => publishCatalog(env, { fetchWithTimeout: fetchWithDeadline, workerLog: log }))
+      .catch((error) => {
+        log(env, "error", "catalog", "Scheduled public catalog publication failed.", { error });
+        throw error;
+      });
   }
 
   const scheduledAt = Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date();

@@ -7,7 +7,7 @@ import {canonicalCatalogJson as canonical} from "../shared/catalogEnvelopeSignat
 import {readAnchorRenewalConfiguration,civilDateOf} from "./freshness-pilot-anchor-renewal.mjs";
 import {readPilotEnvironmentDescriptor} from "./freshness-pilot-environment.mjs";
 import {scopedRunConfiguration} from "./freshness-maintenance-bridge.mjs";
-import {RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS} from "./acquisition-prospective-window.mjs";
+import {readRecordedNativeProgramme} from "./acquisition-prospective-window.mjs";
 import {a6IssuancePolicyHash,validateA6IssuancePolicy} from "../shared/a6BoundedPilotAuthority.js";
 import {validateScopedCaptureLivenessReport,verifyScopedCaptureLiveness} from "../shared/a6ScopedCaptureLiveness.js";
 import {inspectHistoricalK1Presence} from "./freshness-k1-presence.mjs";
@@ -174,7 +174,7 @@ export async function prepareWindowZeroLivenessRecovery(root) {
   const selectionFile = path.join(descriptor.scopedRun.selectionRoot,"scoped-run.json");
   snapshot.read(selectionFile);
   const evidence = path.join(path.dirname(root),".k1-window-zero-"+hash(root).slice(0,24));
-  const window = RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.find(row=>row.schemaVersion===15&&row.windowIndex===0);
+  const window = readRecordedNativeProgramme().find(row=>row.schemaVersion===15&&row.windowIndex===0);
   const ledger = snapshot.read(config.ledgerPath);
   const restored = await recoverWindowZeroBootstrap(config,descriptor,ledger,snapshot,evidence,window,
     scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile,true);
@@ -201,7 +201,7 @@ export async function reconstructK1RetainedHistory(root){
   const windowZeroDirectory = path.join(path.dirname(root),".k1-window-zero-"+hash(root).slice(0,24));
   const bootstrap = fs.lstatSync(windowZeroDirectory,{throwIfNoEntry:false})
     ? await recoverWindowZeroBootstrap(config,descriptor,ledger,snapshot,windowZeroDirectory,
-      RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.find(window=>window.schemaVersion===15&&window.windowIndex===0),
+      readRecordedNativeProgramme().find(window=>window.schemaVersion===15&&window.windowIndex===0),
       scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile) : null;
   if (bootstrap) {
     if (bootstrap.civilDate >= today) fail();

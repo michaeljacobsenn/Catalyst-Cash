@@ -12,12 +12,13 @@ import { activeReleaseAttempt, confirmPublish } from "./release-preflight.mjs";
 import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
 import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
-  verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
+  verifyC341WorkerRollbackPermit, verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLES }
   from "./worker-k1-release-provider.mjs";
-import { runK1WorkerRelease } from "./worker-k1-release.mjs";
+import { runC341PostBootstrapRollback, runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
-import { K1_PRE_BOOTSTRAP_READ_SQL, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
+import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapRollbackFacts, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
+import { C341_WORKER_PURPOSE_BINDING } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
 import { a6AuthorityId, a6AuthorityLifecycleId } from "../shared/a6BoundedPilotAuthority.js";
 import { A6_C265_FINITE_SOURCE, A6_C265_RENEWED_FINITE_PILOT_DECISION,
@@ -69,6 +70,92 @@ const ISSUANCE_POLICY = "CATALOG_A6_ISSUANCE_POLICY_JSON";
 const MONITOR_BINDING = "CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING";
 const LEGACY_APP = "CATALOG_CONTROL_APP_SNAPSHOT_COMMIT";
 const LEGACY_RECEIPT = "CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH";
+
+test("C341 post-bootstrap rollback retains nonempty evidence, refuses a wrong target and reconciles an unknown response once", async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-k1-rollback-")));
+  t.onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
+  const original = path.join(root, ".release-attestations", "k1-worker-releases", IDS.approval);
+  fs.mkdirSync(original, { recursive: true, mode: 0o700 });
+  const id = "worker-" + IDS.approval;
+  const rolloutPermitSha256 = "0".repeat(64);
+  const upload = { attemptId: id, permitSha256: rolloutPermitSha256 };
+  const staged = { ...upload, versionId: IDS.successor };
+  const activated = { ...staged, deploymentId: IDS.successorDeployment };
+  for (const [name, record] of Object.entries({ upload, staged, activated })) {
+    fs.writeFileSync(path.join(original, name + ".json"), releaseCanonical(record) + "\n", { mode: 0o600 });
+  }
+  const purpose = {
+    purposeCoreId: "1".repeat(64), descriptorSha256: "2".repeat(64), assignmentIdentity: "3".repeat(64),
+    lifecycleId: "a6-" + "4".repeat(64), bootstrapFrom: "2026-01-01T14:00:00.000Z",
+    bootstrapUntil: "2026-01-01T16:00:00.000Z", recoveryUntil: "2026-01-08T18:00:00.000Z",
+    revokeFrom: "2026-01-01T14:00:00.000Z", revokeUntil: "2026-01-08T18:00:00.000Z",
+    days: Array.from({ length: 7 }, (_, i) => {
+      const date = "2026-01-0" + (i + 2);
+      return { date, from: date + "T14:00:00.000Z", monitorFrom: date + "T14:30:00.000Z", until: date + "T16:00:00.000Z" };
+    }),
+  };
+  const recoveryId = "00000000-0000-4000-8000-000000000209";
+  const version = (versionId, mode) => ({ id: versionId, main_module: "index.js",
+    modules: [{ name: "index.js", content_type: "application/javascript+module", content_base64: module.toString("base64") }],
+    bindings: [{ name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text: releaseCanonical({ ...purpose, mode }) }],
+  });
+  const servingVersion = version(IDS.successor, "ACTIVE");
+  const heldVersion = version(recoveryId, "RECOVERY_READ_ONLY");
+  const facts = value => ({ versionId: value.id, moduleSha256: releaseHash(module), bindingsSha256: k1VersionBindingDigest(value.bindings) });
+  const ledger = path.join(root, "TEST-ledger.jsonl");
+  const journal = ledger + ".prospective-integration-attempts.jsonl";
+  const ledgerBytes = Buffer.from('{"type":"START"}\n'), journalBytes = Buffer.from('{"type":"RESPONSE"}\n');
+  fs.writeFileSync(ledger, ledgerBytes, { mode: 0o600 });
+  fs.writeFileSync(journal, journalBytes, { mode: 0o600 });
+  const pauseReceipt = { type: "c341-observed-pilot-paused", purposeCoreId: purpose.purposeCoreId, assignmentIdentity: purpose.assignmentIdentity,
+    lifecycleId: purpose.lifecycleId, stoppedLocalTrigger: true, schedules: [...schedules].sort(), outboxReconciled: true,
+    ledgerSha256: releaseHash(ledgerBytes), journalSha256: releaseHash(journalBytes) };
+  const row = { latest_control: "REVOKE", active: 0, pending: 0, issuances: '["TEST-ISSUANCE"]', controls: '["TEST-REVOKE"]',
+    reports: '["TEST-SAVED-341-REPORT"]', incidents: "[]", outbox: "[]", resolutions: "[]" };
+  const receipt = { success: true, meta: { rows_written: 0, changed_db: false }, results: [row] };
+  const body = { type: "catalyst-c341-worker-post-bootstrap-rollback", schemaVersion: 1,
+    accountId: K1_WORKER_RELEASE_ACCOUNT, workerId: K1_WORKER_RELEASE_ID, workerName: K1_WORKER_RELEASE_NAME,
+    actor: "release-writer", approvalId: "00000000-0000-4000-8000-000000002208", commit: COMMIT,
+    effectiveAt: "2026-01-08T16:00:00.000Z", expiresAt: "2026-01-08T17:00:00.000Z",
+    purposeCoreId: purpose.purposeCoreId, descriptorSha256: purpose.descriptorSha256, assignmentIdentity: purpose.assignmentIdentity,
+    lifecycleId: purpose.lifecycleId, rolloutApprovalId: IDS.approval, rolloutPermitSha256,
+    uploadReceiptSha256: digest(upload), activationReceiptSha256: digest(activated), activatedDeploymentId: IDS.successorDeployment,
+    activated: facts(servingVersion), recoveryTarget: facts(heldVersion), snapshotSha256: digest({ row, pauseReceipt }),
+    pauseReceiptSha256: digest(pauseReceipt),
+  };
+  const signer = "catalystcash-c341-worker-rollback-v1";
+  const packet = { ...pack(body), keyId: signer };
+  const permit = verifyC341WorkerRollbackPermit(packet, { keyring: { [signer]: keyring.test } });
+  assert.throws(() => verifyC341WorkerRollbackPermit(packet), /ROLLBACK_HELD/);
+  const readRollbackState = () => c341PostBootstrapRollbackFacts([receipt], schedules, ledger, pauseReceipt, permit);
+  assert.equal(readRollbackState(), permit.snapshotSha256);
+  assert.throws(() => c341PostBootstrapRollbackFacts([{ ...receipt, results: [{ ...row, pending: 1 }] }],
+    schedules, ledger, pauseReceipt, permit), /NOT_QUIESCENT/);
+  let serving = { id: IDS.successorDeployment, versions: [{ version_id: IDS.successor, percentage: 100 }] };
+  let sendCount = 0;
+  let target = version(recoveryId, "ACTIVE");
+  const provider = {
+    readVersion: async versionId => versionId === recoveryId ? target : servingVersion,
+    readDeployment: async () => serving,
+    deploy: async (versionId, tag) => {
+      sendCount++;
+      serving = { id: IDS.restoredDeployment, versions: [{ version_id: versionId, percentage: 100 }], annotations: { "workers/message": tag } };
+      throw new Error("TEST_LOST_PROVIDER_RESPONSE");
+    },
+  };
+  const operate = (reconcile = false, time = "2026-01-08T16:20:00.000Z") => runC341PostBootstrapRollback({
+    root, permit, provider, verifyMigrationStatus: async () => {}, readRollbackState, reconcile, clock: () => Date.parse(time),
+  });
+  await assert.rejects(operate(), /ROLLBACK_VERSION_DRIFT/);
+  assert.equal(sendCount, 0);
+  target = heldVersion;
+  await assert.rejects(operate(), /TEST_LOST_PROVIDER_RESPONSE/);
+  await assert.rejects(operate(), /ROLLBACK_CLAIM_REFUSED/);
+  const result = await operate(true, "2026-01-08T18:00:00.000Z");
+  assert.equal(result.state, "C341_ROLLED_BACK_PUBLICATION_HELD");
+  assert.equal(sendCount, 1);
+  assert.equal(readRollbackState(), permit.snapshotSha256);
+});
 
 function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = false, badVersion = false,
   denyStrict = false, native = false, actualSchedules = schedules,

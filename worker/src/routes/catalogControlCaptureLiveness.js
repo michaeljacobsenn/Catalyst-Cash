@@ -21,6 +21,8 @@ import { a6IssuancePolicyHash, validateA6IssuancePolicy } from "../../../shared/
 import { areAuthorityTokensSeparated } from "./catalogControlA6Authority.js";
 import { isAuthorized, jsonResponse, parseBoundedHours, readRequestPayload } from "./catalogControlSchema.js";
 
+import { c341StandingSubject, c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
+
 const LIVENESS_PATH = "/api/admin/catalog-control/capture-liveness";
 const TABLE = "catalog_control_capture_liveness";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -135,6 +137,10 @@ export async function handleCatalogControlCaptureLivenessRoute({ request, url, e
   } catch (error) {
     return jsonResponse({ error: codeOf(error) }, 422);
   }
+  const purpose = c341WorkerPurpose(env);
+  const subject = purpose ? c341StandingSubject(env) : {};
+  const guard = c341WriteGuard(purpose, "liveness", subject ?? {});
+  if (guard === false || (purpose && !subject)) return jsonResponse({ error: "c341_capture_liveness_held" }, 409);
   const canonical = JSON.stringify(report);
   const payloadSha256 = await sha256Hex(canonical);
   try {
@@ -148,9 +154,10 @@ export async function handleCatalogControlCaptureLivenessRoute({ request, url, e
     const inserted = await env.DB.prepare(
       `INSERT INTO ${TABLE} (attempt_id, scope, policy_hash, release_binding_hash, outcome, completed_at, received_at, payload_sha256, payload_json) ` +
       "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (" +
-      `SELECT 1 FROM ${TABLE} WHERE scope = ? AND policy_hash = ? AND completed_at >= ?) ON CONFLICT(attempt_id) DO NOTHING`,
+      `SELECT 1 FROM ${TABLE} WHERE scope = ? AND policy_hash = ? AND completed_at >= ?)`
+      + (guard ? " AND (" + guard.predicate + ")" : "") + " ON CONFLICT(attempt_id) DO NOTHING",
     ).bind(report.attemptId, report.scope, report.policyHash, report.releaseBindingHash, report.outcome, report.completedAt,
-      now.toISOString(), payloadSha256, canonical, report.scope, report.policyHash, report.completedAt).run();
+      now.toISOString(), payloadSha256, canonical, report.scope, report.policyHash, report.completedAt, ...(guard?.args ?? [])).run();
     if (Number(inserted?.meta?.changes || 0) !== 1) {
       const raced = await env.DB.prepare(`SELECT payload_sha256 FROM ${TABLE} WHERE attempt_id = ?`).bind(report.attemptId).first();
       if (raced) {

@@ -2,7 +2,7 @@
 // Production START admission must independently select a recorded timed window and authentic consumer context.
 import crypto from "node:crypto";
 import { types } from "node:util";
-import { A6_C265_FINITE_CAPACITY_SHA256, A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
+import { A6_C265_FINITE_CAPACITY_SHA256, A6_PROSPECTIVE_WINDOW_DESIGN, A6_C237_EXCLUDED_TARGETS, A6_C237_CAPACITY_SHA256, A6_C249_CAPACITY_SHA256, A6_INTEGRATION_SUCCESSOR_STOP_RULE_SHA256, isC341FinitePilotWindow, validateA6AcquisitionWindow } from "../shared/a6FreshnessCapacity.js";
 import { ALLTRAILS_DIAGNOSTIC_POLICY, ALLTRAILS_DIAGNOSTIC_POLICY_SHA256,
   validateAllTrailsDiagnosticWindow } from "./acquisition-alltrails-diagnostic-policy.mjs";
 import { isMicrosoftDiagnostic, MICROSOFT_DIAGNOSTIC_POLICY, MICROSOFT_DIAGNOSTIC_POLICY_SHA256,
@@ -321,6 +321,12 @@ export function prospectiveWindowPolicySha256(window) {
   if (isPartialSourceSuccessor(window)) return digest(canonical(partialSourceTransport(window)));
   if (isMicrosoftDiagnostic(window)) return MICROSOFT_DIAGNOSTIC_POLICY_SHA256;
   if (isC265ScopedRenewal(window)) return digest(canonical(c265ScopedRenewalTransport(window)));
+  if (isC341FinitePilotWindow(window)) return digest(canonical({
+    ...C267_FINITE_TRANSPORT_POLICY, schemaVersion: 10,
+    type: "c341-supervised-two-card-pilot-transport-policy",
+    capacityPolicySha256: window.capacityPolicySha256, purposeCoreId: window.sourceBasis.purposeCoreId,
+    historicalSourceRecordSha256: window.sourceRecordSha256,
+  }));
   if (window.schemaVersion === 15) return window.sourceBasis
     ? digest(canonical({ ...C267_FINITE_TRANSPORT_POLICY, schemaVersion: 9,
       type: "post-c265-scoped-renewal-finite-two-record-pilot-transport-policy",

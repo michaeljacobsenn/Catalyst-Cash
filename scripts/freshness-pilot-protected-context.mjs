@@ -15,7 +15,7 @@ import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { inspectPilotReadonlyLogicalState } from "./freshness-pilot-readonly-snapshot.mjs";
 import { inspectPilotReadonlySelectedContext, inspectPilotReadonlyRenewalContext } from "./freshness-pilot-readonly-selected-context.mjs";
 import { inspectRecordedProspectiveWindow, PROSPECTIVE_WINDOW_LAPSE_SUFFIX,
-  RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+  readRecordedNativeProgramme } from "./acquisition-prospective-window.mjs";
 import { assertC265FiniteAllocationPrefix, inspectC265FinitePilotAccounting } from "./acquisition-prospective-integration.mjs";
 import { A6_FINITE_PILOT_DESIGN, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-preclaim-window.mjs";
@@ -28,6 +28,7 @@ import { validateUnsignedAuthorityWitness, authorityWitnessReasons } from "../wo
 import { a6AuthorityLifecycleId, a6IssuancePolicyHash, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
 import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+import { readC341AdoptedProgramme } from "./freshness-k1-pilot-purpose.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
@@ -65,11 +66,12 @@ function adoptionBindings(value) {
     if (typeof value[field] !== "string" || !/^[a-f0-9]{40}$/.test(value[field])) fail("WORKER_ADOPTION_BINDING_INVALID");
   return value;
 }
-function validateWorkerAdoption(packet, bindings, now, windowZero = false) {
+function validateWorkerAdoption(packet, bindings, now, windowZero = false, c341 = null) {
   const fields = ["schemaVersion", "type", "adoptedAt", "expiresAt", "bindings", "expected", "review", "signature"];
   const type = windowZero ? "pilot-worker-window-zero-expected-adoption" : "pilot-worker-expected-adoption";
   const successor = packet?.schemaVersion === 2;
   if (successor) fields.push("successorOf");
+  if (c341) fields.push("c341Release");
   if (!exact(packet, fields) || ![1, 2].includes(packet.schemaVersion) || packet.type !== type || windowZero && successor
     || !same(adoptionBindings(packet.bindings), bindings) || !exact(packet.expected, WORKER_EXPECTED_FIELDS)
     || !exact(packet.review, ["independentReviewSha256", "humanDecisionSha256"])
@@ -80,6 +82,17 @@ function validateWorkerAdoption(packet, bindings, now, windowZero = false) {
   if (successor && (!exact(packet.successorOf, ["predecessorPacketSha256", "presenceAttemptSha256"])
     || Object.values(packet.successorOf).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))))
     fail("WORKER_ADOPTION_SUCCESSOR_INVALID");
+  if (c341) {
+    const release = packet.c341Release;
+    if (!exact(release, ["purposeCoreId", "descriptorSha256", "assignmentSha256", "moduleSha256", "bindingsSha256",
+      "releaseReadbackSha256", "rollbackTargetSha256", "runtimeVersionId"])
+      || release.purposeCoreId !== c341.descriptor.purposeCoreId || release.descriptorSha256 !== c341.descriptorSha256
+      || release.runtimeVersionId !== packet.expected.runtimeVersion?.id
+      || ["assignmentSha256", "moduleSha256", "bindingsSha256", "releaseReadbackSha256", "rollbackTargetSha256"]
+        .some(field => typeof release[field] !== "string" || !/^[a-f0-9]{64}$/u.test(release[field]))) {
+      fail("WORKER_ADOPTION_C341_RELEASE_MISMATCH");
+    }
+  }
   const from = adoptionTime(packet.adoptedAt), until = adoptionTime(packet.expiresAt);
   if (!(now instanceof Date) || !Number.isFinite(now.getTime()) || from > now.getTime()
     || until <= now.getTime() || until <= from) fail("WORKER_ADOPTION_NOT_CURRENT");
@@ -99,15 +112,22 @@ async function readWorkerAdoption(guard, root, bindings, pins, windowZero = fals
   const rootIdentity = identity(directory(root)), stored = guard.watch(file);
   if (stored.bytes.length > 64 * 1024) fail("WORKER_ADOPTION_PACKET_TOO_LARGE");
   const packet = snapshot(JSON.parse(stored.bytes));
+  const c341 = readC341AdoptedProgramme();
+  if (c341 && c341.renewalRoot !== root) fail("WORKER_ADOPTION_C341_ROOT_MISMATCH");
   const before = new Date(), monotonic = process.hrtime.bigint();
-  validateWorkerAdoption(packet, bindings, before, windowZero);
+  validateWorkerAdoption(packet, bindings, before, windowZero, c341);
   // Private closure retains the exact packet and initial monotonic interval across later composition awaits.
   const verifyCurrent = () => {
     guard.watch(file);
     if (identity(directory(root)) !== rootIdentity) fail("PROTECTED_INPUT_CHANGED");
     const after = new Date(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
     if (after < before || Math.abs(after - before - elapsed) > 1000) fail("WORKER_ADOPTION_OBSERVATION_INTERRUPTED");
-    validateWorkerAdoption(packet, bindings, after, windowZero);
+    const retained = c341 ? readC341AdoptedProgramme() : null;
+    if (c341 && (!retained || retained.descriptorSha256 !== c341.descriptorSha256
+      || retained.sourceAuthoritySha256 !== c341.sourceAuthoritySha256 || retained.renewalRoot !== root)) {
+      fail("WORKER_ADOPTION_C341_RELEASE_MISMATCH");
+    }
+    validateWorkerAdoption(packet, bindings, after, windowZero, retained);
   };
   const verified = await verifyCatalogEnvelopeSignature(packet, { pinnedKeys: pins });
   guard.verify(); verifyCurrent();
@@ -176,7 +196,7 @@ export async function collectWindowZeroAnchorPreflight(input) {
   input = snapshot(input);
   if (!exact(input, ["root", "stageDirectory"])) fail("EXACT_INPUT_REQUIRED");
   const { root, stageDirectory } = input;
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.some(record => record.schemaVersion === 15 && record.windowIndex === 0))
+  if (!readRecordedNativeProgramme().some(record => record.schemaVersion === 15 && record.windowIndex === 0))
     fail("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
   const guard = protectedInputs();
   directory(root);

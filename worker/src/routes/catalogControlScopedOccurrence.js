@@ -1,4 +1,5 @@
 import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
+import { c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
 import { a6PilotScopeNameForRecords } from "../../../shared/a6PilotScopes.js";
 
 import { validCurrentScopedInventoryBinding, sameScopedInventoryBinding } from "../../../shared/a6ScopedInventoryBinding.js";
@@ -67,46 +68,91 @@ function message(occurrence) { return `SCOPED OCCURRENCE INCOMPLETE: ${occurrenc
 function missingMessage(occurrence) { return `SCOPED OCCURRENCE MISSING: ${occurrence}. No local capture was reported at all by 09:30 America/New_York.`; }
 export function scopedOccurrenceOriginOfMessage(text) { return String(text || "").startsWith("SCOPED OCCURRENCE MISSING:") ? "MISSING" : "INCOMPLETE"; }
 async function batch(db, statements) { if (typeof db?.batch !== "function") throw new Error("scoped_occurrence_atomic_batch_unavailable"); return db.batch(statements); }
-async function observeMissing(db, standing, occurrence, now) {
+function occurrenceGuard(purpose, effect, standing, occurrence) {
+  return c341WriteGuard(purpose, effect, { assignmentIdentity: standing.assignmentIdentity,
+    authorityId: standing.authorityId, epoch: standing.authorityEpoch, occurrence });
+}
+async function observeMissing(db, standing, occurrence, now, guard = null) {
+  const fence = guard ? " AND (" + guard.predicate + ")" : "";
+  const args = guard?.args ?? [];
   const id = standing.assignmentIdentity;
   const report = await db.prepare("SELECT status FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ?").bind(id, occurrence).first();
   if (report?.status === "COMPLETED") return { occurrence, missing: false, inserted: false };
   const result = await batch(db, [
-    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) SELECT ?, ?, 'MISSING', ?, ? WHERE NOT EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND status = 'COMPLETED')").bind(id, occurrence, now, now, id, occurrence),
-    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?").bind(missingMessage(occurrence), now, id, occurrence),
+    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) SELECT ?, ?, 'MISSING', ?, ? WHERE NOT EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND status = 'COMPLETED')" + fence).bind(id, occurrence, now, now, id, occurrence, ...args),
+    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?" + fence).bind(missingMessage(occurrence), now, id, occurrence, ...args),
   ]);
   return { occurrence, missing: true, inserted: Number(result?.[0]?.meta?.changes || 0) > 0 };
 }
 export async function monitorScopedOccurrences(env, { now = new Date() } = {}) {
   const setup = configured(env); if (!setup || !env?.DB || !Number.isFinite(now.getTime())) return { ok: false, error: "scoped_occurrence_monitor_not_configured" };
+  const purpose = c341WorkerPurpose(env);
+  if (purpose !== null) {
+    const tick = civilDate(now);
+    const occurrence = "daily:" + tick.date;
+    const guard = occurrenceGuard(purpose, "observe", setup.config, occurrence);
+    if (!guard || tick.hour !== 9 || tick.minute !== 30
+      || tick.date < setup.config.windowStart || tick.date > setup.config.windowEnd) {
+      return { ok: true, checked: false, reason: "c341_occurrence_monitor_held" };
+    }
+    try {
+      const observation = await observeMissing(env.DB, setup.config, occurrence, new Date().toISOString(), guard);
+      return { ok: true, checked: true, observations: [observation] };
+    } catch {
+      return { ok: false, error: "scoped_occurrence_atomic_persistence_failed" };
+    }
+  }
   const local = civilDate(now); let lastDate = local.date;
   if (local.hour < 9 || local.hour === 9 && local.minute < 30) { const day = new Date(`${lastDate}T12:00:00.000Z`); day.setUTCDate(day.getUTCDate() - 1); lastDate = day.toISOString().slice(0, 10); }
   if (lastDate < setup.config.windowStart) return { ok: true, checked: false, reason: "not_due" };
   try { return { ok: true, checked: true, observations: await Promise.all(dates(setup.config.windowStart, lastDate < setup.config.windowEnd ? lastDate : setup.config.windowEnd).map((date) => observeMissing(env.DB, setup.config, `daily:${date}`, now.toISOString()))) }; } catch { return { ok: false, error: "scoped_occurrence_atomic_persistence_failed" }; }
 }
-async function persistReport(db, parsed, now) {
+async function persistReport(db, parsed, now, guard = null) {
+  const fence = guard ? " AND (" + guard.predicate + ")" : "";
+  const args = guard?.args ?? [];
+  const row = guard ? "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (" + guard.predicate + ")"
+    : "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
   const value = parsed.value, state = ["liveness", "capture", "compilation", "delivery"].every((key) => value[key].status === "completed") ? "COMPLETED" : "INCOMPLETE", payload = JSON.stringify(value), prior = await db.prepare("SELECT status, payload_json FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ?").bind(value.assignmentIdentity, value.occurrence).first();
   if (prior?.status === "COMPLETED" && prior.payload_json !== payload) return { ok: false, error: "scoped_occurrence_completed_conflict", status: 409 };
   try {
     await batch(db, [
-      db.prepare("INSERT INTO catalog_control_scoped_occurrence_reports (assignment_identity, occurrence, authority_id, authority_epoch, selection_hash, cohort_hash, status, payload_json, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(assignment_identity, occurrence) DO UPDATE SET status = CASE WHEN catalog_control_scoped_occurrence_reports.status = 'COMPLETED' THEN 'COMPLETED' ELSE excluded.status END, payload_json = CASE WHEN catalog_control_scoped_occurrence_reports.status = 'COMPLETED' THEN catalog_control_scoped_occurrence_reports.payload_json ELSE excluded.payload_json END, received_at = CASE WHEN catalog_control_scoped_occurrence_reports.status = 'COMPLETED' THEN catalog_control_scoped_occurrence_reports.received_at ELSE excluded.received_at END").bind(value.assignmentIdentity, value.occurrence, value.authority.id, value.authority.epoch, value.selectionHash, value.authority.cohortHash, state, payload, now),
-      db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) SELECT ?, ?, 'INCOMPLETE', ?, ? WHERE ? = 'INCOMPLETE' AND EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND payload_json = ?)").bind(value.assignmentIdentity, value.occurrence, now, now, state, value.assignmentIdentity, value.occurrence, payload),
-      db.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = CASE WHEN ? = 'COMPLETED' THEN 'LATE_COMPLETED' ELSE 'INCOMPLETE' END, last_observed_at = ? WHERE assignment_identity = ? AND occurrence = ? AND EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND payload_json = ?)").bind(state, now, value.assignmentIdentity, value.occurrence, value.assignmentIdentity, value.occurrence, payload),
-      db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ? AND EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND payload_json = ?)").bind(message(value.occurrence), now, value.assignmentIdentity, value.occurrence, value.assignmentIdentity, value.occurrence, payload),
+      db.prepare("INSERT INTO catalog_control_scoped_occurrence_reports (assignment_identity, occurrence, authority_id, authority_epoch, selection_hash, cohort_hash, status, payload_json, received_at) " + row + " ON CONFLICT(assignment_identity, occurrence) DO UPDATE SET status = CASE WHEN catalog_control_scoped_occurrence_reports.status = 'COMPLETED' THEN 'COMPLETED' ELSE excluded.status END, payload_json = CASE WHEN catalog_control_scoped_occurrence_reports.status = 'COMPLETED' THEN catalog_control_scoped_occurrence_reports.payload_json ELSE excluded.payload_json END, received_at = CASE WHEN catalog_control_scoped_occurrence_reports.status = 'COMPLETED' THEN catalog_control_scoped_occurrence_reports.received_at ELSE excluded.received_at END").bind(value.assignmentIdentity, value.occurrence, value.authority.id, value.authority.epoch, value.selectionHash, value.authority.cohortHash, state, payload, now, ...args),
+      db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) SELECT ?, ?, 'INCOMPLETE', ?, ? WHERE ? = 'INCOMPLETE' AND EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND payload_json = ?)" + fence).bind(value.assignmentIdentity, value.occurrence, now, now, state, value.assignmentIdentity, value.occurrence, payload, ...args),
+      db.prepare("UPDATE catalog_control_scoped_occurrence_incidents SET status = CASE WHEN ? = 'COMPLETED' THEN 'LATE_COMPLETED' ELSE 'INCOMPLETE' END, last_observed_at = ? WHERE assignment_identity = ? AND occurrence = ? AND EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND payload_json = ?)" + fence).bind(state, now, value.assignmentIdentity, value.occurrence, value.assignmentIdentity, value.occurrence, payload, ...args),
+      db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ? AND EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND payload_json = ?)" + fence).bind(message(value.occurrence), now, value.assignmentIdentity, value.occurrence, value.assignmentIdentity, value.occurrence, payload, ...args),
     ]);
   } catch { return { ok: false, error: "scoped_occurrence_persistence_failed", status: 503 }; }
   const stored = await db.prepare("SELECT status, payload_json FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ?").bind(value.assignmentIdentity, value.occurrence).first();
   if (stored?.status === "COMPLETED" && stored.payload_json !== payload) return { ok: false, error: "scoped_occurrence_completed_conflict", status: 409 };
+  if (guard && stored?.payload_json !== payload) return { ok: false, status: 409, error: "c341_scoped_report_held" };
   return { ok: true, state: stored?.status || state };
 }
 export async function handleCatalogControlScopedOccurrenceRoute({ request, url, env }) {
   const isReport = url.pathname === REPORT_PATH, isStatus = url.pathname === STATUS_PATH; if (!isReport && !isStatus) return null;
   const setup = configured(env); if (!setup || !env?.DB) return jsonResponse({ error: "scoped_occurrence_not_configured" }, 503); if (!isAuthorized(request, setup.reportToken)) return jsonResponse({ error: "unauthorized" }, 401);
+  const purpose = c341WorkerPurpose(env);
+  if (purpose === false || (purpose && purpose.assignmentIdentity !== setup.config.assignmentIdentity)) {
+    return jsonResponse({ error: "c341_scoped_occurrence_held" }, 503);
+  }
   if (isStatus) { if (request.method !== "GET") return jsonResponse({ error: "method_not_allowed" }, 405); const occurrence = new URL(url).searchParams.get("occurrence"); if (!occurrenceAt(occurrence)) return jsonResponse({ error: "invalid_occurrence" }, 400); const [report, incident, outbox, resolution] = await Promise.all([env.DB.prepare("SELECT occurrence, status, payload_json, received_at FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ?").bind(setup.config.assignmentIdentity, occurrence).first(), env.DB.prepare("SELECT occurrence, status, first_observed_at, last_observed_at FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?").bind(setup.config.assignmentIdentity, occurrence).first(), env.DB.prepare("SELECT occurrence, status, created_at FROM catalog_control_scoped_occurrence_outbox WHERE assignment_identity = ? AND occurrence = ?").bind(setup.config.assignmentIdentity, occurrence).first(), // Tolerant on purpose: a Worker that lands before migration 0037 reports resolution: null
   // rather than 500-ing the whole status read. Every other column here predates 0036, so this
   // endpoint keeps answering on any database from 0035 forward.
-  env.DB.prepare("SELECT occurrence, notice_state, resolved_at, fingerprint, notified_at FROM catalog_control_scoped_occurrence_resolutions WHERE assignment_identity = ? AND occurrence = ?").bind(setup.config.assignmentIdentity, occurrence).first().catch(() => null)]); return jsonResponse({ occurrence, report: report || null, incident: incident || null, outbox: outbox || null, resolution: resolution || null }, 200); }
+  env.DB.prepare("SELECT occurrence, notice_state, resolved_at, fingerprint, notified_at FROM catalog_control_scoped_occurrence_resolutions WHERE assignment_identity = ? AND occurrence = ?").bind(setup.config.assignmentIdentity, occurrence).first().catch(() => null)]);
+    if (purpose && report) {
+      try {
+        const saved = normalizeScopedOccurrenceReport(JSON.parse(report.payload_json), setup.config);
+        if (!saved.ok || saved.value.occurrence !== occurrence || JSON.stringify(saved.value) !== report.payload_json) {
+          return jsonResponse({ error: "c341_scoped_report_storage_mismatch" }, 503);
+        }
+      } catch { return jsonResponse({ error: "c341_scoped_report_storage_mismatch" }, 503); }
+    }
+    return jsonResponse({ occurrence, report: report || null, incident: incident || null,
+      outbox: purpose && outbox ? { status: outbox.status, created_at: outbox.created_at } : outbox || null,
+      resolution: resolution || null }, 200);
+  }
   if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405); const body = await readRequestPayload(request); if (!body.ok) return jsonResponse({ error: body.error }, body.status); const parsed = normalizeScopedOccurrenceReport(body.value, setup.config); if (!parsed.ok) return jsonResponse({ error: parsed.error }, 400);
-  const stored = await persistReport(env.DB, parsed, new Date().toISOString()); return stored.ok ? jsonResponse({ ok: true, occurrence: parsed.value.occurrence, status: stored.state }, 201) : jsonResponse({ error: stored.error }, stored.status);
+  const guard = occurrenceGuard(purpose, "report", setup.config, parsed.value.occurrence);
+  if (guard === false) return jsonResponse({ error: "c341_scoped_report_held" }, 409);
+  const stored = await persistReport(env.DB, parsed, new Date().toISOString(), guard); return stored.ok ? jsonResponse({ ok: true, occurrence: parsed.value.occurrence, status: stored.state }, 201) : jsonResponse({ error: stored.error }, stored.status);
 }
 export const catalogControlScopedOccurrenceInternals = Object.freeze({ REPORT_PATH, STATUS_PATH, configured, normalizeScopedOccurrenceReport });

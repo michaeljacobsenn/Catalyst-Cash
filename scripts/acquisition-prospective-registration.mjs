@@ -5,7 +5,11 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bindProspectiveCapture, testProspectiveConfiguration } from "./acquisition-prospective-integration.mjs";
-import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { inspectRecordedProspectiveWindow, resolveRecordedProspectiveWindow } from "./acquisition-prospective-window.mjs";
+import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
+import { isC341FinitePilotWindow } from "../shared/a6FreshnessCapacity.js";
+import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
+import { C341_SCOPE, readC341AdoptedProgramme } from "./freshness-k1-pilot-purpose.mjs";
 import { applyRecordProofRenderedPatch } from "./runtime-patches/record-proof-rendered.mjs";
 import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-html-layer.mjs";
 import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-real-page-registration-package.mjs";
@@ -18,6 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
 const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
+  "scripts/freshness-k1-pilot-purpose.mjs": "2bcb7369497229a2c1d9afc7aec5c330d50941b531cb93bbde48f316ad796658",
   "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b",
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
   "scripts/acquisition-c323-source-successor-policy.mjs": "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9",
@@ -35,8 +40,8 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-c265-renewal-policy.mjs": "210e58be668ea47e5a7e87afed0414fdf961c84dd39b4ee4cb773ca6d3563e15",
   "scripts/cancellation-source-renewal.mjs": "f625debb79a1391b0837d2aa1402f7a80a40f4e1be58d57769fd33a2166c9cff",
   "scripts/acquisition-prospective-integration.mjs": "67d7a3fe028ef4b35dad6516ddf4fa207a4dce6d7191c6de4a5924496a1fcc3d",
-  "scripts/acquisition-prospective-transport-policy.mjs": "d612afaa24c3a6b231489f48657e1f99e2bd69ff6d7f04d39b235a601d338314",
-  "scripts/acquisition-prospective-window.mjs": "b55d1dd81e8edf57d1102a3dc1c46e577973eb3dafd9be2848927ddde791bbff",
+  "scripts/acquisition-prospective-transport-policy.mjs": "8c652d10568433fb934fe0167f6e42a082f3e7ab4c400843794f1ca84b08438d",
+  "scripts/acquisition-prospective-window.mjs": "cf639632067b09e452fcb40e46a4cd3ed30f1a1eace46ee7027d8c496f83d835",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
   "scripts/catalog-refresh-grant-policy.mjs": "f74387624e7ef910f6da68d93734a25a1e90a87d88471aadab097ac41cc276b5",
   "scripts/freshness-pilot-proof-spec.mjs": "f1110e1a2c2df016a2612925eddd06249cebd2855e607288d8442998b55c9f86",
@@ -55,13 +60,13 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.mjs": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
   "scripts/runtime-patches/source-visible-html.patch": "07ef86e404da49f129d74d9cd47ca95a8b7468c581321b6d7b1d41352dcc073a",
   "scripts/runtime-patches/source-visible-html.pins.json": "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8",
-  "shared/a6FreshnessCapacity.js": "944faebe60222ea0f7fa3b97eae519a3e70b4a45cb55954a570c1e1c4893a0f2",
+  "shared/a6FreshnessCapacity.js": "29b5a68e5c653ffa98089942e2391029acd8f0e28ddcd656f565cf556070b0b0",
   "shared/a6PilotAllocation.js": "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
 });
-const SELF_SHA256 = "13fa4b1aedb6a270749ef992c574f923ee9de2774fdfd8b9caa6825ab4a6cb1c";
+const SELF_SHA256 = "fd29006b1e6bde8d11ba26fd06930c0a67d726d295bac99d668b14a150798636";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
@@ -167,18 +172,71 @@ async function stage(root, checkIdentity) {
   const control = await native("lib/control-plane.mjs");
   return { verify, hook, producer, control, runtime };
 }
-export function createRecordedRegistrationCapture(_services, _input) {
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.length || !RECORDED_PROSPECTIVE_REGISTRATION_ADOPTIONS.length)
+export async function createRecordedRegistrationCapture(services, input) {
+  const programme = readC341AdoptedProgramme();
+  if (!programme) {
     throw Object.assign(new Error("prospective registration: explicit authenticated adoption not recorded"),
       { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
-  refuse("production registration adoption remains held");
+  }
+  if (!input || Object.getPrototypeOf(input) !== Object.prototype || Object.keys(input).join() !== "recordId"
+    || !isExactA6PilotScope(C341_SCOPE, programme.descriptor.core.recordIds)
+    || !programme.descriptor.core.recordIds.includes(input.recordId)) refuse("exact C341 registration record required");
+  const approvedWindow = programme.records[19];
+  const ledgerPath = APPROVED_ACQUISITION_LEDGER;
+  const root = path.join(programme.renewalRoot, "c341-bootstrap-registration");
+  const parent = fs.lstatSync(programme.renewalRoot);
+  if (!parent.isDirectory() || parent.uid !== process.getuid() || (parent.mode & 0o077)
+    || fs.realpathSync(programme.renewalRoot) !== programme.renewalRoot) refuse("canonical private C341 renewal root required");
+  const verifyBinding = (window) => {
+    if (!isC341FinitePilotWindow(window) || window.windowIndex !== 0
+      || window.windowId !== approvedWindow.windowId
+      || window.sourceBasis.purposeCoreId !== programme.descriptor.purposeCoreId
+      || nowOutside(window)) refuse("current C341 bootstrap window required");
+  };
+  const checkIdentity = () => {
+    const current = readC341AdoptedProgramme();
+    const stat = fs.lstatSync(programme.renewalRoot);
+    if (current?.descriptorSha256 !== programme.descriptorSha256 || current.renewalRoot !== programme.renewalRoot
+      || parent.dev !== stat.dev || parent.ino !== stat.ino || parent.mode !== stat.mode || parent.uid !== stat.uid) {
+      refuse("C341 registration basis changed");
+    }
+    verifyBinding(approvedWindow);
+  };
+  const observed = inspectRecordedProspectiveWindow(originalFile(ledgerPath), { ledgerPath });
+  if (observed.status !== "RECORDED_WINDOW_BOUND_METADATA" || observed.lapseWitnessed || observed.lapseRecordingRequired) {
+    refuse("current C341 bootstrap inspection required");
+  }
+  verifyBinding(observed.window);
+  const policy = readPilotRegistrationPolicy();
+  const reviewed = policy.records.find(row => row.recordId === input.recordId);
+  if (!reviewed) refuse("fixed registration target required");
+  const configuration = {
+    ledgerPath, journalPath: ledgerPath + ".prospective-integration-attempts.jsonl",
+    resolve: resolveRecordedProspectiveWindow, now: Date.now,
+    wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    qualification: false, finite: true, checkIdentity, verifyBinding,
+  };
+  checkIdentity();
+  if (!fs.existsSync(root)) fs.mkdirSync(root, { mode: 0o700 });
+  privateStateTree(root);
+  return prepareRegistrationCapture(services, configuration, reviewed.sourceUrl, root);
 }
+
+function nowOutside(window) {
+  const now = Date.now();
+  return now < Date.parse(window.effectiveFrom) || now >= Date.parse(window.expiresAt);
+}
+
 export async function createTestRegistrationCapture(services, input) {
   const { configuration, initialUrl } = testProspectiveConfiguration(input);
+  return prepareRegistrationCapture(services, configuration, initialUrl, path.dirname(configuration.ledgerPath));
+}
+
+async function prepareRegistrationCapture(services, configuration, initialUrl, root) {
   const policy = readPilotRegistrationPolicy(), reviewed = policy.records.find(row => row.sourceUrl === initialUrl);
   if (!reviewed) refuse("fixed registration target required");
   const phase = reviewed.sourceUrl === "https://www.onepay.com/credit-card" ? "registrationOnePay" : "registrationPayPal";
-  const root = path.dirname(configuration.ledgerPath), staged = await stage(root, configuration.checkIdentity);
+  const staged = await stage(root, configuration.checkIdentity);
   let checkState = null;
   return bindProspectiveCapture(services, configuration, initialUrl, {
     phase, verify: () => { staged.verify(); checkState?.(); },
@@ -213,4 +271,17 @@ export async function createTestRegistrationCapture(services, input) {
       } finally { ledger.close(); }
     },
   });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv.length !== 4 || process.argv[2] !== "--register-c341") refuse("exact C341 registration operation required");
+    const { createProspectiveRegistrationCapture } = await import("./acquisition-grant-ledger.mjs");
+    const capture = await createProspectiveRegistrationCapture({ recordId: process.argv[3] });
+    const result = await capture.run();
+    console.log(JSON.stringify({ kind: "C341_REGISTRATION_SETTLED", receiptHash: result.receiptHash, counted: false }));
+  } catch (error) {
+    console.error(error.code ?? "C341_REGISTRATION_HELD");
+    process.exitCode = 1;
+  }
 }

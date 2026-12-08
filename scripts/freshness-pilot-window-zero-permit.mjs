@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
-import { RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS } from "./acquisition-prospective-window.mjs";
+import { readRecordedNativeProgramme } from "./acquisition-prospective-window.mjs";
 
 export const WINDOW_ZERO_ANCHOR_PERMIT_FILE = "pilot-window-zero-anchor-permit.json";
 // C318 adopted public verification for this envelope type only.
@@ -81,7 +81,7 @@ async function readWindowZeroAnchorPermit(input) {
 }
 
 function requireRecordedWindowZero() {
-  if (!RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.some(window => window.schemaVersion === 15 && window.windowIndex === 0))
+  if (!readRecordedNativeProgramme().some(window => window.schemaVersion === 15 && window.windowIndex === 0))
     fail("WINDOW_ZERO_PROGRAMME_NOT_RECORDED");
 }
 
