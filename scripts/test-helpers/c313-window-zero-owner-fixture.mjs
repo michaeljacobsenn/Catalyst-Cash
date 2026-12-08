@@ -22,6 +22,14 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
   assert.equal(recordedWindow.window.windowIndex, 0);
   const journalPath = path.join(root, "TEST-integration-attempts.jsonl");
   const ledgerBefore = fs.readFileSync(ledgerPath), journalBefore = fs.readFileSync(journalPath);
+  const openingStarts = readAcquisitionLedger(ledgerPath).starts;
+  if (recordedWindow.window.sourceBasis?.purposeCoreId) {
+    const rows = ledgerBefore.toString("utf8").trimEnd().split("\n");
+    const opening = recordedWindow.window.sourceBasis.starts;
+    assert.equal(openingStarts, 1620);
+    assert.deepEqual(rows.slice(opening).map(line => JSON.parse(line).acquisition.phase).sort(),
+      ["registrationOnePay", "registrationPayPal"]);
+  } else assert.equal(openingStarts, 1367);
   const proofRoot = path.join(native.stateRoot, "pilot-anchor-renewal", "capture-proofs");
   fs.mkdirSync(proofRoot, { recursive: true, mode: 0o700 });
   const sourceUrls = registeredRoot.selected.map(row => ({ sourceId: row.sourceId, url: row.sourceUrls[0] }))
@@ -31,7 +39,7 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     runtimeRoot: packaged.runtimeRoot, runtimeRootHash: packaged.runtimeRootHash, stateRoot: native.stateRoot, ledgerPath,
     proofPath: path.join(proofRoot, "accounting-proof-" + at + "-" + crypto.randomBytes(4).toString("hex") + ".json"),
     sourceIds: sourceUrls.map(row => row.sourceId), sourceUrls,
-    nonce: crypto.randomBytes(32).toString("hex"), openingStarts: readAcquisitionLedger(ledgerPath).starts,
+    nonce: crypto.randomBytes(32).toString("hex"), openingStarts,
     observationProtocolHash: packaged.observationProtocolHash });
   const outcomeDirectory = path.join(root, ".k1-window-zero-" + hash(renewal).slice(0, 24));
   fs.mkdirSync(outcomeDirectory, { mode: 0o700 });
@@ -173,7 +181,8 @@ export async function runWindowZeroOwnerFixture({ root, native, packaged, record
     const captured = fs.readFileSync(ledgerPath);
     assert.deepEqual(captured.subarray(0, ledgerBefore.length), ledgerBefore);
     const network = fs.readFileSync(networkLog, "utf8").trim().split("\n").map(JSON.parse);
-    assert.deepEqual(network.map(row => [row.type, row.starts]), [["DNS", 1368], ["HTTPS", 1368], ["DNS", 1369], ["HTTPS", 1369]]);
+    assert.deepEqual(network.map(row => [row.type, row.starts]),
+      [["DNS", openingStarts + 1], ["HTTPS", openingStarts + 1], ["DNS", openingStarts + 2], ["HTTPS", openingStarts + 2]]);
     await assert.rejects(run({ root: renewal, stageDirectory }), /C313_TEST_PRIOR_INTENT/);
     assert.deepEqual(fs.readFileSync(ledgerPath), captured);
     if (signedMode) {

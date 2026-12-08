@@ -167,6 +167,49 @@ export function collectWindowZeroWorkerPreflight(input) {
     witness: observeWorkerAuthorityWitness, mode: "READ_ONLY_PRODUCTION_TRANSPORT" });
 }
 
+// Registration precedes the Window Zero accounting preflight. Authenticate its
+// fixed local and Worker assignment without claiming a slot or contacting a provider.
+export async function readC341RegistrationBasis(renewalRoot) {
+  const programme = readC341AdoptedProgramme();
+  if (!programme || programme.renewalRoot !== renewalRoot) fail("C341_REGISTRATION_ADOPTION_REQUIRED");
+  const guard = protectedInputs();
+  const configBytes = guard.watch(path.join(renewalRoot, ANCHOR_RENEWAL_CONFIG));
+  const descriptorBytes = guard.watch(path.join(renewalRoot, PILOT_ENVIRONMENT_FILE));
+  const config = readAnchorRenewalConfiguration(renewalRoot);
+  const descriptor = readPilotEnvironmentDescriptor(renewalRoot);
+  const bootstrap = programme.records[19];
+  if (config.schemaVersion !== 2 || config.activation !== "ACTIVE" || config.signingPath !== "K1_SUPERVISED"
+    || config.stateRoot !== descriptor.stateRoot || config.configSha256 !== configBytes.sha256
+    || descriptor.descriptorSha256 !== descriptorBytes.sha256 || config.ledgerPath !== bootstrap.ledgerPath
+    || config.implementationCommit !== programme.head || config.appSnapshotCommit !== descriptor.appSnapshotCommit
+    || descriptor.acceptance.scope !== SCOPE || !isExactA6PilotScope(SCOPE, descriptor.cohort.recordIds)) {
+    fail("C341_REGISTRATION_CONFIGURATION_INVALID");
+  }
+  const implementation = captureExactInputs(ROOT, config.implementationCommit);
+  const application = captureExactInputs(descriptor.runtime.applicationCheckout, config.appSnapshotCommit);
+  if (implementation.digest !== config.implementationInputDigest) fail("IMPLEMENTATION_CLOSURE_MISMATCH");
+  const bindings = { renewalRoot, stateRoot: config.stateRoot, selectionRoot: descriptor.scopedRun.selectionRoot,
+    ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, scope: SCOPE,
+    configSha256: config.configSha256, descriptorSha256: descriptor.descriptorSha256,
+    implementationCommit: config.implementationCommit, implementationInputDigest: implementation.digest,
+    appSnapshotCommit: config.appSnapshotCommit, applicationInputDigest: application.digest };
+  const adoption = await readWorkerAdoption(guard, renewalRoot, bindings, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS, true);
+  if (!adoption || adoption.value.expected.selection.manifestDigest !== descriptor.capture.boundedPilotDigest
+    || adoption.value.expected.selection.runtimeRootHash !== descriptor.runtime.rootHash) {
+    fail("C341_REGISTRATION_WORKER_ADOPTION_INVALID");
+  }
+  const verify = () => {
+    guard.verify();
+    adoption.verifyCurrent();
+    const now = Date.now();
+    if (now < Date.parse(bootstrap.effectiveFrom) || now >= Date.parse(bootstrap.expiresAt)) {
+      fail("C341_REGISTRATION_WINDOW_NOT_CURRENT");
+    }
+  };
+  verify();
+  return Object.freeze({ descriptor, ledgerPath: config.ledgerPath, releaseId: adoption.value.expected.recordControl.releaseId, verify });
+}
+
 /** One private read-only binding for the inactive stage reconstruction. */
 export function consumeWindowZeroStageBasis(receipt, data) {
   const basis = windowZeroStageBases.get(receipt);

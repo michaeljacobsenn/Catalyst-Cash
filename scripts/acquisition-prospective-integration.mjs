@@ -26,7 +26,7 @@ import { C260_COMPLETION_SCHEMA, C260_UNTOUCHED_URLS, C260_WIX_URL, C261_COMPLET
   C261_WIX_TERMINAL_POLICY, C261_WIX_TERMINAL_POLICY_SHA256, isCompletionSourceWindow, C263_COMPLETION_SCHEMA,
   C263_SETTLED_429_URL, C263_EXCLUDED_429_HOSTS, C265_COMPLETION_SCHEMA, C265_YMCA_URL, completionOrdinaryUrls, completionSourceCapacity } from "./acquisition-cancellation-completion-policy.mjs";
 import { requireRecordedCompletionOperatorContext } from "./prospective-cancellation-refresh.mjs";
-import { A6_C265_FINITE_SOURCE } from "../shared/a6FreshnessCapacity.js";
+import { A6_C265_FINITE_SOURCE, isC341FinitePilotWindow } from "../shared/a6FreshnessCapacity.js";
 import { C323_STOPPED_SUCCESSOR, C324_DIAGNOSTIC_POLICY, C324_DIAGNOSTIC_POLICY_SHA256,
   isC324FifthRedirectDiagnostic } from "./acquisition-c324-fifth-redirect-policy.mjs";
 import { C325_STOPPED_SOURCE, C326_DIAGNOSTIC_POLICY, C326_DIAGNOSTIC_POLICY_SHA256,
@@ -1623,4 +1623,30 @@ export function inspectC265FinitePilotAccounting(records, ledgerBytes, journalPa
     pending: Boolean(state.pending), stopped: state.stopped,
     unsettledClaims: [...state.claims.values()].filter(claim => !claim.done || (claim.phase !== "integration" && !claim.outcome)).length,
     executionAuthority: false, approvalAuthenticated: false, signedProgrammeAuthorityVerified: false });
+}
+
+// A read-only registration witness from the same complete replay used for finite
+// accounting. Individual outcome JSON lines cannot stand in for this replay.
+export function inspectFiniteBootstrapRegistration(records, ledgerBytes, journalPath) {
+  const windows = validateProspectiveWindowRecords(records);
+  const window = windows.find(candidate => candidate.schemaVersion === 15 && candidate.windowIndex === 0);
+  if (!isC341FinitePilotWindow(window)) refuse("exact C341 bootstrap history required");
+  const before = privateFile(journalPath);
+  const history = inspectProspectiveWindowStartHistory(window, ledgerBytes, APPROVED_ACQUISITION_LEDGER, windows);
+  const rows = ledgerBytes.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+  const state = journalState(journalPath, { window, windows }, rows);
+  if (state.pending || state.stopped || !privateFile(journalPath).equals(before)) refuse("bootstrap settlement held");
+  const receipts = [];
+  for (const phase of ["registrationOnePay", "registrationPayPal"]) {
+    const claims = claimsFor(state, window).filter(claim => claim.phase === phase);
+    const [claim] = claims;
+    const outcome = claim?.outcome;
+    if (claims.length !== 1 || !claim.done || !outcome || outcome.error !== null || !outcome.receiptSha256
+      || claim.body?.status !== 200 || claim.ordinal !== history.phaseStarts[phase]) refuse("bootstrap registration not settled");
+    receipts.push(Object.freeze({
+      initialUrl: claim.initialUrl, receiptHash: outcome.receiptSha256, contentHash: outcome.bodySha256,
+      byteLength: outcome.byteLength,
+    }));
+  }
+  return Object.freeze(receipts);
 }

@@ -287,7 +287,7 @@ export function readC341AdoptedProgramme() {
   }
   verifyProgramme(adoption, verified, adoptedAt);
   if (!readK1PrivateReleaseFile(file, 512 * 1024).equals(bytes)) refuse("ADOPTION_FILE_CHANGED");
-  return Object.freeze({ ...verified, records: adoption.records, renewalRoot: adoption.renewalRoot,
+  return Object.freeze({ ...verified, head: adoption.head, records: adoption.records, renewalRoot: adoption.renewalRoot,
     sourceAuthoritySha256: adoption.sourceAuthoritySha256, executionAuthority: false });
 }
 

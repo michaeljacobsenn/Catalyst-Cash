@@ -12,7 +12,8 @@ const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const prefix = 'globalThis[Symbol.for("CatalystCash.C215.EXPLICIT_PRODUCTION_AUTH_TEST")]';
 
 export async function runCanonicalFiniteFixture(input) {
-  const { root, native, packaged, pilot, pilotFile, records, tuple, ledgerPath, release, applicationRoot, observedPages } = input;
+  const { root, native, packaged, pilot, pilotFile, records, tuple, ledgerPath, release, applicationRoot, observedPages,
+    renewalDirectory, c341 = false } = input;
   const key = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const publicPin = key.publicKey.export({ type: "spki", format: "der" }).toString("base64url");
   fs.writeFileSync(path.join(root, "scoped-admission-test-key.der"), key.privateKey.export({type:"pkcs8",format:"der"}), { mode:0o600,flag:"wx" });
@@ -28,7 +29,8 @@ export async function runCanonicalFiniteFixture(input) {
     selectionHash:"e".repeat(64), manifestDigest:pilot.manifestDigest,
     app:{checkout:applicationRoot,applicationSnapshotCommit:tuple.application.commit} };
   const renewal = path.join(root, "canonical-renewal");
-  fs.mkdirSync(renewal, { mode: 0o700 });
+  if (c341) assert.equal(renewalDirectory, renewal);
+  else fs.mkdirSync(renewal, { mode: 0o700 });
   const proofFile = path.join(renewal, "proof-spec.json");
   fs.copyFileSync(path.join(ROOT, "catalog/pilot-record-proof-spec.json"), proofFile);
   fs.chmodSync(proofFile, 0o600);
@@ -104,7 +106,8 @@ export async function runCanonicalFiniteFixture(input) {
   }
   const clockOffset = Number(process.env.C291_TEST_CLOCK_OFFSET_MS ?? 0) + (firstDayOnBootstrap ? 86400000 : 0);
   const context = { root, applicationRoot, implementationRoot:ROOT, productionRuntimeRootHash:packaged.runtimeRootHash,
-    currentFinite:{ records, publicPin, selectedStage, firstDayOnBootstrap, canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1"&&!firstDayOnBootstrap,
+    currentFinite:{ records, publicPin, selectedStage, firstDayOnBootstrap, c341,
+      canonicalSecondDay:process.env.C292_CANONICAL_SECOND_DAY==="1"&&(!firstDayOnBootstrap||c341),
       coldRecoveryDay:process.env.C293_COLD_RECOVERY_DAY==="1",coldEntry:process.env.C294_COLD_ENTRY??null }, tuple, operationalAuthorization: false, authorizedStarts: 0, counted: false,
     contextDigest: hash(Buffer.from(JSON.stringify(tuple))),
     data: { descriptor: { fixtureAt:new Date().toISOString(), descriptorDigest: hash(Buffer.from(JSON.stringify(records))) } },
@@ -162,7 +165,7 @@ export async function runCanonicalFiniteFixture(input) {
       'import {inspectHistoricalK1Presence} from "'+new URL("./freshness-k1-presence.mjs",originalURL).href+'";',
       'const inspectHistoricalK1Presence='+prefix+'.historicalPresence;');
     if (name === "freshness-k1-retained-recovery.mjs" && firstDayOnBootstrap) copied = copied
-      .replace("RECORDED_PROSPECTIVE_ACQUISITION_WINDOWS.find(window=>window.schemaVersion===15&&window.windowIndex===0)",
+      .replace("readRecordedNativeProgramme().find(window=>window.schemaVersion===15&&window.windowIndex===0)",
         prefix + ".windowZeroSource()")
       .replace("scopedRunConfiguration(descriptor.scopedRun.selectionRoot).policyFile", prefix + ".windowZeroPolicy()");
     if (name === "bounded-scoped-selector-execution.mjs") copied = copied

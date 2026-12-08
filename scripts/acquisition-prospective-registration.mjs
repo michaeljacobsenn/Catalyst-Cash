@@ -15,14 +15,16 @@ import { applySourceVisibleHtmlLayer } from "./runtime-patches/source-visible-ht
 import { applyPilotRealPageRegistrationPatch } from "./runtime-patches/pilot-real-page-registration-package.mjs";
 import { registrationWindowTransport } from "./runtime-patches/registration-window-transport.mjs";
 import { derivePilotRegistrationTemplate, completePilotRegistrationSource, readPilotRegistrationPolicy,
-  PILOT_REGISTRATION_POLICY_SHA256 } from "./freshness-pilot-registration-source.mjs";
+  pilotRegistrationSourceId, PILOT_REGISTRATION_POLICY_SHA256 } from "./freshness-pilot-registration-source.mjs";
+import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
+import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 
 export const RECORDED_PROSPECTIVE_REGISTRATION_ADOPTIONS = Object.freeze([]);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
 const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
-  "scripts/freshness-k1-pilot-purpose.mjs": "2bcb7369497229a2c1d9afc7aec5c330d50941b531cb93bbde48f316ad796658",
+  "scripts/freshness-k1-pilot-purpose.mjs": "868302311c2711218b4c0653b7dd5ead969b0a19e88f4f625a7f70077791fe1c",
   "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b",
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
   "scripts/acquisition-c323-source-successor-policy.mjs": "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9",
@@ -39,7 +41,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/acquisition-prospective-body.mjs": "dcfbd69aa45ea965e4b2717bab6783ff9b42b9801cdfdb1f8922a01e632b062f",
   "scripts/acquisition-c265-renewal-policy.mjs": "210e58be668ea47e5a7e87afed0414fdf961c84dd39b4ee4cb773ca6d3563e15",
   "scripts/cancellation-source-renewal.mjs": "f625debb79a1391b0837d2aa1402f7a80a40f4e1be58d57769fd33a2166c9cff",
-  "scripts/acquisition-prospective-integration.mjs": "67d7a3fe028ef4b35dad6516ddf4fa207a4dce6d7191c6de4a5924496a1fcc3d",
+  "scripts/acquisition-prospective-integration.mjs": "bacf4c22e73cdc976f6d96eed1a4df9c5133b1fc3d79279e897f3281c901a1ab",
   "scripts/acquisition-prospective-transport-policy.mjs": "8c652d10568433fb934fe0167f6e42a082f3e7ab4c400843794f1ca84b08438d",
   "scripts/acquisition-prospective-window.mjs": "cf639632067b09e452fcb40e46a4cd3ed30f1a1eace46ee7027d8c496f83d835",
   "scripts/catalog-cancellation-link-audit.mjs": "a70f06d74df79d1c7378134e73bfda0a082c318de42a7295173235ae86818d40",
@@ -64,9 +66,11 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotAllocation.js": "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
-  "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5"
+  "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5",
+  "scripts/freshness-pilot-protected-context.mjs": "ed2f5bfe2ef4f8f79fa04e1dd1151964df40336ba62ca065a2a1a956278dc83e",
+  "scripts/worker-k1-release-permit.mjs": "d1495b1edb14a35e8ac337b5891b97ba07c8b2ea26274ce6dc05aebe551d1ee7"
 });
-const SELF_SHA256 = "fd29006b1e6bde8d11ba26fd06930c0a67d726d295bac99d668b14a150798636";
+const SELF_SHA256 = "da74c0a4864015cf8ad918487da28b571c708a5d2354e2616a01b516b1c4cf31";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
@@ -183,6 +187,8 @@ export async function createRecordedRegistrationCapture(services, input) {
     || !programme.descriptor.core.recordIds.includes(input.recordId)) refuse("exact C341 registration record required");
   const approvedWindow = programme.records[19];
   const ledgerPath = APPROVED_ACQUISITION_LEDGER;
+  const { readC341RegistrationBasis } = await import("./freshness-pilot-protected-context.mjs");
+  const basis = await readC341RegistrationBasis(programme.renewalRoot);
   const root = path.join(programme.renewalRoot, "c341-bootstrap-registration");
   const parent = fs.lstatSync(programme.renewalRoot);
   if (!parent.isDirectory() || parent.uid !== process.getuid() || (parent.mode & 0o077)
@@ -194,6 +200,7 @@ export async function createRecordedRegistrationCapture(services, input) {
       || nowOutside(window)) refuse("current C341 bootstrap window required");
   };
   const checkIdentity = () => {
+    basis.verify();
     const current = readC341AdoptedProgramme();
     const stat = fs.lstatSync(programme.renewalRoot);
     if (current?.descriptorSha256 !== programme.descriptorSha256 || current.renewalRoot !== programme.renewalRoot
@@ -219,7 +226,8 @@ export async function createRecordedRegistrationCapture(services, input) {
   checkIdentity();
   if (!fs.existsSync(root)) fs.mkdirSync(root, { mode: 0o700 });
   privateStateTree(root);
-  return prepareRegistrationCapture(services, configuration, reviewed.sourceUrl, root);
+  const destination = boundPilotDestination(programme.renewalRoot, basis.descriptor.stateRoot, basis.releaseId, reviewed);
+  return prepareRegistrationCapture(services, configuration, reviewed.sourceUrl, root, destination);
 }
 
 function nowOutside(window) {
@@ -228,11 +236,51 @@ function nowOutside(window) {
 }
 
 export async function createTestRegistrationCapture(services, input) {
-  const { configuration, initialUrl } = testProspectiveConfiguration(input);
-  return prepareRegistrationCapture(services, configuration, initialUrl, path.dirname(configuration.ledgerPath));
+  const { pilotState, ...request } = input;
+  const { configuration, initialUrl } = testProspectiveConfiguration(request);
+  const root = path.dirname(configuration.ledgerPath);
+  let destination;
+  if (pilotState) {
+    if (!request.records?.some(isC341FinitePilotWindow) || Object.keys(pilotState).sort().join() !== "releaseId,renewalRoot,stateRoot"
+      || [pilotState.renewalRoot, pilotState.stateRoot].some(dir => typeof dir !== "string"
+        || !dir.startsWith(root + path.sep))) refuse("disposable C341 registration state required");
+    const reviewed = readPilotRegistrationPolicy().records.find(row => row.sourceUrl === initialUrl);
+    if (!reviewed) refuse("fixed registration target required");
+    destination = boundPilotDestination(pilotState.renewalRoot, pilotState.stateRoot, pilotState.releaseId, reviewed);
+  }
+  return prepareRegistrationCapture(services, configuration, initialUrl, root, destination);
 }
 
-async function prepareRegistrationCapture(services, configuration, initialUrl, root) {
+function boundPilotDestination(renewalRoot, stateRoot, releaseId, reviewed) {
+  const dir = fs.lstatSync(stateRoot);
+  const dbFile = path.join(stateRoot, "catalog-control.sqlite");
+  const database = fs.lstatSync(dbFile);
+  if (!dir.isDirectory() || !database.isFile() || database.nlink !== 1 || !releaseId
+    || [dir, database].some(stat => stat.uid !== process.getuid() || (stat.mode & 0o077))
+    || fs.realpathSync(dbFile) !== dbFile) refuse("protected registration database required");
+  const sourceId = pilotRegistrationSourceId(reviewed);
+  const templateFile = path.join(renewalRoot, "registration-templates", sourceId.replace(/[^a-z0-9]/giu, "_") + ".template.json");
+  const templateBytes = readK1PrivateReleaseFile(templateFile, 64 * 1024);
+  const entry = JSON.parse(templateBytes);
+  const verifiedAt = entry.template?.metadata?.officialHostAttestations?.[0]?.verifiedAt;
+  const template = derivePilotRegistrationTemplate({ policy: readPilotRegistrationPolicy(), cohortRecord: reviewed, verifiedAt });
+  if (entry.schemaVersion !== 1 || entry.type !== "pilot-registration-template" || entry.recordId !== reviewed.recordId
+    || entry.templateSha256 !== digest(canonicalCatalogJson(template))
+    || canonicalCatalogJson(entry.template) !== canonicalCatalogJson(template)) refuse("exact G1 registration template required");
+  const verify = () => {
+    if (fs.realpathSync(dbFile) !== dbFile || fs.existsSync(path.join(stateRoot, ".run-lock"))
+      || !readK1PrivateReleaseFile(templateFile, 64 * 1024).equals(templateBytes)) refuse("registration destination changed");
+    for (const [file, identity] of [[stateRoot, dir], [dbFile, database]]) {
+      const current = fs.lstatSync(file);
+      if (current.dev !== identity.dev || current.ino !== identity.ino || current.uid !== identity.uid
+        || current.mode !== identity.mode || (file === dbFile && current.nlink !== 1)) refuse("registration destination replaced");
+    }
+  };
+  verify();
+  return Object.freeze({ stateRoot, releaseId, template, verify });
+}
+
+async function prepareRegistrationCapture(services, configuration, initialUrl, root, destination) {
   const policy = readPilotRegistrationPolicy(), reviewed = policy.records.find(row => row.sourceUrl === initialUrl);
   if (!reviewed) refuse("fixed registration target required");
   const phase = reviewed.sourceUrl === "https://www.onepay.com/credit-card" ? "registrationOnePay" : "registrationPayPal";
@@ -243,14 +291,16 @@ async function prepareRegistrationCapture(services, configuration, initialUrl, r
     contextMatches: identity => staged.hook.currentRegistrationIdentity() === identity,
     async run(identity, requestScheduler) {
       staged.verify();
-      const state = path.join(root, "registration-window-state");
-      if (!fs.existsSync(state)) fs.mkdirSync(state, { mode: 0o700 });
+      const state = destination?.stateRoot ?? path.join(root, "registration-window-state");
+      if (!destination && !fs.existsSync(state)) fs.mkdirSync(state, { mode: 0o700 });
       const stat = fs.lstatSync(state);
       if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700
         || fs.realpathSync(state) !== state) refuse("private TEST state required");
       const stateIdentity = { dev: stat.dev, ino: stat.ino };
       checkState = () => {
-        configuration.checkIdentity(); privateStateTree(state);
+        configuration.checkIdentity();
+        if (destination) destination.verify();
+        else privateStateTree(state);
         const current = fs.lstatSync(state);
         if (stateIdentity.dev !== current.dev || stateIdentity.ino !== current.ino) refuse("TEST state replaced");
       };
@@ -258,7 +308,8 @@ async function prepareRegistrationCapture(services, configuration, initialUrl, r
       const ledger = new staged.control.CatalogLedger(path.join(state, "catalog-control.sqlite"),
         { officialHostTrustPolicy: null, watcherTransportTrustPolicy: null });
       try {
-        const source = derivePilotRegistrationTemplate({ policy, cohortRecord: reviewed,
+        if (destination && ledger.getMeta("governed_release_id") !== destination.releaseId) refuse("governed registration base changed");
+        const source = destination?.template ?? derivePilotRegistrationTemplate({ policy, cohortRecord: reviewed,
           verifiedAt: new Date(configuration.now()).toISOString() });
         const citation = await staged.hook.withRegistrationIdentity(identity, () =>
           staged.producer.captureCandidateSource(ledger, source, { role: "PRIMARY", url: initialUrl,
@@ -279,7 +330,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const { createProspectiveRegistrationCapture } = await import("./acquisition-grant-ledger.mjs");
     const capture = await createProspectiveRegistrationCapture({ recordId: process.argv[3] });
     const result = await capture.run();
-    console.log(JSON.stringify({ kind: "C341_REGISTRATION_SETTLED", receiptHash: result.receiptHash, counted: false }));
+    console.log(JSON.stringify({ kind: "C341_REGISTRATION_SETTLED", receiptHash: result.citation.receiptHash, counted: false }));
   } catch (error) {
     console.error(error.code ?? "C341_REGISTRATION_HELD");
     process.exitCode = 1;

@@ -23,9 +23,12 @@ import {finitePilotWindowsForTest} from "./test-helpers/finite-pilot-window-fixt
 import {installOfflinePages} from "./test-helpers/c285-finite-full-preload.mjs";
 import {installExplicitFixtureClock} from "./test-helpers/c291-explicit-fixture-clock.mjs";
 import {A6_C265_FINITE_SOURCE as SOURCE,A6_C265_FINITE_CAPACITY as CAPACITY,A6_C265_FINITE_CAPACITY_SHA256,
-  A6_C265_FINITE_PILOT_DECISION,a6FinitePilotProgrammeWindows} from "../shared/a6FreshnessCapacity.js";
-import {C267_FINITE_TRANSPORT_POLICY_SHA256} from "./acquisition-prospective-transport-policy.mjs";
+  A6_C265_FINITE_PILOT_DECISION,a6FinitePilotProgrammeWindows,A6_C341_FINITE_PILOT_DECISION,
+  A6_C341_SOURCE_HISTORY,a6C341FiniteCapacity} from "../shared/a6FreshnessCapacity.js";
+import {C267_FINITE_TRANSPORT_POLICY_SHA256,prospectiveWindowPolicySha256} from "./acquisition-prospective-transport-policy.mjs";
 import {inspectC265FinitePilotAccounting} from "./acquisition-prospective-integration.mjs";
+import {createProspectiveRegistrationCaptureUnder} from "./acquisition-grant-ledger.mjs";
+import {registerCapturedSources,verifyC341RegistrationIntake,writeRegistrationTemplates} from "./freshness-pilot-source-registration.mjs";
 import {assertFiniteJournalContinuation} from "./freshness-pilot-protected-context.mjs";
 import {assertK1OriginalFiniteFullStartSuffix} from "./freshness-k1-full-starts.mjs";
 import {inspectOriginalFullHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
@@ -35,6 +38,7 @@ const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 installExplicitFixtureClock(process.env.C291_TEST_CLOCK_OFFSET_MS===undefined?undefined:Number(process.env.C291_TEST_CLOCK_OFFSET_MS));
 const Q="/Users/michaeljacobsen/Desktop/CatalystCash Docs/Testing and QA/automated-freshness-resume-20261011";
 const source=process.env.C214_READONLY_NATIVE_SOURCE,app=process.env.CURRENT341_TEST_APPLICATION_ROOT;
+const c341=process.env.C341_CONNECTED_TEST === "1";
 const sha=bytes=>crypto.createHash("sha256").update(bytes).digest("hex");
 const page=name=>Buffer.from(JSON.parse(fs.readFileSync(new URL("./test-fixtures/retained-evidence/"+name,import.meta.url))).captures[0].bodyBase64,"base64");
 function journalSnapshot(file){
@@ -62,29 +66,103 @@ function programme(){
   const daily = process.env.C287_SCOPED_NATIVE === "1" || process.env.C289_CANONICAL_FINITE === "1";
   const firstDayOffset = daily && process.env.C313_WINDOW_ZERO_OWNER !== "1" ? 86400000 : 0;
   const starts=Array.from({length:8},(_v,index)=>new Date(Date.now()-firstDayOffset-60000+index*86400000).toISOString());
+  if(c341){
+    const sourceBasis={...A6_C341_SOURCE_HISTORY,purposeCoreId:sha("C341 disposable two-date programme only")};
+    const capacity=a6C341FiniteCapacity(sourceBasis);
+    const [window]=finitePilotWindowsForTest({starts,baselineLines:sourceBasis.starts,baselineStarts:sourceBasis.starts,
+      baselineSha256:sourceBasis.ledgerSha256});
+    Object.assign(window,{schemaVersion:15,approvalDecision:A6_C341_FINITE_PILOT_DECISION,sourceBasis,
+      baselineLines:sourceBasis.starts,baselineStarts:sourceBasis.starts,baselineSha256:sourceBasis.ledgerSha256,
+      operatingCeilingBefore:capacity.operatingCeiling,operatingCeiling:sourceBasis.starts+56,globalCeiling:capacity.globalCeiling,
+      sourceRecordSha256:sourceBasis.recordSha256,capacityPolicySha256:sha256Canonical(capacity)});
+    window.transportPolicySha256=prospectiveWindowPolicySha256(window);
+    return a6FinitePilotProgrammeWindows(window);
+  }
   const value=finitePilotWindowsForTest({starts,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256})[0];
   return a6FinitePilotProgrammeWindows({...value,schemaVersion:15,approvalDecision:A6_C265_FINITE_PILOT_DECISION,
     transportPolicySha256:C267_FINITE_TRANSPORT_POLICY_SHA256,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256,
     operatingCeilingBefore:1431,operatingCeiling:1423,globalCeiling:1514,sourceRecordSha256:SOURCE.recordSha256,capacityPolicySha256:A6_C265_FINITE_CAPACITY_SHA256});
 }
+async function exerciseC341Registration({root,native,base,pilot,records,ledgerPath,journal,now,governedRelease}){
+  const renewalRoot=path.join(root,"canonical-renewal");
+  fs.mkdirSync(renewalRoot,{mode:0o700});
+  const descriptor={stateRoot:native.stateRoot,cohort:{recordIds:pilot.selectedRecords.map(record=>record.recordId)}};
+  const registration=await native.native("lib/pilot-real-page-registration.mjs"),ingress=await native.native("lib/candidate-capture.mjs");
+  const templates=writeRegistrationTemplates({descriptor,boundedPilot:pilot,ledger:native.ledger,registration,
+    directory:path.join(renewalRoot,"registration-templates"),verifiedAt:now});
+  fs.chmodSync(path.join(native.stateRoot,"catalog-control.sqlite"),0o600);
+  const releaseId=governedRelease.releaseId;
+  const templateFiles=templates.map(item=>item.file);
+  const intake=overrides=>verifyC341RegistrationIntake({ledger:native.ledger,ingress,
+    templates:templateFiles.map(file=>JSON.parse(fs.readFileSync(file))),records,
+    ledgerBytes:fs.readFileSync(ledgerPath),journalPath:journal,...overrides});
+  assert.throws(()=>intake(),/bootstrap registration not settled/);
+  for(const [index, item] of templates.entries()){
+    const capture=await createProspectiveRegistrationCaptureUnder({root,records,initialUrl:item.url,clock:()=>Date.now(),
+      wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),pilotState:{renewalRoot,stateRoot:native.stateRoot,releaseId}});
+    const result=await capture.run();
+    assert.equal(result.startsAdmitted,1);
+    assert.equal(result.citation.sourceId,item.sourceId);
+    if(index===0)assert.throws(()=>intake(),/bootstrap registration not settled/);
+  }
+  const settledCaptures=intake();
+  const wrong=JSON.parse(fs.readFileSync(templateFiles[0]));
+  wrong.recordId=templates[1].recordId;
+  assert.throws(()=>intake({templates:[wrong,JSON.parse(fs.readFileSync(templateFiles[1]))]}),/C341_REGISTRATION_TEMPLATE_MISMATCH/);
+  const missingDb={db:{prepare:()=>({get:()=>null})}};
+  assert.throws(()=>intake({ledger:missingDb}),/C341_REGISTRATION_NATIVE_RECEIPT_MISMATCH/);
+  const apply=()=>registerCapturedSources({descriptor,boundedPilot:pilot,ledger:native.ledger,registration,
+    hashJson:native.control.hashJson,invoke:args=>spawnSync(process.execPath,args,{cwd:native.runtimeRoot,env:base.env,
+      encoding:"utf8",timeout:30000}),runtimeRoot:native.runtimeRoot,templateFiles,settledCaptures,
+    workDirectory:path.join(renewalRoot,"registration-work"),
+    reregisterGovernedRelease:expected=>{assert.equal(expected,releaseId);base.governance.registerGovernedRelease(native.ledger,governedRelease);}});
+  const installed=apply();
+  assert.deepEqual(installed.registered.map(row=>row.status),["REGISTERED","REGISTERED"]);
+  for(const event of native.ledger.listEvents({statuses:["CLAIMED"]}).filter(row=>row.category==="OFFICIAL_HOST_ATTESTATION")){
+    const gateway=path.join(native.stateRoot,"gateway");
+    const packet=native.hostHelper.signedHostReviewerPacket({event,decision:"OFFICIAL_HOST_CONFIRMED",generatedAt:new Date().toISOString(),
+      trust:native.trust,nonce:"c341-test-review-"+event.eventId});
+    native.host.submitHostAttestationPacket(native.ledger,gateway,event.eventId,packet);
+    const approval=native.hostHelper.signedHostJudgeApproval({event,reviewerPacket:packet,generatedAt:new Date().toISOString(),
+      trust:native.trust,nonce:"c341-test-judge-"+event.eventId});
+    native.host.acknowledgeVerifiedHostAttestationPacket(native.ledger,gateway,event.eventId,approval);
+    native.approvals.publishOfficialHostApprovalSet(native.ledger,gateway,event.sourceId,event.eventId);
+  }
+  const before=fs.readFileSync(ledgerPath);
+  assert.deepEqual(apply().registered.map(row=>row.status),["ALREADY_REGISTERED","ALREADY_REGISTERED"]);
+  assert.deepEqual(fs.readFileSync(ledgerPath),before);
+  const accounting=inspectC265FinitePilotAccounting(records,before,journal);
+  assert.equal(accounting.programmeStarts,2);
+  assert.equal(accounting.unsettledClaims,0);
+  console.log("C341_BOOTSTRAP_REGISTRATION_SETTLED "+JSON.stringify({sourceStarts:accounting.sourceStarts,testStarts:2,
+    registered:installed.registered.length,duplicateRegistrations:0,realSourceCalls:0}));
+  return renewalRoot;
+}
 async function fixture(){
+  if(c341) Object.assign(process.env,{C289_CANONICAL_FINITE:"1",C292_CANONICAL_SECOND_DAY:"1",C313_WINDOW_ZERO_OWNER:"1",
+    C314_SIGNED_WINDOW_ZERO:"1",C317_FIRST_DAY_ON_BOOTSTRAP:"1",C318_BOOTSTRAP_STATUS_LOSS:"1"});
   const parent = process.env.C287_SCOPED_NATIVE === "1" || process.env.C289_CANONICAL_FINITE === "1"
     ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-C287-"))) : os.tmpdir();
   const root=fs.realpathSync(fs.mkdtempSync(path.join(parent,"prospective-integration-TEST-C285-")));fs.chmodSync(root,0o700);
   console.log("C285_FRESH_FIXTURE "+JSON.stringify({root,head:execFileSync("git",["rev-parse","HEAD"],{cwd:ROOT,encoding:"utf8"}).trim(),at:new Date().toISOString()}));
   const baseline=fs.readFileSync(CAPACITY.ledgerPath),actualJournal=CAPACITY.ledgerPath+".prospective-integration-attempts.jsonl";
-  const priorJournal=fs.readFileSync(actualJournal),adoption=fs.readFileSync(path.join(Q,"C265-EXACT-POPULATED-SOURCE-ADOPTION.json"));
-  assert.equal(baseline.length,SOURCE.ledgerBytes);assert.equal(sha(baseline),SOURCE.ledgerSha256);
-  assert.equal(priorJournal.length,SOURCE.journalBytes);assert.equal(sha(priorJournal),SOURCE.journalSha256);assert.equal(sha(adoption),SOURCE.adoptionSha256);
+  const history=c341 ? A6_C341_SOURCE_HISTORY : SOURCE;
+  const priorJournal=fs.readFileSync(actualJournal),adoption=fs.readFileSync(path.join(Q,c341
+    ? "C328-EXACT-POPULATED-SOURCE-ADOPTION.json" : "C265-EXACT-POPULATED-SOURCE-ADOPTION.json"));
+  assert.equal(baseline.length,history.ledgerBytes);assert.equal(sha(baseline),history.ledgerSha256);
+  const adoptionSha256=c341 ? "b4191f4a580f178e96140043e6f58f99c78767c142ce09c8cec60c5cfb5a2501" : SOURCE.adoptionSha256;
+  assert.equal(priorJournal.length,history.journalBytes);assert.equal(sha(priorJournal),history.journalSha256);assert.equal(sha(adoption),adoptionSha256);
   const records=[...JSON.parse(adoption).records,...programme()];
-  const currentWindow = records.slice(11).find(window =>
+  const currentWindow = records.filter(window=>window.schemaVersion===15).find(window =>
     Date.parse(window.effectiveFrom) <= Date.now() && Date.now() < Date.parse(window.expiresAt));
   assert.ok(currentWindow);
   const recordedWindow = { status: "RECORDED_WINDOW_BOUND_METADATA", window: currentWindow,
     recordSha256: sha256Canonical(currentWindow) };
   const ledgerPath=path.join(root,"TEST-acquisition-ledger.jsonl"),journal=path.join(root,"TEST-integration-attempts.jsonl");
   fs.writeFileSync(ledgerPath,baseline,{mode:0o600});fs.writeFileSync(journal,priorJournal,{mode:0o600});
-  for(const suffix of [".max-location-private.json",".alltrails-get-location-private.json",".barkbox-location-private.json",".wix-terminal-location-private.json"])
+  const sidecars=[".max-location-private.json",".alltrails-get-location-private.json",".barkbox-location-private.json",".wix-terminal-location-private.json"];
+  if(c341) sidecars.push(".microsoft-get-location-private.json",".microsoft-fifth-redirect-private.json",".fabfitfun-head-location-private.json");
+  for(const suffix of sidecars)
     if(fs.existsSync(actualJournal+suffix))fs.writeFileSync(journal+suffix,fs.readFileSync(actualJournal+suffix),{mode:0o600});
   assert.deepEqual(inspectC265FinitePilotAccounting(records,baseline,journal).programmeStarts,0);
   const tuple=createExactTuple({applicationRoot:app,implementationRoot:ROOT,applicationCommit:"0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
@@ -124,10 +202,11 @@ async function fixture(){
     expectedAppCommit:snapshot,maxBundleAgeMs:600000,trustedNow:new Date()});
   const registrationLog=path.join(root,"registration-TEST-network.jsonl");
   const restore=installOfflinePages({ledgerPath,pages:Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,registered[index].toString("base64")])),log:registrationLog});
-  let registrationAuthority;
+  let registrationAuthority,renewalDirectory;
   try{
     const candidate=await native.native("lib/candidate-capture.mjs");
-    registrationAuthority=await prepareDisposableNativeRegistry(native,now,{registrationIngress:({source,sourceUrl,registrationPolicyHash})=>{
+    if(c341) renewalDirectory=await exerciseC341Registration({root,native,base,pilot,records,ledgerPath,journal,now,governedRelease});
+    else registrationAuthority=await prepareDisposableNativeRegistry(native,now,{registrationIngress:({source,sourceUrl,registrationPolicyHash})=>{
       base.governance.registerGovernedRelease(native.ledger,governedRelease);
       return candidate.captureCandidateSource(native.ledger,source,{role:sourceUrl.role,url:sourceUrl.url,registrationPolicyHash,
         requestScheduler:async(_host,operation)=>operation()});
@@ -154,11 +233,16 @@ async function fixture(){
       appSnapshotCommit:snapshot,fullCustody:path.join(root,"unused-full-custody"),sources,now:new Date(),
       maxBundleAgeSeconds:600,maxRecordReleaseAgeSeconds:600});
   }finally{native.ledger.close();}
-  assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
+  if(c341){
+    assert.deepEqual(fs.readFileSync(ledgerPath).subarray(0,baseline.length),baseline);
+    assert.deepEqual(fs.readFileSync(journal).subarray(0,priorJournal.length),priorJournal);
+  }else{
+    assert.deepEqual(fs.readFileSync(ledgerPath),baseline);assert.deepEqual(fs.readFileSync(journal),priorJournal);
+  }
   if (process.env.C289_CANONICAL_FINITE === "1") {
     const { runCanonicalFiniteFixture } = await import("./test-helpers/c289-canonical-finite.mjs");
     const result = await runCanonicalFiniteFixture({ root, native, packaged, pilot, pilotFile, records, tuple,
-      ledgerPath, release: base.release, applicationRoot: app, nativePreparation, bootstrapReceipt: bootstrap.receipt, recordedWindow,
+      ledgerPath, release: base.release, applicationRoot: app, nativePreparation, bootstrapReceipt: bootstrap.receipt, recordedWindow,c341,renewalDirectory,
       observedPages: Object.fromEntries(urls.map((url,index)=>[new URL(url).hostname,observed[index].toString("base64")])) });
     assert.equal(result.counted, false);
     return;
@@ -276,7 +360,8 @@ async function fixture(){
   fs.writeFileSync(path.join(root,"result.json"),JSON.stringify(result,null,2)+"\n",{mode:0o600});console.log("C285_CONNECTED_FINITE_RESULT "+JSON.stringify(result));
 }
 if(process.argv[2]==="--fixture")await fixture();
-else test("current finite original native CLI FULL reaches two results, body-journal proof, one ACK and closed terminal prefix",
+else test(c341 ? "C341 native registration, Window Zero and two confined supervised dates"
+  : "current finite original native CLI FULL reaches two results, body-journal proof, one ACK and closed terminal prefix",
   {skip:!source||!app||process.platform!=="darwin",timeout:180000},()=>{
     const env={...process.env};delete env.NODE_TEST_CONTEXT;
     const result=spawnSync("/usr/bin/sandbox-exec",["-p","(version 1)(allow default)(deny network*)",process.execPath,fileURLToPath(import.meta.url),"--fixture"],

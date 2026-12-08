@@ -32,6 +32,9 @@ import {
   PILOT_REGISTRATION_POLICY_SHA256, completePilotRegistrationSource, derivePilotRegistrationTemplate, readPilotRegistrationPolicy,
 } from "./freshness-pilot-registration-source.mjs";
 import { assertIsolatedFromFullCustody, CANONICAL_MANIFEST_RELATIVE } from "./freshness-pilot-state-root.mjs";
+import { inspectFiniteBootstrapRegistration } from "./acquisition-prospective-integration.mjs";
+import { readC341AdoptedProgramme } from "./freshness-k1-pilot-purpose.mjs";
+import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
 
 export const SOURCE_REGISTRATION_TYPE = "pilot-source-registration-receipt";
 export const TEMPLATE_TYPE = "pilot-registration-template";
@@ -155,6 +158,36 @@ export function capturedOutcomeFor({ journalDirectory, template }) {
   return outcome;
 }
 
+/** Bind the two settled metered attempts to receipts in the actual intake database. */
+export function verifyC341RegistrationIntake({ ledger, ingress, templates, records, ledgerBytes, journalPath }) {
+  const settled = inspectFiniteBootstrapRegistration(records, ledgerBytes, journalPath);
+  const policy = readPilotRegistrationPolicy();
+  const captures = new Map();
+  if (!Array.isArray(templates) || templates.length !== settled.length) fail("C341_REGISTRATION_COHORT_MISMATCH");
+  for (const entry of templates) {
+    const template = entry?.template;
+    const reviewed = policy.records.find(row => row.recordId === entry?.recordId);
+    const verifiedAt = template?.metadata?.officialHostAttestations?.[0]?.verifiedAt;
+    if (!reviewed || entry.schemaVersion !== 1 || entry.type !== TEMPLATE_TYPE
+      || canonical(template) !== canonical(derivePilotRegistrationTemplate({ policy, cohortRecord: reviewed, verifiedAt }))
+      || entry.templateSha256 !== templateSha256(template) || captures.has(template.sourceId)) fail("C341_REGISTRATION_TEMPLATE_MISMATCH");
+    const outcome = settled.find(item => item.initialUrl === reviewed.sourceUrl);
+    if (!outcome) fail("C341_REGISTRATION_OUTCOME_MISSING");
+    const row = ledger.db.prepare("SELECT source_id, source_role, requested_url, final_url, content_object_hash, content_hash, byte_length, retrieved_at, selector_ref FROM candidate_capture_receipts WHERE receipt_hash = ?").get(outcome.receiptHash);
+    if (!row || row.source_id !== template.sourceId || row.requested_url !== reviewed.sourceUrl
+      || row.content_hash !== outcome.contentHash || row.byte_length !== outcome.byteLength)
+      fail("C341_REGISTRATION_NATIVE_RECEIPT_MISMATCH");
+    const citation = Object.freeze({ receiptHash: outcome.receiptHash, sourceId: row.source_id, sourceRole: row.source_role,
+      requestedUrl: row.requested_url, finalUrl: row.final_url, contentHash: row.content_hash, objectHash: row.content_object_hash,
+      byteLength: row.byte_length, retrievedAt: row.retrieved_at, selectorRef: row.selector_ref });
+    const verified = ingress.readVerifiedCandidateCapture(ledger, completePilotRegistrationSource(template, citation.objectHash), citation);
+    if (verified.receiptHash !== outcome.receiptHash || sha256(verified.bytes) !== outcome.contentHash)
+      fail("C341_REGISTRATION_NATIVE_RECEIPT_MISMATCH");
+    captures.set(template.sourceId, { templateSha256: entry.templateSha256, citation });
+  }
+  return captures;
+}
+
 function nextCatalogVersion(current, at) {
   const day = at.toISOString().slice(0, 10);
   const match = /^(\d{4}-\d{2}-\d{2})\.(\d+)$/u.exec(current || "");
@@ -179,7 +212,7 @@ function runTool(invoke, args, code) {
  * `invoke(args)` runs a native-runtime tool (`tools/<name>.mjs`) with the pilot root's environment.
  */
 export function registerCapturedSources({ descriptor, boundedPilot, ledger, registration, hashJson, invoke, runtimeRoot,
-  templateFiles, journalDirectory, workDirectory, reregisterGovernedRelease, now = new Date() }) {
+  templateFiles, journalDirectory, workDirectory, reregisterGovernedRelease, settledCaptures = null, now = new Date() }) {
   // Applying a registration re-synchronises the ledger's manifest, which clears the surfaces' review
   // policies; the next schema-2 registration's contract evidence (R3') reads them. So the governed
   // release is registered again after each apply, exactly as the preparation does after every sync.
@@ -208,7 +241,9 @@ export function registerCapturedSources({ descriptor, boundedPilot, ledger, regi
     const template = entry.template;
     const record = records.find((candidate) => candidate.recordId === entry.recordId);
     if (!record || template.urls[0].url !== record.sourceUrl) fail("REGISTRATION_RECORD_OUTSIDE_COHORT", entry.recordId);
-    const outcome = capturedOutcomeFor({ journalDirectory, template });
+    const outcome = settledCaptures ? settledCaptures.get(template.sourceId) : capturedOutcomeFor({ journalDirectory, template });
+    if (settledCaptures && (!outcome || outcome.templateSha256 !== entry.templateSha256))
+      fail("C341_REGISTRATION_TEMPLATE_CHANGED");
     const { citation } = outcome;
     // R0: the source registered is the template completed with the captured bytes' hash, and it
     // is exactly the source the runtime's capture receipt was bound to.
@@ -322,6 +357,24 @@ async function main(args) {
           verifiedAt: option("verified-at") });
       } else {
         const templateDirectory = path.resolve(option("templates") || "");
+        const templateFiles = fs.readdirSync(templateDirectory).filter(name => name.endsWith(".template.json")).sort()
+          .map(name => path.join(templateDirectory, name));
+        const programme = readC341AdoptedProgramme();
+        let settledCaptures = null;
+        if (programme) {
+          if (templateDirectory !== path.join(renewalRoot, "registration-templates")
+            || templateDirectory !== fs.realpathSync(templateDirectory) || option("journal-dir"))
+            fail("C341_REGISTRATION_FIXED_PATH_REQUIRED");
+          const { readC341RegistrationBasis } = await import("./freshness-pilot-protected-context.mjs");
+          const basis = await readC341RegistrationBasis(renewalRoot);
+          if (basis.descriptor.descriptorSha256 !== descriptor.descriptorSha256 || ledger.getMeta("governed_release_id") !== basis.releaseId)
+            fail("C341_REGISTRATION_BASE_CHANGED");
+          settledCaptures = verifyC341RegistrationIntake({ ledger, ingress: await load("lib/candidate-capture.mjs"),
+            templates: templateFiles.map(file => JSON.parse(readK1PrivateReleaseFile(file, 64 * 1024))),
+            records: programme.records, ledgerBytes: readK1PrivateReleaseFile(basis.ledgerPath, 2 * 1024 * 1024),
+            journalPath: basis.ledgerPath + ".prospective-integration-attempts.jsonl" });
+          basis.verify();
+        }
         // The governed release, read and registered by the descriptor's (candidate) runtime, as G2a and G2 do,
         // and only when the bundle is still the release this root was laid with.
         const governance = await import(pathToFileURL(path.join(descriptor.runtime.root, "lib/governed-release.mjs")).href);
@@ -333,9 +386,8 @@ async function main(args) {
           governance.registerGovernedRelease(ledger, release);
         };
         output = registerCapturedSources({ descriptor, boundedPilot, ledger, registration, hashJson: control.hashJson, invoke, runtimeRoot, reregisterGovernedRelease,
-          templateFiles: fs.readdirSync(templateDirectory).filter((name) => name.endsWith(".template.json")).sort()
-            .map((name) => path.join(templateDirectory, name)),
-          journalDirectory: path.resolve(option("journal-dir") || ""), workDirectory: path.resolve(option("work-dir") || "") });
+          templateFiles, journalDirectory: path.resolve(option("journal-dir") || ""), settledCaptures,
+          workDirectory: path.resolve(option("work-dir") || "") });
         const approvals = await load("lib/official-host-approval-set.mjs"), host = await load("lib/host-attestation.mjs");
         output = { ...output, verifiedEvidence: output.registered.filter((entry) => entry.status === "ALREADY_REGISTERED").map((entry) => {
           try { verifiedHostEvidence({ ledger, approvals, host, sourceId: entry.sourceId }); return { sourceId: entry.sourceId, verified: true }; }

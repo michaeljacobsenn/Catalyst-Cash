@@ -23,8 +23,12 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
   const roles={appSignerKeyId:"catalog-p256-2026-07-30",reviewerPrincipalId:contexts.reviewer.trustedKey.principalId,
     judgePrincipalId:contexts.judge.trustedKey.principalId,revocationAuthorityId:"test-c217-revocation",watcherPrincipalId:transport.principalId};
   const prefix=fs.readFileSync(a.ledgerPath),starts=prefix.toString("utf8").trim().split("\n").length;
-  const baseline = c.currentFinite?.firstDayOnBootstrap ? c.currentFinite.records[11] : null;
-  const capacity=c.currentFinite ? (await import("../../shared/a6FreshnessCapacity.js")).A6_C265_FINITE_CAPACITY : c.data.descriptor.testCapacity,releaseBindingHash=sha(fs.readFileSync(JSON.parse(fs.readFileSync(a.descriptorFile)).governedRelease.binding));
+  const finiteWindow = c.currentFinite?.records.find(row => row.schemaVersion === 15 && row.windowIndex === 0);
+  const baseline = c.currentFinite?.firstDayOnBootstrap || c.currentFinite?.c341 ? finiteWindow : null;
+  const capacities = c.currentFinite ? await import("../../shared/a6FreshnessCapacity.js") : null;
+  const capacity = c.currentFinite?.c341 ? capacities.a6C341FiniteCapacity(finiteWindow.sourceBasis)
+    : capacities?.A6_C265_FINITE_CAPACITY ?? c.data.descriptor.testCapacity;
+  const releaseBindingHash=sha(fs.readFileSync(JSON.parse(fs.readFileSync(a.descriptorFile)).governedRelease.binding));
   const descriptor=JSON.parse(fs.readFileSync(a.descriptorFile)),config=JSON.parse(fs.readFileSync(a.configFile));
   const allocation={schemaVersion:c.currentFinite?6:3,type:"a6-pilot-start-allocation",allocationId:"test-c217-single-authority",
     appSnapshotCommit:c.tuple.application.commit,manifestDigest:a.manifestDigest,runtimeRootHash:c.productionRuntimeRootHash,
@@ -33,7 +37,8 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
     globalConsumedStarts:starts,pilotConsumedStarts:0,groupConsumedStarts:[0,0],futurePilotStarts:4,futureGroupStarts:[2,2],
     choiceARemainingStarts:1250-starts-103,reserveStarts:31,globalCeiling:1250,capacity};
   if(c.currentFinite) Object.assign(allocation, {futurePilotStarts:20,futureGroupStarts:[10,10],
-    choiceARemainingStarts:44,globalCeiling:1514,acquisitionWindow:c.currentFinite.records[11]});
+    choiceARemainingStarts:capacity.globalCeiling-capacity.baselineStarts-capacity.programmeStarts-capacity.reserveStarts,
+    globalCeiling:capacity.globalCeiling,acquisitionWindow:finiteWindow});
   if (baseline) Object.assign(allocation, { ledgerPrefixSha256: baseline.baselineSha256, ledgerPrefixRecords: baseline.baselineLines,
     ledgerPrefixStarts: baseline.baselineStarts, globalConsumedStarts: baseline.baselineStarts });
   const policy={schemaVersion:2,type:"a6-bounded-pilot-issuance-policy",scope:pilot.preparationQualification.pilotScope,
@@ -51,7 +56,8 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
     standingPolicy:{pending:true},budget:{baselineStarts:starts,choiceARemainingStarts:1250-starts-103,
       globalCeiling:1250,pilotMaxStarts:4,sourceGroupMaxStarts:2,reserveStarts:31},
     validity:{authorityMaxSeconds:3600,clockSkewSeconds:300,judgeMaxSeconds:1800,reviewerMaxSeconds:3600}};
-  if(c.currentFinite) Object.assign(policy.budget, {choiceARemainingStarts:44,globalCeiling:1514,pilotMaxStarts:20,sourceGroupMaxStarts:10});
+  if(c.currentFinite) Object.assign(policy.budget, {choiceARemainingStarts:allocation.choiceARemainingStarts,
+    globalCeiling:capacity.globalCeiling,pilotMaxStarts:20,sourceGroupMaxStarts:10});
   if (baseline) policy.budget.baselineStarts = baseline.baselineStarts;
   // The Worker-only fixture validates the real policy shape. Its ledger locator is metadata
   // for that route. The kernel-denied capture still reads and writes only the disposable ledger.
@@ -224,7 +230,7 @@ export async function runC217SingleAuthorityScopedTest(f,options){
   if(c.currentFinite){
     const {inspectC265FinitePilotAccounting}=await import("../acquisition-prospective-integration.mjs");
     const accounting=inspectC265FinitePilotAccounting(c.currentFinite.records,ledgerBytes,path.join(c.root,"TEST-integration-attempts.jsonl"));
-    if(accounting.programmeStarts!==data.openingStarts-1367+2||accounting.pending||ledgerRows.length!==data.openingStarts+2)throw Error("C289_EXACT_FULL_PREFIX_REQUIRED");
+    if(accounting.programmeStarts!==data.openingStarts-accounting.sourceStarts+2||accounting.pending||ledgerRows.length!==data.openingStarts+2)throw Error("C289_EXACT_FULL_PREFIX_REQUIRED");
     const base=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
     const scopedFile=path.join(c.root,"C289-scoped-transport.json");
     fs.writeFileSync(scopedFile,JSON.stringify({...base,substitutionsFile:path.join(c.root,"C289-scoped-TEST-substitutions.json"),

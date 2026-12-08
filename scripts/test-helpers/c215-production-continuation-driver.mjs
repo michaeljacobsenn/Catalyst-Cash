@@ -104,6 +104,8 @@ export async function prepareTestLiveness(root, policyFile) {
 
 export async function runC215TestDriver(file,retainedDay=null){
   const f=await installC215TestData(file),c=f.context;
+  const finiteRecords = f.currentFinite?.records.filter(row => row.schemaVersion === 15) ?? [];
+  const opening = (finiteRecords[0]?.baselineStarts ?? 1367) + (c.currentFinite?.c341 ? 4 : 0);
   if(retainedDay)f.retainedWorkerDatabase=retainedDay.database;
   const day=await import(pathToFileURL(path.join(f.graph,"freshness-pilot-day-state.mjs")).href);
   const {civilDateOf, readAnchorRenewalConfiguration, RENEWAL_JOURNAL_DIRECTORY}=await import("../freshness-pilot-anchor-renewal.mjs");
@@ -146,7 +148,7 @@ export async function runC215TestDriver(file,retainedDay=null){
     if (f.currentFinite) {
       const journal=path.join(c.root,"TEST-integration-attempts.jsonl");
       const stat=fs.lstatSync(journal,{bigint:true}),bytes=fs.readFileSync(journal);
-      const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=Date.now()&&Date.now()<Date.parse(row.expiresAt));
+      const window=finiteRecords.find(row=>Date.parse(row.effectiveFrom)<=Date.now()&&Date.now()<Date.parse(row.expiresAt));
       assert.ok(window);
       observation=Object.freeze({testOnly:true,stableBindings:{
         ...livenessBindings,
@@ -191,10 +193,12 @@ export async function runC215TestDriver(file,retainedDay=null){
       const bytes=fs.readFileSync(current.ledgerPath),journal=path.join(c.root,"TEST-integration-attempts.jsonl");
       const accounting=inspectC265FinitePilotAccounting(f.currentFinite.records,bytes,journal);
       assert.equal(accounting.pending,false);
-      const window=f.currentFinite.records.slice(11).find(row=>Date.parse(row.effectiveFrom)<=now.getTime()&&now.getTime()<Date.parse(row.expiresAt));
-      assert.ok(window);assert.equal(accounting.programmeStarts%4,c.currentFinite.firstDayOnBootstrap?2:0);
+      const window=finiteRecords.find(row=>Date.parse(row.effectiveFrom)<=now.getTime()&&now.getTime()<Date.parse(row.expiresAt));
+      assert.ok(window);
+      if(c.currentFinite.c341)assert.equal(accounting.programmeStarts,4+(window.windowIndex-1)*4);
+      else assert.equal(accounting.programmeStarts%4,c.currentFinite.firstDayOnBootstrap?2:0);
       return {status:"CURRENT_DIAGNOSTIC_ONLY",family:"EXPLICIT_TEST_FINITE_METADATA_NO_AUTHORITY",
-        grantId:window.windowId,starts:1367+accounting.programmeStarts,executionAuthority:false,lapseWitnessWritten:false};
+        grantId:window.windowId,starts:accounting.sourceStarts+accounting.programmeStarts,executionAuthority:false,lapseWitnessWritten:false};
     },
     async historicalPresence(k1){
       assert.ok(c.currentFinite?.canonicalSecondDay);
@@ -353,9 +357,11 @@ export async function runC215TestDriver(file,retainedDay=null){
     let operations=null;
     if(lost){
       assert.equal(f.c219TransportCounts.reports,1);assert.equal(f.c219TransportCounts.lostAcknowledgments,1);
+      const statusReadsBefore=f.c219TransportCounts.statusReads;
       const recovered=await f.c219Reconcile();assert.equal(recovered.code,0);assert.equal(recovered.occurrence,null);
       assert.equal(recovered.reconciliation.length,1);assert.equal(recovered.reconciliation[0].status,"COMPLETED");
       assert.equal(f.c219TransportCounts.reports,1);assert.ok(f.c219TransportCounts.statusReads>=1);
+      if(c.currentFinite?.c341)assert.equal(f.c219TransportCounts.statusReads-statusReadsBefore,1);
       const {outboxStatus,copyTask,wakeOutbox,manualResend}=await import("../freshness-notification-outbox.mjs");
       const outbox=f.c217.maintenanceRoot,first=outboxStatus(outbox);assert.equal(first.messages.length,1);
       const task=first.messages[0];assert.ok(copyTask(outbox,task.id).includes(receipt.runReceipt.occurrence.occurrence));
@@ -402,8 +408,8 @@ export async function runC215TestDriver(file,retainedDay=null){
       assert.equal(reports.length,dayIndex);assert.equal(f.c217.authorityEpoch,dayIndex);
       assert.equal(JSON.stringify(reports.filter(row=>retainedDay.priorReports.some(prior=>prior.occurrence===row.occurrence))),JSON.stringify(retainedDay.priorReports));
       assert.equal(f.c217Pipeline.durableReopen().reports,dayIndex);
-      assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1367+dayIndex*4);
-      console.log("C294_COLD_ENTRY_RETAINED_RECOVERY "+JSON.stringify({entry:f.entry,retainedWorkerReports:dayIndex,authorityEpoch:dayIndex,copiedLedgerClosing:1367+dayIndex*4,actualCycles:0}));
+      assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,opening+dayIndex*4);
+      console.log("C294_COLD_ENTRY_RETAINED_RECOVERY "+JSON.stringify({entry:f.entry,retainedWorkerReports:dayIndex,authorityEpoch:dayIndex,copiedLedgerClosing:opening+dayIndex*4,actualCycles:0}));
     }
     fs.writeFileSync(path.join(c.root,"C294-operations-result.json"),JSON.stringify({entry:f.entry,operations,counted:false,actualCycles:0,actualDays:0}),{flag:"wx",mode:0o600});
     console.log("C215_CONNECTED_OFFLINE_RESULT "+JSON.stringify({package:"C219",fault:f.fault,entry:f.entry,stoppedAt:receipt.stoppedAt,
@@ -526,6 +532,19 @@ export async function runC215TestDriver(file,retainedDay=null){
     const transport=JSON.parse(fs.readFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR));
     fs.copyFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,path.join(archive,"first-day-transport.json"),fs.constants.COPYFILE_EXCL);
     fs.writeFileSync(process.env.C285_FINITE_FULL_DESCRIPTOR,JSON.stringify({...transport,testClockOffsetMs:base+86400000}));
+    if (c.currentFinite.c341) {
+      const next=path.join(c.root,"C341-cold-retained-next-date.json");
+      fs.writeFileSync(next,JSON.stringify({...f,entry:"WAKE_LOST_ACK",testClockOffsetMs:base+86400000,
+        coldContinuation:{database,authority:f.c217,priorReports:prior.reports,dayIndex:2}}),{flag:"wx",mode:0o600});
+      const child=spawnSync(process.execPath,["--import",fileURLToPath(new URL("./c289-root-authority-preload.mjs",import.meta.url)),
+        fileURLToPath(import.meta.url),next,"--cold-retained"],{cwd:ROOT,env:{...process.env,C289_FINITE_FIXTURE:next},
+        encoding:"utf8",timeout:70000,maxBuffer:4*1024*1024});
+      fs.writeFileSync(path.join(c.root,"C341-cold-retained-next-date.log"),(child.stdout??"")+(child.stderr??""),{flag:"wx",mode:0o600});
+      assert.equal(child.error,undefined);assert.equal(child.status,0,child.stderr);
+      console.log("C341_COLD_RETAINED_DATE "+JSON.stringify({ledgerStarts:opening+8,denominator:341,
+        retainedReports:2,newProcess:true,authenticatedGetOnlyRecovery:true,counted:false}));
+      return;
+    }
     const NativeDate=Date;globalThis.Date=class ExplicitRetainedDayDate extends NativeDate{
       constructor(...args){super(...(args.length?args:[NativeDate.now()+86400000]));}static now(){return NativeDate.now()+86400000;}
     };
@@ -539,9 +558,9 @@ export async function runC215TestDriver(file,retainedDay=null){
       JSON.stringify(retainedDay.priorReports)); // SQLite null prototypes become plain objects across the cold JSON boundary.
     assert.equal(f.c217.authorityEpoch,dayIndex);
     const database=f.c217Pipeline.databaseReference();assert.equal(f.c217Pipeline.durableReopen().reports,dayIndex);
-    assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,1367+dayIndex*4);
+    assert.equal(fs.readFileSync(config.ledgerPath,"utf8").trim().split("\n").length,opening+dayIndex*4);
     console.log((dayIndex===2?"C292_TWO_CANONICAL_TEST_DAYS ":"C293_COLD_CANONICAL_TEST_DAY ")+JSON.stringify({fiveStepsPerDay:true,
-      retainedWorkerReports:dayIndex,renewedAuthorityEpoch:dayIndex,copiedLedgerOpening:1367,copiedLedgerClosing:1367+dayIndex*4,
+      retainedWorkerReports:dayIndex,renewedAuthorityEpoch:dayIndex,copiedLedgerOpening:opening,copiedLedgerClosing:opening+dayIndex*4,
       newActualStarts:0,actualCycles:0,counted:false,freshProcessRecovery:dayIndex===3}));
     if(c.currentFinite.coldRecoveryDay&&dayIndex===2){
       const archive=path.join(c.root,"C293-second-day-preserved");fs.mkdirSync(archive,{mode:0o700});
