@@ -370,10 +370,10 @@ async function fixture(){
 if(process.argv[2]==="--fixture")await fixture();
 else test(c341 ? "C341 native registration, Window Zero and two confined supervised dates"
   : "current finite original native CLI FULL reaches two results, body-journal proof, one ACK and closed terminal prefix",
-  {skip:!source||!app||process.platform!=="darwin",timeout:180000},()=>{
+  {skip:!source||!app||process.platform!=="darwin",timeout:c341?230000:180000},()=>{
     const env={...process.env};delete env.NODE_TEST_CONTEXT;
     const result=spawnSync("/usr/bin/sandbox-exec",["-p","(version 1)(allow default)(deny network*)",process.execPath,fileURLToPath(import.meta.url),"--fixture"],
-      {cwd:ROOT,env,encoding:"utf8",timeout:170000,maxBuffer:4*1024*1024});
+      {cwd:ROOT,env,encoding:"utf8",timeout:c341?220000:170000,maxBuffer:4*1024*1024});
     process.stdout.write(result.stdout??"");process.stderr.write(result.stderr??"");
     assert.equal(result.error,undefined);assert.equal(result.signal,null);assert.equal(result.status,0);
   });

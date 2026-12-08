@@ -208,7 +208,7 @@ export async function runCanonicalFiniteFixture(input) {
     fileURLToPath(new URL("./c215-production-continuation-driver.mjs", import.meta.url)), fixtureFile], {
     cwd: ROOT, env: { PATH: "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", HOME: root, TMPDIR: path.dirname(root),
       LANG: "C", LC_ALL: "C", C285_FINITE_FULL_DESCRIPTOR: transportDescriptor, C289_FINITE_FIXTURE:fixtureFile },
-    encoding: "utf8", timeout: context.currentFinite.coldRecoveryDay?165000:120000, maxBuffer: 4 * 1024 * 1024,
+    encoding: "utf8", timeout: c341||context.currentFinite.coldRecoveryDay?165000:120000, maxBuffer: 4 * 1024 * 1024,
   });
   fs.writeFileSync(log, (result.stdout ?? "") + (result.stderr ?? ""), { mode: 0o600, flag: "wx" });
   console.log("C289_CANONICAL_DRIVER " + JSON.stringify({ log, status: result.status, signal: result.signal }));

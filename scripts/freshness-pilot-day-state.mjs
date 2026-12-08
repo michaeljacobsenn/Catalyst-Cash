@@ -516,7 +516,11 @@ function preserveK1ReplaySnapshot(owner,label,files){
       if(!stat.isDirectory())fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
       if(target!==destination)fs.mkdirSync(target,{mode:0o700});folders.push([target,Number(stat.mode)&0o777]);
     }else{
-      if(entry.kind!=="file"||!stat.isFile()||stat.nlink!==1n||stat.size>8*1024*1024)
+      const mode=Number(stat.mode)&0o7777;
+      // Only ordinary owner-readable files from the verified, private namespace
+      // may have their exact mode restored after exclusive creation.
+      if(entry.kind!=="file"||!stat.isFile()||stat.nlink!==1n||stat.size>8*1024*1024
+        ||(mode&0o400)===0||(mode&~0o644)!==0)
         fail("DAY_K1_REPLAY_SNAPSHOT_REFUSED");
       const fd=fs.openSync(name,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);let bytes;
       try{
@@ -524,8 +528,12 @@ function preserveK1ReplaySnapshot(owner,label,files){
         if(hash(bytes)!==entry.sha256||json(identity)!==json(["dev","ino","uid","mode","nlink","size","mtimeNs","ctimeNs"].map(k=>String(after[k]))))
           fail("DAY_K1_REPLAY_SNAPSHOT_CHANGED");
       }finally{fs.closeSync(fd);}
-      const out=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,Number(stat.mode)&0o777);
-      try{fs.writeFileSync(out,bytes);fs.fsyncSync(out);}finally{fs.closeSync(out);}
+      const out=fs.openSync(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_NOFOLLOW,mode);
+      try{
+        fs.writeFileSync(out,bytes);
+        fs.fchmodSync(out,mode);
+        fs.fsyncSync(out);
+      }finally{fs.closeSync(out);}
     }
   }
   for(const[folder,mode]of folders.reverse()){fs.chmodSync(folder,mode);syncDirectory(folder);}
