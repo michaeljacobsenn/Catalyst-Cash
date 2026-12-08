@@ -24,9 +24,10 @@ export async function prepareC217SingleAuthorityTestData(c, { policyOnly = false
     judgePrincipalId:contexts.judge.trustedKey.principalId,revocationAuthorityId:"test-c217-revocation",watcherPrincipalId:transport.principalId};
   const prefix=fs.readFileSync(a.ledgerPath),starts=prefix.toString("utf8").trim().split("\n").length;
   const finiteWindow = c.currentFinite?.records.find(row => row.schemaVersion === 15 && row.windowIndex === 0);
-  const baseline = c.currentFinite?.firstDayOnBootstrap || c.currentFinite?.c341 ? finiteWindow : null;
   const capacities = c.currentFinite ? await import("../../shared/a6FreshnessCapacity.js") : null;
-  const capacity = c.currentFinite?.c341 ? capacities.a6C341FiniteCapacity(finiteWindow.sourceBasis)
+  const c341Window = capacities?.isC341FinitePilotWindow(finiteWindow) === true;
+  const baseline = c.currentFinite?.firstDayOnBootstrap || c341Window ? finiteWindow : null;
+  const capacity = c341Window ? capacities.a6C341FiniteCapacity(finiteWindow.sourceBasis)
     : capacities?.A6_C265_FINITE_CAPACITY ?? c.data.descriptor.testCapacity;
   const releaseBindingHash=sha(fs.readFileSync(JSON.parse(fs.readFileSync(a.descriptorFile)).governedRelease.binding));
   const descriptor=JSON.parse(fs.readFileSync(a.descriptorFile)),config=JSON.parse(fs.readFileSync(a.configFile));
