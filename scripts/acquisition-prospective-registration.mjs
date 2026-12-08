@@ -70,7 +70,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-protected-context.mjs": "ed2f5bfe2ef4f8f79fa04e1dd1151964df40336ba62ca065a2a1a956278dc83e",
   "scripts/worker-k1-release-permit.mjs": "d1495b1edb14a35e8ac337b5891b97ba07c8b2ea26274ce6dc05aebe551d1ee7"
 });
-const SELF_SHA256 = "da74c0a4864015cf8ad918487da28b571c708a5d2354e2616a01b516b1c4cf31";
+const SELF_SHA256 = "818e3f9e2c70852cf1735d597b1967b82136e79df644078679268aa331ef32cb";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
@@ -259,7 +259,7 @@ function boundPilotDestination(renewalRoot, stateRoot, releaseId, reviewed) {
     || [dir, database].some(stat => stat.uid !== process.getuid() || (stat.mode & 0o077))
     || fs.realpathSync(dbFile) !== dbFile) refuse("protected registration database required");
   const sourceId = pilotRegistrationSourceId(reviewed);
-  const templateFile = path.join(renewalRoot, "registration-templates", sourceId.replace(/[^a-z0-9]/giu, "_") + ".template.json");
+  const templateFile = path.join(renewalRoot, "registration-templates", sourceId.replace(/[^a-z0-9-]/giu, "_") + ".template.json");
   const templateBytes = readK1PrivateReleaseFile(templateFile, 64 * 1024);
   const entry = JSON.parse(templateBytes);
   const verifiedAt = entry.template?.metadata?.officialHostAttestations?.[0]?.verifiedAt;
