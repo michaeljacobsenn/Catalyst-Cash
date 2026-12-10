@@ -48,7 +48,9 @@ async function compileMarkedFixture(core, appPublicKey) {
   const dir = fileURLToPath(new URL(".", import.meta.url));
   const compiled = await build({ bundle: true, write: false, platform: "node", format: "esm",
     stdin: { contents: `export { handleCatalogControlRoute } from "./catalogControlRoutes.js";
-      export { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";`, resolveDir: dir },
+      export { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
+      export { runCatalogControlScheduled } from "./catalogControlScheduled.js";
+      export { dispatchScopedOccurrenceNotices } from "./catalogControlScopedNotice.js";`, resolveDir: dir },
     plugins: [{ name: "disposable-c341-profile", setup(builder) {
       builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path }) => {
         const original = readFileSync(path, "utf8");
@@ -71,7 +73,7 @@ it("uses one marked Worker, real issuance and SUPERSEDE for durable current and 
   const db = d1({ marked: true });
   const bootstrapAt = "2026-01-11T14:31:00.000Z";
   const observeAt = "2026-01-12T14:31:00.000Z";
-  const retainedAt = "2026-01-13T14:31:00.000Z";
+  const retainedAt = "2026-01-13T15:45:00.000Z";
   const manifest = JSON.parse(readFileSync(new URL("../../../catalog/option-b-pilot-manifest-two-record.json", import.meta.url), "utf8"));
   const policy = await makeTwoCardPolicy(material, { now: new Date(observeAt), owner: "c341-owner" });
   const sourceGroupsHash = hashCatalogValueSync(manifest.sourceGroups);
@@ -110,6 +112,8 @@ it("uses one marked Worker, real issuance and SUPERSEDE for durable current and 
     CATALOG_K1_SUPERVISED_PILOT_PURPOSE_SHA256: JSON.stringify(purpose),
     CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(config), CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN,
     CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: livenessToken,
+    CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *,30 14 * * *",
+    CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL: "email", CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "disposable-marked-worker",
     [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy) });
   const route = async (routePath, token, body) => {
     const request = new Request("https://fixture.invalid/api/admin/catalog-control/" + routePath,
@@ -124,6 +128,20 @@ it("uses one marked Worker, real issuance and SUPERSEDE for durable current and 
       judge: { credentialId: policy.roleKeys.judge.credentialId, privateKey: KeyObject.from(material.judge.privateKey) } });
     const posted = await route("capture-liveness", livenessToken, body);
     expect(posted.status, JSON.stringify(posted.value)).toBe(201);
+  };
+  const noticeFetches = [];
+  const tickAt = async (cron, at, scheduledAt = at, extra = {}) => {
+    vi.setSystemTime(new Date(at));
+    return marked.runCatalogControlScheduled({ cron, scheduledTime: Date.parse(scheduledAt) }, { ...bindings, ...extra }, {
+      monitorCatalogControl: () => { throw Error("generic monitor ran in the marked Worker"); },
+      publishLatestPublicCatalog: () => { throw Error("public publication ran in the marked Worker"); },
+      workerLog: vi.fn(),
+      dispatchScopedOccurrenceNotices: (env, options) => marked.dispatchScopedOccurrenceNotices(env, { ...options, limit: 1,
+        fetchImpl: async (url, init) => {
+          noticeFetches.push({ url, method: init.method, key: init.headers["Idempotency-Key"] });
+          return Response.json({ id: "disposable-notice-" + noticeFetches.length });
+        } }),
+    });
   };
   const pins = { [policy.roles.appSignerKeyId]: material.appPublicKeySpki };
   const supersede = async (authority, previous = null) => {
@@ -162,15 +180,50 @@ it("uses one marked Worker, real issuance and SUPERSEDE for durable current and 
     const previousBody = await bodyFor(first.successorAuthority, "2026-01-12");
     const written = await route("scoped-occurrence-report", TOKEN, previousBody);
     expect(written.status, JSON.stringify(written.value)).toBe(201);
+    const early = await tickAt("30 13 * * *", "2026-01-13T13:30:00.000Z");
+    expect(early.scopedOccurrence.checked).toBe(false);
+    expect(noticeFetches).toHaveLength(0);
+    const tick = await tickAt("30 14 * * *", "2026-01-13T14:30:00.000Z");
+    expect(tick.scopedOccurrence).toMatchObject({ checked: true,
+      observations: [{ occurrence: "daily:2026-01-13", inserted: true }],
+      notices: { dispatched: [{ occurrence: "daily:2026-01-13", status: "sent" }] } });
+    expect(noticeFetches).toHaveLength(1);
+    await tickAt("17 * * * *", "2026-01-13T15:17:00.000Z");
+    expect(noticeFetches).toHaveLength(1);
     vi.setSystemTime(new Date(retainedAt));
-    const tick = await marked.monitorScopedOccurrences(bindings, { now: new Date("2026-01-13T14:30:00.000Z") });
-    expect(tick).toMatchObject({ checked: true, observations: [{ occurrence: "daily:2026-01-13", inserted: true }] });
     const next = await supersede(first.successorAuthority, first.control);
     const stale = await route("scoped-occurrence-report", TOKEN, await bodyFor(first.successorAuthority, "2026-01-13"));
     expect(stale.status).toBe(400);
     const nextBody = await bodyFor(next.successorAuthority, "2026-01-13");
+    vi.setSystemTime(new Date("2026-01-13T15:55:00.000Z"));
     const nextPosted = await route("scoped-occurrence-report", TOKEN, nextBody);
     expect(nextPosted.status, JSON.stringify(nextPosted.value)).toBe(201);
+    await postLiveness("test-c341-retained");
+    const current = "daily:2026-01-13", older = "daily:2026-01-12";
+    db.database.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) VALUES (?, ?, 'LATE_COMPLETED', ?, ?)")
+      .run(assignment, older, observeAt, observeAt);
+    db.database.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) VALUES (?, ?, ?, ?)")
+      .run(assignment, older, "SCOPED OCCURRENCE MISSING: " + older, observeAt);
+    const unknown = db.database.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = ?, provider_id = ? WHERE occurrence = ?");
+    unknown.run("unknown", null, current);
+    const withheld = await tickAt("17 * * * *", "2026-01-13T16:17:00.000Z");
+    expect(withheld.scopedOccurrence.notices.resolutions).toEqual([{ occurrence: current,
+      state: "C341_RECOVERY_STATUS_REQUIRED", notified: false, needsAttention: true }]);
+    expect(noticeFetches).toHaveLength(1);
+    unknown.run("sent", "disposable-notice-1", current);
+    const delayed = await tickAt("17 * * * *", "2026-01-13T16:22:00.000Z", "2026-01-13T16:17:00.000Z");
+    expect(delayed.scopedOccurrence.notices.resolutions).toMatchObject([{ occurrence: current, state: "C341_RECOVERY_HELD" }]);
+    expect(noticeFetches).toHaveLength(1);
+    const recovered = await tickAt("17 * * * *", "2026-01-13T16:17:00.000Z");
+    expect(recovered.scopedOccurrence.notices).toMatchObject({ dispatched: [], reconciled: [],
+      resolutions: [{ occurrence: current, state: "FOLLOW_UP", notified: true, closed: true }] });
+    expect(noticeFetches.map(row => row.method)).toEqual(["POST", "POST"]);
+    expect(new Set(noticeFetches.map(row => row.key)).size).toBe(2);
+    const duplicate = await tickAt("17 * * * *", "2026-01-13T16:17:01.000Z", "2026-01-13T16:17:00.000Z");
+    expect(duplicate.scopedOccurrence.notices.resolutions).toEqual([]);
+    expect(noticeFetches).toHaveLength(2);
+    const resolvedRows = db.database.prepare("SELECT occurrence, notice_state, notified_at FROM catalog_control_scoped_occurrence_resolutions").all();
+    expect(resolvedRows).toEqual([{ occurrence: current, notice_state: "FOLLOW_UP", notified_at: "2026-01-13T16:17:00.000Z" }]);
     const previousPath = "scoped-occurrence-status?occurrence=daily:2026-01-12";
     const previous = await route(previousPath, TOKEN);
     expect(previous).toMatchObject({ status: 200, value: { report: { status: "COMPLETED", payload_json: JSON.stringify(previousBody) } } });
@@ -182,8 +235,31 @@ it("uses one marked Worker, real issuance and SUPERSEDE for durable current and 
     const after = await route("scoped-occurrence-status?occurrence=daily:2026-01-13", TOKEN);
     expect(after).toMatchObject({ status: 200, value: { incident: { status: "LATE_COMPLETED" },
       report: { status: "COMPLETED", payload_json: JSON.stringify(nextBody) } } });
+    const thirdAt = "2026-01-14T14:30:00.000Z", combinedDate = "daily:2026-01-14";
+    vi.setSystemTime(new Date(thirdAt));
+    expect(await marked.monitorScopedOccurrences(bindings, { now: new Date(thirdAt) })).toMatchObject({
+      checked: true, observations: [{ occurrence: combinedDate, inserted: true }],
+    });
+    expect(noticeFetches).toHaveLength(2);
+    vi.setSystemTime(new Date("2026-01-14T14:31:00.000Z"));
+    const third = await supersede(next.successorAuthority, next.control);
+    expect((await route("scoped-occurrence-report", TOKEN, await bodyFor(third.successorAuthority, "2026-01-14"))).status).toBe(201);
+    const combined = await tickAt("17 * * * *", "2026-01-14T15:17:00.000Z");
+    expect(combined.scopedOccurrence.notices).toMatchObject({ dispatched: [], reconciled: [],
+      resolutions: [{ occurrence: combinedDate, state: "SUPERSEDED", notified: true, closed: true }] });
+    expect(noticeFetches.map(row => row.method)).toEqual(["POST", "POST", "POST"]);
+    const authority = third.successorAuthority;
+    const revoked = await buildA6AuthorityControlRequest({ policy, authority, action: "REVOKE",
+      floor: { sequence: third.control.sequence, controlHash: await a6AuthorityControlHash(third.control),
+        active: { authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch,
+          unsignedAuthorityHash: await a6UnsignedAuthorityHash(authority) } }, now: new Date(), pinnedKeys: pins });
+    const revocation = await route("a6-authority-control", CONTROL_TOKEN, { control: revoked, successorAuthority: null });
+    expect(revocation.status, JSON.stringify(revocation.value)).toBe(201);
+    const revokedTick = await tickAt("17 * * * *", "2026-01-14T16:17:00.000Z");
+    expect(revokedTick.scopedOccurrence.notices).toMatchObject({ ok: false, error: "c341_notice_held" });
+    expect(noticeFetches).toHaveLength(3);
     const reportRows = db.database.prepare("SELECT assignment_identity, authority_epoch FROM catalog_control_scoped_occurrence_reports ORDER BY occurrence").all();
-    expect(reportRows).toEqual([{ assignment_identity: assignment, authority_epoch: 2 }, { assignment_identity: assignment, authority_epoch: 3 }]);
+    expect(reportRows).toEqual([2, 3, 4].map(epoch => ({ assignment_identity: assignment, authority_epoch: epoch })));
   } finally {
     vi.useRealTimers();
     db.database.close();

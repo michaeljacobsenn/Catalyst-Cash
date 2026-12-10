@@ -5,7 +5,7 @@ import {
 import { fetchWithTimeout } from "../lib/http.js";
 import { workerLog } from "../lib/observability.js";
 import { publishLatestPublicCatalog } from "./catalogRoutes.js";
-import { c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
+import { C341_RECOVERY_CRON, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 import {
   monitorCatalogControl,
   purgeCatalogControlHistory,
@@ -87,6 +87,9 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   }
 
   const scheduledAt = Number.isFinite(controller?.scheduledTime) ? new Date(controller.scheduledTime) : new Date();
+  const c341ResolutionTick = pilotHeld && controller?.cron === C341_RECOVERY_CRON
+    && Number.isFinite(controller.scheduledTime)
+    && scopedBindings.join(",") === "30 13 * * *,30 14 * * *";
   // Observe, then notify, in that order and on the same tick: a MISSING row written by the
   // monitor is dispatched in the same run that wrote it, so an unattended missed occurrence
   // reaches its channel at the 09:30 America/New_York deadline itself rather than waiting on
@@ -96,9 +99,10 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   // an extra or early tick cannot make an occurrence look missed before it is.
   // Notification failure does not fail the tick the observation succeeded in — the row is
   // durable and the next tick retries it — but it is reported, so it cannot pass unnoticed.
-  const scopedOccurrenceJob = scopedBindings.includes(String(controller?.cron || ""))
+  const scopedOccurrenceJob = c341ResolutionTick || scopedBindings.includes(String(controller?.cron || ""))
     ? Promise.resolve()
-      .then(() => monitorScoped(env, { now: scheduledAt }))
+      .then(() => c341ResolutionTick ? { ok: true, checked: false, reason: "c341_resolution_tick" }
+        : monitorScoped(env, { now: scheduledAt }))
       .then(async (observation) => {
         if (!observation?.ok) return observation;
         // A K1 monitor permit can record an observation while the email route is held.
@@ -108,7 +112,7 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
           return { ...observation, notices: { ok: false, error: "scoped_notice_email_not_adopted" } };
         }
         const notices = await Promise.resolve()
-          .then(() => dispatchScopedNotices(env, { now: scheduledAt }))
+          .then(() => dispatchScopedNotices(env, { now: scheduledAt, ...(c341ResolutionTick && { c341ResolutionOnly: true }) }))
           .catch((error) => {
             log(env, "error", "catalog-control", "Scoped occurrence notice dispatch failed.", { error });
             return { ok: false, error: "scoped_notice_dispatch_threw" };

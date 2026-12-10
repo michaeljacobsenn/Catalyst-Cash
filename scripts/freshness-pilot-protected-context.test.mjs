@@ -82,6 +82,24 @@ it("refuses a TEST seam outside its owner-private OS temporary namespace before 
 });
 
 
+it("refuses a supplied anchor or serialized C341 programme before selection or credential lookup", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "preclaim-context-TEST-c341-")));
+  try {
+    let effects = 0;
+    const touched = () => { effects++; throw Error("unexpected fixture callback"); };
+    const input = { root, implementationRoot: root, nativeRuntimeRoot: root, workerAnchorFile: null };
+    const dependencies = { readSelection: touched, pinnedKeys: {},
+      witnessDependencies: { pinnedKeys: {}, readCredential: touched, fetch: touched },
+      signedWorkerAdoption: { programme: JSON.parse("{}"), pinnedKeys: {
+        "catalystcash-worker-expected-adoption-v1": "copied-disposable-pin",
+      } } };
+    expect(() => inspectProtectedPreclaimContextForTest(input, dependencies)).toThrow("C341_TEST_ADOPTION_ORIGIN_REQUIRED");
+    expect(() => inspectProtectedPreclaimContextForTest({ ...input, workerAnchorFile: path.join(root, "anchors.json") },
+      dependencies)).toThrow("SIGNED_TEST_ADOPTION_REQUIRED");
+    expect(effects).toBe(0);
+  } finally { fs.rmdirSync(root); }
+});
+
 it("C202 refuses copied/serialized/getter/proxy observations without evaluating supplied authority", () => {
   let calls = 0;
   const getter = { get stableBindingDigest() { calls++; return "a".repeat(64); } };

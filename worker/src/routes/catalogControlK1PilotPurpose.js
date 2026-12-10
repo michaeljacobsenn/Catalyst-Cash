@@ -18,6 +18,10 @@ const ID = /^[A-Za-z0-9:_-]{1,160}$/u;
 const KEYS = ["purposeCoreId", "descriptorSha256", "assignmentIdentity", "lifecycleId", "mode",
   "bootstrapFrom", "bootstrapUntil", "days", "recoveryUntil", "revokeFrom", "revokeUntil"];
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const RECOVERY_TICK_OFFSET_MS = 17 * 60_000;
+const RECOVERY_DISPATCH_GRACE_MS = 5 * 60_000;
+export const C341_RECOVERY_CRON = "17 * * * *";
 const eastern = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York",
   year: "numeric", month: "2-digit", day: "2-digit" });
 const sqlClock = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
@@ -142,12 +146,24 @@ function isEasternMonitorTime(time, date) {
       minute: "2-digit", hourCycle: "h23" }).format(instant) === "09:30";
 }
 
+function c341RecoveryNoticeWindow(purpose, day, scheduledAt) {
+  if (!day || !canonicalTime(scheduledAt) || scheduledAt < day.monitorFrom) return null;
+  const tick = Date.parse(scheduledAt);
+  if (tick % HOUR_MS !== RECOVERY_TICK_OFFSET_MS) return null;
+  const finalTick = Math.ceil((Date.parse(day.until) - RECOVERY_TICK_OFFSET_MS) / HOUR_MS) * HOUR_MS
+    + RECOVERY_TICK_OFFSET_MS;
+  if (tick > finalTick) return null;
+  const closes = Math.min(Date.parse(purpose.recoveryUntil), tick + RECOVERY_DISPATCH_GRACE_MS);
+  if (closes <= tick || eastern.format(tick) !== day.date || eastern.format(closes - 1) !== day.date) return null;
+  return { from: scheduledAt, until: new Date(closes).toISOString() };
+}
+
 // null is the original Worker. false is a C341 refusal. A guard is consumed
 // at the actual D1 mutation, where SQLite's clock and authority row are current.
 export function c341WriteGuard(purpose, effect, subject) {
   if (purpose === null) return null;
   if (!purpose || purpose.mode !== "ACTIVE") return false;
-  const { lifecycleId, authorityId, epoch, assignmentIdentity, occurrence, validFrom } = subject;
+  const { lifecycleId, authorityId, epoch, assignmentIdentity, occurrence, validFrom, scheduledAt } = subject;
   if ((lifecycleId != null && lifecycleId !== purpose.lifecycleId)
     || (assignmentIdentity != null && assignmentIdentity !== purpose.assignmentIdentity)) return false;
   const now = new Date().toISOString();
@@ -178,6 +194,14 @@ export function c341WriteGuard(purpose, effect, subject) {
       // notice. The assigned authority identity must still be unrevoked.
       if (effect !== "report") authority = "unrevoked";
       break;
+    case "recovery-notice": {
+      if (occurrence !== "daily:" + date) return false;
+      const window = c341RecoveryNoticeWindow(purpose, day, scheduledAt);
+      if (!window) return false;
+      ({ from, until } = window);
+      authority = "unrevoked";
+      break;
+    }
     case "reconcile": {
       const owed = purpose.days.find(entry => occurrence === "daily:" + entry.date);
       from = owed?.monitorFrom;

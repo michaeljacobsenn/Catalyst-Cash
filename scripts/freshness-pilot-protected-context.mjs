@@ -28,7 +28,7 @@ import { validateUnsignedAuthorityWitness, authorityWitnessReasons } from "../wo
 import { a6AuthorityLifecycleId, a6IssuancePolicyHash, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
 import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
-import { readC341AdoptedProgramme } from "./freshness-k1-pilot-purpose.mjs";
+import { inspectC341TestProgrammeOrigin, readC341AdoptedProgramme } from "./freshness-k1-pilot-purpose.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
@@ -104,7 +104,7 @@ function validateWorkerAdoption(packet, bindings, now, windowZero = false, c341 
   if (packet.expected.selection.scope !== bindings.scope
     || packet.expected.selection.appSnapshotCommit !== bindings.appSnapshotCommit) fail("WORKER_ADOPTION_BINDING_INVALID");
 }
-async function readWorkerAdoption(guard, root, bindings, pins, windowZero = false) {
+async function readWorkerAdoption(guard, root, bindings, pins, windowZero = false, readProgramme = readC341AdoptedProgramme) {
   bindings = adoptionBindings(bindings); pins = snapshot(pins);
   // Empty independent pins mean no packet read, credential resolution or network attempt.
   if (!Object.hasOwn(pins, PRECLAIM_WORKER_ADOPTION_KEY_ID)) return null;
@@ -112,7 +112,7 @@ async function readWorkerAdoption(guard, root, bindings, pins, windowZero = fals
   const rootIdentity = identity(directory(root)), stored = guard.watch(file);
   if (stored.bytes.length > 64 * 1024) fail("WORKER_ADOPTION_PACKET_TOO_LARGE");
   const packet = snapshot(JSON.parse(stored.bytes));
-  const c341 = readC341AdoptedProgramme();
+  const c341 = readProgramme();
   if (c341 && c341.renewalRoot !== root) fail("WORKER_ADOPTION_C341_ROOT_MISMATCH");
   const before = new Date(), monotonic = process.hrtime.bigint();
   validateWorkerAdoption(packet, bindings, before, windowZero, c341);
@@ -122,7 +122,7 @@ async function readWorkerAdoption(guard, root, bindings, pins, windowZero = fals
     if (identity(directory(root)) !== rootIdentity) fail("PROTECTED_INPUT_CHANGED");
     const after = new Date(), elapsed = Number(process.hrtime.bigint() - monotonic) / 1e6;
     if (after < before || Math.abs(after - before - elapsed) > 1000) fail("WORKER_ADOPTION_OBSERVATION_INTERRUPTED");
-    const retained = c341 ? readC341AdoptedProgramme() : null;
+    const retained = c341 ? readProgramme() : null;
     if (c341 && (!retained || retained.descriptorSha256 !== c341.descriptorSha256
       || retained.sourceAuthoritySha256 !== c341.sourceAuthoritySha256 || retained.renewalRoot !== root)) {
       fail("WORKER_ADOPTION_C341_RELEASE_MISMATCH");
@@ -764,13 +764,15 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
     }
   }
   if (test && input.workerAnchorFile !== null) {
-    if (!input.workerAnchorFile.startsWith(root + path.sep)) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
+    if (!input.workerAnchorFile.startsWith(root + path.sep) || dependencies.testAdoption) fail("PRIVATE_TEST_ANCHORS_REQUIRED");
     anchors = guard.json(input.workerAnchorFile);
-  } else if (!test) {
+  } else if (!test || dependencies.testAdoption) {
+    const pinnedAdoptionKeys = test ? dependencies.testAdoption.pins : PINNED_PRECLAIM_WORKER_ADOPTION_KEYS;
+    const programmeReader = test ? dependencies.testAdoption.readProgramme : readC341AdoptedProgramme;
     workerAdoptionState = await readWorkerAdoption(guard, root, { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
       ownerPrincipalId: config.ownerPrincipalId, ownerEpoch: config.ownerEpoch, scope: SCOPE, configSha256: config.configSha256,
       descriptorSha256: descriptor.descriptorSha256, implementationCommit: implementation.commit, implementationInputDigest: implementation.digest,
-      appSnapshotCommit: application.commit, applicationInputDigest: application.digest }, PINNED_PRECLAIM_WORKER_ADOPTION_KEYS);
+      appSnapshotCommit: application.commit, applicationInputDigest: application.digest }, pinnedAdoptionKeys, false, programmeReader);
     guard.verify(); workerAdoption = workerAdoptionState?.value ?? null; anchors = workerAdoption?.expected ?? null;
     if (!workerAdoption) missing.add("WORKER_EXPECTED_ADOPTION_UNAVAILABLE");
   }
@@ -960,8 +962,28 @@ export function inspectProtectedPreclaimContextForTest(input, dependencies) {
   const pins = snapshot(dependencies.pinnedKeys), witness = dependencies.witnessDependencies;
   const witnessDependencies = { pinnedKeys: snapshot(witness.pinnedKeys), fetch: witness.fetch,
     readCredential: witness.readCredential, randomBytes: witness.randomBytes, clock: witness.clock };
+  let testAdoption = null;
+  if (Object.hasOwn(dependencies, "signedWorkerAdoption")) {
+    const value = Object.getOwnPropertyDescriptor(dependencies, "signedWorkerAdoption").value;
+    if (input.workerAnchorFile !== null || !value || types.isProxy(value) || Object.getPrototypeOf(value) !== Object.prototype) {
+      fail("SIGNED_TEST_ADOPTION_REQUIRED");
+    }
+    const fields = Object.getOwnPropertyDescriptors(value);
+    if (!exact(fields, ["programme", "pinnedKeys"])
+      || Object.values(fields).some(field => !field.enumerable || !Object.hasOwn(field, "value"))) fail("SIGNED_TEST_ADOPTION_REQUIRED");
+    const programme = fields.programme.value, adoptionPins = snapshot(fields.pinnedKeys.value);
+    if (!exact(adoptionPins, [PRECLAIM_WORKER_ADOPTION_KEY_ID])
+      || typeof adoptionPins[PRECLAIM_WORKER_ADOPTION_KEY_ID] !== "string"
+      || adoptionPins[PRECLAIM_WORKER_ADOPTION_KEY_ID] === PINNED_PRECLAIM_WORKER_ADOPTION_KEYS[PRECLAIM_WORKER_ADOPTION_KEY_ID]
+      || Object.values(witnessDependencies.pinnedKeys).includes(adoptionPins[PRECLAIM_WORKER_ADOPTION_KEY_ID])) {
+      fail("SIGNED_TEST_ADOPTION_REQUIRED");
+    }
+    const readProgramme = () => inspectC341TestProgrammeOrigin(programme, input.root);
+    readProgramme();
+    testAdoption = { pins: adoptionPins, readProgramme };
+  }
   return inspect(input, { readSelection: dependencies.readSelection, pinnedKeys: pins, testWindow: dependencies.testWindow ?? null,
-    witness: request => inspectWorkerAuthorityWitnessForTest(request, witnessDependencies) }, true);
+    testAdoption, witness: request => inspectWorkerAuthorityWitnessForTest(request, witnessDependencies) }, true);
 }
 
 /** Internally derives complete observed challenge facts only. This data projection creates no nonce, owner or authority. */

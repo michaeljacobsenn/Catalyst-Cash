@@ -28,6 +28,9 @@ const CATALOG = "public/data/catalog.json";
 const OBSERVATIONS = "catalog/evidence/cancellation-link-observations.json";
 const REPOSITORY = "michaeljacobsenn/catalyst-cash";
 const TYPE = "catalystcash-c341-k1-pilot-purpose-v1";
+const PROGRAMME_ADOPTION = "catalystcash-c341-k1-programme-adoption";
+const PROGRAMME_ADOPTION_FILE = "c341-adopted-programme.json";
+const testProgrammes = new WeakMap();
 const PRODUCTION_KEY_ID = "catalystcash-c341-k1-pilot-purpose-v1";
 const ADOPTION_KEY_ID = "catalystcash-c341-k1-programme-adoption-v1";
 // Populated only by a separately reviewed exact owner decision.
@@ -254,21 +257,34 @@ function verifyProgramme(adoption, verified, asOf) {
     || asOf > timestamp(first.effectiveFrom)) refuse("ADOPTION_PROGRAMME_CHANGED");
 }
 
+function hasProgrammeAdoptionShape(adoption) {
+  return exactKeys(adoption, ["type", "schemaVersion", "adoptedAt", "head", "descriptorSha256", "purposeCoreId",
+    "sourceAuthoritySha256", "renewalRoot", "verification", "records", "signature"])
+    && adoption.type === PROGRAMME_ADOPTION && adoption.schemaVersion === 1
+    && OID.test(adoption.head) && SHA.test(adoption.sourceAuthoritySha256)
+    && typeof adoption.renewalRoot === "string" && path.isAbsolute(adoption.renewalRoot);
+}
+
+function verifyConsumerDigests(root, head, verified) {
+  for (const [role, source] of Object.entries(CONSUMERS)) {
+    if (digest(blob(root, head, source)) !== verified.descriptor.consumerDigests[role]) {
+      refuse("ADOPTION_NATIVE_CONSUMER_CHANGED");
+    }
+  }
+}
+
 /**
  * Fixed owner-only read. Results describe existing authority metadata and cannot issue a grant.
  * Admission and transport must still validate the current recorded window and effects.
  */
 export function readC341AdoptedProgramme() {
   if (!Object.hasOwn(PRODUCTION_TRUST, PRODUCTION_KEY_ID) || !Object.hasOwn(ADOPTION_TRUST, ADOPTION_KEY_ID)) return null;
-  const file = path.join(os.homedir(), ".config/catalystcash/freshness", "c341-adopted-programme.json");
+  const file = path.join(os.homedir(), ".config/catalystcash/freshness", PROGRAMME_ADOPTION_FILE);
   const bytes = readK1PrivateReleaseFile(file, 512 * 1024);
   const adoption = JSON.parse(bytes);
-  if (!exactKeys(adoption, ["type", "schemaVersion", "adoptedAt", "head", "descriptorSha256", "purposeCoreId",
-    "sourceAuthoritySha256", "renewalRoot", "verification", "records", "signature"])
-    || adoption.type !== "catalystcash-c341-k1-programme-adoption" || adoption.schemaVersion !== 1
-    || !OID.test(adoption.head) || !SHA.test(adoption.sourceAuthoritySha256)
-    || typeof adoption.renewalRoot !== "string" || !path.isAbsolute(adoption.renewalRoot)
-    || !validSignature(adoption, ADOPTION_TRUST, ADOPTION_KEY_ID)) refuse("ADOPTION_SIGNATURE_INVALID");
+  if (!hasProgrammeAdoptionShape(adoption) || !validSignature(adoption, ADOPTION_TRUST, ADOPTION_KEY_ID)) {
+    refuse("ADOPTION_SIGNATURE_INVALID");
+  }
   const adoptedAt = timestamp(adoption.adoptedAt);
   if (Date.now() < adoptedAt || git(ROOT, ["rev-parse", "--verify", "HEAD"]).toString("ascii").trim() !== adoption.head) {
     refuse("ADOPTED_CHECKOUT_CHANGED");
@@ -280,11 +296,7 @@ export function readC341AdoptedProgramme() {
     || !blob(ROOT, adoption.head, C341_PURPOSE_FILE).equals(blob(ROOT, reviewedHead, C341_PURPOSE_FILE))) {
     refuse("ADOPTION_PROTECTED_COMMIT_INVALID");
   }
-  for (const [role, source] of Object.entries(CONSUMERS)) {
-    if (digest(blob(ROOT, adoption.head, source)) !== verified.descriptor.consumerDigests[role]) {
-      refuse("ADOPTION_NATIVE_CONSUMER_CHANGED");
-    }
-  }
+  verifyConsumerDigests(ROOT, adoption.head, verified);
   verifyProgramme(adoption, verified, adoptedAt);
   if (!readK1PrivateReleaseFile(file, 512 * 1024).equals(bytes)) refuse("ADOPTION_FILE_CHANGED");
   return Object.freeze({ ...verified, head: adoption.head, records: adoption.records, renewalRoot: adoption.renewalRoot,
@@ -333,4 +345,67 @@ export async function qualifyC341PurposeInTest({ root, context, now, keyId, publ
   const verified = verifiedPurpose(root, head, now, { [keyId]: publicKey }, keyId);
   verifyEvent(root, verified.descriptor, context, head);
   return Object.freeze({ type: "C341_DISPOSABLE_TEST_ONLY", ...verified, executionAuthority: false });
+}
+
+
+function testDirectoryIdentity(root) {
+  if (typeof root !== "string" || !root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)
+    || fs.realpathSync(root) !== root) refuse("TEST_CONFINEMENT_REQUIRED");
+  const stat = fs.lstatSync(root, { bigint: true });
+  if (!stat.isDirectory() || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)) {
+    refuse("TEST_CONFINEMENT_REQUIRED");
+  }
+  return [stat.dev, stat.ino, stat.uid, stat.mode].join(":");
+}
+
+function testAdoptionWitness(file) {
+  const identity = () => {
+    const stat = fs.lstatSync(file, { bigint: true });
+    return [stat.dev, stat.ino, stat.uid, stat.mode, stat.nlink, stat.mtimeNs, stat.ctimeNs, stat.size].join(":");
+  };
+  const before = identity();
+  const body = readK1PrivateReleaseFile(file, 512 * 1024);
+  if (before !== identity()) refuse("TEST_ADOPTION_CHANGED");
+  return { body, identity: before };
+}
+
+/** A process-local proof for the private TEST preclaim reader. Produces no source authority. */
+export async function qualifyC341ProgrammeInTest({ root, context, now, keyId, publicKey, renewalRoot,
+  adoptionKeyId, adoptionPublicKey }) {
+  const testId = /^c341-test-[a-z0-9-]+$/u;
+  if (!process.env.NODE_TEST_CONTEXT || !testId.test(keyId) || !testId.test(adoptionKeyId)
+    || keyId === adoptionKeyId || publicKey === adoptionPublicKey || !Number.isSafeInteger(now)) {
+    refuse("TEST_CONFINEMENT_REQUIRED");
+  }
+  const checkoutIdentity = testDirectoryIdentity(root), renewalIdentity = testDirectoryIdentity(renewalRoot);
+  const verified = await qualifyC341PurposeInTest({ root, context, now, keyId, publicKey });
+  const file = path.join(renewalRoot, PROGRAMME_ADOPTION_FILE);
+  const stored = testAdoptionWitness(file), adoption = JSON.parse(stored.body);
+  if (!hasProgrammeAdoptionShape(adoption) || adoption.head !== context.sha || adoption.renewalRoot !== renewalRoot
+    || !validSignature(adoption, { [adoptionKeyId]: adoptionPublicKey }, adoptionKeyId)) refuse("TEST_ADOPTION_SIGNATURE_INVALID");
+  const adoptedAt = timestamp(adoption.adoptedAt), expiry = timestamp(verified.descriptor.core.expiresAt);
+  if (adoptedAt > now) refuse("TEST_ADOPTION_NOT_CURRENT");
+  verifyConsumerDigests(root, adoption.head, verified);
+  verifyProgramme(adoption, verified, adoptedAt);
+  const wall = Date.now(), start = process.hrtime.bigint();
+  const verify = () => {
+    const elapsed = Number(process.hrtime.bigint() - start) / 1e6, current = testAdoptionWitness(file);
+    if (!process.env.NODE_TEST_CONTEXT || now + elapsed >= expiry || Math.abs(Date.now() - wall - elapsed) > 1000
+      || current.identity !== stored.identity || !current.body.equals(stored.body)
+      || testDirectoryIdentity(root) !== checkoutIdentity || testDirectoryIdentity(renewalRoot) !== renewalIdentity
+      || git(root, ["rev-parse", "--verify", "HEAD"]).toString("ascii").trim() !== adoption.head) refuse("TEST_ADOPTION_CHANGED");
+  };
+  verify();
+  const handle = Object.freeze(Object.create(null));
+  testProgrammes.set(handle, { verify, renewalRoot, descriptor: verified.descriptor,
+    descriptorSha256: verified.descriptorSha256, sourceAuthoritySha256: adoption.sourceAuthoritySha256 });
+  return handle;
+}
+
+export function inspectC341TestProgrammeOrigin(handle, renewalRoot) {
+  const origin = testProgrammes.get(handle);
+  if (!origin || origin.renewalRoot !== renewalRoot) refuse("TEST_ADOPTION_ORIGIN_REQUIRED");
+  origin.verify();
+  return Object.freeze({ renewalRoot, descriptor: structuredClone(origin.descriptor),
+    descriptorSha256: origin.descriptorSha256, sourceAuthoritySha256: origin.sourceAuthoritySha256, executionAuthority: false });
 }

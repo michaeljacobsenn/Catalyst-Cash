@@ -110,13 +110,13 @@ function assertProductCompatibility(tuple) {
       "worker/src/routes/catalogControlCompilerDelivery.js": ["162f59bd9c9c3ac9523d0b91e9eabec6bbc498acb4a7fc069ccb34d88db76859",
         "a1b49953943b86ff86c1d7033650e05525cd62bf4c9e0da0aad7c2eb19f7262d"],
       "worker/src/routes/catalogControlK1PilotPurpose.js": [null,
-        "8f5b23fee9410426241b3413e40d7421709848c74444c6b72a72f5d82e5af63a"],
+        "644862f5b0f574acd5ea29b3f9a76cb23b0cf65f928348c7768129f25ce1ccf4"],
       "worker/src/routes/catalogControlLiveReadiness.js": ["730cb7a9d91671dc618f02ae1b793966e8a97ffefef141a3f57985b68e2fb80f",
         "75b83d08bbe38d312c0dee1a8d066cfdfedce5a3e7f914b40ca38ae9c44e3875"],
       "worker/src/routes/catalogControlScheduled.js": ["667efd5d19f5ec1ef650cb7c567a6c2b50b7b124cca54ff3ef6dcf27d66a4492",
-        "09dd98583cb5a8dfff1961fe1951c81b3ecde20f60f3db65465ee0b5b566f64c"],
+        "f64744087e4d3a4e0e0ad4414bd171bf7c691a8cb6b6a758efcf68dfa9431bd9"],
       "worker/src/routes/catalogControlScopedNotice.js": ["462108e14d9273e8b609b9579007650022ac33a60c9d3437e73cf7d8dbffabad",
-        "6721b3facbe056ed3be59acef704daace8550387c25665c5fb35ed94f6fd2661"],
+        "81eb43ecfcce8549298d462e8279dc1d1cc11133a494268314cc307ade8b69f1"],
       "worker/src/routes/catalogControlScopedOccurrence.js": ["bc9d98b68e70796317330a7ccf29ba1cae8a0f007a8ff11db044844a5830b4ef",
         "929f0c6ba544556b89d5f063ff28b82f00670e0d178ba9a870f67af454aacda8"],
       "worker/src/routes/catalogControlScopedOutbox.js": ["56306cb1006e6db31529ee3fc1296bbf94b309876da15a22018c163ed881605c",
@@ -134,7 +134,7 @@ function assertProductCompatibility(tuple) {
       "worker/src/routes/catalogControlScopedNotice.test.js": ["5ca4980ac07fd9ff71cafa218bebfc84758b3a496201616fe6b54f59614faeb9",
         "1a88c5caace2e4e031aa014ef565f1315871899fd8c70a9e7c8a7bc9e8979dbd"],
       "worker/src/routes/catalogControlScopedOccurrence.test.js": ["d6c3b70dbfa1b8ff6436ecd49c79ce78dfc986d27e45c4f472016f38a4d2f786",
-        "33b850a5e79eb5681d375424975d8c4ef2f9d12378264febf11d44a9833a562e"],
+        "3edb9a2896bf07ae64313c27f935424941ff1d48173b0f43eb01c756a57e0c99"],
     };
     const pilot = Object.hasOwn(implementation, "worker/src/routes/catalogControlK1PilotPurpose.js");
     if (pilot) {

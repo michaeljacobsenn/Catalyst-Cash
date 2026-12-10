@@ -17,7 +17,8 @@ import { deriveRewardsAvailabilityRecords } from "../shared/rewardsRecordIdentit
 import { resolveRewardsRecordInventory } from "../shared/rewardsRecordInventory.js";
 import {
   C341_HISTORICAL_BASIS, C341_PURPOSE_FILE, C341_SCOPE,
-  c341GitProjection, c341PurposeCoreId, inspectC341IntegrationPurpose, qualifyC341PurposeInTest,
+  c341GitProjection, c341PurposeCoreId, inspectC341IntegrationPurpose, inspectC341TestProgrammeOrigin,
+  qualifyC341ProgrammeInTest, qualifyC341PurposeInTest, readC341AdoptedProgramme,
 } from "./freshness-k1-pilot-purpose.mjs";
 import { createRecordedRegistrationCapture } from "./acquisition-prospective-registration.mjs";
 import { readRecordedNativeProgramme } from "./acquisition-prospective-window.mjs";
@@ -35,7 +36,7 @@ const git = (root, ...args) => execFileSync("git", args, {
   cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10_000,
 }).trim();
 
-async function fixture(t) {
+async function fixture(t, { consumerInputs = false } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "c341-purpose-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   git(root, "init", "-b", "main");
@@ -50,7 +51,11 @@ async function fixture(t) {
   const scope = a6PilotScope(C341_SCOPE);
   const catalogFile = "public/data/catalog.json";
   const observationsFile = "catalog/evidence/cancellation-link-observations.json";
-  for (const file of [catalogFile, observationsFile, "catalog/surface-contract.json", scope.manifestFile]) {
+  const consumers = { registration: "scripts/acquisition-prospective-registration.mjs",
+    full: "scripts/freshness-anchor-accounting-preload.mjs", scoped: "scripts/freshness-scoped-accounting-preload.mjs" };
+  const files = [catalogFile, observationsFile, "catalog/surface-contract.json", scope.manifestFile];
+  if (consumerInputs) files.push(...Object.values(consumers));
+  for (const file of files) {
     const destination = path.join(root, file);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(path.join(repoRoot, file), destination);
@@ -83,7 +88,10 @@ async function fixture(t) {
   const unsigned = {
     type: "catalystcash-c341-k1-pilot-purpose-v1", schemaVersion: 1, core,
     purposeCoreId: c341PurposeCoreId(core), gitProjectionSha256: project,
-    programmeRootSha256: "4".repeat(64), consumerDigests: { registration: "1".repeat(64), full: "2".repeat(64), scoped: "3".repeat(64) },
+    programmeRootSha256: "4".repeat(64),
+    consumerDigests: consumerInputs ? Object.fromEntries(Object.entries(consumers)
+      .map(([role, file]) => [role, sha256(fs.readFileSync(path.join(root, file)))]))
+      : { registration: "1".repeat(64), full: "2".repeat(64), scoped: "3".repeat(64) },
     pullRequestNumber: 64,
   };
   function candidate(descriptor, alterTree) {
@@ -139,6 +147,54 @@ test("C341 refuses tampered Git projection and altered signed core", async (t) =
     await assert.rejects(qualifyC341PurposeInTest({ root, context: pull, now, keyId, publicKey }),
       alterTree ? /PURPOSE_OR_TREE_CHANGED/ : /DESCRIPTOR_INVALID/);
   }
+});
+
+test("C341 TEST preclaim programme authenticates signed bytes and refuses copied or changed origins", async t => {
+  const state = await fixture(t, { consumerInputs: true });
+  const { root, unsigned, signing, publicKey, candidate } = state;
+  const renewalRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "preclaim-context-TEST-c341-")));
+  t.after(() => fs.rmSync(renewalRoot, { recursive: true, force: true }));
+  const file = path.join(renewalRoot, "c341-adopted-programme.json");
+  const basis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: unsigned.purposeCoreId };
+  const [first] = finitePilotWindowsForTest({ baselineLines: basis.starts, baselineStarts: basis.starts,
+    baselineSha256: basis.ledgerSha256, starts: unsigned.core.windows.map(child => child.effectiveFrom) });
+  Object.assign(first, { schemaVersion: 15, approvalDecision: A6_C341_FINITE_PILOT_DECISION, sourceBasis: basis,
+    baselineLines: basis.starts, baselineStarts: basis.starts, baselineSha256: basis.ledgerSha256,
+    operatingCeilingBefore: 1676, operatingCeiling: 1674, globalCeiling: 1759,
+    sourceRecordSha256: basis.recordSha256, capacityPolicySha256: hash(a6C341FiniteCapacity(basis)) });
+  first.transportPolicySha256 = prospectiveWindowPolicySha256(first);
+  const programme = a6FinitePilotProgrammeWindows(first);
+  const descriptor = await signCatalogEnvelope({ ...unsigned, programmeRootSha256: hash(programme[0]) }, signing);
+  const { push } = candidate(descriptor);
+  const adoptionKeyId = "c341-test-independent-programme";
+  const signer = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const signAdoption = body => signCatalogEnvelope(body, { keyId: adoptionKeyId,
+    privateKeyPkcs8: signer.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url") });
+  const adoptionPublicKey = signer.publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+  const body = { type: "catalystcash-c341-k1-programme-adoption", schemaVersion: 1,
+    adoptedAt: new Date(now).toISOString(), head: push.sha, renewalRoot,
+    descriptorSha256: hash(descriptor), purposeCoreId: descriptor.purposeCoreId, sourceAuthoritySha256: first.approvalReceiptSha256,
+    verification: { event: "PROTECTED_MAIN_PUSH", verify: "SUCCESS", freshnessKernelQualification: "SUCCESS",
+      promptEvalSmoke: "SUCCESS", publication: "FAILURE" },
+    records: [...Array.from({ length: 19 }, () => null), ...programme] };
+  const signed = await signAdoption(body);
+  const input = { root, context: push, now, keyId, publicKey, renewalRoot, adoptionKeyId, adoptionPublicKey };
+  const write = value => fs.writeFileSync(file, JSON.stringify(value) + "\n", { mode: 0o600 });
+  write(signed);
+  await assert.rejects(qualifyC341ProgrammeInTest({ ...input, adoptionPublicKey: publicKey }), /TEST_CONFINEMENT_REQUIRED/);
+  const handle = await qualifyC341ProgrammeInTest(input);
+  assert.equal(inspectC341TestProgrammeOrigin(handle, renewalRoot).descriptorSha256, hash(descriptor));
+  assert.equal(inspectC341TestProgrammeOrigin(handle, renewalRoot).executionAuthority, false);
+  for (const copy of [{ ...handle }, JSON.parse(JSON.stringify(handle)), structuredClone(handle)]) {
+    assert.throws(() => inspectC341TestProgrammeOrigin(copy, renewalRoot), /TEST_ADOPTION_ORIGIN_REQUIRED/);
+  }
+  assert.throws(() => inspectC341TestProgrammeOrigin(handle, root), /TEST_ADOPTION_ORIGIN_REQUIRED/);
+  write(await signAdoption({ ...body, records: [...body.records.slice(0, 26), first] }));
+  await assert.rejects(qualifyC341ProgrammeInTest(input), /ADOPTION_PROGRAMME_CHANGED/);
+  assert.throws(() => inspectC341TestProgrammeOrigin(handle, renewalRoot), /TEST_ADOPTION_CHANGED/);
+  write(signed);
+  assert.throws(() => inspectC341TestProgrammeOrigin(handle, renewalRoot), /TEST_ADOPTION_CHANGED/);
+  assert.equal(readC341AdoptedProgramme(), null);
 });
 
 test("C341 finite metadata keeps the exact archival prefix and two-card phase ceilings", async () => {

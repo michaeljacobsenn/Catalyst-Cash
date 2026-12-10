@@ -19,6 +19,10 @@ import { createResendEmailTransport, resendCutoffInstant, resendPostWithinIdempo
 
 const OUTBOX = "catalog_control_scoped_occurrence_outbox";
 const INCIDENTS = "catalog_control_scoped_occurrence_incidents";
+const REPORTS = "catalog_control_scoped_occurrence_reports";
+const PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u;
+const easternDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York",
+  year: "numeric", month: "2-digit", day: "2-digit" });
 const RESOLUTIONS = "catalog_control_scoped_occurrence_resolutions";
 const ALERT_KIND = "catalog-control-scoped-occurrence";
 // The preference of record. The default channel does not meet it, and saying so on every
@@ -212,17 +216,29 @@ async function rows(db, query, ...bind) {
 // Closing it must not silently drop an actionable alert that was never delivered: if the
 // missed-run notice had not gone out, ONE combined notice goes out instead of two, and the
 // scoped row is only marked terminal once that combined notice is actually accepted.
-async function resolveRecoveries(db, transports, assignmentIdentity, now, limit, guardFor) {
+async function resolveRecoveries(db, transports, assignmentIdentity, now, limit, guardFor, c341) {
+  const exactRead = c341 ? [
+    c341.occurrence, c341.config.selectionHash, c341.config.cohortHash,
+  ] : [];
+  const reportJoin = c341
+    ? `JOIN ${REPORTS} AS report ON report.assignment_identity = incidents.assignment_identity AND report.occurrence = incidents.occurrence `
+    : "";
+  const exactPredicate = c341 ? "AND incidents.occurrence = ? AND report.status = 'COMPLETED' "
+    + "AND report.selection_hash = ? AND report.cohort_hash = ? "
+    + (c341.resolutionOnly ? "AND outbox.message LIKE 'SCOPED OCCURRENCE MISSING:%' " : "") : "";
   // Selected while the row is not yet FINISHED, where finished means the recovery notice went
   // out AND the scoped row reached a terminal state. Requiring only `notified_at IS NULL` made
   // a lost close permanent: the notice was recorded as sent, the row stayed owed, and nothing
   // ever looked at it again.
   const pending = await rows(db,
     `SELECT incidents.occurrence AS occurrence, outbox.status AS outbox_status, outbox.status AS status, outbox.claimed_at AS claimed_at, ` +
-    `outbox.message AS message, outbox.provider_id AS provider_id, outbox.recipient AS recipient, outbox.sender AS sender FROM ${INCIDENTS} AS incidents ` +
+    "outbox.message AS message, outbox.provider_id AS provider_id, outbox.recipient AS recipient, outbox.sender AS sender, " +
+    "outbox.first_attempt_at, outbox.claim_token, outbox.idempotency_key, outbox.created_at " +
+    (c341 ? ", report.authority_id AS report_authority_id, report.authority_epoch AS report_authority_epoch " : "") +
+    `FROM ${INCIDENTS} AS incidents ` +
     `JOIN ${OUTBOX} AS outbox ON outbox.assignment_identity = incidents.assignment_identity AND outbox.occurrence = incidents.occurrence ` +
-    `LEFT JOIN ${RESOLUTIONS} AS resolutions ON resolutions.assignment_identity = incidents.assignment_identity AND resolutions.occurrence = incidents.occurrence ` +
-    `WHERE incidents.assignment_identity = ? AND incidents.status = 'LATE_COMPLETED' ` +
+    reportJoin + `LEFT JOIN ${RESOLUTIONS} AS resolutions ON resolutions.assignment_identity = incidents.assignment_identity AND resolutions.occurrence = incidents.occurrence ` +
+    `WHERE incidents.assignment_identity = ? AND incidents.status = 'LATE_COMPLETED' ` + exactPredicate +
     // Ordering has to be FAIR, not just prioritised. Sorting undelivered recoveries last fixes
     // nothing on its own: a fresh one sorts first only until its resolution row exists, after
     // which it joins the stuck group and sits permanently behind the same lowest-numbered days,
@@ -232,7 +248,7 @@ async function resolveRecoveries(db, transports, assignmentIdentity, now, limit,
     `AND (resolutions.occurrence IS NULL OR resolutions.notified_at IS NULL OR outbox.status != 'sent') ` +
     "ORDER BY CASE WHEN resolutions.occurrence IS NOT NULL AND resolutions.notified_at IS NULL THEN 1 ELSE 0 END ASC, " +
     "resolutions.last_attempt_at ASC, incidents.occurrence ASC LIMIT ?",
-    assignmentIdentity, limit);
+    assignmentIdentity, ...exactRead, limit);
   const resolved = [];
   const stale = Date.parse(now.toISOString()) - CLAIM_EXPIRY_MS;
   // Per row, as in the dispatch sweep. A throw here — a lane adapter refusing a malformed row,
@@ -241,18 +257,38 @@ async function resolveRecoveries(db, transports, assignmentIdentity, now, limit,
   // permanent head-of-line block that the log could not even name. Now it is contained, named,
   // and stamped, so it rotates behind the rows it was starving.
   for (const row of pending) {
-    const guard = guardFor("notice", row.occurrence);
-    if (guard === false) {
+    const effect = c341?.resolutionOnly ? "recovery-notice" : "notice";
+    const guard = guardFor(effect, row.occurrence);
+    if (guard === false || (c341 && c341.authority.historical.get(row.report_authority_epoch)?.authorityId !== row.report_authority_id)) {
       resolved.push({ occurrence: row.occurrence, state: "C341_RECOVERY_HELD" });
       continue;
     }
-    try { resolved.push(await resolveOne(db, transports, assignmentIdentity, row, now, stale, guard)); }
+    const recoveryFence = c341 ? c341ResolutionFence(guard, assignmentIdentity, row) : guard;
+    try { resolved.push(await resolveOne(db, transports, assignmentIdentity, row, now, stale, recoveryFence)); }
     catch (error) {
-      await resolutionMutation(db, guard, `UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`, now.toISOString(), assignmentIdentity, row.occurrence).catch(() => null);
+      await resolutionMutation(db, recoveryFence, `UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`, now.toISOString(), assignmentIdentity, row.occurrence).catch(() => null);
       resolved.push({ occurrence: row.occurrence, state: "RESOLUTION_FAILED", error: String(error?.message || error) });
     }
   }
   return resolved;
+}
+
+function c341ResolutionFence(guard, assignmentIdentity, row) {
+  return {
+    predicate: guard.predicate
+      + ` AND EXISTS (SELECT 1 FROM ${REPORTS} AS completed JOIN ${INCIDENTS} AS incident
+        ON incident.assignment_identity = completed.assignment_identity AND incident.occurrence = completed.occurrence
+        WHERE completed.assignment_identity = ? AND completed.occurrence = ?
+        AND completed.status = 'COMPLETED' AND incident.status = 'LATE_COMPLETED'
+        AND completed.authority_id = ? AND completed.authority_epoch = ?)`
+      + ` AND EXISTS (SELECT 1 FROM ${OUTBOX} AS original WHERE original.assignment_identity = ? AND original.occurrence = ?
+        AND original.status = ? AND original.provider_id IS ? AND original.first_attempt_at IS ?
+        AND original.claim_token IS ? AND original.idempotency_key IS ? AND original.created_at = ?
+        AND original.message = ? AND original.sender = ? AND original.recipient = ?)`,
+    args: [...guard.args, assignmentIdentity, row.occurrence, row.report_authority_id, row.report_authority_epoch,
+      assignmentIdentity, row.occurrence, row.outbox_status, row.provider_id, row.first_attempt_at, row.claim_token,
+      row.idempotency_key, row.created_at, row.message, row.sender, row.recipient],
+  };
 }
 
 function resolutionMutation(db, guard, statement, ...args) {
@@ -266,6 +302,12 @@ async function resolveOne(db, transports, assignmentIdentity, row, now, stale, g
   // code that can ever finish it.
   if (row.outbox_status === "claimed" && Date.parse(row.claimed_at || "") > stale) {
     return { occurrence: row.occurrence, state: "DISPATCH_IN_FLIGHT" };
+  }
+  const knownOriginal = row.outbox_status === "sent" && PROVIDER_ID.test(row.provider_id || "");
+  const neverAttempted = row.outbox_status === "pending" && row.first_attempt_at === null
+    && row.provider_id === null && row.claim_token === null && row.idempotency_key === null;
+  if (guard && !knownOriginal && !neverAttempted) {
+    return { occurrence: row.occurrence, state: "C341_RECOVERY_STATUS_REQUIRED", notified: false, needsAttention: true };
   }
   const noticeState = row.outbox_status === "sent" ? "FOLLOW_UP" : "SUPERSEDED";
   const fingerprint = recoveryFingerprint(row.occurrence);
@@ -319,7 +361,7 @@ async function resolveOne(db, transports, assignmentIdentity, row, now, stale, g
     const result = await lane.send(request);
     if (!guard) await resolutionMutation(db, guard, `UPDATE ${RESOLUTIONS} SET last_attempt_at = ? WHERE assignment_identity = ? AND occurrence = ?`,
       now.toISOString(), assignmentIdentity, row.occurrence);
-    if (result?.kind !== "ACCEPTED") {
+    if (result?.kind !== "ACCEPTED" || (guard && lane.mode === "RESEND_INJECTED" && !PROVIDER_ID.test(result.providerId || ""))) {
       // Parity with the outbox path's ambiguity clock: an undelivered recovery notice is
       // retried every tick, and without a ceiling it would retry silently forever. After a
       // day it is named as needing attention so the scheduled log treats it as an incident
@@ -368,7 +410,8 @@ async function dispatchRow(db, transports, assignmentIdentity, row, now, reconci
   return { occurrence: row.occurrence, incident: row.incident_status, channel: transport.mode === "ALERT_OUTBOX" ? "alert" : "email", ...result };
 }
 
-export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), transports = null, fetchImpl = globalThis.fetch, flush, limit = DISPATCH_BATCH_SIZE, standing = null } = {}) {
+export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), transports = null,
+  fetchImpl = globalThis.fetch, flush, limit = DISPATCH_BATCH_SIZE, standing = null, c341ResolutionOnly = false } = {}) {
   const db = env?.DB;
   if (!db) return { ok: false, error: "scoped_notice_db_unavailable" };
   // The standing configuration is the same one the report route and the monitor validate;
@@ -385,7 +428,15 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     || subject.assignmentIdentity !== assignmentIdentity || assignmentIdentity !== purpose.assignmentIdentity))) {
     return { ok: false, error: "c341_notice_held" };
   }
-  const guardFor = (effect, occurrence) => c341WriteGuard(purpose, effect, { ...subject, occurrence });
+  if (c341ResolutionOnly && (!purpose || env.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL !== "email"
+    || !env.CATALOG_CONTROL_SCOPED_RESEND_API_KEY?.trim()
+    || env.CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING !== "30 13 * * *,30 14 * * *")) {
+    return { ok: false, error: "c341_resolution_transport_not_configured" };
+  }
+  const guardFor = (effect, occurrence) => c341WriteGuard(purpose, effect,
+    { ...subject, occurrence, scheduledAt: now.toISOString() });
+  const c341 = purpose ? { config: configured, authority, resolutionOnly: c341ResolutionOnly,
+    occurrence: "daily:" + easternDay.format(new Date()) } : null;
   const bounded = Number.isSafeInteger(limit) && limit > 0 && limit <= 50 ? limit : DISPATCH_BATCH_SIZE;
   const selected = transports || selectScopedNoticeTransport(env, { now, fetchImpl, flush });
   for (const lane of ["missing", "incomplete", "alert"]) {
@@ -403,7 +454,7 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // and letting a throw in the first abandon the second would mean one stuck recovered day
     // silently suppressing every missed-run notice after it.
     let resolutions;
-    try { resolutions = await resolveRecoveries(db, selected, assignmentIdentity, now, bounded, guardFor); }
+    try { resolutions = await resolveRecoveries(db, selected, assignmentIdentity, now, bounded, guardFor, c341); }
     catch { resolutions = [{ occurrence: null, state: "RESOLUTION_FAILED" }]; }
     // A row the resolution path owns is never dispatched here as well: once an occurrence has
     // recovered, the notice that goes out is the recovery one, not the stale missed-run text.
@@ -424,18 +475,32 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // reconciled in the same tick that produced the ambiguity — the provider has had no
     // chance to settle, and an immediate reconcile would turn one ambiguous send into a
     // retry on every tick.
-    const due = await select("outbox.status IN ('pending', 'retry') AND (outbox.next_at IS NULL OR outbox.next_at <= ?)", now.toISOString());
+    const due = c341ResolutionOnly ? []
+      : await select("outbox.status IN ('pending', 'retry') AND (outbox.next_at IS NULL OR outbox.next_at <= ?)", now.toISOString());
     // Ambiguity is resolved by asking the transport, never by sending again. An expired
     // claim belongs here too: it means a dispatcher died mid-send, so whether the message
     // went out is a question, not a retry.
-    const ambiguous = await select("(outbox.status IN ('unknown', 'needs_attention') OR (outbox.status = 'claimed' AND outbox.claimed_at <= ?))", new Date(now.getTime() - CLAIM_EXPIRY_MS).toISOString());
+    const ambiguous = c341ResolutionOnly ? []
+      : await select("(outbox.status IN ('unknown', 'needs_attention') OR (outbox.status = 'claimed' AND outbox.claimed_at <= ?))",
+        new Date(now.getTime() - CLAIM_EXPIRY_MS).toISOString());
     // Per row, not per sweep. `consumeScopedOccurrenceOutbox` throws on a row whose identity no
     // longer matches its stored idempotency key, and rows are taken in occurrence order — so one
     // poisoned early row used to abandon every healthy row behind it, on every tick, forever.
     // That is the same hazard the recovery loop was contained for; it lives here too.
     const attempt = async (row, reconcile) => {
-      try { return await dispatchRow(db, selected, assignmentIdentity, row, now, reconcile,
-        guardFor(reconcile ? "reconcile" : "notice", row.occurrence), () => guardFor("reconcile", row.occurrence)); }
+      try {
+        if (c341 && reconcile && laneFor(selected, row).mode === "RESEND_INJECTED") {
+          return { occurrence: row.occurrence, incident: row.incident_status, status: "C341_STATUS_OPERATOR_REQUIRED", attempted: 0 };
+        }
+        const fence = guardFor(reconcile ? "reconcile" : "notice", row.occurrence);
+        const claim = c341 && fence && !reconcile ? {
+          predicate: fence.predicate + ` AND NOT EXISTS (SELECT 1 FROM ${INCIDENTS}
+            WHERE assignment_identity = ? AND occurrence = ? AND status = 'LATE_COMPLETED')`,
+          args: [...fence.args, assignmentIdentity, row.occurrence],
+        } : fence;
+        return await dispatchRow(db, selected, assignmentIdentity, row, now, reconcile, claim,
+          () => guardFor("reconcile", row.occurrence));
+      }
       catch (error) { return { occurrence: row.occurrence, incident: row.incident_status, status: "DISPATCH_FAILED", error: String(error?.message || error) }; }
     };
     const dispatched = [];
