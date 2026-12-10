@@ -66,6 +66,15 @@ const ISO = ms => new Date(ms).toISOString();
 const expectedSchedules = ["0 4 * * *", "17 * * * *", "30 13 * * *", "30 14 * * *"];
 const sha = data => releaseHash(releaseCanonical(data));
 
+function readVerifiedC341RecoveryStage(root, target) {
+  const receipt = settleC341WorkerRecoveryStage({ root,
+    permit: { approvalId: target.approvalId, sha256: target.permitSha256 }, readOnly: true });
+  if (!receipt || sha(receipt) !== target.receiptSha256 || receipt.versionId !== target.versionId
+    || receipt.moduleSha256 !== target.moduleSha256 || receipt.bindingsSha256 !== target.bindingsSha256) {
+    throw new Error("K1_WORKER_C341_RECOVERY_STAGE_NOT_VERIFIED");
+  }
+}
+
 /** Recovery uses the previously guarded module and an independently dated decision. */
 export async function runC341PostBootstrapRollback({
   root, permit, provider, verifyMigrationStatus, readRollbackState, reconcile = false, clock = Date.now,
@@ -82,6 +91,11 @@ export async function runC341PostBootstrapRollback({
       || entry.attemptId !== staged.attemptId)
     || staged.versionId !== permit.activated.versionId || activated.versionId !== staged.versionId
     || activated.deploymentId !== permit.activatedDeploymentId) throw new Error("K1_WORKER_C341_ORIGINAL_ROLLOUT_CHANGED");
+  const target = activated.recoveryTarget;
+  if (!target || ["versionId", "moduleSha256", "bindingsSha256"].some(key => target[key] !== permit.recoveryTarget[key])) {
+    throw new Error("K1_WORKER_C341_ROLLBACK_TARGET_NOT_BOUND");
+  }
+  readVerifiedC341RecoveryStage(root, target);
   const dir = releaseClaimRoot(evidence, permit);
   const claim = read(dir, "post-bootstrap-rollback");
   const expected = { permitSha256: permit.sha256, snapshotSha256: permit.snapshotSha256,
@@ -166,12 +180,7 @@ export async function runK1WorkerRelease({
   const verifyStagedRecovery = async () => {
     const target = permit.c341?.recoveryTarget;
     if (!target) return;
-    const receipt = settleC341WorkerRecoveryStage({ root,
-      permit: { approvalId: target.approvalId, sha256: target.permitSha256 }, readOnly: true });
-    if (!receipt || sha(receipt) !== target.receiptSha256 || receipt.versionId !== target.versionId
-      || receipt.moduleSha256 !== target.moduleSha256 || receipt.bindingsSha256 !== target.bindingsSha256) {
-      throw new Error("K1_WORKER_C341_RECOVERY_STAGE_NOT_VERIFIED");
-    }
+    readVerifiedC341RecoveryStage(root, target);
     const purpose = delta.c341;
     assertC341RollbackVersion({ ...purpose, purpose }, target, await provider.readVersion(target.versionId), "RECOVERY_READ_ONLY");
   };
@@ -268,7 +277,8 @@ export async function runK1WorkerRelease({
     if (deployment.id === permit.predecessor.deploymentId || deployment.annotations?.["workers/message"] !== plan.tag) {
       throw new Error("K1_WORKER_ACTIVATION_READBACK_DRIFT");
     }
-    const receipt = { ...staged, deploymentId: deployment.id };
+    const receipt = { ...staged, deploymentId: deployment.id,
+      ...(permit.c341?.recoveryTarget ? { recoveryTarget: permit.c341.recoveryTarget } : {}) };
     if (!priorReceipt) record(dir, "activated", receipt);
     else if (sha(priorReceipt) !== sha(receipt)) throw new Error("K1_WORKER_ACTIVATION_RECEIPT_DRIFT");
     const confirmed = facts().publishedLedger.worker;

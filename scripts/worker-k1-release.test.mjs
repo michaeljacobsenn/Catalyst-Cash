@@ -96,10 +96,6 @@ test("C341 post-bootstrap rollback retains nonempty evidence, refuses a wrong ta
   const rolloutPermitSha256 = "0".repeat(64);
   const upload = { attemptId: id, permitSha256: rolloutPermitSha256 };
   const staged = { ...upload, versionId: IDS.successor };
-  const activated = { ...staged, deploymentId: IDS.successorDeployment };
-  for (const [name, record] of Object.entries({ upload, staged, activated })) {
-    fs.writeFileSync(path.join(original, name + ".json"), releaseCanonical(record) + "\n", { mode: 0o600 });
-  }
   const purpose = {
     purposeCoreId: "1".repeat(64), descriptorSha256: "2".repeat(64), assignmentIdentity: "3".repeat(64),
     lifecycleId: "a6-" + "4".repeat(64), bootstrapFrom: "2026-01-01T14:00:00.000Z",
@@ -118,6 +114,17 @@ test("C341 post-bootstrap rollback retains nonempty evidence, refuses a wrong ta
   const servingVersion = version(IDS.successor, "ACTIVE");
   const heldVersion = version(recoveryId, "RECOVERY_READ_ONLY");
   const facts = value => ({ versionId: value.id, moduleSha256: releaseHash(module), bindingsSha256: k1VersionBindingDigest(value.bindings) });
+  const stagePermitId = "00000000-0000-4000-8000-000000002210";
+  const stageReceipt = { ...facts(heldVersion), attemptId: "worker-" + stagePermitId, permitSha256: "6".repeat(64),
+    servingDeploymentId: IDS.previousDeployment, servingVersionId: IDS.predecessor };
+  const activated = { ...staged, deploymentId: IDS.successorDeployment,
+    recoveryTarget: { ...facts(heldVersion), approvalId: stagePermitId, permitSha256: stageReceipt.permitSha256, receiptSha256: digest(stageReceipt) } };
+  for (const [name, record] of Object.entries({ upload, staged, activated })) {
+    fs.writeFileSync(path.join(original, name + ".json"), releaseCanonical(record) + "\n", { mode: 0o600 });
+  }
+  fs.writeFileSync(path.join(root, ".release-attestations", "published.json"), JSON.stringify({
+    published: {}, c341RecoveryStages: { [stagePermitId]: { receipt: stageReceipt } },
+  }), { mode: 0o600 });
   const ledger = path.join(root, "TEST-ledger.jsonl");
   const journal = ledger + ".prospective-integration-attempts.jsonl";
   const ledgerBytes = Buffer.from('{"type":"START"}\n'), journalBytes = Buffer.from('{"type":"RESPONSE"}\n');
@@ -304,9 +311,11 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     assert.equal(payload.versions[0].percentage, 100);
     const target = payload.versions[0].version_id;
     assert.ok(versions.has(target));
-    const activating = target !== IDS.predecessor;
+    const activating = target !== IDS.predecessor && !payload.annotations?.["workers/message"]?.endsWith("-rollback");
     mutations.push(activating ? "activate" : "rollback");
-    serving = { ...payload, id: activating ? (c341Stage && target === c341VersionIds[1] ? IDS.restoredDeployment : IDS.successorDeployment) : IDS.restoredDeployment,
+    const deploymentId = c341Stage && target === IDS.successor ? "00000000-0000-4000-8000-000000001210"
+      : activating && (!c341Stage || target !== c341VersionIds[1]) ? IDS.successorDeployment : IDS.restoredDeployment;
+    serving = { ...payload, id: deploymentId,
       created_on: new Date(NOW + mutations.length).toISOString() };
     return (activating ? loseActivate : loseRollback) ? new Response(null, { status: 503 }) : ok(serving);
   } });
@@ -437,6 +446,38 @@ test("C341 stages recovery once, clears only its reservation and verifies it bef
   }
   assert.equal(textOf(nativeResult.versionId, "CATALOG_RECORD_CONTROL_RELEASE_ID"), nativeDelta.recordControl.releaseId);
   assert.deepEqual(v.mutations, ["upload", "upload", "activate", "upload", "activate"]);
+  assert.deepEqual(ledger().c341RecoveryStages, settled.c341RecoveryStages);
+
+  const readRollout = (permit, name) => JSON.parse(fs.readFileSync(path.join(v.root, ".release-attestations",
+    "k1-worker-releases", permit.approvalId, name + ".json"), "utf8"));
+  assert.deepEqual(readRollout(nativePermit, "activated").recoveryTarget, recoveryTarget);
+  const signedRollback = (rollout, version, target) => {
+    const upload = readRollout(rollout, "upload"), activated = readRollout(rollout, "activated");
+    const signer = "catalystcash-c341-worker-rollback-v1";
+    const body = { type: "catalyst-c341-worker-post-bootstrap-rollback", schemaVersion: 1,
+      accountId: K1_WORKER_RELEASE_ACCOUNT, workerId: K1_WORKER_RELEASE_ID, workerName: K1_WORKER_RELEASE_NAME,
+      actor: "release-writer", approvalId: "00000000-0000-4000-8000-000000002211", commit: COMMIT,
+      effectiveAt: "2026-01-08T16:00:00.000Z", expiresAt: "2026-01-08T17:00:00.000Z",
+      purposeCoreId: activeDelta.c341.purposeCoreId, descriptorSha256: activeDelta.c341.descriptorSha256,
+      assignmentIdentity: activeDelta.c341.assignmentIdentity, lifecycleId: activeDelta.c341.lifecycleId,
+      rolloutApprovalId: rollout.approvalId, rolloutPermitSha256: rollout.sha256, uploadReceiptSha256: digest(upload),
+      activationReceiptSha256: digest(activated), activatedDeploymentId: activated.deploymentId,
+      activated: { versionId: version.id, moduleSha256: releaseHash(module), bindingsSha256: k1VersionBindingDigest(version.bindings) },
+      recoveryTarget: { versionId: target, moduleSha256: recoveryTarget.moduleSha256, bindingsSha256: recoveryTarget.bindingsSha256 },
+      snapshotSha256: "d".repeat(64), pauseReceiptSha256: "e".repeat(64) };
+    return verifyC341WorkerRollbackPermit({ ...pack(body), keyId: signer }, { keyring: { [signer]: keyring.test } });
+  };
+  const undo = permit => runC341PostBootstrapRollback({ root: v.root, permit, provider: v.provider,
+    verifyMigrationStatus: async () => {}, readRollbackState: () => "d".repeat(64), clock: () => Date.parse("2026-01-08T16:20:00.000Z") });
+  const alternate = "00000000-0000-4000-8000-000000000211";
+  v.replaceVersion(alternate, { ...stage, id: alternate });
+  await assert.rejects(undo(signedRollback(nativePermit, v.version(nativeResult.versionId), alternate)),
+    /ROLLBACK_TARGET_NOT_BOUND/);
+  await assert.rejects(undo(signedRollback(active, v.version(activeResult.versionId), stage.id)), /TRAFFIC_DRIFT/);
+  assert.deepEqual(v.mutations, ["upload", "upload", "activate", "upload", "activate"]);
+  const rolledBack = await undo(signedRollback(nativePermit, v.version(nativeResult.versionId), stage.id));
+  assert.equal(rolledBack.target, stage.id);
+  assert.deepEqual(v.mutations, ["upload", "upload", "activate", "upload", "activate", "rollback"]);
   assert.deepEqual(ledger().c341RecoveryStages, settled.c341RecoveryStages);
 });
 
