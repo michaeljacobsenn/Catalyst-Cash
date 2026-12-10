@@ -566,6 +566,8 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
   const stage = await verifySelectedStage(stageDirectory, authorityFile);
   const auth = await authorization(root, stage, authorityFile);
   if (!auth.bytes.equals(capture.bytes)) fail('AUTHORITY_CHANGED');
+  if (auth.needsGenesis) fail('C341_CUTOVER_FLOOR_REQUIRED');
+  let verifyBootstrap = null;
   if (before !== null) {
     const prior = JSON.parse(before);
     const previousAuthority = Buffer.from(prior.authorityBase64 ?? '', 'base64');
@@ -583,12 +585,15 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
   } else {
     const { inspectFirstK1DayBootstrap } = await import('./freshness-k1-retained-recovery.mjs');
     const { inspectPilotReadonlyLogicalState } = await import('./freshness-pilot-readonly-snapshot.mjs');
-    const bootstrap = await inspectFirstK1DayBootstrap(adopted.renewalRoot, offered.stateRoot);
-    if (!bootstrap?.windowZero || !bootstrap.ledger.equals(ledger.bytes)
-      || bootstrap.appSnapshotCommit !== offered.appSnapshotCommit || bootstrap.runtimeRootHash !== offered.runtimeRootHash
-      || bootstrap.ownerPrincipalId !== config.ownerPrincipalId || bootstrap.ownerEpoch !== config.ownerEpoch
-      || bootstrap.logicalStateSha256 !== (await inspectPilotReadonlyLogicalState(offered.stateRoot)).logicalStateSha256)
-      fail('C341_CUTOVER_WINDOW_ZERO_REQUIRED');
+    verifyBootstrap = async () => {
+      const bootstrap = await inspectFirstK1DayBootstrap(adopted.renewalRoot, offered.stateRoot);
+      if (!bootstrap?.windowZero || !bootstrap.ledger.equals(ledger.bytes)
+        || bootstrap.appSnapshotCommit !== offered.appSnapshotCommit || bootstrap.runtimeRootHash !== offered.runtimeRootHash
+        || bootstrap.ownerPrincipalId !== config.ownerPrincipalId || bootstrap.ownerEpoch !== config.ownerEpoch
+        || bootstrap.logicalStateSha256 !== (await inspectPilotReadonlyLogicalState(offered.stateRoot)).logicalStateSha256)
+        fail('C341_CUTOVER_WINDOW_ZERO_REQUIRED');
+    };
+    await verifyBootstrap();
   }
   const recheck = () => {
     selected.verify(); manifestFile.verify(); configBytes.verify(); capture.verify(); ledger.verify(); journal.verify();
@@ -598,7 +603,7 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
       || sha256Canonical(current.records) !== sha256Canonical(adopted.records)) fail('C341_CUTOVER_PROGRAMME_CHANGED');
   };
   recheck();
-  return { stage, auth, recheck };
+  return { stage, auth, recheck, verifyBootstrap };
 }
 
 export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {
@@ -627,6 +632,7 @@ export async function cutoverExecutableSelection({ root, stageDirectory, authori
         authority: auth.a,
       });
     }
+    if (retained?.verifyBootstrap) await retained.verifyBootstrap();
     retained?.recheck();
     floor.verifyA6RuntimeRevocationFloor({
       root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
