@@ -13,6 +13,8 @@ import { admitAuthenticatedScopedOccurrence } from "../freshness-scoped-admissio
 import { scopedOccurrenceStatus } from "../freshness-scoped-occurrence.mjs";
 import { calendarStatus, verifyLocalOwnerClaim } from "../freshness-calendar-owner.mjs";
 import { scopedClaimAuthorityEvidence } from "../freshness-scoped-authority-evidence.mjs";
+import { verifyCatalogEnvelopeSignature } from "../../shared/catalogEnvelopeSignature.js";
+import { a6UnsignedAuthorityHash, verifySignedA6Authority } from "../../shared/a6AuthorityRevocation.js";
 import { pilotInventoryContract } from "../../shared/a6PilotInventory.js";
 import { validCurrentScopedInventoryBinding } from "../../shared/a6ScopedInventoryBinding.js";
 
@@ -175,7 +177,37 @@ function facade(value) {
     cutoverExecutableSelection: input => value.selector.cutoverExecutableSelection(ownData(input), value.execution),
     supervisedExecutableSelection: (root, options) => value.selector.supervisedExecutableSelection(root, ownData(options), value.execution) });
 }
-async function verifyExecution(value) {
+function testAuthorityCommon(authority) {
+  const { signature: _signature, mode: _mode, offlineTransport: _transport, qualificationPublicKey: _key,
+    stateRoot: _state, supersedes, roles, ...subject } = authority;
+  const { appSignerKeyId: _signer, ...roleBindings } = roles;
+  return { ...subject, roles: roleBindings, supersedes: { authorityId: supersedes.authorityId, authorityEpoch: supersedes.authorityEpoch } };
+}
+
+async function verifyRenewedQualificationPair({ prior, admission, execution, policy, owner, files, now }) {
+  const matchesPrevious = (authority, previous, previousHash) => authority.authorityEpoch === 2
+    && authority.supersedes?.authorityEpoch === 1 && authority.supersedes?.authorityId === previous.authorityId
+    && authority.supersedes?.unsignedAuthorityHash === previousHash;
+  if (!process.env.NODE_TEST_CONTEXT || !prior
+    || !matchesPrevious(admission, prior.admission, prior.evidence.admissionCanonicalHash)
+    || !matchesPrevious(execution, prior.execution, prior.evidence.executionCanonicalHash)
+    || canonicalHash(policy) !== canonicalHash(prior.policy)
+    || admission.mode !== "SUPERVISED" || admission.offlineTransport !== null || admission.qualificationPublicKey !== null
+    || execution.mode !== "OFFLINE_QUALIFICATION" || execution.roles?.appSignerKeyId !== owner.executionKeyId
+    || execution.signature?.keyId !== owner.executionKeyId || execution.qualificationPublicKey !== owner.executionPublicKey
+    || canonicalHash(execution.offlineTransport) !== canonicalHash(owner.offlineTransport)
+    || canonicalHash(testAuthorityCommon(execution)) !== canonicalHash(testAuthorityCommon(admission))) {
+    fail("SCOPED_TEST_RENEWAL_PREDECESSOR_REQUIRED");
+  }
+  await verifySignedA6Authority(admission, policy, { now, pinnedKeys: owner.admissionKeys });
+  const signed = await verifyCatalogEnvelopeSignature(execution, { pinnedKeys: { [owner.executionKeyId]: owner.executionPublicKey } });
+  if (!signed.valid) fail("SCOPED_PAIR_EXECUTION_SIGNATURE_INVALID");
+  const { verifyBoundedPilotAuthorization } = await import(pathToFileURL(path.join(files.stage, "runtime/lib/bounded-pilot-authorization.mjs")).href);
+  await verifyBoundedPilotAuthorization(execution, { offline: true, now });
+  return { admissionHash: await a6UnsignedAuthorityHash(admission), executionHash: await a6UnsignedAuthorityHash(execution) };
+}
+
+async function verifyExecution(value, previous = null) {
   await value.verify();
   const owner = value.pins.scopedTestOwner, files = locations(value), now = new Date();
   validateOwner(owner, files.root);
@@ -205,9 +237,10 @@ async function verifyExecution(value) {
     || !exact(owner.offlineTransport.bodies, manifest.sourceGroups.map(row => row.sourceUrl))
     || Object.values(owner.offlineTransport.bodies).some(body => typeof body !== "string"))
     fail("SCOPED_TEST_COHORT_TRANSPORT_REQUIRED");
-  const pair = await authenticateScopedAuthorityPair({ admission, execution, policy, admissionKeys: owner.admissionKeys,
-    executionKeyId: owner.executionKeyId, executionPublicKey: owner.executionPublicKey,
-    offlineTransport: owner.offlineTransport, harnessRoot: files.root, now });
+  const pair = previous ? await verifyRenewedQualificationPair({ prior: previous, admission, execution, policy, owner, files, now })
+    : await authenticateScopedAuthorityPair({ admission, execution, policy, admissionKeys: owner.admissionKeys,
+      executionKeyId: owner.executionKeyId, executionPublicKey: owner.executionPublicKey,
+      offlineTransport: owner.offlineTransport, harnessRoot: files.root, now });
   const admitted = await admitAuthenticatedScopedOccurrence({ assignment: { selectionHash: stage.selectionHash, cohort: owner.cohort },
     owner: owner.owner, ownerEpoch: owner.ownerEpoch, now: now.toISOString(), trusted: { authority: admission, policy,
       pinnedKeys: owner.admissionKeys, floorRoot: path.join(files.admissionState, "a6-authority-revocations"), cohort: owner.cohort } });
@@ -215,7 +248,7 @@ async function verifyExecution(value) {
   verifyA6RuntimeRevocationFloor({ root: path.join(files.executionState, "a6-authority-revocations"), authority: execution });
   const evidence = { admissionCanonicalHash: pair.admissionHash, executionCanonicalHash: pair.executionHash,
     executionBytesHash: sha256(regular(files.root, path.basename(files.execution))) };
-  return { files, stage, evidence, admitted, execution };
+  return { files, stage, evidence, admitted, execution, admission, policy };
 }
 export async function issueCurrent341ScopedExecution(bootstrapCapability) {
   const value = capabilities.get(bootstrapCapability);
@@ -230,6 +263,55 @@ export async function issueCurrent341ScopedExecution(bootstrapCapability) {
   executionCapabilities.set(capability, { value, verified });
   value.execution = capability;
   return capability;
+}
+function readQualificationPointer(files) {
+  const file = path.join(files.protected, "current.json");
+  privatePath(files.root, file, false);
+  const bytes = regular(files.protected, "current.json");
+  return { value: JSON.parse(bytes), hash: sha256(bytes) };
+}
+
+function matchQualificationPointer(pointer, verified) {
+  const { files, stage, evidence } = verified;
+  if (pointer.stageDirectory !== files.stage || pointer.selectionHash !== stage.selectionHash
+    || pointer.authorityFile !== files.execution || pointer.authorityHash !== evidence.executionBytesHash
+    || sha256(Buffer.from(pointer.authorityBase64, "base64")) !== evidence.executionBytesHash) {
+    fail("SCOPED_TEST_POINTER_CHANGED");
+  }
+}
+
+/** Only the complete original TEST capability can name a single successor CAS. */
+export async function renewCurrent341ScopedExecutionForTest(previousCapability) {
+  const prior = executionCapabilities.get(previousCapability);
+  if (!process.env.NODE_TEST_CONTEXT || !prior || prior.renewed || prior.predecessorHash
+    || prior.value.execution !== previousCapability || prior.verified.admission.authorityEpoch !== 1) {
+    fail("SCOPED_TEST_RENEWAL_REQUIRED");
+  }
+  prior.renewed = true;
+  const predecessor = readQualificationPointer(prior.verified.files);
+  matchQualificationPointer(predecessor.value, prior.verified);
+  const current = await verifyExecution(prior.value, prior.verified);
+  if (current.stage.selectionHash !== prior.verified.stage.selectionHash
+    || readQualificationPointer(current.files).hash !== predecessor.hash) fail("SCOPED_TEST_RENEWAL_PREDECESSOR_REQUIRED");
+  const capability = Object.freeze(Object.create(null));
+  executionCapabilities.set(capability, { value: prior.value, verified: current,
+    previous: prior.verified, predecessorHash: predecessor.hash });
+  prior.value.execution = capability;
+  return capability;
+}
+
+export async function readCurrent341PreclaimPairForTest(capability) {
+  const binding = executionCapabilities.get(capability);
+  if (!process.env.NODE_TEST_CONTEXT || !binding || binding.value.execution !== capability) fail("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED");
+  const verified = await verifyExecution(binding.value, binding.previous);
+  if (canonicalHash(verified.evidence) !== canonicalHash(binding.verified.evidence)) fail("SCOPED_TEST_PAIR_CHANGED");
+  const before = readQualificationPointer(verified.files);
+  matchQualificationPointer(before.value, verified);
+  const selection = await binding.value.selector.readExecutableSelectionContext(verified.files.protected);
+  if (selection.pointerSha256 !== before.hash || readQualificationPointer(verified.files).hash !== before.hash) fail("SCOPED_TEST_POINTER_CHANGED");
+  privatePath(verified.files.root, verified.files.admission, false);
+  return { selection, admissionFile: verified.files.admission, admissionBytesSha256: sha256(regular(verified.files.root,
+    path.basename(verified.files.admission))), admissionFloor: path.join(verified.files.admissionState, "a6-authority-revocations") };
 }
 function durableClaim(binding, claim) {
   const { value, verified } = binding, owner = value.pins.scopedTestOwner, files = locations(value);
@@ -264,7 +346,9 @@ export async function resolveCurrent341ScopedExecution(capability, operation, in
   if (operation === "cutover") {
     if (args.length !== 1 || !exact(args[0], ["root", "stageDirectory", "authorityFile", "expectedCurrentHash"])
       || args[0].root !== files.protected || args[0].stageDirectory !== files.stage
-      || args[0].authorityFile !== files.execution || args[0].expectedCurrentHash !== null) fail("SCOPED_TEST_OPERATION_REFUSED");
+      || args[0].authorityFile !== files.execution || args[0].expectedCurrentHash !== (binding.predecessorHash ?? null)
+      || binding.predecessorHash && (!process.env.NODE_TEST_CONTEXT || binding.value.execution !== capability
+        || readQualificationPointer(files).hash !== binding.predecessorHash)) fail("SCOPED_TEST_OPERATION_REFUSED");
   } else if (operation === "supervised") {
     if (args.length !== 2 || args[0] !== files.protected || !exact(args[1], ["claim", "authorityHash"])
       || args[1].authorityHash !== binding.verified.evidence.executionCanonicalHash) fail("SCOPED_TEST_OPERATION_REFUSED");
@@ -273,7 +357,7 @@ export async function resolveCurrent341ScopedExecution(capability, operation, in
     if (consumedClaims.has(key)) fail("SCOPED_TEST_CLAIM_ALREADY_RESERVED");
     consumedClaims.add(key);
   } else fail("SCOPED_TEST_OPERATION_REFUSED");
-  const verified = await verifyExecution(binding.value);
+  const verified = await verifyExecution(binding.value, binding.previous);
   if (canonicalHash(verified.evidence) !== canonicalHash(binding.verified.evidence)
     || verified.stage.selectionHash !== binding.verified.stage.selectionHash) fail("SCOPED_TEST_PAIR_CHANGED");
   if (operation === "supervised") {

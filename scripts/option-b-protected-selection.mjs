@@ -506,13 +506,109 @@ function switchPointer(root, bytes) {
   const temp = path.join(root, '.pointer-' + crypto.randomUUID()); durable(temp, bytes);
   fs.renameSync(temp, path.join(root, 'current.json')); sync(root);
 }
+const C341_ADMISSION_BUILDER = 'option-b-current-inventory-admission-preparation/c341-v1';
+
+function cutoverFile(file) {
+  const identity = () => {
+    const info = fs.lstatSync(file, { bigint: true });
+    if (!info.isFile() || info.uid !== BigInt(process.getuid()) || info.nlink !== 1n
+      || (info.mode & 0o022n) || fs.realpathSync(file) !== file) fail('C341_CUTOVER_CUSTODY_REQUIRED');
+    return ['dev', 'ino', 'mode', 'size', 'mtimeNs', 'ctimeNs'].map(key => String(info[key])).join('|');
+  };
+  const witness = identity(), bytes = readRegular(file);
+  const verify = () => {
+    if (identity() !== witness || !readRegular(file).equals(bytes) || identity() !== witness) fail('C341_CUTOVER_INPUT_CHANGED');
+  };
+  verify();
+  return { bytes, verify };
+}
+
+async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
+  // An untrusted hint selects only a stricter path. Full tuple reconstruction
+  // and the original fixed programme/signer are still required.
+  const selectorFile = path.join(rootPath(stageDirectory), 'selection.json');
+  const hint = readRegular(selectorFile), document = JSON.parse(hint);
+  if (!Object.hasOwn(document, 'productionPackage')) return null;
+  const manifestHint = readRegular(document.manifestFile);
+  const manifest = JSON.parse(manifestHint);
+  if (manifest.preparationQualification?.builder !== C341_ADMISSION_BUILDER) return null;
+  const selected = cutoverFile(selectorFile), manifestFile = cutoverFile(document.manifestFile);
+  if (!selected.bytes.equals(hint) || !manifestFile.bytes.equals(manifestHint)) fail('C341_CUTOVER_INPUT_CHANGED');
+  const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities');
+  if (root !== path.join(fixed, 'bounded-selection') || authorityFile !== path.join(fixed, 'bounded-pilot-authorization.json'))
+    fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+  const source = await import('./freshness-k1-pilot-purpose.mjs');
+  const adopted = source.readC341AdoptedProgramme();
+  if (!adopted || manifest.sourceCloseout?.purposeDescriptorSha256 !== adopted.descriptorSha256)
+    fail('C341_CUTOVER_PROGRAMME_REQUIRED');
+  const capture = cutoverFile(authorityFile), offered = JSON.parse(capture.bytes);
+  const { readAnchorRenewalConfiguration, civilDateOf } = await import('./freshness-pilot-anchor-renewal.mjs');
+  const configPath = path.join(adopted.renewalRoot, 'pilot-anchor-renewal.json');
+  const configBytes = cutoverFile(configPath);
+  const config = readAnchorRenewalConfiguration(adopted.renewalRoot);
+  const ledgerPath = config.ledgerPath;
+  if (config.activation !== 'ACTIVE' || config.signingPath !== 'K1_SUPERVISED' || offered.mode !== 'SUPERVISED'
+    || config.stateRoot !== offered.stateRoot || config.appSnapshotCommit !== offered.appSnapshotCommit
+    || ledgerPath !== offered.ledgerPath || ledgerPath !== manifest.accounting.ledgerPath)
+    fail('C341_CUTOVER_AUTHORITY_REQUIRED');
+  const ledger = cutoverFile(ledgerPath), journal = cutoverFile(ledgerPath + '.prospective-integration-attempts.jsonl');
+  const sourceLock = ledgerPath + '.lock';
+  const currentWindow = () => {
+    const now = new Date(), time = now.toISOString();
+    const index = adopted.descriptor.core.windows.findIndex(window =>
+      window.civilDate === civilDateOf(now) && time >= window.effectiveFrom && time < window.expiresAt);
+    if (index < 1 || (before === null && index !== 1) || (before !== null && index < 2)
+      || time < offered.validFrom || time >= offered.validUntil || fs.lstatSync(sourceLock, { throwIfNoEntry: false }))
+      fail('C341_CUTOVER_CURRENT_DAY_REQUIRED');
+    return index;
+  };
+  const index = currentWindow();
+  const stage = await verifySelectedStage(stageDirectory, authorityFile);
+  const auth = await authorization(root, stage, authorityFile);
+  if (!auth.bytes.equals(capture.bytes)) fail('AUTHORITY_CHANGED');
+  if (before !== null) {
+    const prior = JSON.parse(before);
+    const previousAuthority = Buffer.from(prior.authorityBase64 ?? '', 'base64');
+    if (prior.stageDirectory !== stage.directory || prior.selectionHash !== stage.selectionHash
+      || prior.authorityFile !== authorityFile || previousAuthority.toString('base64') !== prior.authorityBase64
+      || hash(previousAuthority) !== prior.authorityHash) fail('C341_CUTOVER_PREDECESSOR_REFUSED');
+    const { a: priorAuthority } = await authorization(root, stage, authorityFile,
+      { restoreOnly: true, authorityBytes: previousAuthority });
+    const { a6UnsignedAuthorityHash } = await import('../shared/a6AuthorityRevocation.js');
+    const target = offered.supersedes;
+    if (!target || target.authorityId !== priorAuthority.authorityId || target.authorityEpoch !== priorAuthority.authorityEpoch
+      || target.unsignedAuthorityHash !== await a6UnsignedAuthorityHash(priorAuthority)
+      || offered.lifecycleId !== priorAuthority.lifecycleId || offered.policyHash !== priorAuthority.policyHash
+      || offered.authorityEpoch !== priorAuthority.authorityEpoch + 1) fail('C341_CUTOVER_PREDECESSOR_REFUSED');
+  } else {
+    const { inspectFirstK1DayBootstrap } = await import('./freshness-k1-retained-recovery.mjs');
+    const { inspectPilotReadonlyLogicalState } = await import('./freshness-pilot-readonly-snapshot.mjs');
+    const bootstrap = await inspectFirstK1DayBootstrap(adopted.renewalRoot, offered.stateRoot);
+    if (!bootstrap?.windowZero || !bootstrap.ledger.equals(ledger.bytes)
+      || bootstrap.appSnapshotCommit !== offered.appSnapshotCommit || bootstrap.runtimeRootHash !== offered.runtimeRootHash
+      || bootstrap.ownerPrincipalId !== config.ownerPrincipalId || bootstrap.ownerEpoch !== config.ownerEpoch
+      || bootstrap.logicalStateSha256 !== (await inspectPilotReadonlyLogicalState(offered.stateRoot)).logicalStateSha256)
+      fail('C341_CUTOVER_WINDOW_ZERO_REQUIRED');
+  }
+  const recheck = () => {
+    selected.verify(); manifestFile.verify(); configBytes.verify(); capture.verify(); ledger.verify(); journal.verify();
+    const current = source.readC341AdoptedProgramme();
+    if (currentWindow() !== index || current?.head !== adopted.head || current?.renewalRoot !== adopted.renewalRoot
+      || current?.descriptorSha256 !== adopted.descriptorSha256 || current?.sourceAuthoritySha256 !== adopted.sourceAuthoritySha256
+      || sha256Canonical(current.records) !== sha256Canonical(adopted.records)) fail('C341_CUTOVER_PROGRAMME_CHANGED');
+  };
+  recheck();
+  return { stage, auth, recheck };
+}
+
 export async function cutoverExecutableSelection({ root, stageDirectory, authorityFile, expectedCurrentHash, fault }) {
   root = rootPath(root); const held = lock(root); let intent;
   try {
     const before = pointer(root);
     if ((before ? hash(before) : null) !== expectedCurrentHash) fail('STALE_CUTOVER');
-    const stage = await verifyExecutableSelection(stageDirectory);
-    const auth = await authorization(root, stage, authorityFile);
+    const retained = await prepareC341Cutover(root, stageDirectory, authorityFile, before);
+    const stage = retained?.stage ?? await verifyExecutableSelection(stageDirectory);
+    const auth = retained?.auth ?? await authorization(root, stage, authorityFile);
     if (auth.a.mode !== 'OFFLINE_QUALIFICATION') requireReconciledOperationalPreparation(JSON.parse(readRegular(stage.manifestFile)));
     if (fault && auth.a.mode !== 'OFFLINE_QUALIFICATION') fail('FAULT_INJECTION_OFFLINE_ONLY');
     const after = Buffer.from(json({ stageDirectory: stage.directory, selectionHash: stage.selectionHash,
@@ -531,10 +627,15 @@ export async function cutoverExecutableSelection({ root, stageDirectory, authori
         authority: auth.a,
       });
     }
+    retained?.recheck();
     floor.verifyA6RuntimeRevocationFloor({
       root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
       authority: auth.a,
     });
+    const immediatelyBefore = pointer(root);
+    if ((immediatelyBefore ? hash(immediatelyBefore) : null) !== expectedCurrentHash
+      || JSON.parse(readRegular(path.join(held.directory, 'owner.json'))).token !== held.owner.token
+      || !readRegular(authorityFile).equals(auth.bytes)) fail('STALE_CUTOVER');
     switchPointer(root, after);
     if (fault === 'after-switch') throw new Error('injected-after-switch');
     if (fault === 'crash-after-switch') process.exit(92);

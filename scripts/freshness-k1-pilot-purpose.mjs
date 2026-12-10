@@ -378,13 +378,14 @@ export async function qualifyC341ProgrammeInTest({ root, context, now, keyId, pu
     refuse("TEST_CONFINEMENT_REQUIRED");
   }
   const checkoutIdentity = testDirectoryIdentity(root), renewalIdentity = testDirectoryIdentity(renewalRoot);
-  const verified = await qualifyC341PurposeInTest({ root, context, now, keyId, publicKey });
   const file = path.join(renewalRoot, PROGRAMME_ADOPTION_FILE);
   const stored = testAdoptionWitness(file), adoption = JSON.parse(stored.body);
   if (!hasProgrammeAdoptionShape(adoption) || adoption.head !== context.sha || adoption.renewalRoot !== renewalRoot
     || !validSignature(adoption, { [adoptionKeyId]: adoptionPublicKey }, adoptionKeyId)) refuse("TEST_ADOPTION_SIGNATURE_INVALID");
-  const adoptedAt = timestamp(adoption.adoptedAt), expiry = timestamp(verified.descriptor.core.expiresAt);
-  if (adoptedAt > now) refuse("TEST_ADOPTION_NOT_CURRENT");
+  const adoptedAt = timestamp(adoption.adoptedAt);
+  const verified = await qualifyC341PurposeInTest({ root, context, now: adoptedAt, keyId, publicKey });
+  const expiry = timestamp(verified.descriptor.core.recoveryUntil);
+  if (adoptedAt > now || now >= expiry) refuse("TEST_ADOPTION_NOT_CURRENT");
   verifyConsumerDigests(root, adoption.head, verified);
   verifyProgramme(adoption, verified, adoptedAt);
   const wall = Date.now(), start = process.hrtime.bigint();
@@ -397,8 +398,8 @@ export async function qualifyC341ProgrammeInTest({ root, context, now, keyId, pu
   };
   verify();
   const handle = Object.freeze(Object.create(null));
-  testProgrammes.set(handle, { verify, renewalRoot, descriptor: verified.descriptor,
-    descriptorSha256: verified.descriptorSha256, sourceAuthoritySha256: adoption.sourceAuthoritySha256 });
+  testProgrammes.set(handle, { verify, renewalRoot, descriptor: verified.descriptor, records: adoption.records,
+    descriptorSha256: verified.descriptorSha256, sourceAuthoritySha256: adoption.sourceAuthoritySha256, now });
   return handle;
 }
 
@@ -407,5 +408,6 @@ export function inspectC341TestProgrammeOrigin(handle, renewalRoot) {
   if (!origin || origin.renewalRoot !== renewalRoot) refuse("TEST_ADOPTION_ORIGIN_REQUIRED");
   origin.verify();
   return Object.freeze({ renewalRoot, descriptor: structuredClone(origin.descriptor),
-    descriptorSha256: origin.descriptorSha256, sourceAuthoritySha256: origin.sourceAuthoritySha256, executionAuthority: false });
+    descriptorSha256: origin.descriptorSha256, sourceAuthoritySha256: origin.sourceAuthoritySha256,
+    records: structuredClone(origin.records), testInstant: origin.now, executionAuthority: false });
 }

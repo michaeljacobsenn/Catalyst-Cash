@@ -636,7 +636,7 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
     if (guard.watch(path.join(applicationRoot, name), false).sha256 !== expected.sha256) fail("APPLICATION_CLOSURE_MISMATCH");
   const missing = new Set(["PRODUCTION_TUPLE_UNQUALIFIED", "HUMAN_CUSTODY_UNQUALIFIED", "METERED_TRANSITION_BINDING_UNQUALIFIED"]);
   let authorityBytesSha256 = null, workerAdoption = null, workerAdoptionState = null, provider = null;
-  let selection = null, scoped = null, policy = null, local = null, selected = null, worker = null, anchors = null, tuple = null;
+  let selection = null, pairSelection = null, scoped = null, policy = null, local = null, selected = null, worker = null, anchors = null, tuple = null;
   const selectionRoot = descriptor.scopedRun.selectionRoot;
   if (test && [descriptor.stateRoot, config.ledgerPath, selectionRoot, descriptor.runtime.root,
     descriptor.governedRelease.binding, descriptor.governedRelease.bundle].some(file => !file.startsWith(root + path.sep)))
@@ -663,7 +663,18 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
   if (!present(path.join(selectionRoot, "current.json"))) missing.add("PROTECTED_SELECTION_MISSING");
   else {
     guard.watch(path.join(selectionRoot, "current.json"));
-    selection = await dependencies.readSelection(selectionRoot); guard.verify();
+    if (dependencies.testAdoption?.readPair) {
+      pairSelection = await dependencies.testAdoption.readPair();
+      selection = pairSelection.selection;
+      if (selection.root !== selectionRoot || selection.authority.mode !== "OFFLINE_QUALIFICATION"
+        || !pairSelection.admissionFile.startsWith(root + path.sep)
+        || !pairSelection.admissionFloor.startsWith(root + path.sep)
+        || guard.watch(pairSelection.admissionFile).sha256 !== pairSelection.admissionBytesSha256) {
+        fail("SIGNED_TEST_SELECTION_PAIR_REQUIRED");
+      }
+      guard.tree(pairSelection.admissionFloor);
+    } else selection = await dependencies.readSelection(selectionRoot);
+    guard.verify();
     selection = snapshot(selection);
     guard.watch(selection.pointer.authorityFile);
     if (guard.watch(selection.pointer.authorityFile).sha256 !== selection.authorityBytesSha256
@@ -682,7 +693,8 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
     guard.watch(path.join(selectionRoot, "scoped-run.json")); scoped = scopedRunConfiguration(selectionRoot);
     if (scoped.owner !== config.ownerPrincipalId || scoped.epoch !== config.ownerEpoch) fail("OWNER_BINDING_MISMATCH");
     policy = guard.json(scoped.policyFile);
-    const authorityFile = selection?.pointer.authorityFile ?? (test ? path.join(root, "authority.json") : null);
+    const authorityFile = pairSelection?.admissionFile ?? selection?.pointer.authorityFile
+      ?? (test ? path.join(root, "authority.json") : null);
     if (!authorityFile || !present(authorityFile)) missing.add("SIGNED_LOCAL_AUTHORITY_MISSING");
     else {
       const authority = guard.json(authorityFile);
@@ -822,7 +834,8 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
   verifyObservation();
   const stableBindings = { paths: { renewalRoot: root, stateRoot: descriptor.stateRoot, selectionRoot,
     acquisitionLedger: config.ledgerPath, implementationRoot, applicationCheckout: descriptor.runtime.applicationCheckout,
-    authorityFile: selection?.pointer.authorityFile ?? (test && local ? path.join(root, "authority.json") : null),
+    authorityFile: pairSelection?.admissionFile ?? selection?.pointer.authorityFile
+      ?? (test && local ? path.join(root, "authority.json") : null),
     issuancePolicyFile: scoped?.policyFile ?? null, nativeRuntimeRoot: nativeRoot,
     renewalJournal: journalRoot, cycleDays: path.join(journalRoot, "cycle-days"), anchorDays: path.join(journalRoot, "anchor-days"),
     recordJudgeSigningJournal: path.join(journalRoot, "record-judge-signing.jsonl") }, configSha256: config.configSha256, descriptorSha256: descriptor.descriptorSha256,
@@ -969,7 +982,7 @@ export function inspectProtectedPreclaimContextForTest(input, dependencies) {
       fail("SIGNED_TEST_ADOPTION_REQUIRED");
     }
     const fields = Object.getOwnPropertyDescriptors(value);
-    if (!exact(fields, ["programme", "pinnedKeys"])
+    if (!exact(fields, Object.hasOwn(fields, "execution") ? ["programme", "pinnedKeys", "execution"] : ["programme", "pinnedKeys"])
       || Object.values(fields).some(field => !field.enumerable || !Object.hasOwn(field, "value"))) fail("SIGNED_TEST_ADOPTION_REQUIRED");
     const programme = fields.programme.value, adoptionPins = snapshot(fields.pinnedKeys.value);
     if (!exact(adoptionPins, [PRECLAIM_WORKER_ADOPTION_KEY_ID])
@@ -980,7 +993,15 @@ export function inspectProtectedPreclaimContextForTest(input, dependencies) {
     }
     const readProgramme = () => inspectC341TestProgrammeOrigin(programme, input.root);
     readProgramme();
-    testAdoption = { pins: adoptionPins, readProgramme };
+    const execution = fields.execution?.value;
+    const readPair = fields.execution ? async () => {
+      const { readCurrent341PreclaimPairForTest } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+      readProgramme();
+      const pair = await readCurrent341PreclaimPairForTest(execution);
+      readProgramme();
+      return pair;
+    } : null;
+    testAdoption = { pins: adoptionPins, readProgramme, readPair };
   }
   return inspect(input, { readSelection: dependencies.readSelection, pinnedKeys: pins, testWindow: dependencies.testWindow ?? null,
     testAdoption, witness: request => inspectWorkerAuthorityWitnessForTest(request, witnessDependencies) }, true);

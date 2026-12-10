@@ -21,6 +21,7 @@ import {
   qualifyC341ProgrammeInTest, qualifyC341PurposeInTest, readC341AdoptedProgramme,
 } from "./freshness-k1-pilot-purpose.mjs";
 import { createRecordedRegistrationCapture } from "./acquisition-prospective-registration.mjs";
+import { inspectC341RetainedAccountingForTest } from "./option-b-current-inventory-operational.mjs";
 import { readRecordedNativeProgramme } from "./acquisition-prospective-window.mjs";
 import { prospectiveWindowPolicySha256, prospectiveWindowTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
 import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
@@ -182,9 +183,15 @@ test("C341 TEST preclaim programme authenticates signed bytes and refuses copied
   const write = value => fs.writeFileSync(file, JSON.stringify(value) + "\n", { mode: 0o600 });
   write(signed);
   await assert.rejects(qualifyC341ProgrammeInTest({ ...input, adoptionPublicKey: publicKey }), /TEST_CONFINEMENT_REQUIRED/);
-  const handle = await qualifyC341ProgrammeInTest(input);
-  assert.equal(inspectC341TestProgrammeOrigin(handle, renewalRoot).descriptorSha256, hash(descriptor));
-  assert.equal(inspectC341TestProgrammeOrigin(handle, renewalRoot).executionAuthority, false);
+  await assert.rejects(() => inspectC341RetainedAccountingForTest({ programme: {}, root: renewalRoot, pinnedKeys: {} }),
+    /C341_TEST_ADOPTION_ORIGIN_REQUIRED/);
+  const later = Date.parse(unsigned.core.windows[1].effectiveFrom);
+  const handle = await qualifyC341ProgrammeInTest({ ...input, now: later });
+  const programmeOrigin = inspectC341TestProgrammeOrigin(handle, renewalRoot);
+  assert.equal(programmeOrigin.descriptorSha256, hash(descriptor));
+  assert.equal(programmeOrigin.testInstant, later);
+  assert.equal(programmeOrigin.executionAuthority, false);
+  await assert.rejects(qualifyC341ProgrammeInTest({ ...input, now: Date.parse(unsigned.core.recoveryUntil) }), /TEST_ADOPTION_NOT_CURRENT/);
   for (const copy of [{ ...handle }, JSON.parse(JSON.stringify(handle)), structuredClone(handle)]) {
     assert.throws(() => inspectC341TestProgrammeOrigin(copy, renewalRoot), /TEST_ADOPTION_ORIGIN_REQUIRED/);
   }
@@ -195,6 +202,24 @@ test("C341 TEST preclaim programme authenticates signed bytes and refuses copied
   write(signed);
   assert.throws(() => inspectC341TestProgrammeOrigin(handle, renewalRoot), /TEST_ADOPTION_CHANGED/);
   assert.equal(readC341AdoptedProgramme(), null);
+});
+
+test("a copied C341 production stage cannot enter cutover on disposable paths", async t => {
+  const { cutoverExecutableSelection } = await import("./option-b-protected-selection.mjs");
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "c341-cutover-refusal-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const stageDirectory = path.join(root, "stage"), manifestFile = path.join(root, "manifest.json");
+  fs.mkdirSync(stageDirectory, { mode: 0o700 });
+  fs.writeFileSync(manifestFile, JSON.stringify({
+    preparationQualification: { builder: "option-b-current-inventory-admission-preparation/c341-v1" },
+  }), { flag: "wx", mode: 0o600 });
+  fs.writeFileSync(path.join(stageDirectory, "selection.json"), JSON.stringify({ manifestFile, productionPackage: {} }),
+    { flag: "wx", mode: 0o600 });
+  const input = { root, stageDirectory, authorityFile: path.join(root, "never-read-authority.json"), expectedCurrentHash: null };
+  await assert.rejects(cutoverExecutableSelection(input), /PROTECTED_SELECTOR_SCOPE_REQUIRED/);
+  await assert.rejects(cutoverExecutableSelection({ ...input, expectedCurrentHash: "0".repeat(64) }), /STALE_CUTOVER/);
+  assert.equal(fs.existsSync(path.join(root, "current.json")), false);
+  assert.equal(fs.existsSync(path.join(root, ".selection.lock")), false);
 });
 
 test("C341 finite metadata keeps the exact archival prefix and two-card phase ceilings", async () => {
@@ -257,4 +282,78 @@ test("C341 checks the D1 clock and authority at mutation time after a JavaScript
   } finally {
     db.close();
   }
+});
+
+test("C341 genuine TEST replaces the same-stage execution pointer once across independently signed floors", {
+  skip: !process.env.C341_CUTOVER_TEST_ROOT, timeout: 180_000,
+}, async () => {
+  const root = process.env.C341_CUTOVER_TEST_ROOT, applicationRoot = path.join(path.dirname(root), "application");
+  assert.equal(path.dirname(repoRoot), path.dirname(root));
+  assert.equal(fs.realpathSync(root), root);
+  const net = await import("node:net");
+  await new Promise((resolve, reject) => {
+    const socket = net.connect({ host: "127.0.0.1", port: 9 });
+    socket.setTimeout(2000, () => { socket.destroy(); reject(new Error("TEST_NETWORK_DENIAL_NOT_PROVEN")); });
+    socket.once("connect", () => { socket.destroy(); reject(new Error("TEST_NETWORK_ALLOWED")); });
+    socket.once("error", error => ["EPERM", "EACCES", "EAFNOSUPPORT"].includes(error.code) ? resolve() : reject(error));
+  });
+  const gate = await import("./test-helpers/current341-scoped-gate-fixture.mjs");
+  const { context } = await gate.prepareCurrent341ScopedGateFixture({ root, applicationRoot,
+    implementationCommit: git(repoRoot, "rev-parse", "HEAD"), evidenceRoot: process.env.C341_CUTOVER_EVIDENCE_ROOT,
+    priorRuntime: process.env.C341_CUTOVER_PRIOR_RUNTIME });
+  // The existing role fixture imports only the staged TEST verifiers here.
+  const previousRuntime = process.env.OPTION_B_CANDIDATE_ROOT;
+  process.env.OPTION_B_CANDIDATE_ROOT = context.gate.runtimeRoot;
+  let pair;
+  try { pair = await gate.produceCurrent341CutoverPairForTest(context); }
+  finally {
+    if (previousRuntime === undefined) delete process.env.OPTION_B_CANDIDATE_ROOT;
+    else process.env.OPTION_B_CANDIDATE_ROOT = previousRuntime;
+  }
+  const { issueCurrent341ScopedExecution, readCurrent341PreclaimPairForTest, renewCurrent341ScopedExecutionForTest,
+    verifiedScopedQualification } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
+  const first = await issueCurrent341ScopedExecution(pair.bootstrap);
+  const { selector } = await verifiedScopedQualification(pair.bootstrap);
+  const fixed = { root: path.join(root, "protected-selector"), stageDirectory: context.gate.stageDirectory,
+    authorityFile: path.join(root, "scoped-execution.json"), expectedCurrentHash: null };
+  assert.equal((await selector.cutoverExecutableSelection(fixed)).state, "COMMITTED");
+  const before = await readCurrent341PreclaimPairForTest(first);
+  assert.equal(before.selection.authority.authorityEpoch, 1);
+  assert.notEqual(before.admissionBytesSha256, before.selection.authorityBytesSha256);
+  const successor = await pair.makeSuccessor();
+  await assert.rejects(() => pair.makeSuccessor(), /SUCCESSOR_REFUSED/);
+  const publish = (file, record) => {
+    const temporary = file + ".TEST-next";
+    const fd = fs.openSync(temporary, "wx", 0o600);
+    try { fs.writeFileSync(fd, JSON.stringify(record)); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    fs.renameSync(temporary, file);
+  };
+  await successor.applyAdmission();
+  await assert.rejects(() => readCurrent341PreclaimPairForTest(first), /NOT_CURRENT|REVOKED/u);
+  publish(before.admissionFile, successor.nextAdmission);
+  publish(fixed.authorityFile, successor.nextExecution);
+  await assert.rejects(() => selector.cutoverExecutableSelection({ ...fixed, expectedCurrentHash: before.selection.pointerSha256 }),
+    /SCOPED_TEST_OPERATION_REFUSED/u);
+  successor.publishExecution();
+  const second = await renewCurrent341ScopedExecutionForTest(first);
+  await assert.rejects(() => selector.cutoverExecutableSelection(fixed), /SCOPED_TEST_OPERATION_REFUSED/u);
+  await assert.rejects(() => readCurrent341PreclaimPairForTest(second), /POINTER_CHANGED|AUTHORITY_CHANGED/u);
+  const change = await selector.cutoverExecutableSelection({ ...fixed, expectedCurrentHash: before.selection.pointerSha256 });
+  assert.equal(change.state, "COMMITTED");
+  assert.equal(change.scheduled, false);
+  const after = await readCurrent341PreclaimPairForTest(second);
+  assert.equal(after.selection.authority.authorityEpoch, 2);
+  assert.notEqual(after.admissionBytesSha256, after.selection.authorityBytesSha256);
+  assert.equal(after.selection.stage.selectionHash, before.selection.stage.selectionHash);
+  assert.equal(sha256(Buffer.from(after.selection.pointer.previousBase64, "base64")), before.selection.pointerSha256);
+  await assert.rejects(() => readCurrent341PreclaimPairForTest(first), /EXECUTION_CAPABILITY_REQUIRED/u);
+  await assert.rejects(() => selector.cutoverExecutableSelection({ ...fixed, expectedCurrentHash: before.selection.pointerSha256 }),
+    /SCOPED_TEST_OPERATION_REFUSED/u);
+  assert.deepEqual(fs.readFileSync(pair.policy.ledgerPath), pair.prefix);
+  assert.equal(after.selection.executionAuthority, false);
+  assert.equal(after.selection.claimAllowed, false);
+  console.log("C341_CONFINED_SIGNED_CUTOVER", JSON.stringify({ first: before.selection.pointerSha256,
+    successor: after.selection.pointerSha256, executionControl: successor.executionControlHash,
+    admissionControl: successor.admissionControlHash, counted: false }));
 });

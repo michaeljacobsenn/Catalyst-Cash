@@ -24,7 +24,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
 const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
-  "scripts/freshness-k1-pilot-purpose.mjs": "2ac7b6ca4627054af8e6ed54b99fafb17a53bc4af8e82e183754d23a734a034a",
+  "scripts/freshness-k1-pilot-purpose.mjs": "ef6de896ecb5fd48af1492c0384a27e67d867c522a6336daedcb20e1cf934ff9",
   "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b",
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
   "scripts/acquisition-c323-source-successor-policy.mjs": "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9",
@@ -67,10 +67,10 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5",
-  "scripts/freshness-pilot-protected-context.mjs": "fe51370ea846f547a87eac4f6cc0b6449e44b7bd3357ea82586570a9a21df952",
+  "scripts/freshness-pilot-protected-context.mjs": "da6209af74ececbe41143962dc43a2b4c041467fe3dcef7c24a31b6bf040e12e",
   "scripts/worker-k1-release-permit.mjs": "cefbfbbeb1854916a86f8c30bce90859831fca2fdeb3aaabbde7082007efb041"
 });
-const SELF_SHA256 = "3d0d920b03e09610a6a94dcc54e73a5c02bc9f7efa5689e307bac0ac70ad13f5";
+const SELF_SHA256 = "3bec419a62a9fd9832c969373f9061bbb78d6788b0c96f0fb393907f0a9cbe40";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

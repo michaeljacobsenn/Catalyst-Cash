@@ -1,5 +1,6 @@
 // Fixed source-only TEST preparation. Import authority/allocator producers only after the child's authenticated data hook.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { types } from "node:util";
@@ -142,14 +143,29 @@ export async function produceCurrent341ScopedGatePair(input) {
   const boundary = globalThis[Symbol.for("CatalystCash.current884.runtimeTest")];
   if (boundary?.role !== "scoped-gate" || boundary.contextDigest !== c.contextDigest
     || boundary.operationalAuthorization !== false || boundary.authorizedStarts !== 0) fail("FIXED_CHILD_REQUIRED");
+  return produceGatePair(c);
+}
+
+/** One qualification pair sequence, confined to the genuine Node TEST process and authenticated generated stage. */
+export async function produceCurrent341CutoverPairForTest(input) {
+  const c = snapshot(input); fixed(c);
+  const root = fs.lstatSync(c.root);
+  if (!process.env.NODE_TEST_CONTEXT || c.operationalAuthorization !== false || c.counted !== false || c.authorizedStarts !== 0
+    || !c.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || fs.realpathSync(c.root) !== c.root
+    || !root.isDirectory() || root.uid !== process.getuid() || (root.mode & 0o777) !== 0o700
+    || c.tuple.application.commit !== "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17") fail("FIXED_NODE_TEST_REQUIRED");
+  return produceGatePair(c, true);
+}
+
+async function produceGatePair(c, confinedCutover = false) {
   const verified = await authenticateCurrent341ScopedGate(c);
   const { sha256Canonical } = await import("../catalog-maintenance-adapter-contracts.mjs");
   const { signCatalogEnvelope } = await import("../../shared/catalogEnvelopeSignature.js");
   const { a6PilotScopeNameForRecords } = await import("../../shared/a6PilotScopes.js");
-  const { buildA6AuthorityCore, createA6RolePacket, assembleA6AuthorityRequest } = await import("../a6-authority-issuance.mjs");
+  const { buildA6AuthorityCore, createA6RolePacket, assembleA6AuthorityRequest, buildA6AuthorityControlRequest } = await import("../a6-authority-issuance.mjs");
   const { signTestStandingPolicy } = await import("./a6-standing-test-signer.mjs");
   const { createOfflineRoleAuthority } = await import("./bounded-offline.mjs");
-  const { initializeA6AuthorityRevocationFloor } = await import("../a6-authority-revocation-floor.mjs");
+  const { applyA6AuthorityControl, initializeA6AuthorityRevocationFloor } = await import("../a6-authority-revocation-floor.mjs");
   const { initializeCalendar } = await import("../freshness-calendar-owner.mjs");
   const { initializeScopedOccurrenceState } = await import("../freshness-scoped-occurrence.mjs");
   const root = c.root, now = new Date(), manifest = verified.manifest, stage = verified.stage, capacity = c.data.descriptor.testCapacity;
@@ -188,21 +204,44 @@ export async function produceCurrent341ScopedGatePair(input) {
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
   policy.standingPolicy = await signTestStandingPolicy(policy, { owner: "scoped-test-owner", now, windowStart: capacity.effectiveFrom,
     windowEnd: capacity.expiresAt, maxRenewals: 1 });
-  const core = buildA6AuthorityCore(policy, { now });
   const contextFor = name => ({ privateKey: role.standingSigners[name], trustedKey: { ...role.standingRoleKeys[name],
     publicKey: crypto.createPublicKey({ key: Buffer.from(roleKeys[name].publicKeySpkiBase64, "base64"), format: "der", type: "spki" }),
     validFromMs: Date.parse(roleKeys[name].validFrom), validUntilMs: Date.parse(roleKeys[name].validUntil) },
     trustStore: { canonicalHash: role.trustStoreCanonicalHash } });
-  const reviewerPacket = await createA6RolePacket({ policy, authorityCore: core, role: "reviewer", context: contextFor("reviewer"), now });
-  const judgePacket = await createA6RolePacket({ policy, authorityCore: core, role: "judge", context: contextFor("judge"), reviewerPacket, now });
-  const request = await assembleA6AuthorityRequest({ policy, authorityCore: core, reviewerPacket, judgePacket, now });
+  const newAuthority = async (at, successor = {}) => {
+    const authorityCore = buildA6AuthorityCore(policy, { now: at, ...successor });
+    const reviewerPacket = await createA6RolePacket({ policy, authorityCore, role: "reviewer", context: contextFor("reviewer"), now: at });
+    const judgePacket = await createA6RolePacket({ policy, authorityCore, role: "judge", context: contextFor("judge"), reviewerPacket, now: at });
+    return assembleA6AuthorityRequest({ policy, authorityCore, reviewerPacket, judgePacket, now: at });
+  };
+  const request = await newAuthority(now);
   const key = async keyId => {
     const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const secret = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
     const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
-    return { keyId, publicKey, sign: value => signCatalogEnvelope(value, { keyId, privateKeyPkcs8: secret }) };
+    return { keyId, publicKey,
+      sign: value => signCatalogEnvelope(value, { keyId, privateKeyPkcs8: secret }) };
   };
   const a = await key("catalog-p256-2026-07-30"), b = await key("test-scoped-gate");
+  if (confinedCutover) {
+    // Use the stock verifiers at their authenticated staged URLs, with only the
+    // disposable public pin changed in memory before either verifier loads.
+    const file = path.join(c.gate.runtimeRoot, "lib/catalog-signing-keys.mjs");
+    const url = pathToFileURL(file).href, original = fs.readFileSync(file);
+    const { PINNED_CATALOG_PUBLIC_KEYS } = await import("../../shared/catalogSigningKeys.js");
+    const stock = PINNED_CATALOG_PUBLIC_KEYS[a.keyId];
+    const source = original.toString("utf8");
+    if (!stock || source.split(stock).length !== 2 || source.includes(a.publicKey)) fail("CUTOVER_TEST_NATIVE_PIN_REQUIRED");
+    const replacement = source.replace(stock, a.publicKey);
+    const { registerHooks } = await import("node:module");
+    registerHooks({ load(actual, context, next) {
+      const loaded = next(actual, context);
+      if (actual !== url) return loaded;
+      if (!process.env.NODE_TEST_CONTEXT || !Buffer.from(loaded.source).equals(original)
+        || !fs.readFileSync(file).equals(original)) fail("CUTOVER_TEST_NATIVE_PIN_CHANGED");
+      return { ...loaded, source: replacement, shortCircuit: true };
+    } });
+  }
   const owner = { admissionKeys: { [a.keyId]: a.publicKey }, executionKeyId: b.keyId, executionPublicKey: b.publicKey,
     offlineTransport: { bodies: Object.fromEntries(manifest.sourceGroups.map(row => [row.sourceUrl, "TEST gate body; never transported"])),
       log: path.join(root, "scoped-dispatches.jsonl") }, owner: "scoped-test-owner", ownerEpoch: 1,
@@ -223,5 +262,77 @@ export async function produceCurrent341ScopedGatePair(input) {
   initializeCalendar(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
   initializeScopedOccurrenceState(path.join(root, "maintenance"), { owner: owner.owner, now: now.toISOString() });
   if (!same(fs.readFileSync(capacity.ledgerPath), prefix)) fail("UNEXPECTED_SOURCE_START");
-  return { bootstrap, pins, owner, admission, execution, policy, prefix, signExecution: b.sign };
+  const result = { bootstrap, pins, owner, admission, execution, policy, prefix, signExecution: b.sign };
+  if (!confinedCutover) return result;
+  const { a6UnsignedAuthorityHash, a6AuthorityControlHash, verifySignedA6AuthorityControl } = await import("../../shared/a6AuthorityRevocation.js");
+  const floorRoot = path.join(execution.stateRoot, "a6-authority-revocations");
+  const { verifyA6RuntimeRevocationFloor } = await import(pathToFileURL(path.join(c.gate.runtimeRoot,
+    "lib/a6-authority-revocation-floor.mjs")).href);
+  let used = false;
+  const makeSuccessor = async () => {
+    if (used || !process.env.NODE_TEST_CONTEXT || !same(fs.readFileSync(capacity.ledgerPath), prefix)) fail("CUTOVER_TEST_SUCCESSOR_REFUSED");
+    used = true;
+    const at = new Date(), admissionHash = await a6UnsignedAuthorityHash(admission), executionHash = await a6UnsignedAuthorityHash(execution);
+    const unsigned = await newAuthority(at, { authorityEpoch: 2, predecessorUnsignedAuthorityHash: admissionHash });
+    const nextAdmission = await a.sign(unsigned);
+    const nextExecution = await b.sign({ ...unsigned, mode: "OFFLINE_QUALIFICATION",
+      supersedes: { ...unsigned.supersedes, unsignedAuthorityHash: executionHash },
+      stateRoot: execution.stateRoot, roles: execution.roles, offlineTransport: owner.offlineTransport, qualificationPublicKey: b.publicKey });
+    const prior = { authorityId: admission.authorityId, authorityEpoch: 1, unsignedAuthorityHash: admissionHash };
+    const control = await buildA6AuthorityControlRequest({ policy, authority: admission,
+      successorAuthority: nextAdmission, floor: { sequence: 0, controlHash: null, active: prior },
+      action: "SUPERSEDE", pinnedKeys: owner.admissionKeys, now: at });
+    const admissionControl = await a.sign(control);
+    const executionControl = await a.sign({ ...control, unsignedAuthorityHash: executionHash,
+      successor: { ...control.successor, unsignedAuthorityHash: await a6UnsignedAuthorityHash(nextExecution) } });
+    await verifySignedA6AuthorityControl(executionControl, policy, { now: at, pinnedKeys: owner.admissionKeys });
+    const applyAdmission = async () => applyA6AuthorityControl({ root: path.join(admission.stateRoot, "a6-authority-revocations"),
+      policy, control: admissionControl, now: at, pinnedKeys: owner.admissionKeys });
+    const executionControlHash = await a6AuthorityControlHash(executionControl);
+    const eventRoot = path.join(floorRoot, "events"), headFile = path.join(floorRoot, "floor.json");
+    const writeDurable = (file, data) => {
+      const descriptor = fs.openSync(file, "wx", 0o600);
+      try { fs.writeFileSync(descriptor, JSON.stringify(data) + "\n"); fs.fsyncSync(descriptor); }
+      finally { fs.closeSync(descriptor); }
+    };
+    const sync = directory => {
+      const descriptor = fs.openSync(directory, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      try { fs.fsyncSync(descriptor); } finally { fs.closeSync(descriptor); }
+    };
+    const publishExecution = () => {
+      if (verifyA6RuntimeRevocationFloor({ root: floorRoot, authority: execution }).sequence !== 0)
+        fail("CUTOVER_TEST_EXECUTION_GENESIS_REQUIRED");
+      const lock = path.join(floorRoot, ".revocation-floor.lock"), lockOwner = path.join(lock, "owner.json");
+      fs.mkdirSync(lock, { mode: 0o700 });
+      writeDurable(lockOwner, { pid: process.pid, token: crypto.randomUUID() });
+      sync(lock); sync(floorRoot);
+      try {
+        fs.mkdirSync(eventRoot, { mode: 0o700 });
+        writeDurable(path.join(eventRoot, "control-000000000001.json"), executionControl);
+        sync(eventRoot); sync(floorRoot);
+        for (const authority of [execution, nextExecution]) {
+          const error = (() => {
+            try { verifyA6RuntimeRevocationFloor({ root: floorRoot, authority }); } catch (refusal) { return refusal; }
+            return null;
+          })();
+          if (error?.code !== "ENOENT" || error.path !== headFile) fail("CUTOVER_TEST_PARTIAL_FLOOR_NOT_REFUSED");
+        }
+        const { revocationAuthorityId, lifecycleId, manifestDigest, appSnapshotCommit, releaseBindingHash, policyHash } = executionControl;
+        const head = { schemaVersion: 1, type: "a6-authority-revocation-floor", sequence: 1, eventCount: 1,
+          controlHash: executionControlHash, revocationAuthorityId, lifecycleId, manifestDigest, appSnapshotCommit, releaseBindingHash, policyHash };
+        const temporary = path.join(lock, "floor.json");
+        writeDurable(temporary, head);
+        fs.linkSync(temporary, headFile); fs.unlinkSync(temporary); sync(floorRoot);
+      } finally {
+        if (fs.readdirSync(lock).join() === "owner.json") {
+          fs.unlinkSync(lockOwner); fs.rmdirSync(lock); sync(floorRoot);
+        }
+      }
+      if (verifyA6RuntimeRevocationFloor({ root: floorRoot, authority: nextExecution }).sequence !== 1)
+        fail("CUTOVER_TEST_EXECUTION_SUCCESSOR_REQUIRED");
+    };
+    return Object.freeze({ nextAdmission, nextExecution, admissionControl, applyAdmission, publishExecution,
+      admissionControlHash: await a6AuthorityControlHash(admissionControl), executionControlHash });
+  };
+  return Object.freeze({ bootstrap, pins, owner, admission, execution, policy, prefix, makeSuccessor });
 }
