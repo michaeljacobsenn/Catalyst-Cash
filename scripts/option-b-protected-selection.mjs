@@ -566,7 +566,6 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
   const stage = await verifySelectedStage(stageDirectory, authorityFile);
   const auth = await authorization(root, stage, authorityFile);
   if (!auth.bytes.equals(capture.bytes)) fail('AUTHORITY_CHANGED');
-  if (auth.needsGenesis) fail('C341_CUTOVER_FLOOR_REQUIRED');
   let verifyBootstrap = null;
   if (before !== null) {
     const prior = JSON.parse(before);
@@ -626,14 +625,14 @@ export async function cutoverExecutableSelection({ root, stageDirectory, authori
     if (fault === 'before-switch') throw new Error('injected-before-switch');
     if (!readRegular(authorityFile).equals(auth.bytes)) fail('AUTHORITY_CHANGED');
     const floor = await import(pathToFileURL(path.join(stage.directory, 'runtime/lib/a6-authority-revocation-floor.mjs')).href);
+    if (retained?.verifyBootstrap) await retained.verifyBootstrap();
+    retained?.recheck();
     if (auth.needsGenesis) {
       floor.initializeA6RuntimeRevocationFloor({
         root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
         authority: auth.a,
       });
     }
-    if (retained?.verifyBootstrap) await retained.verifyBootstrap();
-    retained?.recheck();
     floor.verifyA6RuntimeRevocationFloor({
       root: path.join(auth.a.stateRoot, 'a6-authority-revocations'),
       authority: auth.a,
