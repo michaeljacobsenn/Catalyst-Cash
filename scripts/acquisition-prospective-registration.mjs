@@ -67,7 +67,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5",
-  "scripts/freshness-pilot-protected-context.mjs": "da6209af74ececbe41143962dc43a2b4c041467fe3dcef7c24a31b6bf040e12e",
+  "scripts/freshness-pilot-protected-context.mjs": "2243fb5bdf9f643d9e7a4b4eb8455ebcf67789c1ff27c28afe6d083803cb32ff",
   "scripts/worker-k1-release-permit.mjs": "cefbfbbeb1854916a86f8c30bce90859831fca2fdeb3aaabbde7082007efb041"
 });
 const SELF_SHA256 = "3bec419a62a9fd9832c969373f9061bbb78d6788b0c96f0fb393907f0a9cbe40";

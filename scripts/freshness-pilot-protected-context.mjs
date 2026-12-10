@@ -669,10 +669,13 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
       if (selection.root !== selectionRoot || selection.authority.mode !== "OFFLINE_QUALIFICATION"
         || !pairSelection.admissionFile.startsWith(root + path.sep)
         || !pairSelection.admissionFloor.startsWith(root + path.sep)
+        || !pairSelection.executionFloor.startsWith(root + path.sep)
         || guard.watch(pairSelection.admissionFile).sha256 !== pairSelection.admissionBytesSha256) {
         fail("SIGNED_TEST_SELECTION_PAIR_REQUIRED");
       }
       guard.tree(pairSelection.admissionFloor);
+      guard.tree(pairSelection.executionFloor);
+      pairSelection.verifyCurrent();
     } else selection = await dependencies.readSelection(selectionRoot);
     guard.verify();
     selection = snapshot(selection);
@@ -806,6 +809,7 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
   } else missing.add("WORKER_WITNESS_UNAVAILABLE");
   const verifyObservation = () => {
     guard.verify();
+    pairSelection?.verifyCurrent();
     if (finiteJournalPath) assertFiniteAccountingObservation(config.ledgerPath, finiteAccounting, observedAt);
     const current = new Date(), elapsed = Number(process.hrtime.bigint() - observationMonotonic) / 1e6;
     if (current < observedAt || elapsed > 300000 || Math.abs(current - observedAt - elapsed) > 1000)

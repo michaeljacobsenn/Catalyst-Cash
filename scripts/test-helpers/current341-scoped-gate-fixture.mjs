@@ -220,6 +220,37 @@ async function produceGatePair(c, confinedCutover = false) {
     choiceARemainingStarts: 263, reserveStarts: 31, globalCeiling: 1250, capacity };
   const scope = a6PilotScopeNameForRecords(manifest.selectedRecords.map(row => row.recordId));
   const validFrom = new Date(now.getTime() - 30000).toISOString(), validUntil = new Date(now.getTime() + 25 * 60000).toISOString();
+  const key = async keyId => {
+    const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const secret = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
+    const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
+    return { keyId, publicKey,
+      sign: value => signCatalogEnvelope(value, { keyId, privateKeyPkcs8: secret }) };
+  };
+  const a = await key("catalog-p256-2026-07-30"), b = await key("test-scoped-gate");
+  if (confinedCutover) {
+    // Use the stock verifiers at their authenticated staged URLs, with only the
+    // disposable public pin changed in memory before either verifier loads.
+    const file = path.join(c.gate.runtimeRoot, "lib/catalog-signing-keys.mjs");
+    const url = pathToFileURL(file).href, original = fs.readFileSync(file);
+    const { PINNED_CATALOG_PUBLIC_KEYS } = await import("../../shared/catalogSigningKeys.js");
+    const stock = PINNED_CATALOG_PUBLIC_KEYS[a.keyId];
+    const source = original.toString("utf8");
+    if (!stock || source.split(stock).length !== 2 || source.includes(a.publicKey)) fail("CUTOVER_TEST_NATIVE_PIN_REQUIRED");
+    const replacement = source.replace(stock, a.publicKey);
+    const { registerHooks } = await import("node:module");
+    registerHooks({ load(actual, context, next) {
+      const loaded = next(actual, context);
+      if (actual !== url) return loaded;
+      if (!process.env.NODE_TEST_CONTEXT || !Buffer.from(loaded.source).equals(original)
+        || !fs.readFileSync(file).equals(original)) fail("CUTOVER_TEST_NATIVE_PIN_CHANGED");
+      return { ...loaded, source: replacement, shortCircuit: true };
+    } });
+    const executing = await import(url);
+    if (executing.PINNED_CATALOG_PUBLIC_KEYS[a.keyId] !== a.publicKey) fail("CUTOVER_TEST_NATIVE_PIN_NOT_ACTIVE");
+    console.log("C341_CONFINED_NATIVE_PIN", JSON.stringify({ atRestSha256: hash(original),
+      executingSha256: hash(Buffer.from(replacement)), counted: false }));
+  }
   const role = await createOfflineRoleAuthority(root, { ...allocation, scope, lifecycleId: "a6-" + releaseBindingHash,
     authorityId: "a6-" + releaseBindingHash + "-e1", authorityEpoch: 1, validFrom,
     validUntil: confinedCutover ? new Date(Date.parse(capacity.expiresAt) - 60000).toISOString() : validUntil,
@@ -255,33 +286,6 @@ async function produceGatePair(c, confinedCutover = false) {
     return assembleA6AuthorityRequest({ policy, authorityCore, reviewerPacket, judgePacket, now: at });
   };
   const request = await newAuthority(now);
-  const key = async keyId => {
-    const pair = await crypto.webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-    const secret = Buffer.from(await crypto.webcrypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64url");
-    const publicKey = Buffer.from(await crypto.webcrypto.subtle.exportKey("spki", pair.publicKey)).toString("base64url");
-    return { keyId, publicKey,
-      sign: value => signCatalogEnvelope(value, { keyId, privateKeyPkcs8: secret }) };
-  };
-  const a = await key("catalog-p256-2026-07-30"), b = await key("test-scoped-gate");
-  if (confinedCutover) {
-    // Use the stock verifiers at their authenticated staged URLs, with only the
-    // disposable public pin changed in memory before either verifier loads.
-    const file = path.join(c.gate.runtimeRoot, "lib/catalog-signing-keys.mjs");
-    const url = pathToFileURL(file).href, original = fs.readFileSync(file);
-    const { PINNED_CATALOG_PUBLIC_KEYS } = await import("../../shared/catalogSigningKeys.js");
-    const stock = PINNED_CATALOG_PUBLIC_KEYS[a.keyId];
-    const source = original.toString("utf8");
-    if (!stock || source.split(stock).length !== 2 || source.includes(a.publicKey)) fail("CUTOVER_TEST_NATIVE_PIN_REQUIRED");
-    const replacement = source.replace(stock, a.publicKey);
-    const { registerHooks } = await import("node:module");
-    registerHooks({ load(actual, context, next) {
-      const loaded = next(actual, context);
-      if (actual !== url) return loaded;
-      if (!process.env.NODE_TEST_CONTEXT || !Buffer.from(loaded.source).equals(original)
-        || !fs.readFileSync(file).equals(original)) fail("CUTOVER_TEST_NATIVE_PIN_CHANGED");
-      return { ...loaded, source: replacement, shortCircuit: true };
-    } });
-  }
   const owner = { admissionKeys: { [a.keyId]: a.publicKey }, executionKeyId: b.keyId, executionPublicKey: b.publicKey,
     offlineTransport: { bodies: Object.fromEntries(manifest.sourceGroups.map(row => [row.sourceUrl, "TEST gate body; never transported"])),
       log: path.join(root, "scoped-dispatches.jsonl") }, owner: "scoped-test-owner", ownerEpoch: 1,
@@ -355,7 +359,8 @@ async function produceGatePair(c, confinedCutover = false) {
             try { verifyA6RuntimeRevocationFloor({ root: floorRoot, authority }); } catch (refusal) { return refusal; }
             return null;
           })();
-          if (error?.code !== "ENOENT" || error.path !== headFile) fail("CUTOVER_TEST_PARTIAL_FLOOR_NOT_REFUSED");
+          if (error?.code !== "ENOENT" || error.path !== headFile)
+            throw new Error("current341 source gate: CUTOVER_TEST_PARTIAL_FLOOR_NOT_REFUSED", { cause: error });
         }
         const { revocationAuthorityId, lifecycleId, manifestDigest, appSnapshotCommit, releaseBindingHash, policyHash } = executionControl;
         const head = { schemaVersion: 1, type: "a6-authority-revocation-floor", sequence: 1, eventCount: 1,

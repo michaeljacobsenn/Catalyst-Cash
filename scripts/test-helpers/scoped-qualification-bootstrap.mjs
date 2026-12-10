@@ -303,15 +303,36 @@ export async function renewCurrent341ScopedExecutionForTest(previousCapability) 
 export async function readCurrent341PreclaimPairForTest(capability) {
   const binding = executionCapabilities.get(capability);
   if (!process.env.NODE_TEST_CONTEXT || !binding || binding.value.execution !== capability) fail("SCOPED_TEST_EXECUTION_CAPABILITY_REQUIRED");
+  const files = binding.verified.files;
+  const admissionFloor = path.join(files.admissionState, "a6-authority-revocations");
+  const executionFloor = path.join(files.executionState, "a6-authority-revocations");
+  const witness = () => {
+    const rows = [];
+    const visit = file => {
+      const stat = fs.lstatSync(file, { bigint: true });
+      privatePath(files.root, file, stat.isDirectory());
+      rows.push([file, ...["dev", "ino", "mode", "size", "mtimeNs", "ctimeNs"].map(key => String(stat[key])),
+        stat.isDirectory() ? null : sha256(regular(path.dirname(file), path.basename(file)))]);
+      if (stat.isDirectory()) for (const name of fs.readdirSync(file).sort()) visit(path.join(file, name));
+      if (rows.length > 20) fail("SCOPED_TEST_PAIR_CUSTODY_REQUIRED");
+    };
+    for (const file of [files.admission, files.execution, admissionFloor, executionFloor]) visit(file);
+    return canonicalHash(rows);
+  };
+  const custody = witness();
   const verified = await verifyExecution(binding.value, binding.previous);
   if (canonicalHash(verified.evidence) !== canonicalHash(binding.verified.evidence)) fail("SCOPED_TEST_PAIR_CHANGED");
   const before = readQualificationPointer(verified.files);
   matchQualificationPointer(before.value, verified);
-  const selection = await binding.value.selector.readExecutableSelectionContext(verified.files.protected);
-  if (selection.pointerSha256 !== before.hash || readQualificationPointer(verified.files).hash !== before.hash) fail("SCOPED_TEST_POINTER_CHANGED");
-  privatePath(verified.files.root, verified.files.admission, false);
-  return { selection, admissionFile: verified.files.admission, admissionBytesSha256: sha256(regular(verified.files.root,
-    path.basename(verified.files.admission))), admissionFloor: path.join(verified.files.admissionState, "a6-authority-revocations") };
+  const selection = await binding.value.selector.readExecutableSelectionContext(files.protected);
+  if (selection.pointerSha256 !== before.hash || readQualificationPointer(files).hash !== before.hash) fail("SCOPED_TEST_POINTER_CHANGED");
+  const admissionBytesSha256 = sha256(regular(files.root, path.basename(files.admission)));
+  const verifyCurrent = () => {
+    if (binding.value.execution !== capability || readQualificationPointer(files).hash !== before.hash
+      || witness() !== custody) fail("SCOPED_TEST_PAIR_CUSTODY_CHANGED");
+  };
+  verifyCurrent();
+  return { selection, admissionFile: files.admission, admissionBytesSha256, admissionFloor, executionFloor, verifyCurrent };
 }
 function durableClaim(binding, claim) {
   const { value, verified } = binding, owner = value.pins.scopedTestOwner, files = locations(value);
