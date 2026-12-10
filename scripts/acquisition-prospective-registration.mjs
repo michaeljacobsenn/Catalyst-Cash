@@ -70,7 +70,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-protected-context.mjs": "2243fb5bdf9f643d9e7a4b4eb8455ebcf67789c1ff27c28afe6d083803cb32ff",
   "scripts/worker-k1-release-permit.mjs": "cefbfbbeb1854916a86f8c30bce90859831fca2fdeb3aaabbde7082007efb041"
 });
-const SELF_SHA256 = "3bec419a62a9fd9832c969373f9061bbb78d6788b0c96f0fb393907f0a9cbe40";
+const SELF_SHA256 = "c7a3cef0722ee7decf36710d1ccd918716a3ca2cdc6c9eb5d3dfc2951f204747";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
