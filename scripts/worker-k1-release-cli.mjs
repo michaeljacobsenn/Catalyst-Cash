@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertK1PermitCurrent, K1_WORKER_RELEASE_HOLD, exactKeys, releaseCanonical,
   readC341WorkerRollbackPermit, readK1PrivateReleaseFile, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
-import { createK1WorkerProvider, K1_WORKER_RELEASE_ROLE_FILES } from "./worker-k1-release-provider.mjs";
+import { createK1WorkerProvider, loadK1WorkerRoleSecrets } from "./worker-k1-release-provider.mjs";
 import { runC341PostBootstrapRollback, runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapReadSql, c341PostBootstrapRollbackFacts,
@@ -87,9 +87,8 @@ async function run() {
     }
   }
   const roleRoot = path.join(os.homedir(), ".config", "catalystcash", "freshness");
-  const roleSecrets = permit.nativeHandoff ? {} : Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
-    ([name, file]) => [name, readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim()],
-  ));
+  const roleSecrets = loadK1WorkerRoleSecrets(permit, inputs,
+    file => readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim());
   const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets, operating: inputs.operating,
     ...(permit.c341 ? { c341: inputs.c341 } : {}) };
   const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
