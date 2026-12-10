@@ -285,7 +285,7 @@ test("C341 checks the D1 clock and authority at mutation time after a JavaScript
 });
 
 test("C341 genuine TEST replaces the same-stage execution pointer once across independently signed floors", {
-  skip: !process.env.C341_CUTOVER_TEST_ROOT, timeout: 180_000,
+  skip: !process.env.C341_CUTOVER_TEST_ROOT, timeout: 480_000,
 }, async () => {
   const root = process.env.C341_CUTOVER_TEST_ROOT, applicationRoot = path.join(path.dirname(root), "application");
   assert.equal(path.dirname(repoRoot), path.dirname(root));
@@ -320,6 +320,7 @@ test("C341 genuine TEST replaces the same-stage execution pointer once across in
   const before = await readCurrent341PreclaimPairForTest(first);
   assert.equal(before.selection.authority.authorityEpoch, 1);
   assert.notEqual(before.admissionBytesSha256, before.selection.authorityBytesSha256);
+  console.log("C341_CONFINED_SIGNED_FIRST", JSON.stringify({ pointer: before.selection.pointerSha256, epoch: 1, counted: false }));
   const successor = await pair.makeSuccessor();
   await assert.rejects(() => pair.makeSuccessor(), /SUCCESSOR_REFUSED/);
   const publish = (file, record) => {

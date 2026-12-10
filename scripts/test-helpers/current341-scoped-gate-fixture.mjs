@@ -221,7 +221,9 @@ async function produceGatePair(c, confinedCutover = false) {
   const scope = a6PilotScopeNameForRecords(manifest.selectedRecords.map(row => row.recordId));
   const validFrom = new Date(now.getTime() - 30000).toISOString(), validUntil = new Date(now.getTime() + 25 * 60000).toISOString();
   const role = await createOfflineRoleAuthority(root, { ...allocation, scope, lifecycleId: "a6-" + releaseBindingHash,
-    authorityId: "a6-" + releaseBindingHash + "-e1", authorityEpoch: 1, validFrom, validUntil, releaseBundle, releaseBinding });
+    authorityId: "a6-" + releaseBindingHash + "-e1", authorityEpoch: 1, validFrom,
+    validUntil: confinedCutover ? new Date(Date.parse(capacity.expiresAt) - 60000).toISOString() : validUntil,
+    releaseBundle, releaseBinding });
   const roles = { ...role.roles, appSignerKeyId: "catalog-p256-2026-07-30",
     revocationAuthorityId: "test-revocation-authority", watcherPrincipalId: "test-gate-watcher" };
   const roleKeys = Object.fromEntries(Object.entries(role.standingRoleKeys).map(([name, key]) =>
