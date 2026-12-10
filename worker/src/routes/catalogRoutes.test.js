@@ -18,6 +18,7 @@ import {
 } from "../../../shared/recordCurrentness.js";
 import { FDIC_STANDARD_DEPOSIT_INSURANCE } from "../../../shared/idleCashRatePolicy.js";
 import { handleCatalogControlCompilerDeliveryRoute } from "./catalogControlCompilerDelivery.js";
+import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
 import { loadCatalogServingReadiness } from "./catalogRuntimeValidity.js";
@@ -52,6 +53,13 @@ it("refuses public reads, publication and app signing before any cached or exter
     expect(proveCatalogSigningKeyPin).not.toHaveBeenCalled();
     const compiler = new Request("https://fixture.invalid/api/admin/catalog-control/a6-compiler-delivery", { method: "POST" });
     expect((await handleCatalogControlCompilerDeliveryRoute({ request: compiler, url: new URL(compiler.url), env })).status).toBe(503);
+    for (const [name, method] of [["heartbeat", "POST"], ["status", "GET"]]) {
+      const request = new Request("https://fixture.invalid/api/admin/catalog-control/" + name, { method });
+      const held = await handleCatalogControlRoute({ request, url: new URL(request.url), env });
+      expect(held.status).toBe(503);
+      expect(held.headers.get("Cache-Control")).toBe("no-store");
+      await expect(held.json()).resolves.toEqual({ error: "catalog_held_for_supervised_pilot" });
+    }
 
     const monitorCatalogControl = vi.fn(async () => ({ ok: true, pendingAlertCount: 0 }));
     const publish = vi.fn();
@@ -60,7 +68,7 @@ it("refuses public reads, publication and app signing before any cached or exter
       purgeCatalogControlHistory: vi.fn(async () => ({})), purgeExpiredAuditLogs: vi.fn(async () => ({})),
     });
     expect(scheduled.publication).toBeNull();
-    expect(monitorCatalogControl).toHaveBeenCalledOnce();
+    expect(monitorCatalogControl).not.toHaveBeenCalled();
     expect(env.DB.prepare).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
     expect(egress).not.toHaveBeenCalled();

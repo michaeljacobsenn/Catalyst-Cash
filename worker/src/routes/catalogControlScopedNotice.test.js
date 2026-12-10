@@ -11,6 +11,8 @@ import {
 } from "./catalogControlScopedNotice.js";
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
 import { flushCatalogControlAlerts } from "./catalogControlAlerts.js";
+import { createResendEmailTransport } from "../../../shared/catalogEmailNotice.js";
+import { consumeScopedOccurrenceOutbox } from "./catalogControlScopedOutbox.js";
 
 const ASSIGNMENT = "a".repeat(64);
 const OCCURRENCE = "daily:2026-09-20";
@@ -65,6 +67,67 @@ function alertRow(sql) {
 function alertRows(sql) {
   return sql.prepare("SELECT fingerprint, status, message FROM catalog_control_alert_outbox ORDER BY fingerprint").all();
 }
+
+describe("C341 outbox effect boundary", () => {
+  const applyGate = (sql) => {
+    sql.exec("CREATE TABLE test_effect_gate (send_allowed INTEGER, recovery_allowed INTEGER);"
+      + "INSERT INTO test_effect_gate VALUES (1, 1)");
+    return { send: { predicate: "EXISTS (SELECT 1 FROM test_effect_gate WHERE send_allowed = 1)", args: [] },
+      recovery: { predicate: "EXISTS (SELECT 1 FROM test_effect_gate WHERE recovery_allowed = 1)", args: [] } };
+  };
+  it("settles exactly one admitted provider ACK across the send deadline during recovery", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const gates = applyGate(sql);
+    const request = vi.fn(async (_url, init) => {
+      expect(init.method).toBe("POST");
+      sql.exec("UPDATE test_effect_gate SET send_allowed = 0");
+      return Response.json({ id: "test-confirmed-id" });
+    });
+    const transport = createResendEmailTransport({ fetch: request, authorization: "Bearer re_example_test" });
+    const input = { db, assignmentIdentity: ASSIGNMENT, occurrence: OCCURRENCE, transport, now: NOW.toISOString(),
+      guard: gates.send, recoveryGuard: () => gates.recovery };
+    expect(await consumeScopedOccurrenceOutbox(input)).toMatchObject({ status: "sent", attempted: 1 });
+    expect(outboxRow(sql)).toMatchObject({ status: "sent", provider_id: "test-confirmed-id", claim_token: null });
+    expect(await consumeScopedOccurrenceOutbox(input)).toMatchObject({ status: "sent", attempted: 0 });
+    expect(request).toHaveBeenCalledOnce();
+  });
+  it("keeps the exact known receipt across 404 and reads again without POST", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const gates = applyGate(sql);
+    sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'unknown', provider_id = ?, first_attempt_at = ?")
+      .run("test-known-id", NOW.toISOString());
+    const request = vi.fn(async (url, init) => {
+      expect(init.method).toBe("GET");
+      expect(new URL(url).pathname).toBe("/emails/test-known-id");
+      return Response.json(request.mock.calls.length === 1 ? {} : { id: "test-known-id", last_event: "delivered" },
+        { status: request.mock.calls.length === 1 ? 404 : 200 });
+    });
+    const transport = createResendEmailTransport({ fetch: request, authorization: "Bearer re_example_test" });
+    const input = { db, assignmentIdentity: ASSIGNMENT, occurrence: OCCURRENCE, transport, now: NOW.toISOString(),
+      guard: gates.recovery, reconcile: true };
+    expect(await consumeScopedOccurrenceOutbox(input)).toMatchObject({ status: "unknown", attempted: 0 });
+    expect(outboxRow(sql).provider_id).toBe("test-known-id");
+    expect(await consumeScopedOccurrenceOutbox(input)).toMatchObject({ status: "sent", attempted: 0 });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it("holds unknown or invalid provider identities before the adapter could resend", async () => {
+    const { sql, db } = database();
+    seedMissing(sql);
+    const gates = applyGate(sql);
+    const request = vi.fn();
+    const transport = createResendEmailTransport({ fetch: request, authorization: "Bearer re_example_test" });
+    for (const id of [null, "invalid receipt"]) {
+      sql.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'unknown', provider_id = ?, first_attempt_at = ?")
+        .run(id, NOW.toISOString());
+      expect(await consumeScopedOccurrenceOutbox({ db, assignmentIdentity: ASSIGNMENT, occurrence: OCCURRENCE,
+        transport, now: NOW.toISOString(), guard: gates.recovery, reconcile: true }))
+        .toMatchObject({ status: "C341_STATUS_RECEIPT_REQUIRED", attempted: 0 });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+});
 
 // A webhook that always accepts, so the alert lane reaches `sent` in one pass.
 function webhook(responses = []) {

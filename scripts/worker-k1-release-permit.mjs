@@ -76,11 +76,22 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     || ![body.predecessor.moduleSha256, body.predecessor.bindingsSha256].every(v => typeof v === "string" && hex.test(v))
     || !Array.isArray(body.operations) || (!purposeRelease && ![2, 3].includes(body.operations.length))
     || !body.operations.every((op, i) => op === phases[i])) throw new Error("K1_WORKER_PERMIT_INVALID");
-  if (purposeRelease && (!exactKeys(body.c341, ["purposeCoreId", "descriptorSha256", "mode"])
+  const activeC341 = purposeRelease && body.c341?.mode === "ACTIVE";
+  if (purposeRelease && (!exactKeys(body.c341, ["purposeCoreId", "descriptorSha256", "mode",
+    ...(activeC341 ? ["recoveryTarget"] : [])])
     || !hex.test(body.c341.purposeCoreId) || !hex.test(body.c341.descriptorSha256)
-    || !["ACTIVE", "RECOVERY_READ_ONLY"].includes(body.c341.mode) || body.nativeHandoff !== null
-    || body.operations.join() !== (body.c341.mode === "ACTIVE" ? "upload,activate" : "upload"))) {
+    || !["ACTIVE", "RECOVERY_READ_ONLY"].includes(body.c341.mode) || (!activeC341 && body.nativeHandoff !== null)
+    || body.operations.join() !== (activeC341 ? "upload,activate" : "upload"))) {
     throw new Error("K1_WORKER_C341_RELEASE_PERMIT_INVALID");
+  }
+  if (activeC341) {
+    const target = body.c341.recoveryTarget;
+    if (!exactKeys(target, ["versionId", "approvalId", "receiptSha256", "permitSha256", "moduleSha256", "bindingsSha256"])
+      || !uuid.test(target.versionId) || !uuid.test(target.approvalId) || target.approvalId === body.approvalId
+      || target.versionId === body.predecessor.versionId || target.moduleSha256 !== body.moduleSha256
+      || ![target.receiptSha256, target.permitSha256, target.bindingsSha256].every(value => hex.test(value))) {
+      throw new Error("K1_WORKER_C341_RECOVERY_TARGET_REQUIRED");
+    }
   }
   if (body.nativeHandoff !== null && (!exactKeys(body.nativeHandoff, ["predecessorPacketSha256", "presenceAttemptSha256"])
     || !hex.test(body.nativeHandoff.predecessorPacketSha256)
@@ -102,7 +113,8 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     throw new Error("K1_WORKER_PERMIT_SIGNATURE_INVALID");
   }
   return Object.freeze({ ...body, predecessor: Object.freeze({ ...body.predecessor }),
-    ...(purposeRelease ? { c341: Object.freeze({ ...body.c341 }) } : {}),
+    ...(purposeRelease ? { c341: Object.freeze({ ...body.c341, ...(activeC341
+      ? { recoveryTarget: Object.freeze({ ...body.c341.recoveryTarget }) } : {}) }) } : {}),
     operations: Object.freeze([...body.operations]), nativeHandoff: body.nativeHandoff && Object.freeze({ ...body.nativeHandoff }),
     sha256: releaseHash(bytes) });
 }

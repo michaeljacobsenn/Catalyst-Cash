@@ -12,7 +12,7 @@
 // an incident; the alert outbox row is transport. Delivery rides the alert lane
 // that the live cron already flushes, so nothing new has to be deployed to run it.
 import { consumeScopedOccurrenceOutbox } from "./catalogControlScopedOutbox.js";
-import { c341CheckEffect, c341StandingSubject, c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
+import { c341CheckEffect, c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
 import { enqueueAlert, flushCatalogControlAlerts, loadAlertOutboxRow } from "./catalogControlAlerts.js";
 import { catalogControlScopedOccurrenceInternals, scopedOccurrenceOriginOfMessage } from "./catalogControlScopedOccurrence.js";
 import { createResendEmailTransport, resendCutoffInstant, resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
@@ -348,7 +348,7 @@ async function resolveOne(db, transports, assignmentIdentity, row, now, stale, g
   return { occurrence: row.occurrence, state: resolution.notice_state, notified, closed };
 }
 
-async function dispatchRow(db, transports, assignmentIdentity, row, now, reconcile, guard) {
+async function dispatchRow(db, transports, assignmentIdentity, row, now, reconcile, guard, recoveryGuard) {
   const transport = laneFor(transports, row);
   const fingerprint = noticeFingerprint(row.occurrence);
   // The alert lane addresses a row by fingerprint; the email lane addresses it by the
@@ -363,7 +363,8 @@ async function dispatchRow(db, transports, assignmentIdentity, row, now, reconci
     send: (request) => transport.send({ ...request, fingerprint }),
     reconcile: (request) => transport.reconcile({ ...request, fingerprint }),
   });
-  const result = await consumeScopedOccurrenceOutbox({ db, assignmentIdentity, occurrence: row.occurrence, transport: bound, now: now.toISOString(), reconcile, guard });
+  const result = await consumeScopedOccurrenceOutbox({ db, assignmentIdentity, occurrence: row.occurrence, transport: bound,
+    now: now.toISOString(), reconcile, guard, recoveryGuard });
   return { occurrence: row.occurrence, incident: row.incident_status, channel: transport.mode === "ALERT_OUTBOX" ? "alert" : "email", ...result };
 }
 
@@ -373,11 +374,13 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
   // The standing configuration is the same one the report route and the monitor validate;
   // reading it here rather than accepting a caller-supplied identity keeps the dispatcher
   // from ever addressing an assignment the Worker is not actually configured for.
-  const assignmentIdentity = (standing || catalogControlScopedOccurrenceInternals.configured(env)?.config)?.assignmentIdentity;
+  const purpose = c341WorkerPurpose(env);
+  const configured = catalogControlScopedOccurrenceInternals.configured(env)?.config;
+  const assignmentIdentity = (purpose === null ? standing || configured : configured)?.assignmentIdentity;
   if (typeof assignmentIdentity !== "string" || !/^[a-f0-9]{64}$/.test(assignmentIdentity)) return { ok: false, error: "scoped_notice_not_configured" };
   if (!Number.isFinite(now.getTime())) return { ok: false, error: "scoped_notice_clock_unavailable" };
-  const purpose = c341WorkerPurpose(env);
-  const subject = purpose ? c341StandingSubject(env) : null;
+  const authority = purpose ? await readC341AuthorityState(env, purpose, configured) : null;
+  const subject = authority?.current ? { ...authority.current, assignmentIdentity } : null;
   if (purpose === false || (purpose && (purpose.mode !== "ACTIVE" || !subject
     || subject.assignmentIdentity !== assignmentIdentity || assignmentIdentity !== purpose.assignmentIdentity))) {
     return { ok: false, error: "c341_notice_held" };
@@ -431,7 +434,8 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // poisoned early row used to abandon every healthy row behind it, on every tick, forever.
     // That is the same hazard the recovery loop was contained for; it lives here too.
     const attempt = async (row, reconcile) => {
-      try { return await dispatchRow(db, selected, assignmentIdentity, row, now, reconcile, guardFor(reconcile ? "reconcile" : "notice", row.occurrence)); }
+      try { return await dispatchRow(db, selected, assignmentIdentity, row, now, reconcile,
+        guardFor(reconcile ? "reconcile" : "notice", row.occurrence), () => guardFor("reconcile", row.occurrence)); }
       catch (error) { return { occurrence: row.occurrence, incident: row.incident_status, status: "DISPATCH_FAILED", error: String(error?.message || error) }; }
     };
     const dispatched = [];

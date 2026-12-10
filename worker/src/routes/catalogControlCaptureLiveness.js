@@ -21,7 +21,8 @@ import { a6IssuancePolicyHash, validateA6IssuancePolicy } from "../../../shared/
 import { areAuthorityTokensSeparated } from "./catalogControlA6Authority.js";
 import { isAuthorized, jsonResponse, parseBoundedHours, readRequestPayload } from "./catalogControlSchema.js";
 
-import { c341StandingSubject, c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
+import { c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
+import { catalogControlScopedOccurrenceInternals } from "./catalogControlScopedOccurrence.js";
 
 const LIVENESS_PATH = "/api/admin/catalog-control/capture-liveness";
 const TABLE = "catalog_control_capture_liveness";
@@ -138,9 +139,11 @@ export async function handleCatalogControlCaptureLivenessRoute({ request, url, e
     return jsonResponse({ error: codeOf(error) }, 422);
   }
   const purpose = c341WorkerPurpose(env);
-  const subject = purpose ? c341StandingSubject(env) : {};
-  const guard = c341WriteGuard(purpose, "liveness", subject ?? {});
-  if (guard === false || (purpose && !subject)) return jsonResponse({ error: "c341_capture_liveness_held" }, 409);
+  const standing = purpose ? catalogControlScopedOccurrenceInternals.configured(env)?.config : null;
+  const authority = purpose ? await readC341AuthorityState(env, purpose, standing) : null;
+  const subject = { ...authority?.current, assignmentIdentity: standing?.assignmentIdentity };
+  const guard = c341WriteGuard(purpose, "liveness", subject);
+  if (guard === false || (purpose && !authority)) return jsonResponse({ error: "c341_capture_liveness_held" }, 409);
   const canonical = JSON.stringify(report);
   const payloadSha256 = await sha256Hex(canonical);
   try {

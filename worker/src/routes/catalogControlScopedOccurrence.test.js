@@ -1,29 +1,194 @@
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../../../shared/rewardsRecordInventoryContracts.js";
 import { hashCatalogValueSync } from "../../../shared/catalogValueHash.js";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { KeyObject } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { describe, expect, it, vi } from "vitest";
 import { handleCatalogControlRoute } from "./catalogControlRoutes.js";
 import { catalogControlScopedOccurrenceInternals, monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
 import { runCatalogControlScheduled } from "./catalogControlScheduled.js";
 import { A6_PILOT_SCOPES } from "../../../shared/a6PilotScopes.js";
 import { normalizeScopedOccurrenceReport } from "./catalogControlScopedOccurrence.js";
+import { buildA6AuthorityControlRequest } from "../../../scripts/a6-authority-issuance.mjs";
+import { testCaptureLivenessReport } from "../../../scripts/test-helpers/scoped-capture-liveness-fixture.mjs";
+import { signTestStandingPolicy } from "../../../scripts/test-helpers/a6-standing-test-signer.mjs";
+import { a6IssuancePolicyHash } from "../../../shared/a6BoundedPilotAuthority.js";
+import { a6AuthorityControlHash, a6UnsignedAuthorityHash } from "../../../shared/a6AuthorityRevocation.js";
+import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../../../shared/a6ScopedCaptureLiveness.js";
+import { AUTH_TOKEN, CONTROL_TOKEN, makeAuthority, makeEnv, makeTwoCardPolicy, signingMaterial }
+  from "./catalogControlA6AuthorityTestSupport.js";
+import { BINDING_ENV } from "./catalogControlTestSupport.js";
 
 const TOKEN = "p".repeat(48);
 const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const assignmentIdentity = "9".repeat(64);
 const cohortHash = "8".repeat(64);
 const standing = { assignmentIdentity, authorityId: "scoped-authority", authorityEpoch: 1, cohort, cohortHash, denominator: 339, owner: "scoped-owner", selectionHash: "a".repeat(64), timeZone: "America/New_York", windowStart: "2026-03-07", windowEnd: "2026-03-09" };
-function d1({ failAt = null } = {}) {
+function d1({ failAt = null, marked = false } = {}) {
   const database = new DatabaseSync(":memory:");
-  database.exec(readFileSync(new URL("../../migrations/0035_catalog_control_scoped_occurrences.sql", import.meta.url), "utf8"));
+  const migrations = new URL("../../migrations/", import.meta.url);
+  const files = marked ? readdirSync(migrations).filter(name => /^00(?:29|3[0-9])_/u.test(name)).sort()
+    : ["0035_catalog_control_scoped_occurrences.sql"];
+  for (const name of files) database.exec(readFileSync(new URL(name, migrations), "utf8"));
+  if (marked) database.function("strftime", { varargs: true }, (format, value) => {
+    if (format !== "%Y-%m-%dT%H:%M:%fZ" || value !== "now") throw new Error("unexpected disposable SQL clock");
+    return new Date().toISOString();
+  });
   let batches = 0;
-  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; } }; return statement; };
+  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
   return { database, prepare, async batch(statements) { batches += 1; database.exec("BEGIN IMMEDIATE"); try { const results = []; for (let index = 0; index < statements.length; index += 1) { if (failAt === index) throw new Error("fixture_batch_fault"); results.push(await statements[index].run()); } database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } }, batches: () => batches };
 }
 function env(db, overrides = {}) { return { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing), CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *", ...overrides }; }
 function report(overrides = {}) { return { assignmentIdentity, authority: { id: standing.authorityId, epoch: standing.authorityEpoch, cohortHash }, cohort, denominator: 339, liveness: { status: "completed" }, capture: { status: "completed" }, compilation: { status: "completed" }, delivery: { status: "completed" }, occurrence: "daily:2026-03-08", outcomes: cohort.map((recordId, index) => ({ recordId, status: index < 8 ? "eligible" : "debt", reasons: [index < 8 ? "qualified" : "unresolved"], evidenceHash: `${index}`.padStart(64, "a") })), owner: standing.owner, selectionHash: standing.selectionHash, status: "SCOPED", ...overrides }; }
 async function dispatch(db, body, options = {}) { const request = new Request("https://test/api/admin/catalog-control/scoped-occurrence-report", { method: "POST", headers: { Authorization: `Bearer ${options.token ?? TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }); return handleCatalogControlRoute({ request, url: new URL(request.url), env: env(db, options.env), workerLog: vi.fn() }); }
+
+async function compileMarkedFixture(core, appPublicKey) {
+  const dir = fileURLToPath(new URL(".", import.meta.url));
+  const compiled = await build({ bundle: true, write: false, platform: "node", format: "esm",
+    stdin: { contents: `export { handleCatalogControlRoute } from "./catalogControlRoutes.js";
+      export { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";`, resolveDir: dir },
+    plugins: [{ name: "disposable-c341-profile", setup(builder) {
+      builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path }) => {
+        const original = readFileSync(path, "utf8");
+        const marker = "C341_WORKER_PURPOSE_CORE_ID = null;";
+        if (original.split(marker).length !== 2) throw Error("unexpected C341 marker");
+        return { contents: original.replace(marker, "C341_WORKER_PURPOSE_CORE_ID = " + JSON.stringify(core) + ";") };
+      });
+      builder.onLoad({ filter: /catalogSigningKeys\.js$/ }, () => ({
+        contents: `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07-30";
+          export const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ [ACTIVE_CATALOG_SIGNING_KEY_ID]: ${JSON.stringify(appPublicKey)} });`,
+      }));
+    } }],
+  });
+  return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].contents).toString("base64"));
+}
+
+it("uses one marked Worker, real issuance and SUPERSEDE for durable current and prior-day reports", async () => {
+  const material = await signingMaterial();
+  const core = "b".repeat(64), marked = await compileMarkedFixture(core, material.appPublicKeySpki);
+  const db = d1({ marked: true });
+  const bootstrapAt = "2026-01-11T14:31:00.000Z";
+  const observeAt = "2026-01-12T14:31:00.000Z";
+  const retainedAt = "2026-01-13T14:31:00.000Z";
+  const manifest = JSON.parse(readFileSync(new URL("../../../catalog/option-b-pilot-manifest-two-record.json", import.meta.url), "utf8"));
+  const policy = await makeTwoCardPolicy(material, { now: new Date(observeAt), owner: "c341-owner" });
+  const sourceGroupsHash = hashCatalogValueSync(manifest.sourceGroups);
+  policy.sourceGroupsHash = policy.allocation.sourceGroupsHash = sourceGroupsHash;
+  for (const key of Object.values(policy.roleKeys)) {
+    key.validFrom = "2026-01-10T14:00:00.000Z";
+    key.validUntil = "2026-01-19T18:00:00.000Z";
+  }
+  policy.standingPolicy = await signTestStandingPolicy(policy, { now: new Date(bootstrapAt), owner: "c341-owner",
+    windowStart: "2026-01-11T14:00:00.000Z", windowEnd: "2026-01-18T18:00:00.000Z" });
+  const genesis = await makeAuthority(material, policy, new Date(bootstrapAt));
+  const twoRecords = manifest.sourceGroups.flatMap(group => group.recordIds).sort();
+  const groupHash = hashCatalogValueSync(twoRecords);
+  const assignment = hashCatalogValueSync([genesis.authorityId, genesis.authorityEpoch, policy.selectionHash, groupHash]);
+  const bootstrapHash = await a6UnsignedAuthorityHash(genesis);
+  const inventory = { recordInventory: CURRENT_REWARDS_RECORD_INVENTORY, selectionHash: policy.selectionHash,
+    cohortHash: groupHash, manifestDigest: policy.manifestDigest, appSnapshotCommit: policy.appSnapshotCommit };
+  const config = { assignmentIdentity: assignment, authorityId: genesis.authorityId, authorityEpoch: 1,
+    cohort: twoRecords, cohortHash: groupHash, denominator: 341, owner: "c341-owner", selectionHash: policy.selectionHash,
+    inventoryBinding: { ...inventory, authorityId: genesis.authorityId, authorityEpoch: 1, authorityHash: bootstrapHash },
+    timeZone: "America/New_York", windowStart: "2026-01-12", windowEnd: "2026-01-18" };
+  const purpose = { purposeCoreId: core, descriptorSha256: "9".repeat(64), assignmentIdentity: assignment,
+    lifecycleId: genesis.lifecycleId, mode: "ACTIVE", bootstrapFrom: "2026-01-11T14:00:00.000Z",
+    bootstrapUntil: "2026-01-11T16:00:00.000Z", recoveryUntil: "2026-01-18T18:00:00.000Z",
+    revokeFrom: "2026-01-11T14:00:00.000Z", revokeUntil: "2026-01-18T18:00:00.000Z",
+    days: Array.from({ length: 7 }, (_, index) => {
+      const date = "2026-01-" + (12 + index);
+      return { date, from: date + "T14:00:00.000Z", monitorFrom: date + "T14:30:00.000Z", until: date + "T16:00:00.000Z" };
+    }) };
+  const livenessToken = "l".repeat(48);
+  const bindings = makeEnv(material, policy, { ...BINDING_ENV, DB: db,
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: material.appPrivateKeyPkcs8,
+    CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: policy.appSnapshotCommit,
+    CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH: policy.releaseBindingReceiptCanonicalHash,
+    DISCORD_CATALOG_CONTROL_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789012345678/example",
+    CATALOG_K1_SUPERVISED_PILOT_PURPOSE_SHA256: JSON.stringify(purpose),
+    CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(config), CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN,
+    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: livenessToken,
+    [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy) });
+  const route = async (routePath, token, body) => {
+    const request = new Request("https://fixture.invalid/api/admin/catalog-control/" + routePath,
+      { method: body === undefined ? "GET" : "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await marked.handleCatalogControlRoute({ request, url: new URL(request.url), env: bindings });
+    return { status: response.status, value: await response.json() };
+  };
+  const postLiveness = async (attemptId) => {
+    const body = await testCaptureLivenessReport({ policy, policyHash: await a6IssuancePolicyHash(policy), sourceGroups: manifest.sourceGroups,
+      attemptId, completedAt: new Date(Date.now() - 60_000).toISOString(),
+      judge: { credentialId: policy.roleKeys.judge.credentialId, privateKey: KeyObject.from(material.judge.privateKey) } });
+    const posted = await route("capture-liveness", livenessToken, body);
+    expect(posted.status, JSON.stringify(posted.value)).toBe(201);
+  };
+  const pins = { [policy.roles.appSignerKeyId]: material.appPublicKeySpki };
+  const supersede = async (authority, previous = null) => {
+    const predecessor = { authorityId: authority.authorityId, authorityEpoch: authority.authorityEpoch,
+      unsignedAuthorityHash: await a6UnsignedAuthorityHash(authority) };
+    const successorAuthority = await makeAuthority(material, policy, new Date(),
+      { authorityEpoch: predecessor.authorityEpoch + 1, supersedes: predecessor });
+    const control = await buildA6AuthorityControlRequest({ policy, authority, action: "SUPERSEDE", successorAuthority,
+      floor: { sequence: previous?.sequence ?? 0, controlHash: previous ? await a6AuthorityControlHash(previous) : null,
+        active: predecessor }, now: new Date(), pinnedKeys: pins });
+    const result = await route("a6-authority-control", CONTROL_TOKEN, { control, successorAuthority });
+    expect(result.status, JSON.stringify(result.value)).toBe(201);
+    return result.value;
+  };
+  const bodyFor = async (authority, date) => {
+    const { authorityId, authorityEpoch } = authority;
+    const dayAssignment = hashCatalogValueSync([authorityId, authorityEpoch, config.selectionHash, groupHash]);
+    const hash = await a6UnsignedAuthorityHash(authority), occurrence = "daily:" + date;
+    return report({ assignmentIdentity: dayAssignment, authority: { id: authorityId, epoch: authorityEpoch, cohortHash: groupHash },
+      cohort: twoRecords, denominator: 341, occurrence, owner: config.owner, selectionHash: config.selectionHash,
+      inventoryBinding: { ...inventory, authorityId, authorityEpoch, authorityHash: hash },
+      authorityEvidence: { admissionCanonicalHash: hash, executionCanonicalHash: hash, executionBytesHash: "7".repeat(64),
+        occurrence, claimToken: "disposable-claim-" + authorityEpoch, owner: config.owner, ownerEpoch: 1,
+        selectionHash: config.selectionHash, authorityEpoch, cohortHash: groupHash, attemptId: "test-scoped-" + authorityEpoch },
+      outcomes: twoRecords.map(recordId => ({ recordId, status: "eligible", reasons: ["qualified"], evidenceHash: "e".repeat(64) })) });
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(bootstrapAt));
+    await postLiveness("test-c341-bootstrap");
+    const issued = await route("a6-authority", AUTH_TOKEN, genesis);
+    expect(issued.status, JSON.stringify(issued.value)).toBe(201);
+    vi.setSystemTime(new Date(observeAt));
+    const first = await supersede(issued.value.authority);
+    await postLiveness("test-c341-first");
+    const previousBody = await bodyFor(first.successorAuthority, "2026-01-12");
+    const written = await route("scoped-occurrence-report", TOKEN, previousBody);
+    expect(written.status, JSON.stringify(written.value)).toBe(201);
+    vi.setSystemTime(new Date(retainedAt));
+    const tick = await marked.monitorScopedOccurrences(bindings, { now: new Date("2026-01-13T14:30:00.000Z") });
+    expect(tick).toMatchObject({ checked: true, observations: [{ occurrence: "daily:2026-01-13", inserted: true }] });
+    const next = await supersede(first.successorAuthority, first.control);
+    const stale = await route("scoped-occurrence-report", TOKEN, await bodyFor(first.successorAuthority, "2026-01-13"));
+    expect(stale.status).toBe(400);
+    const nextBody = await bodyFor(next.successorAuthority, "2026-01-13");
+    const nextPosted = await route("scoped-occurrence-report", TOKEN, nextBody);
+    expect(nextPosted.status, JSON.stringify(nextPosted.value)).toBe(201);
+    const previousPath = "scoped-occurrence-status?occurrence=daily:2026-01-12";
+    const previous = await route(previousPath, TOKEN);
+    expect(previous).toMatchObject({ status: 200, value: { report: { status: "COMPLETED", payload_json: JSON.stringify(previousBody) } } });
+    expect(Object.keys(previous.value.report).sort()).toEqual(["occurrence", "payload_json", "received_at", "status"]);
+    db.database.exec("UPDATE catalog_control_scoped_occurrence_reports SET authority_epoch = 3 WHERE occurrence = 'daily:2026-01-12'");
+    expect(await route(previousPath, TOKEN)).toEqual({ status: 503, value: { error: "c341_scoped_report_storage_mismatch" } });
+    db.database.exec("UPDATE catalog_control_scoped_occurrence_reports SET authority_epoch = 2 WHERE occurrence = 'daily:2026-01-12'");
+    expect(await route(previousPath, TOKEN)).toEqual(previous);
+    const after = await route("scoped-occurrence-status?occurrence=daily:2026-01-13", TOKEN);
+    expect(after).toMatchObject({ status: 200, value: { incident: { status: "LATE_COMPLETED" },
+      report: { status: "COMPLETED", payload_json: JSON.stringify(nextBody) } } });
+    const reportRows = db.database.prepare("SELECT assignment_identity, authority_epoch FROM catalog_control_scoped_occurrence_reports ORDER BY occurrence").all();
+    expect(reportRows).toEqual([{ assignment_identity: assignment, authority_epoch: 2 }, { assignment_identity: assignment, authority_epoch: 3 }]);
+  } finally {
+    vi.useRealTimers();
+    db.database.close();
+  }
+}, 15_000);
 
 // The D1 facade executes the migration SQL against node:sqlite and wraps every
 // route batch in BEGIN IMMEDIATE/COMMIT, including an injected statement fault.

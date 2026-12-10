@@ -37,6 +37,7 @@ import {
   readRequestPayload,
   verifyHeartbeatCurrentnessHash,
 } from "./catalogControlSchema.js";
+import { C341_PUBLIC_HOLD, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
 import { handleCatalogControlA6AuthorityWitness } from "./catalogControlA6AuthorityWitness.js";
 import { handleCatalogControlA6AuthorityRoute } from "./catalogControlA6Authority.js";
 import { handleCatalogControlA6AuthorityControlRoute } from "./catalogControlA6AuthorityControl.js";
@@ -256,6 +257,7 @@ export async function handleCatalogControlRoute({
   const isHeartbeat = url.pathname === HEARTBEAT_PATH;
   const isStatus = url.pathname === STATUS_PATH;
   if (!isHeartbeat && !isStatus) return null;
+  if (c341PublicCatalogHeld()) return jsonResponse({ error: C341_PUBLIC_HOLD }, 503);
 
   const heartbeatToken = String(env?.CATALOG_CONTROL_HEARTBEAT_TOKEN || "").trim();
   const statusToken = String(env?.CATALOG_CONTROL_STATUS_TOKEN || "").trim();

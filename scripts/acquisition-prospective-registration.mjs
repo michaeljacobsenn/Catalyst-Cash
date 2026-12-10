@@ -67,10 +67,10 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5",
-  "scripts/freshness-pilot-protected-context.mjs": "ed2f5bfe2ef4f8f79fa04e1dd1151964df40336ba62ca065a2a1a956278dc83e",
-  "scripts/worker-k1-release-permit.mjs": "d1495b1edb14a35e8ac337b5891b97ba07c8b2ea26274ce6dc05aebe551d1ee7"
+  "scripts/freshness-pilot-protected-context.mjs": "7c185ba4857aac369d0a4230e239f8758ca2d17d49387fe91b86d131be36b584",
+  "scripts/worker-k1-release-permit.mjs": "cefbfbbeb1854916a86f8c30bce90859831fca2fdeb3aaabbde7082007efb041"
 });
-const SELF_SHA256 = "818e3f9e2c70852cf1735d597b1967b82136e79df644078679268aa331ef32cb";
+const SELF_SHA256 = "2168610efb5e7af2dc77d6015ccc69a59eafb991139ac2c40a7a12bd396f26b3";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

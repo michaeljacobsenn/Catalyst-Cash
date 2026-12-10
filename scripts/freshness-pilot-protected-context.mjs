@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { types } from "node:util";
 import { readAnchorRenewalConfiguration, ANCHOR_RENEWAL_CONFIG, RENEWAL_JOURNAL_DIRECTORY, civilDateOf } from "./freshness-pilot-anchor-renewal.mjs";
 import { readPilotEnvironmentDescriptor, PILOT_ENVIRONMENT_FILE, trustPolicies } from "./freshness-pilot-environment.mjs";
@@ -169,6 +169,22 @@ export function collectWindowZeroWorkerPreflight(input) {
 
 // Registration precedes the Window Zero accounting preflight. Authenticate its
 // fixed local and Worker assignment without claiming a slot or contacting a provider.
+export async function readC341GovernedRegistrationRelease(descriptor, expectedReleaseBindingHash) {
+  const bound = capture(descriptor.governedRelease.binding, false);
+  if (bound.sha256 !== expectedReleaseBindingHash) fail("C341_REGISTRATION_GOVERNED_BINDING_CHANGED");
+  const { readK1ProductionFullPackage } = await import("./freshness-k1-production-full-package.mjs");
+  const runtime = await readK1ProductionFullPackage(descriptor.runtime.root);
+  if (runtime.runtimeRootHash !== descriptor.runtime.rootHash) fail("C341_REGISTRATION_RUNTIME_CHANGED");
+  const { readGovernedReleaseBundle } = await import(pathToFileURL(
+    path.join(descriptor.runtime.root, "lib/governed-release.mjs")).href);
+  const release = readGovernedReleaseBundle({ bundleRoot: descriptor.governedRelease.bundle,
+    bindingReceiptPath: descriptor.governedRelease.binding, expectedAppCommit: descriptor.appSnapshotCommit,
+    maxBundleAgeMs: descriptor.governedRelease.maxBundleAgeSeconds * 1000, trustedNow: new Date() });
+  const final = capture(descriptor.governedRelease.binding, false);
+  if (final.identity !== bound.identity || final.sha256 !== bound.sha256) fail("C341_REGISTRATION_GOVERNED_BINDING_CHANGED");
+  return release.releaseId;
+}
+
 export async function readC341RegistrationBasis(renewalRoot) {
   const programme = readC341AdoptedProgramme();
   if (!programme || programme.renewalRoot !== renewalRoot) fail("C341_REGISTRATION_ADOPTION_REQUIRED");
@@ -198,6 +214,8 @@ export async function readC341RegistrationBasis(renewalRoot) {
     || adoption.value.expected.selection.runtimeRootHash !== descriptor.runtime.rootHash) {
     fail("C341_REGISTRATION_WORKER_ADOPTION_INVALID");
   }
+  guard.watch(descriptor.governedRelease.binding, false);
+  const releaseId = await readC341GovernedRegistrationRelease(descriptor, adoption.value.expected.selection.releaseBindingHash);
   const verify = () => {
     guard.verify();
     adoption.verifyCurrent();
@@ -207,7 +225,7 @@ export async function readC341RegistrationBasis(renewalRoot) {
     }
   };
   verify();
-  return Object.freeze({ descriptor, ledgerPath: config.ledgerPath, releaseId: adoption.value.expected.recordControl.releaseId, verify });
+  return Object.freeze({ descriptor, ledgerPath: config.ledgerPath, releaseId, verify });
 }
 
 /** One private read-only binding for the inactive stage reconstruction. */

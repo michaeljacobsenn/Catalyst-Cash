@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { attestationDirectory, activeReleaseAttempt, confirmPublish, evaluateReleasePreflight,
-  gatherPreflightFacts, reserveAttestation } from "./release-preflight.mjs";
+  gatherPreflightFacts, reserveAttestation, settleC341WorkerRecoveryStage } from "./release-preflight.mjs";
 import { assertK1PermitCurrent, assertK1WorkerArtifact, assertK1WorkerNativeRequest, readK1PrivateReleaseFile,
   releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
 import { assertC341RollbackVersion, assertK1Predecessor, assertK1ServingDeployment, assertK1StagedVersion, prepareK1WorkerVersion }
@@ -162,11 +162,31 @@ export async function runK1WorkerRelease({
       throw new Error("K1_WORKER_MONITOR_TRIGGERS_DRIFT");
     }
   };
+  const stageOnly = permit.c341?.mode === "RECOVERY_READ_ONLY";
+  const verifyStagedRecovery = async () => {
+    const target = permit.c341?.recoveryTarget;
+    if (!target) return;
+    const receipt = settleC341WorkerRecoveryStage({ root,
+      permit: { approvalId: target.approvalId, sha256: target.permitSha256 }, readOnly: true });
+    if (!receipt || sha(receipt) !== target.receiptSha256 || receipt.versionId !== target.versionId
+      || receipt.moduleSha256 !== target.moduleSha256 || receipt.bindingsSha256 !== target.bindingsSha256) {
+      throw new Error("K1_WORKER_C341_RECOVERY_STAGE_NOT_VERIFIED");
+    }
+    const purpose = delta.c341;
+    assertC341RollbackVersion({ ...purpose, purpose }, target, await provider.readVersion(target.versionId), "RECOVERY_READ_ONLY");
+  };
 
   if (operation === "upload") {
     const oldClaim = read(dir, "upload");
     let attemptId;
     if (reconcile) {
+      const alreadyStaged = stageOnly ? settleC341WorkerRecoveryStage({ root, permit, readOnly: true }) : null;
+      if (alreadyStaged) {
+        if (oldClaim?.attemptId !== alreadyStaged.attemptId || oldClaim.permitSha256 !== permit.sha256)
+          throw new Error("K1_WORKER_UPLOAD_RECONCILIATION_UNBOUND");
+        await exactReadback(alreadyStaged.versionId, await prepared(alreadyStaged.attemptId));
+        return { state: "STAGED_HELD", ...alreadyStaged };
+      }
       const attempt = pending();
       matchAttempt(attempt, basis.attestation, permit);
       attemptId = attempt.attemptId;
@@ -209,6 +229,12 @@ export async function runK1WorkerRelease({
     const saved = read(dir, "staged");
     if (!saved) record(dir, "staged", receipt);
     else if (sha(receipt) !== sha(saved)) throw new Error("K1_WORKER_STAGED_RECEIPT_DRIFT");
+    if (stageOnly) {
+      const verifiedStage = settleC341WorkerRecoveryStage({ root, permit, receipt: { ...receipt, moduleSha256: permit.moduleSha256,
+        bindingsSha256: plan.bindingsSha256, servingDeploymentId: permit.predecessor.deploymentId,
+        servingVersionId: permit.predecessor.versionId } });
+      return { state: "STAGED_HELD", ...verifiedStage };
+    }
     return { state: "STAGED_HELD", ...receipt };
   }
 
@@ -230,6 +256,7 @@ export async function runK1WorkerRelease({
       }
     } else {
       if (claimed) throw new Error("K1_WORKER_ACTIVATION_ALREADY_CLAIMED");
+      await verifyStagedRecovery();
       await beforeMutation(plan);
       recheckArtifact();
       requireAllowed(permit, operation, clock);

@@ -29,7 +29,7 @@ import {C267_FINITE_TRANSPORT_POLICY_SHA256,prospectiveWindowPolicySha256} from 
 import {inspectC265FinitePilotAccounting} from "./acquisition-prospective-integration.mjs";
 import {createProspectiveRegistrationCaptureUnder} from "./acquisition-grant-ledger.mjs";
 import {registerCapturedSources,verifyC341RegistrationIntake,writeRegistrationTemplates} from "./freshness-pilot-source-registration.mjs";
-import {assertFiniteJournalContinuation} from "./freshness-pilot-protected-context.mjs";
+import {assertFiniteJournalContinuation,readC341GovernedRegistrationRelease} from "./freshness-pilot-protected-context.mjs";
 import {assertK1OriginalFiniteFullStartSuffix} from "./freshness-k1-full-starts.mjs";
 import {inspectOriginalFullHttpsInputTrace} from "./freshness-k1-original-full-input-contract.mjs";
 import {inspectPilotReadonlyRetentionBoundary,inspectPilotReadonlyLogicalState} from "./freshness-pilot-readonly-snapshot.mjs";
@@ -83,7 +83,7 @@ function programme(){
     transportPolicySha256:C267_FINITE_TRANSPORT_POLICY_SHA256,baselineLines:1367,baselineStarts:1367,baselineSha256:SOURCE.ledgerSha256,
     operatingCeilingBefore:1431,operatingCeiling:1423,globalCeiling:1514,sourceRecordSha256:SOURCE.recordSha256,capacityPolicySha256:A6_C265_FINITE_CAPACITY_SHA256});
 }
-async function exerciseC341Registration({root,native,base,pilot,records,ledgerPath,journal,now,governedRelease}){
+async function exerciseC341Registration({root,native,base,pilot,records,ledgerPath,journal,now,governedRelease,packaged,bootstrap}){
   const renewalRoot=path.join(root,"canonical-renewal");
   fs.mkdirSync(renewalRoot,{mode:0o700});
   const descriptor={stateRoot:native.stateRoot,cohort:{recordIds:pilot.selectedRecords.map(record=>record.recordId)}};
@@ -91,7 +91,13 @@ async function exerciseC341Registration({root,native,base,pilot,records,ledgerPa
   const templates=writeRegistrationTemplates({descriptor,boundedPilot:pilot,ledger:native.ledger,registration,
     directory:path.join(renewalRoot,"registration-templates"),verifiedAt:now});
   fs.chmodSync(path.join(native.stateRoot,"catalog-control.sqlite"),0o600);
-  const releaseId=governedRelease.releaseId;
+  const governedBinding=sha(fs.readFileSync(base.release.binding));
+  const releaseDescriptor={governedRelease:{bundle:base.release.bundle,binding:base.release.binding,maxBundleAgeSeconds:600},
+    runtime:{root:packaged.runtimeRoot,rootHash:packaged.runtimeRootHash},appSnapshotCommit:pilot.applicationSnapshotCommit};
+  const releaseId=await readC341GovernedRegistrationRelease(releaseDescriptor,governedBinding);
+  assert.equal(releaseId,governedRelease.releaseId);
+  assert.notEqual(releaseId,bootstrap.receipt.releaseId);
+  await assert.rejects(readC341GovernedRegistrationRelease(releaseDescriptor,"0".repeat(64)),/C341_REGISTRATION_GOVERNED_BINDING_CHANGED/);
   const templateFiles=templates.map(item=>item.file);
   const intake=overrides=>verifyC341RegistrationIntake({ledger:native.ledger,ingress,
     templates:templateFiles.map(file=>JSON.parse(fs.readFileSync(file))),records,
@@ -213,7 +219,7 @@ async function fixture(){
   let registrationAuthority,renewalDirectory;
   try{
     const candidate=await native.native("lib/candidate-capture.mjs");
-    if(c341) renewalDirectory=await exerciseC341Registration({root,native,base,pilot,records,ledgerPath,journal,now,governedRelease});
+    if(c341) renewalDirectory=await exerciseC341Registration({root,native,base,pilot,records,ledgerPath,journal,now,governedRelease,packaged,bootstrap});
     else registrationAuthority=await prepareDisposableNativeRegistry(native,now,{registrationIngress:({source,sourceUrl,registrationPolicyHash})=>{
       base.governance.registerGovernedRelease(native.ledger,governedRelease);
       return candidate.captureCandidateSource(native.ledger,source,{role:sourceUrl.role,url:sourceUrl.url,registrationPolicyHash,

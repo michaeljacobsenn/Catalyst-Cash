@@ -580,13 +580,21 @@ function readLedger(ledgerPath) {
   return ledger;
 }
 
-function writeLedger(ledgerPath, ledger) {
+function writeLedger(ledgerPath, ledger, { durable = false } = {}) {
   // Write-then-rename so a crash mid-write cannot leave a truncated ledger,
   // which the preflight would correctly refuse to parse and which would then
   // block every publish.
   const temporary = `${ledgerPath}.tmp`;
   fs.writeFileSync(temporary, JSON.stringify(ledger, null, 2) + "\n");
+  if (durable) {
+    const fd = fs.openSync(temporary, "r");
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  }
   fs.renameSync(temporary, ledgerPath);
+  if (durable) {
+    const fd = fs.openSync(path.dirname(ledgerPath), "r");
+    try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  }
 }
 
 /**
@@ -747,6 +755,47 @@ export function activeReleaseAttempt({ root = ROOT, destination, attestationDir 
   return withLedgerLock(attestationDir, () => {
     const pending = readLedger(ledgerPath).published[destination]?.pending || null;
     return pending ? { ...pending } : null;
+  });
+}
+
+// Recovery uploads occupy the ordinary Worker reservation until the version
+// has been read back with traffic still on its original predecessor.
+export function settleC341WorkerRecoveryStage({ root = ROOT, permit, receipt = null, readOnly = false }) {
+  const attestationDir = attestationDirectory(root);
+  const ledgerPath = path.join(attestationDir, "published.json");
+  const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
+  if (!uuid.test(permit.approvalId) || !HASH_PATTERN.test(permit.sha256)
+    || !readOnly && (permit.c341?.mode !== "RECOVERY_READ_ONLY" || permit.operations?.join() !== "upload"
+      || typeof receipt?.attemptId !== "string" || receipt.permitSha256 !== permit.sha256
+      || !uuid.test(receipt.versionId) || !HASH_PATTERN.test(receipt.moduleSha256)
+      || receipt.moduleSha256 !== permit.moduleSha256 || !HASH_PATTERN.test(receipt.bindingsSha256)
+      || receipt.servingDeploymentId !== permit.predecessor?.deploymentId
+      || receipt.servingVersionId !== permit.predecessor?.versionId || receipt.versionId === receipt.servingVersionId)) {
+    throw new Error("K1_WORKER_C341_RECOVERY_SETTLEMENT_REFUSED");
+  }
+  return withLedgerLock(attestationDir, () => {
+    const ledger = readLedger(ledgerPath);
+    const existing = ledger.c341RecoveryStages?.[permit.approvalId];
+    if (existing) {
+      if (existing.receipt.permitSha256 !== permit.sha256
+        || (receipt && Object.keys(receipt).some(key => existing.receipt[key] !== receipt[key]))) {
+        throw new Error("K1_WORKER_C341_RECOVERY_SETTLEMENT_CONFLICT");
+      }
+      return structuredClone(existing.receipt);
+    }
+    if (readOnly) return null;
+    const worker = ledger.published.worker;
+    const pending = worker?.pending;
+    if (!pending || pending.attemptId !== receipt.attemptId || pending.workerPermitSha256 !== permit.sha256
+      || pending.commit !== permit.commit || pending.contentHash !== permit.bundleSha256 || pending.actor !== permit.actor
+      || !ledger.consumedNonces.some(entry => entry.nonce === pending.nonce)) {
+      throw new Error("K1_WORKER_C341_RECOVERY_RESERVATION_CHANGED");
+    }
+    ledger.c341RecoveryStages ??= {};
+    ledger.c341RecoveryStages[permit.approvalId] = { pending, receipt };
+    delete worker.pending;
+    writeLedger(ledgerPath, ledger, { durable: true });
+    return structuredClone(receipt);
   });
 }
 

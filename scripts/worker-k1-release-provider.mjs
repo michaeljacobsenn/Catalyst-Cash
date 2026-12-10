@@ -140,10 +140,11 @@ async function operatingBindings(permit, priorBindings, { operating, assignment 
       subject: policy, officialRoleKeys: policy.roleKeys, now: new Date(permit.effectiveAt),
     });
   } catch { fail(); }
-  if (permit.nativeHandoff) return { bindings: [], monitorEnabled };
+  if (permit.nativeHandoff) return { bindings: [], monitorEnabled, lifecycleId: a6AuthorityLifecycleId(policy) };
   const bindings = { [ISSUANCE_POLICY]: policyText, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: scopedPin,
     ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}) };
-  return { bindings: Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text })), monitorEnabled };
+  return { bindings: Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text })),
+    monitorEnabled, lifecycleId: a6AuthorityLifecycleId(policy) };
 }
 
 export async function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag }) {
@@ -172,17 +173,25 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
   }
   const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
   publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
+  const operating = await operatingBindings(permit, priorBindings, delta);
   if (permit.c341) {
     const text = releaseCanonical(delta.c341);
     const purpose = validateC341WorkerBinding(text, permit.c341.purposeCoreId);
     if (!purpose || purpose.mode !== permit.c341.mode || purpose.descriptorSha256 !== permit.c341.descriptorSha256
       || purpose.assignmentIdentity !== delta.assignment.assignmentIdentity
-      || purpose.lifecycleId !== a6AuthorityLifecycleId(delta.operating.issuancePolicy)) {
+      || purpose.lifecycleId !== operating.lifecycleId) {
       throw new Error("K1_WORKER_C341_BINDING_REFUSED");
+    }
+    if (permit.nativeHandoff) {
+      const inheritedText = name => priorBindings.find(binding => binding.name === name && binding.type === "plain_text")?.text;
+      if (inheritedText(C341_WORKER_PURPOSE_BINDING) !== text
+        || inheritedText(ASSIGNMENT) !== releaseCanonical(delta.assignment)
+        || Object.entries(RECORD_CONTROL).every(([key, name]) => inheritedText(name) === delta.recordControl[key])) {
+        throw new Error("K1_WORKER_C341_HANDOFF_BINDING_REFUSED");
+      }
     }
     publicDelta.push({ name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text });
   }
-  const operating = await operatingBindings(permit, priorBindings, delta);
   publicDelta.push(...operating.bindings);
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
   const updated = new Set([...publicDelta, ...privateDelta].map(binding => binding.name));
@@ -213,7 +222,9 @@ export function assertC341RollbackVersion(permit, identity, version, mode) {
   if (version.id !== identity.versionId || moduleDigest(version) !== identity.moduleSha256
     || k1VersionBindingDigest(version.bindings) !== identity.bindingsSha256 || !purpose || purpose.mode !== mode
     || purpose.descriptorSha256 !== permit.descriptorSha256 || purpose.assignmentIdentity !== permit.assignmentIdentity
-    || purpose.lifecycleId !== permit.lifecycleId) throw new Error("K1_WORKER_C341_ROLLBACK_VERSION_DRIFT");
+    || purpose.lifecycleId !== permit.lifecycleId
+    || (permit.purpose && releaseCanonical(purpose) !== releaseCanonical({ ...permit.purpose, mode })))
+    throw new Error("K1_WORKER_C341_ROLLBACK_VERSION_DRIFT");
 }
 
 async function responseResult(response) {

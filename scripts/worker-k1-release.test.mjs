@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,7 +8,7 @@ import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInvento
 import { a6PilotScope } from "../shared/a6PilotScopes.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
 import { bindPreparedWorkerAttestation, buildAttestation } from "./release-attest.mjs";
-import { activeReleaseAttempt, confirmPublish } from "./release-preflight.mjs";
+import { activeReleaseAttempt, confirmPublish, settleC341WorkerRecoveryStage } from "./release-preflight.mjs";
 import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
 import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
@@ -35,6 +35,7 @@ const IDS = {
   previousDeployment: "00000000-0000-4000-8000-000000001207", successorDeployment: "00000000-0000-4000-8000-000000001208",
   restoredDeployment: "00000000-0000-4000-8000-000000001209", approval: "00000000-0000-4000-8000-000000002207",
 };
+const c341VersionIds = ["00000000-0000-4000-8000-000000000209", "00000000-0000-4000-8000-000000000210"];
 const COMMIT = "a".repeat(40);
 const SOURCE_CONFIG = 'main = "src/index.js"\n';
 const module = Buffer.from("new exact worker test fixture");
@@ -158,7 +159,7 @@ test("C341 post-bootstrap rollback retains nonempty evidence, refuses a wrong ta
 });
 
 function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = false, badVersion = false,
-  denyStrict = false, native = false, actualSchedules = schedules,
+  denyStrict = false, native = false, c341Stage = false, actualSchedules = schedules,
   operating = { issuancePolicy: policy, monitorEnabled: true } } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bounded-offline-k1-release-")));
   t.onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -203,6 +204,16 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     roleSecrets: native ? {} : Object.fromEntries(K1_WORKER_RELEASE_ROLES.map((name, i) => [name, ("disposable-different-" + i).repeat(3)])),
     operating: native ? null : operating,
   };
+  if (c341Stage) delta.c341 = {
+    purposeCoreId: "1".repeat(64), descriptorSha256: "2".repeat(64), assignmentIdentity: assignment.assignmentIdentity,
+    lifecycleId: a6AuthorityLifecycleId(policy), mode: "RECOVERY_READ_ONLY", bootstrapFrom: "2026-01-01T14:00:00.000Z",
+    bootstrapUntil: "2026-01-01T16:00:00.000Z", recoveryUntil: "2026-01-08T18:00:00.000Z",
+    revokeFrom: "2026-01-01T14:00:00.000Z", revokeUntil: "2026-01-08T18:00:00.000Z",
+    days: Array.from({ length: 7 }, (_, index) => {
+      const date = "2026-01-0" + (index + 2);
+      return { date, from: date + "T14:00:00.000Z", monitorFrom: date + "T14:30:00.000Z", until: date + "T16:00:00.000Z" };
+    }),
+  };
   const nativeRequest = native ? {
     predecessorPacketSha256: "7".repeat(64),
     presenceAttemptSha256: "8".repeat(64),
@@ -223,10 +234,13 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
       predecessorPacketSha256: nativeRequest.predecessorPacketSha256, presenceAttemptSha256: nativeRequest.presenceAttemptSha256,
     } : null,
   };
+  if (c341Stage) Object.assign(body, { type: "catalyst-c341-k1-worker-release", schemaVersion: 2, operations: ["upload"],
+    c341: { purposeCoreId: delta.c341.purposeCoreId, descriptorSha256: delta.c341.descriptorSha256, mode: delta.c341.mode } });
   const permit = verifyK1WorkerPermit(pack(body), { keyring });
   let serving = { id: IDS.previousDeployment, created_on: "2025-12-31T13:00:00.000Z",
     versions: [{ version_id: IDS.predecessor, percentage: 100 }] };
   let successor;
+  const versions = new Map([[predecessor.id, predecessor]]);
   let ms = NOW;
   let durable = { paused: true, schedules, recordsSha256: "5".repeat(64) };
   let migrationChecks = 0;
@@ -240,9 +254,10 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     if (options.method === "GET") {
       if (request.pathname.endsWith("/schedules")) return ok({ schedules: actualSchedules.map(cron => ({ cron })) });
       if (request.pathname.endsWith("/deployments")) return ok({ deployments: [serving] });
-      if (request.pathname.endsWith("/versions")) return ok(successor ? [successor] : []);
-      if (request.pathname.endsWith(IDS.predecessor)) return ok(predecessor);
-      if (request.pathname.endsWith(IDS.successor)) return ok(successor);
+      if (request.pathname.endsWith("/versions")) return ok([...versions.values()].filter(version => version.id !== predecessor.id));
+      const version = versions.get(request.pathname.split("/").at(-1));
+      if (version) return ok(version);
+      if (c341Stage) return new Response(null, { status: 404 });
       assert.fail("unexpected GET");
     }
     assert.equal(options.method, "POST");
@@ -253,25 +268,28 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
       assert.ok(!payload.migrations);
       const bindings = payload.bindings.map(v => {
         if (v.type === "inherit") {
-          assert.equal(v.version_id, IDS.predecessor);
-          return predecessor.bindings.find(row => row.name === v.name);
+          assert.equal(v.version_id, serving.versions[0].version_id);
+          return versions.get(v.version_id).bindings.find(row => row.name === v.name);
         }
         return v.type === "secret_text" ? { name: v.name, type: v.type } : v;
       });
-      successor = { ...payload, id: IDS.successor, urls: [], bindings };
+      const id = c341Stage ? [IDS.successor, ...c341VersionIds][versions.size - 1] : IDS.successor;
+      assert.ok(id);
+      successor = { ...payload, id, urls: [], bindings, migration_tag: "v1" };
+      versions.set(id, successor);
       if (badVersion) successor.bindings = successor.bindings.filter(b => b.name !== "EXISTING_ROLE");
       mutations.push("upload");
-      return loseUpload ? new Response(null, { status: 503 }) : ok({ id: IDS.successor });
+      return loseUpload && (!c341Stage || id === IDS.successor) ? new Response(null, { status: 503 }) : ok({ id });
     }
     assert.ok(request.pathname.endsWith("/deployments"));
     assert.equal(payload.strategy, "percentage");
     assert.equal(payload.versions.length, 1);
     assert.equal(payload.versions[0].percentage, 100);
     const target = payload.versions[0].version_id;
-    assert.ok([IDS.predecessor, IDS.successor].includes(target));
-    const activating = target === IDS.successor;
+    assert.ok(versions.has(target));
+    const activating = target !== IDS.predecessor;
     mutations.push(activating ? "activate" : "rollback");
-    serving = { ...payload, id: activating ? IDS.successorDeployment : IDS.restoredDeployment,
+    serving = { ...payload, id: activating ? (c341Stage && target === c341VersionIds[1] ? IDS.restoredDeployment : IDS.successorDeployment) : IDS.restoredDeployment,
       created_on: new Date(NOW + mutations.length).toISOString() };
     return (activating ? loseActivate : loseRollback) ? new Response(null, { status: 503 }) : ok(serving);
   } });
@@ -297,8 +315,94 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     readRollbackState: () => durable, ...extra });
   return { root, permit, body, delta, facts, mutations, run, nativeRequest, stagedVersion: () => successor,
     clock: time => { ms = time; }, migrationChecks: () => migrationChecks,
-    alterDurable: value => { durable = value; } };
+    alterDurable: value => { durable = value; },
+    provider, serving: () => serving, version: id => versions.get(id), replaceVersion: (id, version) => versions.set(id, version) };
 }
+
+test("C341 stages recovery once, clears only its reservation and verifies it before each active cutover", async t => {
+  const v = fixture(t, { c341Stage: true, loseUpload: true });
+  const ledgerFile = path.join(v.root, ".release-attestations", "published.json");
+  const ledger = () => JSON.parse(fs.readFileSync(ledgerFile, "utf8"));
+  const prior = { commit: COMMIT, state: "CONFIRMED", contentHash: "9".repeat(64) };
+  const previousNonce = { nonce: "previous-fixture-nonce", expiresAt: new Date(NOW + 60000).toISOString() };
+  fs.writeFileSync(ledgerFile, JSON.stringify({ published: { worker: prior }, consumedNonces: [previousNonce] }), { mode: 0o600 });
+  await assert.rejects(v.run("upload"), /PROVIDER_UNCONFIRMED/);
+  const reserved = ledger();
+  const attemptId = reserved.published.worker.pending.attemptId;
+  const stage = v.stagedVersion();
+  assert.throws(() => settleC341WorkerRecoveryStage({ root: v.root, permit: v.permit,
+    receipt: { attemptId: "wrong-attempt", permitSha256: v.permit.sha256, versionId: stage.id,
+      moduleSha256: v.permit.moduleSha256, bindingsSha256: k1VersionBindingDigest(stage.bindings),
+      servingDeploymentId: IDS.previousDeployment, servingVersionId: IDS.predecessor } }), /RESERVATION_CHANGED/);
+  v.replaceVersion(stage.id, { ...stage, bindings: stage.bindings.slice(1) });
+  await assert.rejects(v.run("upload", { reconcile: true }), /STAGED_READBACK_DRIFT/);
+  assert.deepEqual(ledger(), reserved);
+  v.replaceVersion(stage.id, stage);
+  const { state, ...receipt } = await v.run("upload", { reconcile: true });
+  assert.equal(state, "STAGED_HELD");
+  const settled = ledger();
+  assert.deepEqual(settled.published.worker, prior);
+  assert.deepEqual(settled.consumedNonces, reserved.consumedNonces);
+  assert.deepEqual(settled.c341RecoveryStages[v.permit.approvalId], { pending: reserved.published.worker.pending, receipt });
+  assert.equal(receipt.attemptId, attemptId);
+  assert.deepEqual(await v.run("upload", { reconcile: true }), { state, ...receipt });
+  assert.deepEqual(v.mutations, ["upload"]);
+  const recoveryTarget = { versionId: receipt.versionId, approvalId: v.permit.approvalId,
+    permitSha256: receipt.permitSha256, receiptSha256: digest(receipt), moduleSha256: receipt.moduleSha256,
+    bindingsSha256: receipt.bindingsSha256 };
+  const activeDelta = { ...v.delta, c341: { ...v.delta.c341, mode: "ACTIVE" } };
+  const activeBody = { ...v.body, approvalId: "00000000-0000-4000-8000-000000002208",
+    operations: ["upload", "activate"], bindingDeltaSha256: k1WorkerDeltaDigest(activeDelta),
+    c341: { ...v.body.c341, mode: "ACTIVE", recoveryTarget } };
+  assert.throws(() => verifyK1WorkerPermit(pack({ ...activeBody, c341: { ...v.body.c341, mode: "ACTIVE" } }), { keyring }),
+    /C341_RELEASE_PERMIT_INVALID/);
+  const active = verifyK1WorkerPermit(pack(activeBody), { keyring });
+  const activeAttestation = { ...v.facts().attestation, nonce: randomUUID(), workerPermitSha256: active.sha256 };
+  const runActive = (operation, extra = {}) => v.run(operation, { permit: active, delta: activeDelta,
+    facts: () => ({ ...v.facts(), attestation: activeAttestation }), ...extra });
+  await runActive("upload");
+  const newer = ledger();
+  assert.notEqual(newer.published.worker.pending.attemptId, attemptId);
+  assert.deepEqual(await v.run("upload", { reconcile: true }), { state, ...receipt });
+  assert.deepEqual(ledger(), newer);
+  const { c341RecoveryStages: _stages, ...withoutArchive } = newer;
+  fs.writeFileSync(ledgerFile, JSON.stringify(withoutArchive));
+  await assert.rejects(runActive("activate"), /C341_RECOVERY_STAGE_NOT_VERIFIED/);
+  assert.deepEqual(ledger(), withoutArchive);
+  fs.writeFileSync(ledgerFile, JSON.stringify(newer));
+  v.replaceVersion(stage.id, { ...stage, bindings: stage.bindings.slice(1) });
+  await assert.rejects(runActive("activate"), /C341_ROLLBACK_VERSION_DRIFT/);
+  assert.deepEqual(v.mutations, ["upload", "upload"]);
+  v.replaceVersion(stage.id, stage);
+  const activeResult = await runActive("activate");
+  assert.equal(activeResult.versionId, c341VersionIds[0]);
+
+  const nativeDelta = { ...activeDelta, roleSecrets: {}, operating: null,
+    recordControl: { ...activeDelta.recordControl, releaseId: "test-native-promotion" } };
+  const nativeRequest = { predecessorPacketSha256: "7".repeat(64), presenceAttemptSha256: "8".repeat(64),
+    predecessorVersion: { id: activeResult.versionId, timestamp: new Date(NOW).toISOString() },
+    recordControl: nativeDelta.recordControl, requestedAt: new Date(NOW - 6000).toISOString(),
+    expiresAt: new Date(NOW + 61000).toISOString() };
+  const nativePermit = verifyK1WorkerPermit(pack({ ...activeBody, approvalId: "00000000-0000-4000-8000-000000002209",
+    predecessor: { versionId: activeResult.versionId, deploymentId: v.serving().id, moduleSha256: releaseHash(module),
+      bindingsSha256: k1VersionBindingDigest(v.version(activeResult.versionId).bindings) },
+    bindingDeltaSha256: k1WorkerDeltaDigest(nativeDelta), nativeHandoff: {
+      predecessorPacketSha256: nativeRequest.predecessorPacketSha256, presenceAttemptSha256: nativeRequest.presenceAttemptSha256 } }), { keyring });
+  const proof = bindPreparedWorkerAttestation({ preparedBytes: preverifiedLaneProof(v, { nonce: randomUUID() }).bytes, permit: nativePermit, facts: v.facts(), now: NOW });
+  const runNative = (operation, extra = {}) => v.run(operation, { permit: nativePermit, delta: nativeDelta, nativeRequest,
+    facts: () => ({ ...v.facts(), attestation: proof }), ...extra });
+  await assert.rejects(runNative("upload", { nativeRequest: { ...nativeRequest, presenceAttemptSha256: "0".repeat(64) } }), /NATIVE_HANDOFF_REFUSED/);
+  await runNative("upload");
+  const nativeResult = await runNative("activate");
+  assert.equal(nativeResult.versionId, c341VersionIds[1]);
+  const textOf = (versionId, name) => v.version(versionId).bindings.find(binding => binding.name === name).text;
+  for (const name of [C341_WORKER_PURPOSE_BINDING, "CATALOG_CONTROL_SCOPED_STANDING_CONFIG", ISSUANCE_POLICY]) {
+    assert.equal(textOf(nativeResult.versionId, name), textOf(activeResult.versionId, name));
+  }
+  assert.equal(textOf(nativeResult.versionId, "CATALOG_RECORD_CONTROL_RELEASE_ID"), nativeDelta.recordControl.releaseId);
+  assert.deepEqual(v.mutations, ["upload", "upload", "activate", "upload", "activate"]);
+  assert.deepEqual(ledger().c341RecoveryStages, settled.c341RecoveryStages);
+});
 
 test("signed artifact and role delta traverse single writes and exact authenticated readbacks", async t => {
   const v = fixture(t);
