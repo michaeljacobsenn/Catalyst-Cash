@@ -146,6 +146,44 @@ export async function produceCurrent341ScopedGatePair(input) {
   return produceGatePair(c);
 }
 
+// This import-only bootstrap runs before the Node test's static imports. The stage
+// remains intact. Use the same three pinned data transforms as the existing SOURCE gate.
+const cutoverTestRoot = process.env.C341_CUTOVER_TEST_ROOT;
+if (cutoverTestRoot && process.env.NODE_TEST_CONTEXT) {
+  const c = JSON.parse(privateFile(cutoverTestRoot, path.join(cutoverTestRoot, "runtime-context.json")));
+  fixed(c);
+  const { contextDigest, ...body } = c;
+  const { sha256Canonical } = await import("../catalog-maintenance-adapter-contracts.mjs");
+  if (c.root !== cutoverTestRoot || c.operationalAuthorization !== false || c.authorizedStarts !== 0
+    || c.counted !== false || contextDigest !== sha256Canonical(body)) fail("CUTOVER_TEST_CONTEXT_CHANGED");
+  const { buildCurrent884TestData, CURRENT884_TEST_DATA_PINS } = await import("./current884-test-data.mjs");
+  const sources = Object.fromEntries(Object.keys(CURRENT884_TEST_DATA_PINS)
+    .map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
+  const rebuilt = buildCurrent884TestData({ root: c.root, sources, at: c.data.descriptor.fixtureAt,
+    ledgerBytes: fs.readFileSync(path.join(c.root, "full884-seed.jsonl")) });
+  if (sha256Canonical(rebuilt) !== sha256Canonical(c.data)) fail("CUTOVER_TEST_CONTEXT_CHANGED");
+  const overlays = new Map(Object.entries(rebuilt.modules)
+    .map(([name, code]) => [pathToFileURL(path.join(ROOT, name)).href, { original: sources[name], code }]));
+  const { executableInputSourceBytes } = await import("../executable-runtime-inputs.mjs");
+  for (const [runtime, pins] of Object.entries(c.runtimeOverlay)) {
+    if (!Object.hasOwn(rebuilt.modules, pins.source)) fail("CUTOVER_TEST_OVERLAY_CHANGED");
+    const original = executableInputSourceBytes(runtime, sources[pins.source]);
+    const code = executableInputSourceBytes(runtime, Buffer.from(rebuilt.modules[pins.source]));
+    if (hash(original) !== pins.originalSha256 || hash(code) !== pins.executingTestSha256)
+      fail("CUTOVER_TEST_OVERLAY_CHANGED");
+    const url = pathToFileURL(path.join(c.gate.runtimeRoot, runtime)).href;
+    overlays.set(url, { original, code });
+  }
+  const { registerHooks } = await import("node:module");
+  registerHooks({ load(url, context, next) {
+    const result = next(url, context), overlay = overlays.get(url);
+    if (!overlay) return result;
+    if (!process.env.NODE_TEST_CONTEXT || !Buffer.from(result.source).equals(overlay.original))
+      fail("CUTOVER_TEST_OVERLAY_CHANGED");
+    return { ...result, source: overlay.code, shortCircuit: true };
+  } });
+}
+
 /** One qualification pair sequence, confined to the genuine Node TEST process and authenticated generated stage. */
 export async function produceCurrent341CutoverPairForTest(input) {
   const c = snapshot(input); fixed(c);

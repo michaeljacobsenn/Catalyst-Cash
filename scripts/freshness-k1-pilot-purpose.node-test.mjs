@@ -298,9 +298,9 @@ test("C341 genuine TEST replaces the same-stage execution pointer once across in
     socket.once("error", error => ["EPERM", "EACCES", "EAFNOSUPPORT"].includes(error.code) ? resolve() : reject(error));
   });
   const gate = await import("./test-helpers/current341-scoped-gate-fixture.mjs");
-  const { context } = await gate.prepareCurrent341ScopedGateFixture({ root, applicationRoot,
-    implementationCommit: git(repoRoot, "rev-parse", "HEAD"), evidenceRoot: process.env.C341_CUTOVER_EVIDENCE_ROOT,
-    priorRuntime: process.env.C341_CUTOVER_PRIOR_RUNTIME });
+  const context = JSON.parse(fs.readFileSync(path.join(root, "runtime-context.json")));
+  assert.equal(context.applicationRoot, applicationRoot);
+  assert.equal(context.tuple.implementation.commit, git(repoRoot, "rev-parse", "HEAD"));
   // The existing role fixture imports only the staged TEST verifiers here.
   const previousRuntime = process.env.OPTION_B_CANDIDATE_ROOT;
   process.env.OPTION_B_CANDIDATE_ROOT = context.gate.runtimeRoot;
