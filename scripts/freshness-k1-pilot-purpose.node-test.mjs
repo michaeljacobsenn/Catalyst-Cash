@@ -199,7 +199,9 @@ test("C341 checks the D1 clock and authority at mutation time after a JavaScript
   }
 });
 
-test("C341 genuine TEST replaces the same-stage execution pointer once across independently signed floors", {
+const nativeInputsOnly = process.env.C341_NATIVE_PRECLAIM_INPUTS_ONLY === "1";
+test(nativeInputsOnly ? "C341 validates real native registration and private preclaim inputs"
+  : "C341 genuine TEST replaces the same-stage execution pointer once across independently signed floors", {
   skip: !process.env.C341_CUTOVER_TEST_ROOT, timeout: 480_000,
 }, async t => {
   const root = process.env.C341_CUTOVER_TEST_ROOT, applicationRoot = path.join(path.dirname(root), "application");
@@ -219,7 +221,7 @@ test("C341 genuine TEST replaces the same-stage execution pointer once across in
   // The existing role fixture imports only the staged TEST verifiers here.
   const previousRuntime = process.env.OPTION_B_CANDIDATE_ROOT;
   process.env.OPTION_B_CANDIDATE_ROOT = context.gate.runtimeRoot;
-  const nativePreclaim = process.env.C341_NATIVE_PRECLAIM_TEST === "1";
+  const nativePreclaim = nativeInputsOnly || process.env.C341_NATIVE_PRECLAIM_TEST === "1";
   let pair;
   try { pair = await gate.produceCurrent341CutoverPairForTest(context, { nativePreclaim }); }
   finally {
@@ -235,6 +237,20 @@ test("C341 genuine TEST replaces the same-stage execution pointer once across in
       denominator: pair.nativePreclaim.observation.registration.recordDenominator,
       nativeRelease: pair.nativePreclaim.observation.registration.releaseId, counted: false,
     }));
+    if (nativeInputsOnly) {
+      const { input, renewal, environment, scoped, testWindow } = pair.nativePreclaim;
+      const { readCurrent341PreclaimWindowForTest } = await import("./test-helpers/current341-preclaim-window.mjs");
+      assert.equal(renewal.activation, "INACTIVE");
+      assert.equal(renewal.stateRoot, pair.admission.stateRoot);
+      assert.equal(environment.stateRoot, pair.admission.stateRoot);
+      assert.equal(environment.runtime.rootHash, pair.admission.runtimeRootHash);
+      assert.equal(scoped.policyFile, path.join(root, "scoped-policy.json"));
+      assert.equal(input.workerAnchorFile, null);
+      assert.equal(readCurrent341PreclaimWindowForTest(testWindow, { ledgerPath: pair.admission.ledgerPath }).executionAuthority, false);
+      assert.equal(fs.existsSync(path.join(environment.scopedRun.selectionRoot, "current.json")), false);
+      assert.deepEqual(fs.readFileSync(pair.admission.ledgerPath), pair.prefix);
+      return;
+    }
   }
   const { issueCurrent341ScopedExecution, readCurrent341PreclaimPairForTest, renewCurrent341ScopedExecutionForTest,
     verifiedScopedQualification } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
