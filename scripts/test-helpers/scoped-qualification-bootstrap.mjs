@@ -142,7 +142,9 @@ function exact(value, keys) {
 }
 function validateOwner(owner, root) {
   const keys = ["admissionKeys", "executionKeyId", "executionPublicKey", "offlineTransport", "owner", "ownerEpoch", "cohort"];
-  if (!exact(owner, owner?.profile === RUNTIME_PROFILE ? [...keys, "profile"] : keys)
+  const nativeState = owner?.nativePreclaimStateRoot;
+  if (!exact(owner, owner?.profile === RUNTIME_PROFILE ? [...keys, "profile"]
+    : nativeState === undefined ? keys : [...keys, "nativePreclaimStateRoot"])
     || typeof root !== "string" || !path.basename(root).startsWith("bounded-offline-current884-")
     || path.resolve(root) !== root || !exact(owner.admissionKeys, ["catalog-p256-2026-07-30"])
     || typeof owner.admissionKeys["catalog-p256-2026-07-30"] !== "string"
@@ -152,6 +154,11 @@ function validateOwner(owner, root) {
     || !Array.isArray(owner.cohort) || owner.cohort.length !== 2 || new Set(owner.cohort).size !== 2
     || !exact(owner.offlineTransport, ["bodies", "log"])
     || owner.offlineTransport.log !== path.join(root, "scoped-dispatches.jsonl")) fail("SCOPED_TEST_FIXED_OWNER_REQUIRED");
+  if (nativeState !== undefined && (!process.env.NODE_TEST_CONTEXT || owner.profile !== undefined
+    || typeof nativeState !== "string" || path.dirname(path.dirname(nativeState)) !== path.join(root, "scoped-admission-state")
+    || path.basename(nativeState) !== "state" || !/^option-b-native-proof-[A-Za-z0-9]+$/u.test(path.basename(path.dirname(nativeState))))) {
+    fail("SCOPED_TEST_NATIVE_PRECLAIM_PATH_REQUIRED");
+  }
 }
 function locations(value) {
   const root = value.pins.current341Test.root, runtime = value.pins.scopedTestOwner?.profile === RUNTIME_PROFILE;
@@ -159,7 +166,8 @@ function locations(value) {
   return { root, stage: path.join(root, runtime ? "anchor-stage" : "inactive-stage"), protected: path.join(root, "protected-selector"),
     maintenance: path.join(root, "maintenance"), admission: path.join(root, "scoped-admission.json"),
     execution: path.join(root, "scoped-execution.json"), policy: path.join(root, "scoped-policy.json"),
-    admissionState: path.join(root, "scoped-admission-state"), executionState: runtime ? value.runtimeBinding.stateRoot : path.join(root, "scoped-execution-state") };
+    admissionState: value.pins.scopedTestOwner.nativePreclaimStateRoot ?? path.join(root, "scoped-admission-state"),
+    executionState: runtime ? value.runtimeBinding.stateRoot : path.join(root, "scoped-execution-state") };
 }
 function privatePath(root, file, isDirectory) {
   if (typeof file !== "string" || path.resolve(file) !== file || !file.startsWith(root + path.sep)

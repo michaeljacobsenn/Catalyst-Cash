@@ -184,18 +184,64 @@ if (cutoverTestRoot && process.env.NODE_TEST_CONTEXT) {
   } });
 }
 
+async function prepareNativePreclaimFixture({ c, manifest, stage }) {
+  const { createDisposableNativeRewards, prepareDisposableNativeRegistry, completeDisposableNativeRelease } =
+    await import("./disposable-native-rewards.mjs");
+  const { buildGovernedPilotRelease } = await import("./governed-pilot-release.mjs");
+  const { inspectPilotReadonlySelectedContext } = await import("../freshness-pilot-readonly-selected-context.mjs");
+  const at = new Date(Date.now() - 15000).toISOString();
+  const cohort = manifest.selectedRecords.map(row => row.recordId).sort();
+  const native = await createDisposableNativeRewards({ now: at, snapshot: c.tuple.application.commit,
+    parent: path.join(c.root, "scoped-admission-state"), selected: cohort, watcherRuntimePackageRootHash: stage.candidate.rootHash });
+  try {
+    const authority = await prepareDisposableNativeRegistry(native, at);
+    const governed = await buildGovernedPilotRelease({ root: path.join(c.root, "gate-governed"),
+      snapshot: c.tuple.application.commit, now: at, runtime: c.gate.runtimeRoot });
+    const governance = await native.native("lib/governed-release.mjs");
+    const bundle = governance.readGovernedReleaseBundle({ bundleRoot: governed.bundle, bindingReceiptPath: governed.binding,
+      expectedAppCommit: c.tuple.application.commit, trustedNow: new Date(), maxBundleAgeMs: 600000 });
+    native.manifest = { ...governance.buildGovernedWatcherManifest(bundle).manifest, sources: native.sources };
+    native.ledger.syncManifest(native.manifest);
+    governance.registerGovernedRelease(native.ledger, bundle);
+    const release = await completeDisposableNativeRelease(native, { now: at, snapshot: c.tuple.application.commit, authority });
+    const recordControl = await native.native("lib/record-control.mjs");
+    recordControl.registerCatalogRecordRelease({ ledger: native.ledger, directory: release.directory,
+      expectedAppCommit: c.tuple.application.commit, now: new Date() });
+    const transport = native.transport.context;
+    const publicTrust = { officialHostTrustPolicy: native.trust.trustPolicy,
+      watcherTransportTrustPolicy: { trustStorePath: transport.trustStore.trustStorePath,
+        expectedTrustStoreHash: transport.trustStore.canonicalHash } };
+    const observation = await inspectPilotReadonlySelectedContext({ stateRoot: native.stateRoot,
+      nativeRuntimeRoot: path.join(stage.directory, "native-verifier"), watcherRuntimePackageRootHash: stage.candidate.rootHash, ...publicTrust });
+    if (observation.registration.recordDenominator !== 341
+      || !same(observation.selected.map(record => record.recordId).sort(), cohort)) fail("CUTOVER_TEST_NATIVE_REGISTRATION_REQUIRED");
+    const watcherEnvironment = {
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: native.trust.trustPolicy.trustStorePath,
+      CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: native.trust.trustPolicy.expectedTrustStoreHash,
+      CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: transport.signingCredential.signingKeyPath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: transport.trustStore.trustStorePath,
+      CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256: transport.trustStore.canonicalHash,
+    };
+    return { native, governed, releaseDirectory: release.directory, observation, watcherEnvironment };
+  } catch (error) {
+    native.ledger.close();
+    throw error;
+  }
+}
+
 /** One qualification pair sequence, confined to the genuine Node TEST process and authenticated generated stage. */
-export async function produceCurrent341CutoverPairForTest(input) {
+export async function produceCurrent341CutoverPairForTest(input, { nativePreclaim = false } = {}) {
   const c = snapshot(input); fixed(c);
   const root = fs.lstatSync(c.root);
   if (!process.env.NODE_TEST_CONTEXT || c.operationalAuthorization !== false || c.counted !== false || c.authorizedStarts !== 0
     || !c.root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || fs.realpathSync(c.root) !== c.root
     || !root.isDirectory() || root.uid !== process.getuid() || (root.mode & 0o777) !== 0o700
-    || c.tuple.application.commit !== "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17") fail("FIXED_NODE_TEST_REQUIRED");
-  return produceGatePair(c, true);
+    || c.tuple.application.commit !== "0b15faef8fe9005d46d1fe034dc7ddc481ba1d17"
+    || typeof nativePreclaim !== "boolean") fail("FIXED_NODE_TEST_REQUIRED");
+  return produceGatePair(c, true, nativePreclaim);
 }
 
-async function produceGatePair(c, confinedCutover = false) {
+async function produceGatePair(c, confinedCutover = false, nativePreclaim = false) {
   const verified = await authenticateCurrent341ScopedGate(c);
   const { sha256Canonical } = await import("../catalog-maintenance-adapter-contracts.mjs");
   const { signCatalogEnvelope } = await import("../../shared/catalogEnvelopeSignature.js");
@@ -209,8 +255,10 @@ async function produceGatePair(c, confinedCutover = false) {
   const root = c.root, now = new Date(), manifest = verified.manifest, stage = verified.stage, capacity = c.data.descriptor.testCapacity;
   for (const name of ["protected-selector", "maintenance", "scoped-admission-state", "scoped-execution-state", "gate-bundle"])
     fs.mkdirSync(path.join(root, name), { mode: 0o700 });
-  const releaseBundle = path.join(root, "gate-bundle"), releaseBinding = path.join(root, "gate-binding.json");
-  fs.writeFileSync(releaseBinding, "{\"syntheticGateOnly\":true}\n", { flag: "wx", mode: 0o600 });
+  const native = nativePreclaim ? await prepareNativePreclaimFixture({ c, stage, manifest }) : null;
+  const releaseBundle = native?.governed.bundle ?? path.join(root, "gate-bundle");
+  const releaseBinding = native?.governed.binding ?? path.join(root, "gate-binding.json");
+  if (!native) fs.writeFileSync(releaseBinding, "{\"syntheticGateOnly\":true}\n", { flag: "wx", mode: 0o600 });
   const releaseBindingHash = hash(fs.readFileSync(releaseBinding)), prefix = fs.readFileSync(capacity.ledgerPath);
   const allocation = { schemaVersion: 3, type: "a6-pilot-start-allocation", allocationId: "test-scoped-gate-allocation",
     appSnapshotCommit: c.tuple.application.commit, manifestDigest: manifest.manifestDigest, runtimeRootHash: c.productionRuntimeRootHash,
@@ -254,13 +302,13 @@ async function produceGatePair(c, confinedCutover = false) {
   const role = await createOfflineRoleAuthority(root, { ...allocation, scope, lifecycleId: "a6-" + releaseBindingHash,
     authorityId: "a6-" + releaseBindingHash + "-e1", authorityEpoch: 1, validFrom,
     validUntil: confinedCutover ? new Date(Date.parse(capacity.expiresAt) - 60000).toISOString() : validUntil,
-    releaseBundle, releaseBinding });
+    releaseBundle, releaseBinding }, native ? { hostTrust: native.native.trust } : {});
   const roles = { ...role.roles, appSignerKeyId: "catalog-p256-2026-07-30",
     revocationAuthorityId: "test-revocation-authority", watcherPrincipalId: "test-gate-watcher" };
   const roleKeys = Object.fromEntries(Object.entries(role.standingRoleKeys).map(([name, key]) =>
     [name, { credentialId: key.credentialId, principalId: key.principalId, publicKeySpkiBase64: key.publicKeySpkiBase64,
       trustStoreSha256: role.trustStoreCanonicalHash, validFrom: key.validFrom, validUntil: key.validUntil }]));
-  const watcherEnvironment = { CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: role.trustStorePath,
+  const watcherEnvironment = native?.watcherEnvironment ?? { CATALOG_OFFICIAL_HOST_TRUST_STORE_PATH: role.trustStorePath,
     CATALOG_OFFICIAL_HOST_TRUST_STORE_SHA256: role.trustStoreCanonicalHash,
     CATALOG_WATCHER_TRANSPORT_SIGNING_KEY_PATH: path.join(root, "unused-test-watcher-key"),
     CATALOG_WATCHER_TRANSPORT_TRUST_STORE_PATH: path.join(root, "unused-test-watcher-trust"),
@@ -269,7 +317,8 @@ async function produceGatePair(c, confinedCutover = false) {
     appSnapshotCommit: allocation.appSnapshotCommit, manifestDigest: allocation.manifestDigest, runtimeRootHash: allocation.runtimeRootHash,
     selectionHash: allocation.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
     releaseBindingReceiptCanonicalHash: "5".repeat(64), watcherTrustHash: "6".repeat(64), watcherPrincipalId: roles.watcherPrincipalId,
-    ledgerPath: capacity.ledgerPath, stateRoot: path.join(root, "scoped-admission-state"), releaseBundle, releaseBinding, roles, roleKeys,
+    ledgerPath: capacity.ledgerPath, stateRoot: native?.native.stateRoot ?? path.join(root, "scoped-admission-state"),
+    releaseBundle, releaseBinding, roles, roleKeys,
     watcherEnvironment, allocation, standingPolicy: { pending: true },
     budget: { baselineStarts: 884, choiceARemainingStarts: 263, globalCeiling: 1250, pilotMaxStarts: 4, sourceGroupMaxStarts: 2, reserveStarts: 31 },
     validity: { authorityMaxSeconds: 3600, clockSkewSeconds: 300, judgeMaxSeconds: 1800, reviewerMaxSeconds: 3600 } };
@@ -289,7 +338,8 @@ async function produceGatePair(c, confinedCutover = false) {
   const owner = { admissionKeys: { [a.keyId]: a.publicKey }, executionKeyId: b.keyId, executionPublicKey: b.publicKey,
     offlineTransport: { bodies: Object.fromEntries(manifest.sourceGroups.map(row => [row.sourceUrl, "TEST gate body; never transported"])),
       log: path.join(root, "scoped-dispatches.jsonl") }, owner: "scoped-test-owner", ownerEpoch: 1,
-    cohort: manifest.selectedRecords.map(row => row.recordId).sort() };
+    cohort: manifest.selectedRecords.map(row => row.recordId).sort(),
+    ...(native ? { nativePreclaimStateRoot: native.native.stateRoot } : {}) };
   const { bootstrapScopedQualification } = await import("./scoped-qualification-bootstrap.mjs");
   const pins = { implementationRoot: ROOT, applicationRoot: c.applicationRoot, candidateRoot: c.candidateRoot,
     runtimeRootHash: c.productionRuntimeRootHash, manifestDigest: manifest.manifestDigest, manifestFile: c.gate.manifestFile,
@@ -379,7 +429,9 @@ async function produceGatePair(c, confinedCutover = false) {
     return Object.freeze({ nextAdmission, nextExecution, admissionControl, applyAdmission, publishExecution,
       admissionControlHash: await a6AuthorityControlHash(admissionControl), executionControlHash });
   };
-  return Object.freeze({ bootstrap, pins, owner, admission, execution, policy, prefix, makeSuccessor });
+  return Object.freeze({ bootstrap, pins, owner, admission, execution, policy, prefix, makeSuccessor,
+    ...(native ? { nativePreclaim: Object.freeze({ observation: native.observation, releaseDirectory: native.releaseDirectory,
+      close: () => native.native.ledger.close() }) } : {}) });
 }
 
 export async function createC341PurposeTestFixture(t, { consumerInputs = false, windows = null, retain = false } = {}) {

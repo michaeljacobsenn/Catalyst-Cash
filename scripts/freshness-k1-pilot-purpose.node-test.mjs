@@ -201,7 +201,7 @@ test("C341 checks the D1 clock and authority at mutation time after a JavaScript
 
 test("C341 genuine TEST replaces the same-stage execution pointer once across independently signed floors", {
   skip: !process.env.C341_CUTOVER_TEST_ROOT, timeout: 480_000,
-}, async () => {
+}, async t => {
   const root = process.env.C341_CUTOVER_TEST_ROOT, applicationRoot = path.join(path.dirname(root), "application");
   assert.equal(path.dirname(repoRoot), path.dirname(root));
   assert.equal(fs.realpathSync(root), root);
@@ -219,11 +219,22 @@ test("C341 genuine TEST replaces the same-stage execution pointer once across in
   // The existing role fixture imports only the staged TEST verifiers here.
   const previousRuntime = process.env.OPTION_B_CANDIDATE_ROOT;
   process.env.OPTION_B_CANDIDATE_ROOT = context.gate.runtimeRoot;
+  const nativePreclaim = process.env.C341_NATIVE_PRECLAIM_TEST === "1";
   let pair;
-  try { pair = await gate.produceCurrent341CutoverPairForTest(context); }
+  try { pair = await gate.produceCurrent341CutoverPairForTest(context, { nativePreclaim }); }
   finally {
     if (previousRuntime === undefined) delete process.env.OPTION_B_CANDIDATE_ROOT;
     else process.env.OPTION_B_CANDIDATE_ROOT = previousRuntime;
+  }
+  if (nativePreclaim) {
+    t.after(pair.nativePreclaim.close);
+    assert.equal(pair.nativePreclaim.observation.registration.recordDenominator, 341);
+    assert.equal(pair.nativePreclaim.observation.suppliedWatcherRuntimePackageRootHash, pair.policy.runtimeRootHash);
+    assert.equal(pair.admission.stateRoot, pair.owner.nativePreclaimStateRoot);
+    t.diagnostic("C341_NATIVE_PRECLAIM_TEST_REGISTRATION " + JSON.stringify({
+      denominator: pair.nativePreclaim.observation.registration.recordDenominator,
+      nativeRelease: pair.nativePreclaim.observation.registration.releaseId, counted: false,
+    }));
   }
   const { issueCurrent341ScopedExecution, readCurrent341PreclaimPairForTest, renewCurrent341ScopedExecutionForTest,
     verifiedScopedQualification } = await import("./test-helpers/scoped-qualification-bootstrap.mjs");
