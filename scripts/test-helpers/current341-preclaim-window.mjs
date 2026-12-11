@@ -18,7 +18,19 @@ const MODULES = ["shared/a6FreshnessCapacity.js", "shared/catalogValueHash.js", 
   "scripts/acquisition-barkbox-diagnostic-policy.mjs", "scripts/acquisition-cancellation-completion-policy.mjs",
   "scripts/acquisition-c265-renewal-policy.mjs", "scripts/acquisition-microsoft-diagnostic-policy.mjs",
   "scripts/acquisition-c323-source-successor-policy.mjs", "scripts/acquisition-c324-fifth-redirect-policy.mjs",
-  "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs"];
+  "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs",
+  "scripts/catalog-cancellation-link-audit.mjs",
+  "scripts/catalog-maintenance-adapter-contracts.mjs",
+  "scripts/freshness-exact-tuple.mjs",
+  "scripts/freshness-k1-pilot-purpose.mjs",
+  "scripts/release-artifact-contract.mjs",
+  "scripts/release-bundle.mjs",
+  "scripts/release-destinations.mjs",
+  "scripts/worker-k1-release-permit.mjs",
+  "scripts/worker-release-baseline-207.mjs",
+  "shared/rewardsRecordIdentity.js",
+  "shared/rewardsRecordInventory.js",
+  "shared/rewardsRecordInventoryContracts.js"];
 function capture(file) {
   if (fs.realpathSync(file) !== file) fail("PRIVATE_FILE_REQUIRED");
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
