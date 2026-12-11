@@ -168,6 +168,32 @@ async function assertCopiedAccountingIsolation(root) {
   });
 }
 
+async function proveCopiedAccountingRecovery(receiptFile,expectedSha256) {
+  assert.ok(process.env.NODE_TEST_CONTEXT);
+  const root=path.dirname(receiptFile),stat=fs.lstatSync(root);
+  assert.ok(root.startsWith(fs.realpathSync(os.tmpdir())+path.sep) && path.basename(root).startsWith("preclaim-context-TEST-c341-finite-")
+    && fs.realpathSync(root)===root && stat.isDirectory() && stat.uid===process.getuid() && (stat.mode&0o777)===0o700
+    && path.basename(receiptFile)==="accounting-public-recovery.json");
+  const opened=journalSnapshot(receiptFile);
+  assert.equal(opened.sha256,expectedSha256);
+  const recovery=JSON.parse(opened.bytes);
+  assert.equal(recovery.type,"C341_COPIED_ACCOUNTING_TEST_PUBLIC_RECOVERY");
+  assert.equal(recovery.testOnly,true);
+  assert.equal(recovery.bindings.renewalRoot,root);
+  const ledger=journalSnapshot(path.join(root,"TEST-acquisition-ledger.jsonl"));
+  const journal=journalSnapshot(path.join(root,"TEST-integration-attempts.jsonl"));
+  assert.equal(ledger.sha256,recovery.openingLedgerSha256);
+  assert.equal(journal.sha256,recovery.openingJournalSha256);
+  assert.equal(journalSnapshot(path.join(root,"scoped-admission.json")).sha256,recovery.signedAuthoritySha256);
+  const {qualifyC341ProgrammeInTest}=await import("./freshness-k1-pilot-purpose.mjs");
+  const {inspectC341RetainedAccountingForTest}=await import("./option-b-current-inventory-operational.mjs");
+  const programme=await qualifyC341ProgrammeInTest(recovery.bindings);
+  const result=await inspectC341RetainedAccountingForTest({root,programme,pinnedKeys:recovery.pinnedKeys});
+  assert.equal(result.prefixStarts,1618);assert.equal(result.programmeStarts,0);assert.equal(result.executionAuthority,false);
+  assert.deepEqual(journalSnapshot(ledger.path),ledger);assert.deepEqual(journalSnapshot(journal.path),journal);
+  console.log("C341_COPIED_KEY_FREE_RECOVERY_PASS "+JSON.stringify({root,openingStarts:1618,counted:false}));
+}
+
 async function prepareCopiedC341Accounting({projection,records,ledgerPath,journal}) {
   const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"preclaim-context-TEST-c341-finite-")));
   const write=(name,bytes)=>fs.writeFileSync(path.join(root,name),bytes,{flag:"wx",mode:0o600});
@@ -202,6 +228,14 @@ async function prepareCopiedC341Accounting({projection,records,ledgerPath,journa
   const programmeFile="c341-adopted-programme.json",adoption=await adopter.sign(body);
   write(programmeFile,JSON.stringify(adoption));
   const authoritySigner=makeSigner(ACTIVE_CATALOG_SIGNING_KEY_ID);
+  // Evaluate the signed SCOPED allocation on the first daily TEST window.
+  // Native registration below still runs on the real disposable Window Zero clock.
+  const observedAt=Date.parse(child[1].effectiveFrom)+60000;
+  const pinnedKeys={[ACTIVE_CATALOG_SIGNING_KEY_ID]:authoritySigner.publicKey};
+  const bindings={root:projection.root,context:push,now:observedAt,keyId:projection.signing.keyId,
+    publicKey:projection.publicKey,renewalRoot:root,adoptionKeyId,adoptionPublicKey:adopter.publicKey};
+  write("purpose-public-recovery.json",JSON.stringify({bindings,pinnedKeys,testOnly:true},null,2)+"\n");
+  console.log("C341_COPIED_ACCOUNTING_PURPOSE "+JSON.stringify({root,checkout:projection.root,observedAt,counted:false}));
   const allocation={...finiteProgrammeAllocationForTest(child),ledgerPath:window.ledgerPath,capacity:cap,globalCeiling:cap.globalCeiling,
     ledgerPrefixSha256:sha(openingLedger),ledgerPrefixRecords:cap.baselineStarts,ledgerPrefixStarts:cap.baselineStarts,
     globalConsumedStarts:cap.baselineStarts,
@@ -210,14 +244,11 @@ async function prepareCopiedC341Accounting({projection,records,ledgerPath,journa
   issuer.policy.stateRoot=path.join(root,"scoped-admission-state");fs.mkdirSync(issuer.policy.stateRoot,{mode:0o700});
   issuer.policy.standingPolicy=await signTestStandingPolicy(issuer.policy,{now:new Date(window.effectiveFrom),
     windowStart:window.effectiveFrom,windowEnd:child.at(-1).expiresAt,maxRenewals:7});
-  const now=new Date(),authority=await authoritySigner.sign(await issuer.request(now));
+  const now=new Date(observedAt),authority=await authoritySigner.sign(await issuer.request(now));
   const authorityBytes=JSON.stringify(authority);
   write("scoped-policy.json",JSON.stringify(issuer.policy));
   write("scoped-admission.json",authorityBytes);
   await initializeA6AuthorityRevocationFloor({root:path.join(issuer.policy.stateRoot,"a6-authority-revocations"),authority});
-  const bindings={root:projection.root,context:push,now:now.getTime(),keyId:projection.signing.keyId,
-    publicKey:projection.publicKey,renewalRoot:root,adoptionKeyId,adoptionPublicKey:adopter.publicKey};
-  const pinnedKeys={[ACTIVE_CATALOG_SIGNING_KEY_ID]:authoritySigner.publicKey};
   const wrongPurpose={...authority.allocation.acquisitionWindow,sourceBasis:{...authority.allocation.acquisitionWindow.sourceBasis,purposeCoreId:"1".repeat(64)}};
   const {signature:_signature,...unsigned}=authority;
   const wrongPurposeBytes=JSON.stringify(await authoritySigner.sign({...unsigned,allocation:{...authority.allocation,acquisitionWindow:wrongPurpose}}));
@@ -229,14 +260,27 @@ async function prepareCopiedC341Accounting({projection,records,ledgerPath,journa
   const recovery={type:"C341_COPIED_ACCOUNTING_TEST_PUBLIC_RECOVERY",bindings,pinnedKeys,
     sourceLedger:ledgerPath,sourceJournal:journal,openingLedgerSha256:sha(openingLedger),openingJournalSha256:sha(openingJournal),
     signedAuthoritySha256:sha(authorityBytes),testOnly:true};
-  write("accounting-public-recovery.json",JSON.stringify(recovery,null,2)+"\n");
-  console.log("C341_COPIED_ACCOUNTING_PREFLIGHT "+JSON.stringify({root,prefix:1618,choiceARemainingStarts:allocation.choiceARemainingStarts,counted:false}));
+  const recoveryBytes=JSON.stringify(recovery,null,2)+"\n";
+  write("accounting-public-recovery.json",recoveryBytes);
+  const env={...process.env,C341_TEST_ACCOUNTING_RECOVERY:path.join(root,"accounting-public-recovery.json"),
+    C341_TEST_ACCOUNTING_RECOVERY_SHA256:sha(recoveryBytes)};
+  delete env.NODE_TEST_CONTEXT;
+  const reopened=spawnSync(process.execPath,["--test",fileURLToPath(import.meta.url)],
+    {cwd:ROOT,env,encoding:"utf8",timeout:30000,maxBuffer:1024*1024});
+  write("accounting-recovery-preflight.log",(reopened.stdout??"")+(reopened.stderr??""));
+  write("accounting-recovery-preflight-exit.json",JSON.stringify({status:reopened.status,signal:reopened.signal,
+    observedAt,receivedAt:new Date().toISOString()})+"\n");
+  assert.equal(reopened.error,undefined);assert.equal(reopened.signal,null);
+  assert.equal(reopened.status,0,reopened.stdout+reopened.stderr);
+  assert.match(reopened.stdout,/C341_COPIED_KEY_FREE_RECOVERY_PASS/u);
+  console.log("C341_COPIED_ACCOUNTING_PREFLIGHT "+JSON.stringify({root,prefix:1618,
+    registrationClock:new Date().toISOString(),signedEvaluationAt:new Date(observedAt).toISOString(),
+    choiceARemainingStarts:allocation.choiceARemainingStarts,freshProcessRecovered:true,counted:false}));
   return async t=>{
     const originalLedger=fs.readFileSync(ledgerPath),originalJournal=fs.readFileSync(journal);
     assert.ok(originalLedger.subarray(0,openingLedger.length).equals(openingLedger));
     assert.ok(originalJournal.subarray(0,openingJournal.length).equals(openingJournal));
     replace(ledgerName,originalLedger);replace(journalName,originalJournal);
-    const observedAt=Date.now();
     write("accounting-settled-readback.json",JSON.stringify({observedAt,ledgerSha256:sha(originalLedger),journalSha256:sha(originalJournal)})+"\n");
     const programme=await qualifyC341ProgrammeInTest({...bindings,now:observedAt});
     const call=()=>inspectC341RetainedAccountingForTest({root,pinnedKeys,programme});
@@ -516,7 +560,9 @@ async function fixture(t){
     limit:"TEST parent and conditional SQL/files comparison. Original canonical day owner remains separate qualification."};
   fs.writeFileSync(path.join(root,"result.json"),JSON.stringify(result,null,2)+"\n",{mode:0o600});console.log("C285_CONNECTED_FINITE_RESULT "+JSON.stringify(result));
 }
-if(copiedAccounting) test("C341 genuine copied-ledger accounting reconciles two settled native registrations",{
+if(process.env.C341_TEST_ACCOUNTING_RECOVERY) test("C341 fresh process recovers the signed 1618 baseline without keys",()=>
+  proveCopiedAccountingRecovery(process.env.C341_TEST_ACCOUNTING_RECOVERY,process.env.C341_TEST_ACCOUNTING_RECOVERY_SHA256));
+else if(copiedAccounting) test("C341 genuine copied-ledger accounting reconciles two settled native registrations",{
   skip:!source||!app||process.platform!=="darwin",timeout:230000
 },fixture);
 else if(process.argv[2]==="--fixture")await fixture();
