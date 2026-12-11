@@ -2,10 +2,11 @@
 // unknown response must be reconciled through authenticated reads.
 import { a6PilotScopeNameForRecords } from "../shared/a6PilotScopes.js";
 import { a6AuthorityId, a6AuthorityLifecycleId, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
+import { isC341FinitePilotWindow } from "../shared/a6FreshnessCapacity.js";
 import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPolicy.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
-import { catalogControlScopedOccurrenceInternals } from "../worker/src/routes/catalogControlScopedOccurrence.js";
-import { C341_WORKER_PURPOSE_BINDING, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
+import { validateScopedStandingConfiguration } from "../worker/src/routes/catalogControlScopedOccurrence.js";
+import { c341GenesisAssignmentMatchesPolicy, C341_WORKER_PURPOSE_BINDING, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 import { exactKeys, releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -202,11 +203,11 @@ async function operatingBindings(permit, priorBindings, { operating, assignment 
       subject: policy, officialRoleKeys: policy.roleKeys, now: new Date(permit.effectiveAt),
     });
   } catch { fail(); }
-  if (permit.nativeHandoff) return { bindings: [], monitorEnabled, lifecycleId: a6AuthorityLifecycleId(policy) };
+  if (permit.nativeHandoff) return { bindings: [], monitorEnabled, policy };
   const bindings = { [ISSUANCE_POLICY]: policyText, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: scopedPin,
     ...(monitorEnabled ? { [MONITOR]: MONITOR_CRONS } : {}), ...(notice ? { [NOTICE_CHANNEL]: notice.channel } : {}) };
   return { bindings: Object.entries(bindings).map(([name, text]) => ({ name, type: "plain_text", text })),
-    monitorEnabled, lifecycleId: a6AuthorityLifecycleId(policy) };
+    monitorEnabled, policy };
 }
 
 export async function prepareK1WorkerVersion({ permit, predecessor, module, delta, tag }) {
@@ -218,6 +219,8 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
   const notice = releaseEmailNotice(permit, delta.operating);
   const rolesToAdd = permit.nativeHandoff ? [] : K1_WORKER_RELEASE_ROLES;
   const expectedRoles = notice ? [...rolesToAdd, NOTICE_SEND_KEY] : rolesToAdd;
+  const purposeText = permit.c341 ? releaseCanonical(delta.c341) : null;
+  const purpose = permit.c341 ? validateC341WorkerBinding(purposeText, permit.c341.purposeCoreId) : null;
   if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating", ...(permit.c341 ? ["c341"] : [])])
     || !exactKeys(delta.roleSecrets, expectedRoles)
     || !exactKeys(delta.recordControl, Object.keys(RECORD_CONTROL)) || Object.entries(delta.recordControl).some(([key, value]) =>
@@ -231,32 +234,32 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
     || (permit.nativeHandoff && K1_WORKER_RELEASE_ROLES.some(name =>
       !priorBindings.some(binding => binding.name === name && binding.type === "secret_text")))
     || delta.assignment?.denominator !== 341 || a6PilotScopeNameForRecords(delta.assignment.cohort) !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
-    || !catalogControlScopedOccurrenceInternals.configured({
-      [ASSIGNMENT]: releaseCanonical(delta.assignment), CATALOG_CONTROL_SCOPED_REPORT_TOKEN: "x".repeat(43),
-    })
+    || !validateScopedStandingConfiguration(releaseCanonical(delta.assignment), purpose)
     || digest(delta.assignment) !== permit.assignmentSha256 || k1WorkerDeltaDigest(delta) !== permit.bindingDeltaSha256) {
     throw new Error("K1_WORKER_EXACT_BINDING_DELTA_REFUSED");
   }
   const publicDelta = Object.entries(RECORD_CONTROL).map(([key, name]) => ({ name, type: "plain_text", text: delta.recordControl[key] }));
   publicDelta.push({ name: ASSIGNMENT, type: "plain_text", text: releaseCanonical(delta.assignment) });
   const operating = await operatingBindings(permit, priorBindings, delta, notice);
+  const commitment = Object.hasOwn(delta.assignment.inventoryBinding, "genesisPolicyHash");
+  const finiteGenesis = isC341FinitePilotWindow(operating.policy.allocation.acquisitionWindow);
+  if ((finiteGenesis || commitment) && !await c341GenesisAssignmentMatchesPolicy(delta.assignment, purpose, operating.policy))
+    throw new Error("K1_WORKER_C341_GENESIS_BINDING_REFUSED");
   if (permit.c341) {
-    const text = releaseCanonical(delta.c341);
-    const purpose = validateC341WorkerBinding(text, permit.c341.purposeCoreId);
     if (!purpose || purpose.mode !== permit.c341.mode || purpose.descriptorSha256 !== permit.c341.descriptorSha256
       || purpose.assignmentIdentity !== delta.assignment.assignmentIdentity
-      || purpose.lifecycleId !== operating.lifecycleId) {
+      || purpose.lifecycleId !== a6AuthorityLifecycleId(operating.policy)) {
       throw new Error("K1_WORKER_C341_BINDING_REFUSED");
     }
     if (permit.nativeHandoff) {
       const inheritedText = name => priorBindings.find(binding => binding.name === name && binding.type === "plain_text")?.text;
-      if (inheritedText(C341_WORKER_PURPOSE_BINDING) !== text
+      if (inheritedText(C341_WORKER_PURPOSE_BINDING) !== purposeText
         || inheritedText(ASSIGNMENT) !== releaseCanonical(delta.assignment)
         || Object.entries(RECORD_CONTROL).every(([key, name]) => inheritedText(name) === delta.recordControl[key])) {
         throw new Error("K1_WORKER_C341_HANDOFF_BINDING_REFUSED");
       }
     }
-    publicDelta.push({ name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text });
+    publicDelta.push({ name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text: purposeText });
   }
   publicDelta.push(...operating.bindings);
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));

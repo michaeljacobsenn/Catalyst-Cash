@@ -53,19 +53,28 @@ function codeOf(error) {
 }
 
 /** The latest report for the configured policy, verified now. Never throws. */
-export async function scopedCaptureLivenessReady(env, policy, now = new Date()) {
+export async function scopedCaptureLivenessReady(env, policy, now = new Date(), { exactRow = false } = {}) {
   try {
     if (!env?.DB || !scopedCaptureLivenessAllowed(policy)) return { ready: false, reason: "a6_capture_liveness_scope_not_approved" };
     const policyHash = await a6IssuancePolicyHash(policy);
+    const fields = "attempt_id, outcome, completed_at, payload_json"
+      + (exactRow ? ", received_at, release_binding_hash, payload_sha256" : "");
     const latest = await env.DB.prepare(
-      `SELECT attempt_id, outcome, completed_at, payload_json FROM ${TABLE} WHERE scope = ? AND policy_hash = ? ` +
+      `SELECT ${fields} FROM ${TABLE} WHERE scope = ? AND policy_hash = ? ` +
       "ORDER BY completed_at DESC, received_at DESC LIMIT 1",
     ).bind(policy.scope, policyHash).first();
     if (!latest) return { ready: false, reason: "a6_capture_liveness_missing" };
     // The same staleness bound full-controller liveness uses (CATALOG_CONTROL_STALE_HOURS, default 27 h).
     const maxAgeMs = parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27) * 60 * 60_000;
     const verified = await verifyScopedCaptureLiveness(JSON.parse(latest.payload_json), { policy, now, maxAgeMs });
-    return { ready: true, reason: null, attemptId: verified.attemptId, completedAt: verified.completedAt };
+    if (!exactRow) return { ready: true, reason: null, attemptId: verified.attemptId, completedAt: verified.completedAt };
+    if (latest.attempt_id !== verified.attemptId || latest.completed_at !== verified.completedAt || latest.outcome !== "SUCCEEDED"
+      || latest.release_binding_hash !== policy.releaseBindingHash || await sha256Hex(latest.payload_json) !== latest.payload_sha256)
+      return { ready: false, reason: "a6_capture_liveness_storage_mismatch" };
+    return { ready: true, attemptId: verified.attemptId, scope: policy.scope, policyHash, outcome: latest.outcome,
+      releaseBindingHash: latest.release_binding_hash, completedAt: verified.completedAt, receivedAt: latest.received_at,
+      payloadSha256: latest.payload_sha256, payloadJson: latest.payload_json,
+      freshUntil: new Date(Date.parse(verified.completedAt) + maxAgeMs).toISOString() };
   } catch (error) {
     return { ready: false, reason: codeOf(error) };
   }

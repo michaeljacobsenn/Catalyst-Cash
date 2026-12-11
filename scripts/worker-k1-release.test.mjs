@@ -14,20 +14,22 @@ import { stagedConfigFrom } from "./release-artifact-contract.mjs";
 import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
   verifyC341WorkerRollbackPermit, verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLE_FILES,
-  K1_WORKER_RELEASE_ROLES, loadK1WorkerRoleSecrets }
+  K1_WORKER_RELEASE_ROLES, loadK1WorkerRoleSecrets, prepareK1WorkerVersion }
   from "./worker-k1-release-provider.mjs";
 import { runC341PostBootstrapRollback, runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
 import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapRollbackFacts, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
 import { C341_WORKER_PURPOSE_BINDING } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
-import { a6AuthorityId, a6AuthorityLifecycleId } from "../shared/a6BoundedPilotAuthority.js";
+import { a6AuthorityId, a6AuthorityLifecycleId, a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
 import { A6_C265_FINITE_SOURCE, A6_C265_RENEWED_FINITE_PILOT_DECISION,
-  a6C265RenewedFiniteCapacity } from "../shared/a6FreshnessCapacity.js";
+  A6_C341_FINITE_PILOT_DECISION, A6_C341_SOURCE_HISTORY, a6C265RenewedFiniteCapacity, a6C341FiniteCapacity,
+  a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { catalogControlA6AuthorityInternals } from "../worker/src/routes/catalogControlA6Authority.js";
 import { runCatalogControlScopedOccurrenceScheduled } from "../worker/src/routes/catalogControlScheduled.js";
 import { makeTwoCardPolicy, signingMaterial, signTestStandingPolicy } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
+import { prospectiveWindowPolicySha256 } from "./acquisition-prospective-transport-policy.mjs";
 
 const NOW = Date.parse("2026-01-01T13:00:00.000Z");
 const CREDS = "disposable-test-provider-value-" + "s".repeat(15);
@@ -344,6 +346,69 @@ function fixture(t, { loseUpload = false, loseActivate = false, loseRollback = f
     alterDurable: value => { durable = value; },
     provider, serving: () => serving, version: id => versions.get(id), replaceVersion: (id, version) => versions.set(id, version) };
 }
+
+test("C341 binds the exact finite genesis programme to staged and handoff serving configuration", async t => {
+  const v = fixture(t, { c341Stage: true });
+  const basePurpose = v.delta.c341, c341Source = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: basePurpose.purposeCoreId };
+  const c341Capacity = a6C341FiniteCapacity(c341Source);
+  const bootstrapAt = "2027-01-11T14:00:00.000Z";
+  const times = Array.from({ length: 8 }, (_, index) => new Date(Date.parse(bootstrapAt) + index * 86400000).toISOString());
+  const basis = { baselineStarts: c341Source.starts, baselineLines: c341Source.starts, baselineSha256: c341Source.ledgerSha256 };
+  const window = { ...finitePilotWindowsForTest({ ...basis, starts: times })[0], ...basis, schemaVersion: 15,
+    approvalDecision: A6_C341_FINITE_PILOT_DECISION, sourceBasis: c341Source,
+    sourceRecordSha256: c341Source.recordSha256, capacityPolicySha256: hashCatalogValueSync(c341Capacity),
+    operatingCeilingBefore: c341Capacity.operatingCeiling, operatingCeiling: c341Source.starts + 56, globalCeiling: c341Capacity.globalCeiling };
+  window.transportPolicySha256 = prospectiveWindowPolicySha256(window);
+  const windows = a6FinitePilotProgrammeWindows(window);
+  const finite = structuredClone(policy);
+  const choiceARemainingStarts = c341Capacity.globalCeiling - c341Source.starts - c341Capacity.programmeStarts - c341Capacity.reserveStarts;
+  Object.assign(finite.allocation, { capacity: c341Capacity, acquisitionWindow: window, ledgerPrefixSha256: c341Source.ledgerSha256,
+    ledgerPrefixRecords: c341Source.starts, ledgerPrefixStarts: c341Source.starts, globalConsumedStarts: c341Source.starts,
+    globalCeiling: c341Capacity.globalCeiling, choiceARemainingStarts });
+  Object.assign(finite.budget, { baselineStarts: c341Source.starts, globalCeiling: c341Capacity.globalCeiling, choiceARemainingStarts });
+  const from = new Date(Date.parse(bootstrapAt) - 60000);
+  finite.standingPolicy = await signTestStandingPolicy(finite, { now: from, owner: "test-owner",
+    windowStart: from.toISOString(), windowEnd: windows.at(-1).expiresAt, maxRenewals: 7 });
+  const delta = structuredClone(v.delta);
+  delta.operating.issuancePolicy = finite;
+  const dayDate = item => item.programme.windows[item.windowIndex].civilDate;
+  Object.assign(delta.c341, { bootstrapFrom: window.effectiveFrom, bootstrapUntil: window.expiresAt,
+    recoveryUntil: "2027-01-18T18:00:00.000Z", revokeFrom: window.effectiveFrom, revokeUntil: "2027-01-18T18:00:00.000Z",
+    days: windows.slice(1).map(item => ({ date: dayDate(item), from: item.effectiveFrom,
+      monitorFrom: dayDate(item) + "T14:30:00.000Z", until: item.expiresAt })) });
+  const assignment = delta.assignment;
+  assignment.windowStart = dayDate(windows[1]);
+  assignment.windowEnd = dayDate(windows.at(-1));
+  delete assignment.inventoryBinding.authorityHash;
+  Object.assign(assignment.inventoryBinding, { genesisPolicyHash: await a6IssuancePolicyHash(finite),
+    programmeRootSha256: hashCatalogValueSync(windows[0]) });
+  const now = from.toISOString(), expiresAt = new Date(from.getTime() + 60_000).toISOString();
+  const version = (inputs, nativeHandoff = null, predecessor = v.version(IDS.predecessor)) => {
+    const permit = { ...v.permit, nativeHandoff, effectiveAt: now, expiresAt, assignmentSha256: digest(inputs.assignment),
+      bindingDeltaSha256: k1WorkerDeltaDigest(inputs),
+      predecessor: { ...v.permit.predecessor, versionId: predecessor.id,
+        moduleSha256: releaseHash(Buffer.from(predecessor.modules[0].content_base64, "base64")),
+        bindingsSha256: k1VersionBindingDigest(predecessor.bindings) } };
+    return prepareK1WorkerVersion({ permit, predecessor, module, delta: inputs, tag: "k1-" + v.permit.approvalId });
+  };
+  const staged = await version(delta);
+  const assignmentName = "CATALOG_CONTROL_SCOPED_STANDING_CONFIG";
+  assert.equal(staged.payload.bindings.find(row => row.name === assignmentName).text, releaseCanonical(assignment));
+  const prior = v.version(IDS.predecessor);
+  const inherited = { ...prior, ...staged.payload, id: IDS.successor, urls: [],
+    bindings: staged.payload.bindings.map(row => row.type === "inherit" ? prior.bindings.find(old => old.name === row.name) : row) };
+  const handoff = { ...delta, roleSecrets: {}, operating: null,
+    recordControl: { ...delta.recordControl, releaseId: "native-341-registration" } };
+  const prepared = await version(handoff, {}, inherited);
+  assert.equal(prepared.payload.bindings.find(row => row.name === assignmentName).text, releaseCanonical(assignment));
+  const drifted = { ...inherited, bindings: inherited.bindings.map(row => row.name === ISSUANCE_POLICY ? { ...row, text: releaseCanonical(policy) } : row) };
+  await assert.rejects(version(handoff, {}, drifted), /K1_WORKER_OPERATING_BINDINGS_REFUSED|C341_GENESIS_BINDING_REFUSED/);
+  for (const field of ["genesisPolicyHash", "programmeRootSha256"]) {
+    const changed = structuredClone(delta);
+    changed.assignment.inventoryBinding[field] = "d".repeat(64);
+    await assert.rejects(version(changed), /C341_GENESIS_BINDING_REFUSED/);
+  }
+});
 
 test("C341 stages recovery once, clears only its reservation and verifies it before each active cutover", async t => {
   const v = fixture(t, { c341Stage: true, loseUpload: true });

@@ -14,7 +14,13 @@ import { normalizeScopedOccurrenceReport } from "./catalogControlScopedOccurrenc
 import { buildA6AuthorityControlRequest } from "../../../scripts/a6-authority-issuance.mjs";
 import { testCaptureLivenessReport } from "../../../scripts/test-helpers/scoped-capture-liveness-fixture.mjs";
 import { signTestStandingPolicy } from "../../../scripts/test-helpers/a6-standing-test-signer.mjs";
-import { a6IssuancePolicyHash } from "../../../shared/a6BoundedPilotAuthority.js";
+import { A6_AUTHORITY_PATH, a6AuthorityLifecycleId, a6IssuancePolicyHash } from "../../../shared/a6BoundedPilotAuthority.js";
+import { A6_C341_FINITE_PILOT_DECISION, A6_C341_SOURCE_HISTORY, a6C341FiniteCapacity,
+  a6FinitePilotProgrammeWindows } from "../../../shared/a6FreshnessCapacity.js";
+import { prospectiveWindowPolicySha256 } from "../../../scripts/acquisition-prospective-transport-policy.mjs";
+import { finitePilotWindowsForTest } from "../../../scripts/test-helpers/finite-pilot-window-fixture.mjs";
+import { fixedProgrammePolicyForTest, finiteProgrammeAllocationForTest } from "../../../scripts/test-helpers/finite-pilot-policy-fixture.mjs";
+import { A6_WITNESS_PATH } from "./catalogControlA6AuthorityWitnessSchema.js";
 import { a6AuthorityControlHash, a6UnsignedAuthorityHash } from "../../../shared/a6AuthorityRevocation.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { AUTH_TOKEN, CONTROL_TOKEN, makeAuthority, makeEnv, makeTwoCardPolicy, signingMaterial }
@@ -26,7 +32,7 @@ const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const assignmentIdentity = "9".repeat(64);
 const cohortHash = "8".repeat(64);
 const standing = { assignmentIdentity, authorityId: "scoped-authority", authorityEpoch: 1, cohort, cohortHash, denominator: 339, owner: "scoped-owner", selectionHash: "a".repeat(64), timeZone: "America/New_York", windowStart: "2026-03-07", windowEnd: "2026-03-09" };
-function d1({ failAt = null, marked = false } = {}) {
+function d1({ failAt = null, marked = false, sqlNow = () => new Date(), beforeRun = null } = {}) {
   const database = new DatabaseSync(":memory:");
   const migrations = new URL("../../migrations/", import.meta.url);
   const files = marked ? readdirSync(migrations).filter(name => /^00(?:29|3[0-9])_/u.test(name)).sort()
@@ -34,10 +40,10 @@ function d1({ failAt = null, marked = false } = {}) {
   for (const name of files) database.exec(readFileSync(new URL(name, migrations), "utf8"));
   if (marked) database.function("strftime", { varargs: true }, (format, value) => {
     if (format !== "%Y-%m-%dT%H:%M:%fZ" || value !== "now") throw new Error("unexpected disposable SQL clock");
-    return new Date().toISOString();
+    return sqlNow().toISOString();
   });
   let batches = 0;
-  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
+  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { beforeRun?.(sql); const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
   return { database, prepare, async batch(statements) { batches += 1; database.exec("BEGIN IMMEDIATE"); try { const results = []; for (let index = 0; index < statements.length; index += 1) { if (failAt === index) throw new Error("fixture_batch_fault"); results.push(await statements[index].run()); } database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } }, batches: () => batches };
 }
 function env(db, overrides = {}) { return { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing), CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *", ...overrides }; }
@@ -66,6 +72,133 @@ async function compileMarkedFixture(core, appPublicKey) {
   });
   return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].contents).toString("base64"));
 }
+
+it("opens one finite C341 Worker authority on the first day after authenticated Window Zero", async () => {
+  const material = await signingMaterial(), core = "b".repeat(64);
+  const marked = await compileMarkedFixture(core, material.appPublicKeySpki);
+  const rootAt = "2027-01-11T14:00:00.000Z", firstDaily = "2027-01-12T14:31:00.000Z";
+  const sourceBasis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: core }, capacity = a6C341FiniteCapacity(sourceBasis);
+  const starts = Array.from({ length: 8 }, (_, index) => new Date(Date.parse(rootAt) + index * 86400000).toISOString());
+  const [draft] = finitePilotWindowsForTest({ starts, baselineLines: sourceBasis.starts,
+    baselineStarts: sourceBasis.starts, baselineSha256: sourceBasis.ledgerSha256 });
+  Object.assign(draft, { schemaVersion: 15, approvalDecision: A6_C341_FINITE_PILOT_DECISION, sourceBasis,
+    baselineLines: sourceBasis.starts, baselineStarts: sourceBasis.starts, baselineSha256: sourceBasis.ledgerSha256,
+    operatingCeilingBefore: capacity.operatingCeiling, operatingCeiling: sourceBasis.starts + 56,
+    globalCeiling: capacity.globalCeiling, sourceRecordSha256: sourceBasis.recordSha256,
+    capacityPolicySha256: hashCatalogValueSync(capacity) });
+  draft.transportPolicySha256 = prospectiveWindowPolicySha256(draft);
+  const windows = a6FinitePilotProgrammeWindows(draft);
+  const allocation = { ...finiteProgrammeAllocationForTest(windows), capacity, globalCeiling: capacity.globalCeiling,
+    ledgerPrefixRecords: sourceBasis.starts, ledgerPrefixStarts: sourceBasis.starts, globalConsumedStarts: sourceBasis.starts,
+    ledgerPrefixSha256: sourceBasis.ledgerSha256, choiceARemainingStarts: capacity.globalCeiling - sourceBasis.starts
+      - capacity.programmeStarts - capacity.reserveStarts };
+  const manifest = JSON.parse(readFileSync(new URL("../../../catalog/option-b-pilot-manifest-two-record.json", import.meta.url), "utf8"));
+  const issuer = await fixedProgrammePolicyForTest({ records: windows, allocation, sourceGroups: manifest.sourceGroups });
+  const { policy } = issuer;
+  const unsigned = await issuer.request(new Date(firstDaily));
+  const scopedCohort = manifest.sourceGroups.flatMap(group => group.recordIds).sort(), scopeHash = hashCatalogValueSync(scopedCohort);
+  const assignment = { assignmentIdentity: hashCatalogValueSync([unsigned.authorityId, 1, policy.selectionHash, scopeHash]),
+    authorityId: unsigned.authorityId, authorityEpoch: 1, cohort: scopedCohort, cohortHash: scopeHash, denominator: 341,
+    owner: policy.standingPolicy.ownerPrincipalId, selectionHash: policy.selectionHash, timeZone: "America/New_York",
+    windowStart: windows[1].programme.windows[1].civilDate, windowEnd: windows.at(-1).programme.windows.at(-1).civilDate,
+    inventoryBinding: { recordInventory: CURRENT_REWARDS_RECORD_INVENTORY, authorityId: unsigned.authorityId,
+      authorityEpoch: 1, selectionHash: policy.selectionHash, cohortHash: scopeHash,
+      manifestDigest: policy.manifestDigest, appSnapshotCommit: policy.appSnapshotCommit,
+      genesisPolicyHash: await a6IssuancePolicyHash(policy), programmeRootSha256: hashCatalogValueSync(windows[0]) } };
+  const purpose = { purposeCoreId: core, descriptorSha256: "9".repeat(64), assignmentIdentity: assignment.assignmentIdentity,
+    lifecycleId: a6AuthorityLifecycleId(policy), mode: "ACTIVE", bootstrapFrom: windows[0].effectiveFrom,
+    bootstrapUntil: windows[0].expiresAt, recoveryUntil: "2027-01-18T18:00:00.000Z",
+    revokeFrom: windows[0].effectiveFrom, revokeUntil: "2027-01-18T18:00:00.000Z",
+    days: windows.slice(1).map(window => ({ date: window.effectiveFrom.slice(0, 10), from: window.effectiveFrom,
+      monitorFrom: window.effectiveFrom.slice(0, 10) + "T14:30:00.000Z", until: window.expiresAt })) };
+  const livenessToken = "l".repeat(48), statusToken = "s".repeat(48);
+  let mutationClock = null, onGenesisInsert = null;
+  const db = d1({ marked: true, sqlNow: () => mutationClock ?? new Date(), beforeRun(sql) {
+    if (sql.startsWith("INSERT OR IGNORE INTO a6_authority_issuances")) onGenesisInsert?.();
+  } });
+  const bindings = makeEnv(material, policy, { ...BINDING_ENV, DB: db,
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: material.appPrivateKeyPkcs8,
+    CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: policy.appSnapshotCommit,
+    CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH: policy.releaseBindingReceiptCanonicalHash,
+    DISCORD_CATALOG_CONTROL_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789012345678/example",
+    CATALOG_K1_SUPERVISED_PILOT_PURPOSE_SHA256: JSON.stringify(purpose),
+    CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(assignment), CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN,
+    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: livenessToken, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy) });
+  const route = async (routePath, token, body, extras = {}, dispatch = marked.handleCatalogControlRoute) => {
+    const req = new Request("https://fixture.invalid" + routePath, { method: body === undefined ? "GET" : "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+    const response = await dispatch({ request: req, url: new URL(req.url), env: { ...bindings, ...extras } });
+    return { status: response.status, value: await response.json() };
+  };
+  const witness = () => route(A6_WITNESS_PATH + "?challenge=" + "3".repeat(64), statusToken);
+  const rows = () => db.database.prepare("SELECT COUNT(*) AS n FROM a6_authority_issuances").get().n;
+  const issue = extras => route(A6_AUTHORITY_PATH, AUTH_TOKEN, unsigned, extras);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2027-01-11T14:31:00.000Z"));
+    const absent = await witness();
+    expect(absent).toMatchObject({ status: 503, value: { authorityState: "ABSENT", decision: "HOLD" } });
+    expect((await issue()).status).not.toBe(201);
+    const bootstrap = await testCaptureLivenessReport({ policy, policyHash: assignment.inventoryBinding.genesisPolicyHash,
+      sourceGroups: manifest.sourceGroups, attemptId: "c341-window-zero-genuine", completedAt: "2027-01-11T14:30:00.000Z",
+      judge: { credentialId: policy.roleKeys.judge.credentialId, privateKey: issuer.judge.privateKey } });
+    const ready = await route("/api/admin/catalog-control/capture-liveness", livenessToken, bootstrap);
+    expect(ready.status, JSON.stringify(ready.value)).toBe(201);
+    expect((await issue()).status).toBe(409);
+    expect((await witness()).value.authorityState).toBe("ABSENT");
+    vi.setSystemTime(new Date("2027-01-13T14:31:00.000Z"));
+    expect((await issue()).status).not.toBe(201);
+    vi.setSystemTime(new Date(firstDaily));
+    const changed = { ...assignment, inventoryBinding: { ...assignment.inventoryBinding, programmeRootSha256: "c".repeat(64) } };
+    expect((await issue({ CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(changed) })).status).toBe(409);
+    expect((await route(A6_AUTHORITY_PATH, AUTH_TOKEN, unsigned, {}, handleCatalogControlRoute)).status).toBe(409);
+    db.database.prepare("INSERT INTO a6_active_authorities VALUES (?, ?, ?, ?)").run(unsigned.authorityId, 1, unsigned.validUntil, 1);
+    expect((await issue()).status).toBe(409);
+    db.database.prepare("DELETE FROM a6_active_authorities WHERE authority_id = ?").run(unsigned.authorityId);
+    onGenesisInsert = () => { mutationClock = new Date(unsigned.validUntil); };
+    expect((await issue()).status).toBe(409);
+    expect(rows()).toBe(0);
+    mutationClock = null;
+    db.database.exec("SAVEPOINT liveness_race_test");
+    onGenesisInsert = () => db.database.prepare(
+      "INSERT INTO catalog_control_capture_liveness SELECT 'later-failure',scope,policy_hash,release_binding_hash,'FAILED',?,?,payload_sha256,payload_json"
+      + " FROM catalog_control_capture_liveness WHERE attempt_id=?"
+    ).run("2027-01-11T14:30:30.000Z", "2027-01-11T14:31:00.000Z", bootstrap.attemptId);
+    expect((await issue()).status).toBe(409);
+    expect(rows()).toBe(0);
+    db.database.exec("ROLLBACK TO liveness_race_test; RELEASE liveness_race_test");
+    onGenesisInsert = null;
+    const issued = await issue();
+    expect(issued.status, JSON.stringify(issued.value)).toBe(201);
+    expect(rows()).toBe(1);
+    const active = await witness();
+    expect(active).toMatchObject({ status: 503, value: { runtimeVersion: absent.value.runtimeVersion,
+      authorityState: "ACTIVE", authority: { authorityId: unsigned.authorityId, authorityEpoch: 1,
+        unsignedAuthorityHash: await a6UnsignedAuthorityHash(issued.value.authority) }, floor: { sequence: 0 }, decision: "HOLD" } });
+    const authorityHash = await a6UnsignedAuthorityHash(issued.value.authority), occurrence = "daily:2027-01-12";
+    const { genesisPolicyHash: _policyHash, programmeRootSha256: _programmeHash, ...inventory } = assignment.inventoryBinding;
+    const body = report({ assignmentIdentity: assignment.assignmentIdentity,
+      authority: { id: unsigned.authorityId, epoch: 1, cohortHash: scopeHash },
+      cohort: scopedCohort, denominator: 341, occurrence, owner: assignment.owner, selectionHash: policy.selectionHash,
+      inventoryBinding: { ...inventory, authorityHash },
+      authorityEvidence: { admissionCanonicalHash: authorityHash, executionCanonicalHash: authorityHash,
+        executionBytesHash: "7".repeat(64), occurrence, claimToken: "disposable-genesis-claim", owner: assignment.owner,
+        ownerEpoch: 1, selectionHash: policy.selectionHash, authorityEpoch: 1, cohortHash: scopeHash, attemptId: "test-genesis-report" },
+      outcomes: scopedCohort.map(recordId => ({ recordId, status: "eligible", reasons: ["qualified"], evidenceHash: "e".repeat(64) })) });
+    const reportPath = "/api/admin/catalog-control/scoped-occurrence-report";
+    expect((await route(reportPath, TOKEN, { ...body, inventoryBinding: assignment.inventoryBinding })).status).not.toBe(201);
+    const reported = await route(reportPath, TOKEN, body);
+    expect(reported.status, JSON.stringify(reported.value)).toBe(201);
+    const status = await route("/api/admin/catalog-control/scoped-occurrence-status?occurrence=" + occurrence, TOKEN);
+    expect(status).toMatchObject({ status: 200, value: { report: { status: "COMPLETED", payload_json: JSON.stringify(body) } } });
+    vi.setSystemTime(new Date("2027-01-12T15:15:00.000Z"));
+    expect(await issue({ CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "" })).toEqual(issued);
+    expect(rows()).toBe(1);
+  } finally {
+    vi.useRealTimers();
+    db.database.close();
+  }
+});
 
 it("uses one marked Worker, real issuance and SUPERSEDE for durable current and prior-day reports", async () => {
   const material = await signingMaterial();

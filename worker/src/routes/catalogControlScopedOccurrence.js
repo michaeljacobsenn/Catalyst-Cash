@@ -1,5 +1,5 @@
 import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
-import { c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
+import { c341GenesisInventoryBinding, c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
 import { a6PilotScopeNameForRecords } from "../../../shared/a6PilotScopes.js";
 
 import { validCurrentScopedInventoryBinding, sameScopedInventoryBinding } from "../../../shared/a6ScopedInventoryBinding.js";
@@ -28,18 +28,26 @@ function validAuthorityEvidence(evidence, input) {
 function occurrenceAt(value) { return typeof value === "string" && OCCURRENCE.test(value); }
 function civilDate(now) { const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now), fields = Object.fromEntries(parts.map((part) => [part.type, part.value])); return { date: `${fields.year}-${fields.month}-${fields.day}`, hour: Number(fields.hour), minute: Number(fields.minute) }; }
 function dates(start, end) { const value = new Date(`${start}T12:00:00.000Z`), until = new Date(`${end}T12:00:00.000Z`), result = []; while (value <= until) { result.push(value.toISOString().slice(0, 10)); value.setUTCDate(value.getUTCDate() + 1); } return result; }
-function configured(env) {
-  const raw = String(env?.CATALOG_CONTROL_SCOPED_STANDING_CONFIG || "").trim(), reportToken = String(env?.CATALOG_CONTROL_SCOPED_REPORT_TOKEN || "").trim();
-  if (reportToken.length < 43 || reportToken.length > 512 || !raw || raw.length > 32 * 1024) return null;
+export function validateScopedStandingConfiguration(raw, purpose) {
+  if (!raw || raw.length > 32 * 1024) return null;
   try {
     const value = JSON.parse(raw), windowMs = Date.parse(`${value.windowEnd}T12:00:00.000Z`) - Date.parse(`${value.windowStart}T12:00:00.000Z`);
     const current = value.denominator === 341;
-    if (current && !validCurrentScopedInventoryBinding(value.inventoryBinding, { ...value,
-      authorityHash: value.inventoryBinding?.authorityHash, manifestDigest: value.inventoryBinding?.manifestDigest,
-      appSnapshotCommit: value.inventoryBinding?.appSnapshotCommit })) return null;
+    const committedGenesis = current && value.inventoryBinding && Object.hasOwn(value.inventoryBinding, "genesisPolicyHash");
+    if (current && !(committedGenesis ? c341GenesisInventoryBinding(value, purpose)
+      : validCurrentScopedInventoryBinding(value.inventoryBinding, { ...value,
+        authorityHash: value.inventoryBinding?.authorityHash, manifestDigest: value.inventoryBinding?.manifestDigest,
+        appSnapshotCommit: value.inventoryBinding?.appSnapshotCommit }))) return null;
     if (!exact(value, ["assignmentIdentity", "authorityId", "authorityEpoch", "cohort", "cohortHash", "denominator", "owner", "selectionHash", "timeZone", "windowEnd", "windowStart", ...(current ? ["inventoryBinding"] : [])]) || !HASH.test(value.assignmentIdentity) || !TOKEN.test(value.authorityId) || !Number.isSafeInteger(value.authorityEpoch) || value.authorityEpoch < 1 || !TOKEN.test(value.owner) || !HASH.test(value.selectionHash) || !HASH.test(value.cohortHash) || value.timeZone !== "America/New_York" || (current ? value.denominator !== 341 : value.denominator !== 339) || !CIVIL_DATE.test(value.windowStart) || !CIVIL_DATE.test(value.windowEnd) || !Number.isFinite(windowMs) || windowMs < 0 || windowMs > 31 * 86_400_000 || !Array.isArray(value.cohort) || value.cohort.some((id) => !TOKEN.test(id)) || a6PilotScopeNameForRecords(value.cohort) === null) return null;
-    return { config: value, reportToken };
+    return value;
   } catch { return null; }
+}
+function configured(env) {
+  const raw = String(env?.CATALOG_CONTROL_SCOPED_STANDING_CONFIG || "").trim();
+  const reportToken = String(env?.CATALOG_CONTROL_SCOPED_REPORT_TOKEN || "").trim();
+  if (reportToken.length < 43 || reportToken.length > 512) return null;
+  const config = validateScopedStandingConfiguration(raw, c341WorkerPurpose(env));
+  return config ? { config, reportToken } : null;
 }
 const reportStages = ["liveness", "capture", "compilation", "delivery"];
 const reportState = report => reportStages.every(key => report[key].status === "completed") ? "COMPLETED" : "INCOMPLETE";
@@ -74,8 +82,10 @@ async function batch(db, statements) { if (typeof db?.batch !== "function") thro
 function historicalStanding(config, authority) {
   return { ...config, assignmentIdentity: authority.assignmentIdentity,
     authorityId: authority.authorityId, authorityEpoch: authority.epoch,
-    inventoryBinding: { ...config.inventoryBinding, authorityId: authority.authorityId,
-      authorityEpoch: authority.epoch, authorityHash: authority.authorityHash } };
+    inventoryBinding: { recordInventory: config.inventoryBinding.recordInventory,
+      manifestDigest: config.inventoryBinding.manifestDigest, appSnapshotCommit: config.inventoryBinding.appSnapshotCommit,
+      selectionHash: config.inventoryBinding.selectionHash, cohortHash: config.inventoryBinding.cohortHash,
+      authorityId: authority.authorityId, authorityEpoch: authority.epoch, authorityHash: authority.authorityHash } };
 }
 async function observeMissing(db, standing, occurrence, now, guard = null) {
   const fence = guard ? " AND (" + guard.predicate + ")" : "";

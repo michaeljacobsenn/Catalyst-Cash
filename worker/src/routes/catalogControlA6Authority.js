@@ -6,7 +6,7 @@ import {
 import {
   ACTIVE_CATALOG_SIGNING_KEY_ID,
 } from "../../../shared/catalogSigningKeys.js";
-import { a6UnsignedAuthorityHash } from "../../../shared/a6AuthorityRevocation.js";
+import { a6UnsignedAuthorityHash, verifySignedA6Authority } from "../../../shared/a6AuthorityRevocation.js";
 import { signCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
 import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
 import { loadMonitorStatus } from "./catalogControlAlerts.js";
@@ -26,7 +26,10 @@ import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin,
   scopedCaptureLivenessAllowed } from "../../../shared/a6ScopedCaptureLiveness.js";
 import { scopedCaptureLivenessReady } from "./catalogControlCaptureLiveness.js";
 
-import { c341CheckEffect, c341WorkerPurpose, c341WriteGuard } from "./catalogControlK1PilotPurpose.js";
+import { c341CheckEffect, c341FirstDailyGenesisGuard, c341GenesisAssignmentMatchesPolicy, c341WorkerPurpose, c341WriteGuard,
+  readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
+import { isC341FinitePilotWindow } from "../../../shared/a6FreshnessCapacity.js";
+import { catalogControlScopedOccurrenceInternals } from "./catalogControlScopedOccurrence.js";
 
 function loadPolicy(env) {
   const encoded = String(env?.CATALOG_A6_ISSUANCE_POLICY_JSON || "").trim();
@@ -225,9 +228,19 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     invalidJsonError: "a6_authority_request_invalid_json",
   });
   if (!body.ok) return jsonResponse({ error: body.error }, body.status);
+  const purpose = c341WorkerPurpose(env);
+  const finiteGenesis = isC341FinitePilotWindow(policy.allocation?.acquisitionWindow);
+  if (purpose === false || (finiteGenesis && !purpose))
+    return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
+  let standing = null;
   let authority;
   let unsignedHash;
   try {
+    if (finiteGenesis) {
+      standing = catalogControlScopedOccurrenceInternals.configured(env)?.config;
+      if (!hasCaptureReleaseBinding(env, policy) || !await c341GenesisAssignmentMatchesPolicy(standing, purpose, policy))
+        return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
+    }
     const restoreTime = new Date(Math.max(
       Date.parse(body.value?.validFrom),
       Date.parse(body.value?.validUntil) - 1,
@@ -238,7 +251,16 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     }
     unsignedHash = await a6UnsignedAuthorityHash(authority);
     const stored = await findStoredAuthority(env.DB, authority, unsignedHash);
-    if (stored) return jsonResponse({ authority: stored }, 201);
+    if (stored) {
+      if (finiteGenesis) {
+        await verifySignedA6Authority(stored, policy, { restoreOnly: true });
+        const readback = await readC341AuthorityState(env, purpose, standing);
+        if (!readback || readback.historical.get(1)?.authorityHash !== unsignedHash
+          || await a6UnsignedAuthorityHash(stored) !== unsignedHash)
+          return jsonResponse({ error: "c341_authority_readback_held" }, 409);
+      }
+      return jsonResponse({ authority: stored }, 201);
+    }
   } catch (error) {
     if (error?.code === "A6_AUTHORITY_CONFLICT") {
       return jsonResponse({ error: "a6_authority_lifecycle_conflict" }, 409);
@@ -252,28 +274,31 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
   if (!hasCaptureReleaseBinding(env, policy)) {
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
+  let windowZeroLiveness = null;
   try {
-    const [status, readiness] = await Promise.all([
+    const [status, readiness, exactLiveness] = await Promise.all([
       loadMonitorStatus(env.DB),
       getCatalogControlReadiness(env, { bypassCache: true, capture: true }),
+      finiteGenesis ? scopedCaptureLivenessReady(env, policy, new Date(), { exactRow: true }) : null,
     ]);
+    windowZeroLiveness = exactLiveness;
     const evaluation = evaluateControlStatus(
       status,
       new Date(),
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27),
       expectedCatalogControlBindingFromEnv(env),
     );
-    if (!readiness.ready || !((!usesScopedCaptureReleaseBinding(env) && evaluation.captureReady)
-      || (await captureLivenessAlternative(env, policy)))) {
+    if (!readiness.ready || !(finiteGenesis ? windowZeroLiveness?.ready
+      : (!usesScopedCaptureReleaseBinding(env) && evaluation.captureReady) || await captureLivenessAlternative(env, policy))) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
   } catch (error) {
     workerLog?.(env, "error", "catalog-control", "A6 release readiness check failed.", { error });
     return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
   }
-  const purpose = c341WorkerPurpose(env);
   const subject = { lifecycleId: authority.lifecycleId, authorityId: authority.authorityId, epoch: authority.authorityEpoch };
-  const currentGuard = () => c341WriteGuard(purpose, "bootstrap", subject);
+  const currentGuard = () => finiteGenesis ? c341FirstDailyGenesisGuard(purpose, policy, authority, windowZeroLiveness)
+    : c341WriteGuard(purpose, "bootstrap", subject);
   try {
     if (!await c341CheckEffect(env.DB, currentGuard())) {
       return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
@@ -288,12 +313,13 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
       keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
       privateKeyPkcs8: String(env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "").trim(),
     });
-    return jsonResponse({ authority: await persistAuthority(
-      env.DB,
-      signed,
-      unsignedHash,
-      guard,
-    ) }, 201);
+    const persisted = await persistAuthority(env.DB, signed, unsignedHash, guard);
+    if (finiteGenesis) {
+      await verifySignedA6Authority(persisted, policy, { restoreOnly: true });
+      if (await a6UnsignedAuthorityHash(persisted) !== unsignedHash)
+        return jsonResponse({ error: "c341_authority_readback_held" }, 409);
+    }
+    return jsonResponse({ authority: persisted }, 201);
   } catch (error) {
     if (error?.code === "A6_AUTHORITY_CONFLICT") {
       return jsonResponse({ error: "a6_authority_lifecycle_conflict" }, 409);

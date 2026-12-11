@@ -1,7 +1,10 @@
-import { a6AuthorityLifecycleId, validateA6IssuancePolicy } from "../../../shared/a6BoundedPilotAuthority.js";
+import { a6AuthorityLifecycleId, a6IssuancePolicyHash, validateA6IssuancePolicy } from "../../../shared/a6BoundedPilotAuthority.js";
 import { a6AuthorityControlHash, a6UnsignedAuthorityHash, replayA6AuthorityControlChain,
   verifySignedA6Authority } from "../../../shared/a6AuthorityRevocation.js";
 import { hashCatalogValueSync } from "../../../shared/catalogValueHash.js";
+import { a6FinitePilotProgrammeWindows, isC341FinitePilotWindow } from "../../../shared/a6FreshnessCapacity.js";
+import { isExactA6PilotScope } from "../../../shared/a6PilotScopes.js";
+import { CURRENT_REWARDS_RECORD_INVENTORY, resolveRewardsInventoryDescriptor } from "../../../shared/rewardsRecordInventoryContracts.js";
 
 // An independently approved final candidate may pin one exact purpose core.
 // Runtime bindings can further restrict that build but cannot reopen publication.
@@ -67,6 +70,72 @@ export function validateC341WorkerBinding(raw, expectedCoreId) {
   }
 }
 
+const GENESIS_INVENTORY_KEYS = ["recordInventory", "manifestDigest", "appSnapshotCommit", "selectionHash",
+  "authorityId", "authorityEpoch", "cohortHash", "genesisPolicyHash", "programmeRootSha256"];
+
+export function c341GenesisInventoryBinding(standing, purpose) {
+  const binding = standing?.inventoryBinding;
+  return Boolean(purpose && exact(binding, GENESIS_INVENTORY_KEYS)
+    && standing.denominator === 341 && standing.authorityEpoch === 1 && binding.authorityEpoch === 1
+    && binding.authorityId === purpose.lifecycleId + "-e1" && standing.authorityId === binding.authorityId
+    && resolveRewardsInventoryDescriptor(binding.recordInventory) === CURRENT_REWARDS_RECORD_INVENTORY
+    && [binding.genesisPolicyHash, binding.programmeRootSha256, binding.manifestDigest, binding.selectionHash, binding.cohortHash]
+      .every(value => typeof value === "string" && HASH.test(value))
+    && typeof binding.appSnapshotCommit === "string" && /^[a-f0-9]{40}$/u.test(binding.appSnapshotCommit)
+    && isExactA6PilotScope("EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", standing.cohort)
+    && binding.cohortHash === hashCatalogValueSync([...standing.cohort].sort())
+    && standing.cohortHash === binding.cohortHash && standing.selectionHash === binding.selectionHash
+    && standing.assignmentIdentity === purpose.assignmentIdentity
+    && standing.assignmentIdentity === hashCatalogValueSync([binding.authorityId, 1, binding.selectionHash, binding.cohortHash])
+    && standing.windowStart === purpose.days[0].date && standing.windowEnd === purpose.days.at(-1).date);
+}
+
+export async function c341GenesisAssignmentMatchesPolicy(standing, purpose, policy) {
+  if (!c341GenesisInventoryBinding(standing, purpose) || policy.allocation?.schemaVersion !== 6) return false;
+  const window = policy.allocation.acquisitionWindow, binding = standing.inventoryBinding;
+  if (!isC341FinitePilotWindow(window) || window.sourceBasis?.purposeCoreId !== purpose.purposeCoreId
+    || hashCatalogValueSync(window) !== binding.programmeRootSha256
+    || binding.genesisPolicyHash !== await a6IssuancePolicyHash(policy)
+    || policy.appSnapshotCommit !== binding.appSnapshotCommit || policy.manifestDigest !== binding.manifestDigest
+    || policy.selectionHash !== binding.selectionHash || a6AuthorityLifecycleId(policy) !== purpose.lifecycleId
+    || policy.standingPolicy.ownerPrincipalId !== standing.owner) return false;
+  const [bootstrap, ...days] = a6FinitePilotProgrammeWindows(window);
+  return bootstrap.effectiveFrom === purpose.bootstrapFrom && bootstrap.expiresAt === purpose.bootstrapUntil
+    && days.every((record, index) => record.effectiveFrom === purpose.days[index].from
+      && record.expiresAt === purpose.days[index].until);
+}
+
+export function c341FirstDailyGenesisGuard(purpose, policy, authority, liveness) {
+  if (!purpose || purpose.mode !== "ACTIVE" || authority.authorityEpoch !== 1 || authority.supersedes !== null
+    || !liveness?.ready || liveness.outcome !== "SUCCEEDED" || liveness.scope !== policy.scope
+    || liveness.policyHash !== authority.policyHash || liveness.releaseBindingHash !== policy.releaseBindingHash
+    || ![liveness.completedAt, liveness.receivedAt, liveness.freshUntil].every(canonicalTime)
+    || liveness.completedAt < purpose.bootstrapFrom || liveness.completedAt > liveness.receivedAt
+    || liveness.receivedAt >= purpose.bootstrapUntil) return false;
+  const day = purpose.days[0];
+  const roles = [authority.roleAuthorizations.reviewer, authority.roleAuthorizations.judge,
+    policy.standingPolicy.reviewerAuthorization, policy.standingPolicy.judgeAuthorization];
+  const start = [day.from, authority.validFrom, policy.standingPolicy.windowStart, ...roles.map(role => role.issuedAt)].sort().at(-1);
+  const end = [day.until, authority.validUntil, policy.standingPolicy.windowEnd, liveness.freshUntil,
+    ...roles.map(role => role.expiresAt)].sort()[0];
+  const now = new Date().toISOString();
+  if (now < start || now >= end) return false;
+  // Use the actual mutation clock and exactly the already-verified latest append-only witness.
+  return { predicate: sqlClock + " >= ? AND " + sqlClock + " < ?"
+    + " AND NOT EXISTS (SELECT 1 FROM a6_authority_issuances WHERE lifecycle_id = ?)"
+    + " AND NOT EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ?)"
+    + " AND NOT EXISTS (SELECT 1 FROM a6_active_authorities WHERE authority_id LIKE ?)"
+    + " AND EXISTS (SELECT 1 FROM catalog_control_capture_liveness AS l WHERE l.attempt_id = ?"
+    + " AND l.scope = ? AND l.policy_hash = ? AND l.release_binding_hash = ? AND l.outcome = 'SUCCEEDED'"
+    + " AND l.completed_at = ? AND l.received_at = ? AND l.payload_sha256 = ? AND l.payload_json = ?"
+    + " AND NOT EXISTS (SELECT 1 FROM catalog_control_capture_liveness AS newer"
+    + " WHERE newer.scope = l.scope AND newer.policy_hash = l.policy_hash AND newer.attempt_id <> l.attempt_id"
+    + " AND (newer.completed_at > l.completed_at OR (newer.completed_at = l.completed_at AND newer.received_at >= l.received_at))))",
+    args: [start, end, purpose.lifecycleId, purpose.lifecycleId, purpose.lifecycleId + "-e%",
+      liveness.attemptId, liveness.scope, liveness.policyHash, liveness.releaseBindingHash,
+      liveness.completedAt, liveness.receivedAt, liveness.payloadSha256, liveness.payloadJson] };
+}
+
 const AUTHORITY_READBACK = `
 SELECT
   (SELECT json_group_array(json_object('id', authority_id, 'hash', unsigned_authority_hash, 'signed', signed_authority_json))
@@ -90,6 +159,9 @@ export async function readC341AuthorityState(env, purpose, standing) {
     if (a6AuthorityLifecycleId(policy) !== purpose.lifecycleId || policy.selectionHash !== standing.selectionHash
       || policy.manifestDigest !== standing.inventoryBinding?.manifestDigest
       || policy.appSnapshotCommit !== standing.inventoryBinding?.appSnapshotCommit) return null;
+    const committedGenesis = Object.hasOwn(standing.inventoryBinding, "genesisPolicyHash");
+    if ((isC341FinitePilotWindow(policy.allocation?.acquisitionWindow) || committedGenesis)
+      && !await c341GenesisAssignmentMatchesPolicy(standing, purpose, policy)) return null;
     const now = new Date();
     const snapshot = await env.DB.prepare(AUTHORITY_READBACK).bind(purpose.lifecycleId, purpose.lifecycleId, purpose.lifecycleId + "-e%").first();
     const [issued, controls, index] = ["issued", "controls", "index_rows"].map(key => {
@@ -119,7 +191,8 @@ export async function readC341AuthorityState(env, purpose, standing) {
         validFrom: authority.validFrom, validUntil: authority.validUntil }));
     };
     const genesis = { authorityId: standing.authorityId, authorityEpoch: 1, unsignedAuthorityHash: issued[0].hash };
-    if (issued[0].id !== genesis.authorityId || genesis.unsignedAuthorityHash !== standing.inventoryBinding.authorityHash) return null;
+    if (issued[0].id !== genesis.authorityId
+      || (!committedGenesis && genesis.unsignedAuthorityHash !== standing.inventoryBinding.authorityHash)) return null;
     await add(issued[0].signed, genesis);
     if (historical.get(1)?.assignmentIdentity !== standing.assignmentIdentity) return null;
     const signedControls = controls.map(row => JSON.parse(row.signed));

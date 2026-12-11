@@ -11,7 +11,8 @@ import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mj
 import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapReadSql, c341PostBootstrapRollbackFacts,
   k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
 import { readC341ProtectedReleasePurpose } from "./freshness-k1-pilot-purpose.mjs";
-import { C341_WORKER_PURPOSE_CORE_ID, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
+import { validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
+import { c341GenesisAssignmentMatchesPolicy, c341GenesisInventoryBinding, C341_WORKER_PURPOSE_CORE_ID, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [operation, ...argv] = process.argv.slice(2);
@@ -79,6 +80,10 @@ async function run() {
     if (!purpose || descriptorSha256 !== permit.c341.descriptorSha256 || descriptorSha256 !== purpose.descriptorSha256
       || descriptor.purposeCoreId !== C341_WORKER_PURPOSE_CORE_ID || descriptor.purposeCoreId !== permit.c341.purposeCoreId
       || purpose.assignmentIdentity !== inputs.assignment?.assignmentIdentity || purpose.mode !== permit.c341.mode
+      || !c341GenesisInventoryBinding(inputs.assignment, purpose)
+      || inputs.assignment.inventoryBinding.programmeRootSha256 !== descriptor.programmeRootSha256
+      || (!permit.nativeHandoff && !await c341GenesisAssignmentMatchesPolicy(inputs.assignment, purpose,
+        validateA6IssuancePolicy(inputs.operating?.issuancePolicy)))
       || purpose.bootstrapFrom !== bootstrap.effectiveFrom || purpose.bootstrapUntil !== bootstrap.expiresAt
       || purpose.recoveryUntil !== descriptor.core.recoveryUntil
       || days.some((day, index) => purpose.days[index].date !== day.civilDate
