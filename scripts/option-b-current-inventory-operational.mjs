@@ -4,6 +4,7 @@ import os from "node:os";
 import { A6_C237_CAPACITY, a6C265RenewedFiniteCapacity, a6C341FiniteCapacity, a6FinitePilotProgrammeWindows } from "../shared/a6FreshnessCapacity.js";
 import { types } from "node:util";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID, PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sha256Bytes, sha256Canonical, exactKeys, isCanonicalIso } from "./catalog-maintenance-adapter-contracts.mjs";
@@ -376,9 +377,12 @@ async function currentCompletedSourceAccounting(ledgerPath, recordedBaseline, pr
     : renewed ? a6C265RenewedFiniteCapacity(basis) : C265_COMPLETION_CAPACITY;
   const initial = continuation?.windowZero ?? null;
   const subject = continuation?.authority ?? initial?.policy ?? null;
-  const observedLedgerPath = subject?.ledgerPath ?? ledgerPath;
+  // TEST records preserve the canonical ledger identity in their signatures.
+  // Only this caller-owned copied path participates in TEST filesystem reads.
+  const observedLedgerPath = testProgramme ? ledgerPath : subject?.ledgerPath ?? ledgerPath;
   const observedLedger = admissionBytes(observedLedgerPath);
-  const journalPath = observedLedgerPath + ".prospective-integration-attempts.jsonl";
+  const journalPath = testProgramme ? path.join(testProgramme.renewalRoot, "TEST-integration-attempts.jsonl")
+    : observedLedgerPath + ".prospective-integration-attempts.jsonl";
   const observedJournal = admissionBytes(journalPath);
   const ledger = continuation ? observedLedger.subarray(0, proof.ledgerBytes) : observedLedger;
   const journal = continuation ? observedJournal.subarray(0, proof.journalBytes) : observedJournal;
@@ -626,10 +630,13 @@ export async function inspectC341RetainedAccountingForTest(input) {
   const authorityBytes = readFixed("scoped-admission.json"), policyBytes = readFixed("scoped-policy.json");
   const authority = JSON.parse(authorityBytes), policy = JSON.parse(policyBytes);
   const ledgerPath = path.join(root, "TEST-acquisition-ledger.jsonl");
-  if (authority.ledgerPath !== ledgerPath || policy.ledgerPath !== ledgerPath
-    || !authority.stateRoot?.startsWith(root + path.sep) || authority.mode !== "SUPERVISED"
-    || !authority.allocation?.acquisitionWindow?.sourceBasis
-    || authority.allocation.acquisitionWindow.sourceBasis.purposeCoreId !== testProgramme.descriptor.purposeCoreId) {
+  const signedWindow = testProgramme.records[19];
+  if (!exactKeys(pinnedKeys, [ACTIVE_CATALOG_SIGNING_KEY_ID])
+    || typeof pinnedKeys[ACTIVE_CATALOG_SIGNING_KEY_ID] !== "string"
+    || pinnedKeys[ACTIVE_CATALOG_SIGNING_KEY_ID] === PINNED_CATALOG_PUBLIC_KEYS[ACTIVE_CATALOG_SIGNING_KEY_ID]
+    || authority.ledgerPath !== signedWindow.ledgerPath || policy.ledgerPath !== signedWindow.ledgerPath
+    || authority.stateRoot !== path.join(root, "scoped-admission-state") || authority.mode !== "SUPERVISED"
+    || !same(authority.allocation?.acquisitionWindow ?? null, signedWindow)) {
     fail("ADMISSION_C341_TEST_BINDING_REQUIRED");
   }
   const now = new Date(testProgramme.testInstant);

@@ -508,11 +508,11 @@ function switchPointer(root, bytes) {
 }
 const C341_ADMISSION_BUILDER = 'option-b-current-inventory-admission-preparation/c341-v1';
 
-function cutoverFile(file) {
+function cutoverFile(file, privateMode = false) {
   const identity = () => {
     const info = fs.lstatSync(file, { bigint: true });
     if (!info.isFile() || info.uid !== BigInt(process.getuid()) || info.nlink !== 1n
-      || (info.mode & 0o022n) || fs.realpathSync(file) !== file) fail('C341_CUTOVER_CUSTODY_REQUIRED');
+      || (info.mode & (privateMode ? 0o077n : 0o022n)) || fs.realpathSync(file) !== file) fail('C341_CUTOVER_CUSTODY_REQUIRED');
     return ['dev', 'ino', 'mode', 'size', 'mtimeNs', 'ctimeNs'].map(key => String(info[key])).join('|');
   };
   const witness = identity(), bytes = readRegular(file);
@@ -537,6 +537,8 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
   const fixed = path.join(os.homedir(), '.config/catalystcash/catalog-control-v19-identities');
   if (root !== path.join(fixed, 'bounded-selection') || authorityFile !== path.join(fixed, 'bounded-pilot-authorization.json'))
     fail('PROTECTED_SELECTOR_SCOPE_REQUIRED');
+  const priorPointer = before === null ? null : cutoverFile(path.join(root, 'current.json'), true);
+  if (priorPointer && !priorPointer.bytes.equals(before)) fail('STALE_CUTOVER');
   const source = await import('./freshness-k1-pilot-purpose.mjs');
   const adopted = source.readC341AdoptedProgramme();
   if (!adopted || manifest.sourceCloseout?.purposeDescriptorSha256 !== adopted.descriptorSha256)
@@ -582,6 +584,7 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
       || offered.lifecycleId !== priorAuthority.lifecycleId || offered.policyHash !== priorAuthority.policyHash
       || offered.authorityEpoch !== priorAuthority.authorityEpoch + 1) fail('C341_CUTOVER_PREDECESSOR_REFUSED');
   } else {
+    if (offered.authorityEpoch !== 1 || offered.supersedes !== null) fail('C341_CUTOVER_INITIAL_AUTHORITY_REQUIRED');
     const { inspectFirstK1DayBootstrap } = await import('./freshness-k1-retained-recovery.mjs');
     const { inspectPilotReadonlyLogicalState } = await import('./freshness-pilot-readonly-snapshot.mjs');
     verifyBootstrap = async () => {
@@ -596,6 +599,7 @@ async function prepareC341Cutover(root, stageDirectory, authorityFile, before) {
   }
   const recheck = () => {
     selected.verify(); manifestFile.verify(); configBytes.verify(); capture.verify(); ledger.verify(); journal.verify();
+    priorPointer?.verify();
     const current = source.readC341AdoptedProgramme();
     if (currentWindow() !== index || current?.head !== adopted.head || current?.renewalRoot !== adopted.renewalRoot
       || current?.descriptorSha256 !== adopted.descriptorSha256 || current?.sourceAuthoritySha256 !== adopted.sourceAuthoritySha256
