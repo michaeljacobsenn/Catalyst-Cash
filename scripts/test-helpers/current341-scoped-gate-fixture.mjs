@@ -382,7 +382,7 @@ async function produceGatePair(c, confinedCutover = false) {
   return Object.freeze({ bootstrap, pins, owner, admission, execution, policy, prefix, makeSuccessor });
 }
 
-export async function createC341PurposeTestFixture(t, { consumerInputs = false, windows = null } = {}) {
+export async function createC341PurposeTestFixture(t, { consumerInputs = false, windows = null, retain = false } = {}) {
   if (!process.env.NODE_TEST_CONTEXT) fail("PURPOSE_NODE_TEST_REQUIRED");
   const { execFileSync } = await import("node:child_process");
   const { canonicalCatalogJson } = await import("../../shared/catalogEnvelopeSignature.js");
@@ -397,7 +397,7 @@ export async function createC341PurposeTestFixture(t, { consumerInputs = false, 
     cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10_000,
   }).trim();
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "c341-purpose-")));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  if (!retain) t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   git(root, "init", "-b", "main");
   git(root, "config", "user.name", "C341 disposable test");
   git(root, "config", "user.email", "c341-fixture@example.invalid");

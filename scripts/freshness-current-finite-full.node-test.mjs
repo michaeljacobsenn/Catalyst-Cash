@@ -168,13 +168,13 @@ async function assertCopiedAccountingIsolation(root) {
   });
 }
 
-async function qualifyCopiedC341Accounting(t,{projection,records,ledgerPath,journal}) {
+async function prepareCopiedC341Accounting({projection,records,ledgerPath,journal}) {
   const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"preclaim-context-TEST-c341-finite-")));
   const write=(name,bytes)=>fs.writeFileSync(path.join(root,name),bytes,{flag:"wx",mode:0o600});
   const replace=(name,bytes)=>fs.writeFileSync(path.join(root,name),bytes,{mode:0o600});
-  const originalLedger=fs.readFileSync(ledgerPath),originalJournal=fs.readFileSync(journal);
+  const openingLedger=fs.readFileSync(ledgerPath),openingJournal=fs.readFileSync(journal);
   const ledgerName="TEST-acquisition-ledger.jsonl",journalName="TEST-integration-attempts.jsonl";
-  write(ledgerName,originalLedger);write(journalName,originalJournal);
+  write(ledgerName,openingLedger);write(journalName,openingJournal);
   for(const file of fs.readdirSync(path.dirname(journal)).filter(name=>name.startsWith(path.basename(journal)+".")))
     write(file,fs.readFileSync(path.join(path.dirname(journal),file)));
   const {signCatalogEnvelope}=await import("../shared/catalogEnvelopeSignature.js");
@@ -203,7 +203,9 @@ async function qualifyCopiedC341Accounting(t,{projection,records,ledgerPath,jour
   write(programmeFile,JSON.stringify(adoption));
   const authoritySigner=makeSigner(ACTIVE_CATALOG_SIGNING_KEY_ID);
   const allocation={...finiteProgrammeAllocationForTest(child),ledgerPath:window.ledgerPath,capacity:cap,globalCeiling:cap.globalCeiling,
-    ledgerPrefixSha256:sha(originalLedger),ledgerPrefixRecords:1620,ledgerPrefixStarts:1620,globalConsumedStarts:1620};
+    ledgerPrefixSha256:sha(openingLedger),ledgerPrefixRecords:cap.baselineStarts,ledgerPrefixStarts:cap.baselineStarts,
+    globalConsumedStarts:cap.baselineStarts,
+    choiceARemainingStarts:cap.globalCeiling-cap.baselineStarts-cap.programmeStarts-cap.reserveStarts};
   const issuer=await fixedProgrammePolicyForTest({records:child,allocation});
   issuer.policy.stateRoot=path.join(root,"scoped-admission-state");fs.mkdirSync(issuer.policy.stateRoot,{mode:0o700});
   issuer.policy.standingPolicy=await signTestStandingPolicy(issuer.policy,{now:new Date(window.effectiveFrom),
@@ -215,44 +217,63 @@ async function qualifyCopiedC341Accounting(t,{projection,records,ledgerPath,jour
   await initializeA6AuthorityRevocationFloor({root:path.join(issuer.policy.stateRoot,"a6-authority-revocations"),authority});
   const bindings={root:projection.root,context:push,now:now.getTime(),keyId:projection.signing.keyId,
     publicKey:projection.publicKey,renewalRoot:root,adoptionKeyId,adoptionPublicKey:adopter.publicKey};
-  const programme=await qualifyC341ProgrammeInTest(bindings);
-  const input={root,programme,pinnedKeys:{[ACTIVE_CATALOG_SIGNING_KEY_ID]:authoritySigner.publicKey}};
-  const call=()=>inspectC341RetainedAccountingForTest(input);
-  const baseline=journalSnapshot(path.join(root,ledgerName)),decision=journalSnapshot(path.join(root,journalName));
-  const result=await call();
-  assert.equal(result.prefixStarts,1618);assert.equal(result.programmeStarts,2);assert.equal(result.unsettledClaims,0);
-  assert.equal(result.pending,false);assert.equal(result.stopped,false);assert.equal(result.executionAuthority,false);assert.equal(result.counted,false);
-  assert.deepEqual(journalSnapshot(baseline.path),baseline);assert.deepEqual(journalSnapshot(decision.path),decision);
+  const pinnedKeys={[ACTIVE_CATALOG_SIGNING_KEY_ID]:authoritySigner.publicKey};
   const wrongPurpose={...authority.allocation.acquisitionWindow,sourceBasis:{...authority.allocation.acquisitionWindow.sourceBasis,purposeCoreId:"1".repeat(64)}};
   const {signature:_signature,...unsigned}=authority;
-  replace("scoped-admission.json",JSON.stringify(await authoritySigner.sign({...unsigned,allocation:{...authority.allocation,acquisitionWindow:wrongPurpose}})));
-  await assert.rejects(call,/ADMISSION_C341_TEST_BINDING_REQUIRED/u);
-  replace("scoped-admission.json",authorityBytes);
-  const altered=Buffer.from(originalLedger);altered[1]^=1;
-  replace(ledgerName,altered);
-  await assert.rejects(call,/ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/u);
-  assert.deepEqual(fs.readFileSync(baseline.path),altered);
-  replace(ledgerName,originalLedger);
-  const torn=originalJournal.subarray(0,originalJournal.length-1);
-  replace(journalName,torn);
-  await assert.rejects(call,/torn journal/u);
-  assert.deepEqual(fs.readFileSync(decision.path),torn);
-  replace(journalName,originalJournal);
-  const requests=originalJournal.toString("utf8").trimEnd().split("\n");
-  const pendingIndex=requests.findLastIndex(line=>JSON.parse(line).type==="REQUEST");
-  assert.ok(pendingIndex>=0);
-  const pending=Buffer.from(requests.slice(0,pendingIndex+1).join("\n")+"\n");
-  replace(journalName,pending);
-  assert.equal(inspectC265FinitePilotAccounting(records,originalLedger,decision.path).pending,true);
-  await assert.rejects(call,/ADMISSION_FINITE_ACCOUNTING_REQUIRES_RECONCILIATION/u);
-  assert.deepEqual(fs.readFileSync(decision.path),pending);
-  replace(journalName,originalJournal);
-  assert.deepEqual(fs.readFileSync(ledgerPath),originalLedger);assert.deepEqual(fs.readFileSync(journal),originalJournal);
-  const proof={type:"C341_COPIED_1618_SIGNED_ACCOUNTING_TEST",root,prefixStarts:1618,copiedClosingStarts:1620,
-    ledgerSha256:baseline.sha256,journalSha256:decision.sha256,nativeRegistrationStarts:2,chargedActualStarts:0,
-    wrongPurposeRefused:true,alteredPrefixRefused:true,tornAndPendingRefused:true,copiedInputsReadonly:true,counted:false};
-  write("accounting-result.json",JSON.stringify(proof,null,2)+"\n");
-  t.diagnostic("C341_COPIED_ACCOUNTING "+JSON.stringify(proof));
+  const wrongPurposeBytes=JSON.stringify(await authoritySigner.sign({...unsigned,allocation:{...authority.allocation,acquisitionWindow:wrongPurpose}}));
+  write("wrong-purpose-TEST-authority.json",wrongPurposeBytes);
+  const inspect=async at=>inspectC341RetainedAccountingForTest({root,pinnedKeys,
+    programme:await qualifyC341ProgrammeInTest({...bindings,now:at})});
+  const preflight=await inspect(now.getTime());
+  assert.equal(preflight.prefixStarts,1618);assert.equal(preflight.programmeStarts,0);assert.equal(preflight.unsettledClaims,0);
+  const recovery={type:"C341_COPIED_ACCOUNTING_TEST_PUBLIC_RECOVERY",bindings,pinnedKeys,
+    sourceLedger:ledgerPath,sourceJournal:journal,openingLedgerSha256:sha(openingLedger),openingJournalSha256:sha(openingJournal),
+    signedAuthoritySha256:sha(authorityBytes),testOnly:true};
+  write("accounting-public-recovery.json",JSON.stringify(recovery,null,2)+"\n");
+  console.log("C341_COPIED_ACCOUNTING_PREFLIGHT "+JSON.stringify({root,prefix:1618,choiceARemainingStarts:allocation.choiceARemainingStarts,counted:false}));
+  return async t=>{
+    const originalLedger=fs.readFileSync(ledgerPath),originalJournal=fs.readFileSync(journal);
+    assert.ok(originalLedger.subarray(0,openingLedger.length).equals(openingLedger));
+    assert.ok(originalJournal.subarray(0,openingJournal.length).equals(openingJournal));
+    replace(ledgerName,originalLedger);replace(journalName,originalJournal);
+    const observedAt=Date.now();
+    write("accounting-settled-readback.json",JSON.stringify({observedAt,ledgerSha256:sha(originalLedger),journalSha256:sha(originalJournal)})+"\n");
+    const programme=await qualifyC341ProgrammeInTest({...bindings,now:observedAt});
+    const call=()=>inspectC341RetainedAccountingForTest({root,pinnedKeys,programme});
+    const baseline=journalSnapshot(path.join(root,ledgerName)),decision=journalSnapshot(path.join(root,journalName));
+    const result=await call();
+    assert.equal(result.prefixStarts,1618);assert.equal(result.programmeStarts,2);assert.equal(result.unsettledClaims,0);
+    assert.equal(result.pending,false);assert.equal(result.stopped,false);assert.equal(result.executionAuthority,false);assert.equal(result.counted,false);
+    assert.deepEqual(journalSnapshot(baseline.path),baseline);assert.deepEqual(journalSnapshot(decision.path),decision);
+    replace("scoped-admission.json",wrongPurposeBytes);
+    await assert.rejects(call,/ADMISSION_C341_TEST_BINDING_REQUIRED/u);
+    replace("scoped-admission.json",authorityBytes);
+    const altered=Buffer.from(originalLedger);altered[1]^=1;
+    replace(ledgerName,altered);
+    await assert.rejects(call,/ADMISSION_SOURCE_CLOSEOUT_PREFIX_CHANGED/u);
+    assert.deepEqual(fs.readFileSync(baseline.path),altered);
+    replace(ledgerName,originalLedger);
+    const torn=originalJournal.subarray(0,originalJournal.length-1);
+    replace(journalName,torn);
+    await assert.rejects(call,/torn journal/u);
+    assert.deepEqual(fs.readFileSync(decision.path),torn);
+    replace(journalName,originalJournal);
+    const requests=originalJournal.toString("utf8").trimEnd().split("\n");
+    const pendingIndex=requests.findLastIndex(line=>JSON.parse(line).type==="REQUEST");
+    assert.ok(pendingIndex>=0);
+    const pending=Buffer.from(requests.slice(0,pendingIndex+1).join("\n")+"\n");
+    replace(journalName,pending);
+    assert.equal(inspectC265FinitePilotAccounting(records,originalLedger,decision.path).pending,true);
+    await assert.rejects(call,/ADMISSION_FINITE_ACCOUNTING_REQUIRES_RECONCILIATION/u);
+    assert.deepEqual(fs.readFileSync(decision.path),pending);
+    replace(journalName,originalJournal);
+    assert.deepEqual(fs.readFileSync(ledgerPath),originalLedger);assert.deepEqual(fs.readFileSync(journal),originalJournal);
+    const proof={type:"C341_COPIED_1618_SIGNED_ACCOUNTING_TEST",root,prefixStarts:1618,copiedClosingStarts:1620,
+      ledgerSha256:baseline.sha256,journalSha256:decision.sha256,nativeRegistrationStarts:2,chargedActualStarts:0,
+      wrongPurposeRefused:true,alteredPrefixRefused:true,tornAndPendingRefused:true,copiedInputsReadonly:true,counted:false};
+    write("accounting-result.json",JSON.stringify(proof,null,2)+"\n");
+    t.diagnostic("C341_COPIED_ACCOUNTING "+JSON.stringify(proof));
+  };
 }
 
 async function fixture(t){
@@ -280,7 +301,7 @@ async function fixture(t){
     starts=Array.from({length:8},(_,index)=>new Date(at+index*86400000).toISOString());
     const windows=finitePilotWindowsForTest({starts})[0].programme.windows.map(({civilDate,effectiveFrom,expiresAt})=>({civilDate,effectiveFrom,expiresAt}));
     const {createC341PurposeTestFixture}=await import("./test-helpers/current341-scoped-gate-fixture.mjs");
-    projection=await createC341PurposeTestFixture(t,{consumerInputs:true,windows});
+    projection=await createC341PurposeTestFixture(t,{consumerInputs:true,windows,retain:true});
   }
   const records=[...JSON.parse(adoption).records,...programme(projection?.unsigned.purposeCoreId,starts)];
   const currentWindow = records.filter(window=>window.schemaVersion===15).find(window =>
@@ -295,6 +316,7 @@ async function fixture(t){
   for(const suffix of sidecars)
     if(fs.existsSync(actualJournal+suffix))fs.writeFileSync(journal+suffix,fs.readFileSync(actualJournal+suffix),{mode:0o600});
   assert.deepEqual(inspectC265FinitePilotAccounting(records,baseline,journal).programmeStarts,0);
+  const finishCopiedAccounting=copiedAccounting ? await prepareCopiedC341Accounting({projection,records,ledgerPath,journal}) : null;
   const tuple=createExactTuple({applicationRoot:app,implementationRoot:ROOT,applicationCommit:"0b15faef8fe9005d46d1fe034dc7ddc481ba1d17",
     implementationCommit:execFileSync("git",["rev-parse","HEAD"],{cwd:ROOT,encoding:"utf8"}).trim()});
   const packaged=await prepareK1ProductionFullPackage({source,output:path.join(root,"production-package"),exactTuple:tuple,applicationRoot:app});
@@ -342,9 +364,9 @@ async function fixture(t){
         requestScheduler:async(_host,operation)=>operation()});
     }});
   }finally{restore();}
-  if(copiedAccounting){
+  if(finishCopiedAccounting){
     native.ledger.close();
-    await qualifyCopiedC341Accounting(t,{projection,records,ledgerPath,journal});
+    await finishCopiedAccounting(t);
     return;
   }
   let nativePreparation;
