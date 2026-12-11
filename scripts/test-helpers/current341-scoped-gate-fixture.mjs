@@ -229,6 +229,56 @@ async function prepareNativePreclaimFixture({ c, manifest, stage }) {
   }
 }
 
+async function preparePreclaimInputs({ c, stage, manifest, native, policy, owner }) {
+  const root = path.dirname(c.root);
+  if (!path.basename(root).startsWith("preclaim-context-TEST-") || path.dirname(ROOT) !== root
+    || !c.applicationRoot.startsWith(root + path.sep)) fail("CUTOVER_TEST_NATIVE_PRECLAIM_ROOT_REQUIRED");
+  const { captureExactInputs } = await import("../freshness-exact-tuple.mjs");
+  const { pilotGuidance } = await import("../freshness-pilot-bootstrap.mjs");
+  const { readPilotEnvironmentDescriptor } = await import("../freshness-pilot-environment.mjs");
+  const { readAnchorRenewalConfiguration } = await import("../freshness-pilot-anchor-renewal.mjs");
+  const { scopedRunConfiguration } = await import("../freshness-maintenance-bridge.mjs");
+  const { prepareCurrent341PreclaimWindowForTest } = await import("./current341-preclaim-window.mjs");
+  const implementation = captureExactInputs(ROOT, c.tuple.implementation.commit, { generated: true });
+  const hosts = [...new Set(native.observation.selected.flatMap(record => record.approvedHosts))].sort();
+  const proofSpecFile = path.join(ROOT, "catalog/pilot-record-proof-spec.json");
+  const maintenanceRoot = path.join(ROOT, "tmp", "native-preclaim-TEST"), selectionRoot = path.join(c.root, "protected-selector");
+  fs.mkdirSync(path.dirname(maintenanceRoot), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(maintenanceRoot, { mode: 0o700 });
+  const config = { schemaVersion: 2, type: "pilot-anchor-renewal", activation: "INACTIVE", signingPath: "K1_SUPERVISED",
+    stateRoot: policy.stateRoot, ledgerPath: policy.ledgerPath, appSnapshotCommit: policy.appSnapshotCommit,
+    implementationCommit: implementation.commit, implementationInputDigest: implementation.digest,
+    ownerPrincipalId: owner.owner, ownerEpoch: owner.ownerEpoch, expectedHosts: hosts, expectedSourceCount: 2,
+    maximumStarts: 4, environmentModule: null, environmentModuleSha256: null, delegation: null, revocation: null };
+  const descriptor = { schemaVersion: 1, type: "pilot-environment", stateRoot: policy.stateRoot,
+    appSnapshotCommit: policy.appSnapshotCommit,
+    runtime: { root: c.gate.runtimeRoot, rootHash: stage.candidate.rootHash, applicationCheckout: c.applicationRoot },
+    governedRelease: { binding: policy.releaseBinding, bundle: policy.releaseBundle, maxBundleAgeSeconds: 600 },
+    watcherEnvironment: policy.watcherEnvironment, cohort: { hosts, recordIds: owner.cohort },
+    recordJudge: { credentialId: policy.roleKeys.judge.credentialId, credentialRef: "file:/TEST-unavailable",
+      principalId: policy.roleKeys.judge.principalId },
+    anchors: { currentDirectory: path.join(policy.stateRoot, "anchors/current"),
+      stagingDirectory: path.join(policy.stateRoot, "anchors/staged"), maxRecordReleaseAgeSeconds: 600 },
+    guidance: pilotGuidance(native.native.control.hashJson),
+    proofSpec: { file: proofSpecFile, sha256: hash(fs.readFileSync(proofSpecFile)) },
+    capture: { boundedPilotDigest: manifest.manifestDigest, boundedPilotManifest: c.gate.manifestFile, timeoutMs: 1000 },
+    scopedRun: { selectionRoot, selectorModule: path.join(ROOT, "scripts/option-b-protected-selection.mjs"), timeoutMs: 1000 },
+    acceptance: { anchorDayGrant: 4, scopedDayGrant: 4, eligibleRecordCoverageFloor: 2, scope: policy.scope } };
+  const scoped = { schemaVersion: 2, type: "production-scoped-run", maintenanceRoot, owner: owner.owner,
+    epoch: owner.ownerEpoch, policyFile: path.join(c.root, "scoped-policy.json"), nativeReleaseDirectory: native.releaseDirectory,
+    endpoint: "https://api.catalystcash.test", reportCredentialRef: "keychain:TEST-report",
+    statusCredentialRef: "keychain:TEST-status", timeoutMs: 1000 };
+  for (const [file, value] of [[path.join(root, "pilot-anchor-renewal.json"), config],
+    [path.join(root, "pilot-environment.json"), descriptor], [path.join(selectionRoot, "scoped-run.json"), scoped]]) {
+    fs.writeFileSync(file, JSON.stringify(value) + "\n", { flag: "wx", mode: 0o600 });
+  }
+  const renewal = readAnchorRenewalConfiguration(root), environment = readPilotEnvironmentDescriptor(root);
+  const inspected = scopedRunConfiguration(selectionRoot);
+  const testWindow = await prepareCurrent341PreclaimWindowForTest(c.root, c.data.descriptor.fixtureAt);
+  return { input: { root, implementationRoot: ROOT, nativeRuntimeRoot: path.join(stage.directory, "native-verifier"), workerAnchorFile: null },
+    renewal, environment, scoped: inspected, testWindow };
+}
+
 /** One qualification pair sequence, confined to the genuine Node TEST process and authenticated generated stage. */
 export async function produceCurrent341CutoverPairForTest(input, { nativePreclaim = false } = {}) {
   const c = snapshot(input); fixed(c);
@@ -316,7 +366,9 @@ async function produceGatePair(c, confinedCutover = false, nativePreclaim = fals
   const policy = { schemaVersion: 2, type: "a6-bounded-pilot-issuance-policy", scope,
     appSnapshotCommit: allocation.appSnapshotCommit, manifestDigest: allocation.manifestDigest, runtimeRootHash: allocation.runtimeRootHash,
     selectionHash: allocation.selectionHash, sourceGroupsHash: allocation.sourceGroupsHash, releaseBindingHash,
-    releaseBindingReceiptCanonicalHash: "5".repeat(64), watcherTrustHash: "6".repeat(64), watcherPrincipalId: roles.watcherPrincipalId,
+    releaseBindingReceiptCanonicalHash: native?.governed.bindingReceipt.receiptCanonicalHash ?? "5".repeat(64),
+    watcherTrustHash: native?.watcherEnvironment.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256 ?? "6".repeat(64),
+    watcherPrincipalId: roles.watcherPrincipalId,
     ledgerPath: capacity.ledgerPath, stateRoot: native?.native.stateRoot ?? path.join(root, "scoped-admission-state"),
     releaseBundle, releaseBinding, roles, roleKeys,
     watcherEnvironment, allocation, standingPolicy: { pending: true },
@@ -429,8 +481,9 @@ async function produceGatePair(c, confinedCutover = false, nativePreclaim = fals
     return Object.freeze({ nextAdmission, nextExecution, admissionControl, applyAdmission, publishExecution,
       admissionControlHash: await a6AuthorityControlHash(admissionControl), executionControlHash });
   };
+  const preclaim = native ? await preparePreclaimInputs({ c, stage, manifest, native, policy, owner }) : null;
   return Object.freeze({ bootstrap, pins, owner, admission, execution, policy, prefix, makeSuccessor,
-    ...(native ? { nativePreclaim: Object.freeze({ observation: native.observation, releaseDirectory: native.releaseDirectory,
+    ...(native ? { nativePreclaim: Object.freeze({ ...preclaim, observation: native.observation, releaseDirectory: native.releaseDirectory,
       close: () => native.native.ledger.close() }) } : {}) });
 }
 
