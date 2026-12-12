@@ -68,9 +68,9 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5",
   "scripts/freshness-pilot-protected-context.mjs": "2243fb5bdf9f643d9e7a4b4eb8455ebcf67789c1ff27c28afe6d083803cb32ff",
-  "scripts/worker-k1-release-permit.mjs": "cefbfbbeb1854916a86f8c30bce90859831fca2fdeb3aaabbde7082007efb041"
+  "scripts/worker-k1-release-permit.mjs": "128c63ad3f566129e87b8e1afc8442b68178056fa5ab2f8f3d3970a84ee03a3b"
 });
-const SELF_SHA256 = "c7a3cef0722ee7decf36710d1ccd918716a3ca2cdc6c9eb5d3dfc2951f204747";
+const SELF_SHA256 = "25dc5054904b29b6e1bf3d99fa00cf16f5dfab9866bad539a55657cacd74c5a6";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };
