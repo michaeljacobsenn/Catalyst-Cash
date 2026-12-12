@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "vitest";
+import { DatabaseSync } from "node:sqlite";
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
 import { a6PilotScope } from "../shared/a6PilotScopes.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
@@ -11,14 +12,14 @@ import { bindPreparedWorkerAttestation, buildAttestation } from "./release-attes
 import { activeReleaseAttempt, confirmPublish, settleC341WorkerRecoveryStage } from "./release-preflight.mjs";
 import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
-import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
+import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_DATABASE, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
   verifyC341WorkerRollbackPermit, verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLE_FILES,
   K1_WORKER_RELEASE_ROLES, loadK1WorkerRoleSecrets, prepareK1WorkerVersion }
   from "./worker-k1-release-provider.mjs";
 import { runC341PostBootstrapRollback, runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { workerSuccessorMatches } from "./freshness-pilot-protected-context.mjs";
-import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapRollbackFacts, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
+import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapRollbackFacts, c341PregenesisReadSql, c341PregenesisRollbackFacts, k1PreBootstrapRollbackFacts } from "./worker-k1-release-rollback.mjs";
 import { C341_WORKER_PURPOSE_BINDING } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
 import { a6AuthorityId, a6AuthorityLifecycleId, a6IssuancePolicyHash } from "../shared/a6BoundedPilotAuthority.js";
@@ -29,6 +30,9 @@ import { catalogControlA6AuthorityInternals } from "../worker/src/routes/catalog
 import { runCatalogControlScopedOccurrenceScheduled } from "../worker/src/routes/catalogControlScheduled.js";
 import { makeTwoCardPolicy, signingMaterial, signTestStandingPolicy } from "../worker/src/routes/catalogControlA6AuthorityTestSupport.js";
 import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
+import { fixedProgrammePolicyForTest, finiteProgrammeAllocationForTest } from "./test-helpers/finite-pilot-policy-fixture.mjs";
+import { testCaptureLivenessReport } from "./test-helpers/scoped-capture-liveness-fixture.mjs";
+import { RECIPIENT, SENDER } from "../shared/catalogEmailNotice.js";
 import { prospectiveWindowPolicySha256 } from "./acquisition-prospective-transport-policy.mjs";
 
 const NOW = Date.parse("2026-01-01T13:00:00.000Z");
@@ -856,4 +860,145 @@ test("prepared lane proof refuses invalid freshness or altered transcripts witho
   assert.equal(bound.preparedLaneProofSha256, releaseHash(unbound.bytes));
   assert.equal(bound.workerPermitSha256, v.permit.sha256);
   assert.deepEqual(v.mutations, []);
+});
+
+test("C341 rolls back a quiescent liveness-only rollout after the first-day database cutoff", async t => {
+  const v = fixture(t, { c341Stage: true });
+  const db = new DatabaseSync(":memory:");
+  t.onTestFinished(() => db.close());
+  const migrations = new URL("../worker/migrations/", import.meta.url);
+  for (const file of fs.readdirSync(migrations).filter(name => /^00(?:29|3[0-9])_/u.test(name)).sort()) {
+    db.exec(fs.readFileSync(new URL(file, migrations), "utf8"));
+  }
+  const core = v.delta.c341.purposeCoreId, sourceBasis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: core };
+  const capacity = a6C341FiniteCapacity(sourceBasis);
+  const starts = Array.from({ length: 8 }, (_, index) => "2027-01-" + (11 + index) + "T14:00:00.000Z");
+  const basis = { baselineStarts: sourceBasis.starts, baselineLines: sourceBasis.starts, baselineSha256: sourceBasis.ledgerSha256 };
+  const initial = { ...finitePilotWindowsForTest({ ...basis, starts })[0], ...basis, schemaVersion: 15,
+    approvalDecision: A6_C341_FINITE_PILOT_DECISION, sourceBasis, sourceRecordSha256: sourceBasis.recordSha256,
+    capacityPolicySha256: hashCatalogValueSync(capacity), operatingCeilingBefore: capacity.operatingCeiling,
+    operatingCeiling: sourceBasis.starts + 56, globalCeiling: capacity.globalCeiling };
+  initial.transportPolicySha256 = prospectiveWindowPolicySha256(initial);
+  const windows = a6FinitePilotProgrammeWindows(initial);
+  const seed = finiteProgrammeAllocationForTest(windows);
+  const manifest = JSON.parse(fs.readFileSync(new URL("../catalog/option-b-pilot-manifest-two-record.json", import.meta.url)));
+  const issuer = await fixedProgrammePolicyForTest({ records: windows, sourceGroups: manifest.sourceGroups,
+    allocation: { ...seed, capacity, globalCeiling: capacity.globalCeiling, ledgerPrefixRecords: sourceBasis.starts,
+      ledgerPrefixStarts: sourceBasis.starts, ledgerPrefixSha256: sourceBasis.ledgerSha256, globalConsumedStarts: sourceBasis.starts,
+      choiceARemainingStarts: capacity.globalCeiling - sourceBasis.starts - capacity.programmeStarts - capacity.reserveStarts } });
+  const finite = issuer.policy, policyHash = await a6IssuancePolicyHash(finite);
+  const lifecycleId = a6AuthorityLifecycleId(finite), authorityId = a6AuthorityId(lifecycleId, 1);
+  const cohort = manifest.sourceGroups.flatMap(group => group.recordIds).sort(), cohortHash = hashCatalogValueSync(cohort);
+  const assignmentIdentity = hashCatalogValueSync([authorityId, 1, finite.selectionHash, cohortHash]);
+  const purpose = { ...v.delta.c341, purposeCoreId: core, lifecycleId, assignmentIdentity, mode: "ACTIVE",
+    bootstrapFrom: windows[0].effectiveFrom, bootstrapUntil: windows[0].expiresAt, recoveryUntil: "2027-01-18T18:00:00.000Z",
+    revokeFrom: windows[0].effectiveFrom, revokeUntil: "2027-01-18T18:00:00.000Z",
+    days: windows.slice(1).map(entry => ({ date: entry.effectiveFrom.slice(0, 10), from: entry.effectiveFrom,
+      monitorFrom: entry.effectiveFrom.slice(0, 10) + "T14:30:00.000Z", until: entry.expiresAt })) };
+  const day = purpose.days[0], occurrence = "daily:" + day.date;
+  const assignment = { assignmentIdentity, authorityId, authorityEpoch: 1, cohort, cohortHash, denominator: 341,
+    owner: finite.standingPolicy.ownerPrincipalId, selectionHash: finite.selectionHash, timeZone: "America/New_York",
+    windowStart: day.date, windowEnd: purpose.days.at(-1).date, inventoryBinding: { authorityId, authorityEpoch: 1, cohortHash,
+      recordInventory: CURRENT_REWARDS_RECORD_INVENTORY, manifestDigest: finite.manifestDigest,
+      appSnapshotCommit: finite.appSnapshotCommit, selectionHash: finite.selectionHash, genesisPolicyHash: policyHash,
+      programmeRootSha256: hashCatalogValueSync(windows[0]) } };
+  const liveness = await testCaptureLivenessReport({ policy: finite, policyHash, sourceGroups: manifest.sourceGroups,
+    attemptId: "test-pregenesis-liveness", completedAt: "2027-01-11T14:29:00.000Z",
+    judge: { credentialId: finite.roleKeys.judge.credentialId, privateKey: issuer.judge.privateKey } });
+  db.prepare("INSERT INTO catalog_control_capture_liveness VALUES (?,?,?,?,?,?,?,?,?)").run(liveness.attemptId,
+    finite.scope, policyHash, finite.releaseBindingHash, liveness.outcome, liveness.completedAt, "2027-01-11T14:30:00.000Z",
+    releaseHash(JSON.stringify(liveness)), JSON.stringify(liveness));
+  db.prepare("INSERT INTO catalog_control_scoped_occurrence_incidents VALUES (?,?,?,?,?)").run(
+    assignmentIdentity, occurrence, "MISSING", day.monitorFrom, day.monitorFrom);
+  db.prepare("INSERT INTO catalog_control_scoped_occurrence_outbox (assignment_identity,occurrence,message,created_at,recipient,sender)"
+    + " VALUES (?,?,?,?,?,?)").run(assignmentIdentity, occurrence, "SCOPED OCCURRENCE MISSING: " + occurrence + ". Fixture repair.",
+    day.monitorFrom, RECIPIENT, SENDER);
+
+  const releaseRoot = path.join(v.root, ".release-attestations");
+  const rollout = path.join(releaseRoot, "k1-worker-releases", IDS.approval);
+  fs.mkdirSync(rollout, { recursive: true, mode: 0o700 });
+  const recoveryId = "00000000-0000-4000-8000-000000002521", recoveryApproval = "00000000-0000-4000-8000-000000002522";
+  const version = (id, mode, dbId = K1_WORKER_RELEASE_DATABASE) => ({ id, main_module: "index.js",
+    modules: [{ name: "index.js", content_type: "application/javascript+module", content_base64: module.toString("base64") }],
+    bindings: [{ name: "DB", type: "d1", id: dbId },
+      { name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text: releaseCanonical({ ...purpose, mode }) },
+      { name: "CATALOG_CONTROL_SCOPED_STANDING_CONFIG", type: "plain_text", text: releaseCanonical(assignment) },
+      { name: ISSUANCE_POLICY, type: "plain_text", text: releaseCanonical(finite) },
+      ...(mode === "ACTIVE" ? emailBindings : [])] });
+  const active = version(IDS.successor, "ACTIVE"), recovery = version(recoveryId, "RECOVERY_READ_ONLY");
+  const identity = version => ({ versionId: version.id, moduleSha256: releaseHash(module),
+    bindingsSha256: k1VersionBindingDigest(version.bindings) });
+  const stageReceipt = { ...identity(recovery), attemptId: "worker-" + recoveryApproval, permitSha256: "6".repeat(64),
+    servingDeploymentId: IDS.previousDeployment, servingVersionId: IDS.predecessor };
+  const upload = { attemptId: "worker-" + IDS.approval, permitSha256: "0".repeat(64) };
+  const staged = { ...upload, versionId: active.id };
+  const activated = { ...staged, deploymentId: IDS.successorDeployment, recoveryTarget: { ...identity(recovery),
+    approvalId: recoveryApproval, permitSha256: stageReceipt.permitSha256, receiptSha256: digest(stageReceipt) } };
+  for (const [name, content] of Object.entries({ upload, staged, activated })) {
+    fs.writeFileSync(path.join(rollout, name + ".json"), releaseCanonical(content), { mode: 0o600 });
+  }
+  fs.writeFileSync(path.join(releaseRoot, "published.json"), JSON.stringify({
+    published: {}, c341RecoveryStages: { [recoveryApproval]: { receipt: stageReceipt } },
+  }), { mode: 0o600 });
+  const ledger = path.join(v.root, "TEST-ledger.jsonl"), bytes = Buffer.from("{}\n");
+  fs.writeFileSync(ledger, bytes, { mode: 0o600 });
+  fs.writeFileSync(ledger + ".prospective-integration-attempts.jsonl", bytes, { mode: 0o600 });
+  const pauseReceipt = { type: "c341-observed-pilot-paused", purposeCoreId: core, assignmentIdentity, lifecycleId,
+    stoppedLocalTrigger: true, schedules: [...schedules].sort(), outboxReconciled: true,
+    ledgerSha256: releaseHash(bytes), journalSha256: releaseHash(bytes) };
+  const body = { type: "catalyst-c341-worker-pregenesis-rollback", schemaVersion: 2,
+    accountId: K1_WORKER_RELEASE_ACCOUNT, workerId: K1_WORKER_RELEASE_ID, workerName: K1_WORKER_RELEASE_NAME,
+    actor: "release-writer", approvalId: "00000000-0000-4000-8000-000000002523", commit: COMMIT,
+    purposeCoreId: core, descriptorSha256: purpose.descriptorSha256, assignmentIdentity, lifecycleId,
+    rolloutApprovalId: IDS.approval, rolloutPermitSha256: upload.permitSha256, uploadReceiptSha256: digest(upload),
+    activationReceiptSha256: digest(activated), activatedDeploymentId: activated.deploymentId,
+    activated: identity(active), recoveryTarget: identity(recovery), pauseReceiptSha256: digest(pauseReceipt),
+    databaseId: K1_WORKER_RELEASE_DATABASE, firstDayUntil: day.until, noticeReadbackSha256: null, soleDeploymentWriter: true,
+    effectiveAt: day.until, expiresAt: "2027-01-12T17:00:00.000Z" };
+  let sqlNow = body.effectiveAt;
+  db.function("strftime", { varargs: true }, () => sqlNow);
+  const query = db.prepare(c341PregenesisReadSql(body, policyHash));
+  const { database_now: _clock, ...snapshot } = query.get();
+  const signer = "catalystcash-c341-worker-rollback-v1";
+  const verify = (extra = {}) => verifyC341WorkerRollbackPermit({ ...pack({ ...body,
+    snapshotSha256: digest({ snapshot, pauseReceipt, noticeReadback: null, databaseId: body.databaseId, purpose }), ...extra }), keyId: signer },
+  { keyring: { [signer]: keyring.test } });
+  const permit = verify();
+  assert.throws(() => verify({ soleDeploymentWriter: false }), /PERMIT_INVALID/);
+  let served = { id: IDS.successorDeployment, versions: [{ version_id: active.id, percentage: 100 }] };
+  let target = recovery, sends = 0;
+  const provider = {
+    readVersion: async id => id === recovery.id ? target : active, readDeployment: async () => served,
+    deploy: async (id, tag) => {
+      sends++;
+      served = { id: IDS.restoredDeployment, versions: [{ version_id: id, percentage: 100 }], annotations: { "workers/message": tag } };
+      throw new Error("TEST_LOST_PREGENESIS_ROLLBACK_ACK");
+    },
+  };
+  const run = (reconcile = false) => runC341PostBootstrapRollback({ root: v.root, permit, provider,
+    clock: () => Date.parse("2027-01-12T16:15:00.000Z"), verifyMigrationStatus: async () => {}, reconcile,
+    readRollbackState: facts => c341PregenesisRollbackFacts([{ success: true, meta: { rows_written: 0, changed_db: false },
+      results: [{ ...query.get() }] }], schedules, ledger, pauseReceipt, null, permit, facts) });
+  sqlNow = "2027-01-12T15:59:59.999Z";
+  await assert.rejects(run(), /PREGENESIS_ROLLBACK_NOT_QUIESCENT/);
+  sqlNow = day.until;
+  db.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status='claimed', claim_token='TEST-in-flight'").run();
+  await assert.rejects(run(), /NOTICE_UNRESOLVED/);
+  db.prepare("UPDATE catalog_control_scoped_occurrence_outbox SET status='pending', claim_token=NULL").run();
+  db.prepare("INSERT INTO a6_active_authorities VALUES (?,?,?,?)").run(authorityId, 1, day.until, 1);
+  await assert.rejects(run(), /PREGENESIS_ROLLBACK_NOT_QUIESCENT/);
+  db.prepare("DELETE FROM a6_active_authorities").run();
+  target = version(recoveryId, "RECOVERY_READ_ONLY", "00000000-0000-4000-8000-000000002524");
+  await assert.rejects(run(), /VERSION_DRIFT|DATABASE_OR_ASSIGNMENT_DRIFT/);
+  target = recovery;
+  served.versions = [{ version_id: IDS.predecessor, percentage: 100 }];
+  await assert.rejects(run(), /TRAFFIC_DRIFT/);
+  served.versions = [{ version_id: active.id, percentage: 100 }];
+  assert.equal(sends, 0);
+  await assert.rejects(run(), /TEST_LOST_PREGENESIS_ROLLBACK_ACK/);
+  await assert.rejects(run(), /ROLLBACK_CLAIM_REFUSED/);
+  assert.equal((await run(true)).state, "C341_ROLLED_BACK_PUBLICATION_HELD");
+  assert.equal(sends, 1);
+  assert.equal(db.prepare("SELECT status FROM catalog_control_scoped_occurrence_outbox").get().status, "pending");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM catalog_control_capture_liveness").get().n, 1);
 });

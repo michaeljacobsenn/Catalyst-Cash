@@ -7,6 +7,7 @@ import { WORKER_207_PUBLICATION_HOLD } from "./worker-release-baseline-207.mjs";
 export const K1_WORKER_RELEASE_ACCOUNT = "3dd82966616ac69a088bd19f7f96eb3d";
 export const K1_WORKER_RELEASE_ID = "e7ffd53cb73d46e6800f0d4cb4f622a7";
 export const K1_WORKER_RELEASE_NAME = "catalystcash-api";
+export const K1_WORKER_RELEASE_DATABASE = "624abdaa-25bd-432a-a12b-39e2dbd7530e";
 export const K1_WORKER_RELEASE_HOLD = WORKER_207_PUBLICATION_HOLD;
 const K1_RELEASE_SIGNER = "catalystcash-worker-expected-adoption-v1";
 const C341_ROLLBACK_SIGNER = "catalystcash-c341-worker-rollback-v1";
@@ -151,13 +152,18 @@ export function verifyC341WorkerRollbackPermit(packet, { keyring = C341_ROLLBACK
   if (!exactKeys(packet, ["body", "keyId", "signature"]) || packet.keyId !== C341_ROLLBACK_SIGNER
     || !Object.hasOwn(keyring, packet.keyId)) throw new Error("K1_WORKER_C341_ROLLBACK_HELD");
   const { body } = packet;
+  const pregenesis = body?.type === "catalyst-c341-worker-pregenesis-rollback" && body.schemaVersion === 2;
   const version = value => exactKeys(value, ["versionId", "moduleSha256", "bindingsSha256"])
     && uuid.test(value.versionId) && hex.test(value.moduleSha256) && hex.test(value.bindingsSha256);
   if (!exactKeys(body, ["type", "schemaVersion", "accountId", "workerId", "workerName", "actor", "approvalId",
     "effectiveAt", "expiresAt", "commit", "purposeCoreId", "descriptorSha256", "assignmentIdentity", "lifecycleId",
     "rolloutApprovalId", "rolloutPermitSha256", "uploadReceiptSha256", "activationReceiptSha256", "activatedDeploymentId",
-    "activated", "recoveryTarget", "snapshotSha256", "pauseReceiptSha256"])
-    || body.type !== "catalyst-c341-worker-post-bootstrap-rollback" || body.schemaVersion !== 1
+    "activated", "recoveryTarget", "snapshotSha256", "pauseReceiptSha256",
+    ...(pregenesis ? ["databaseId", "firstDayUntil", "noticeReadbackSha256", "soleDeploymentWriter"] : [])])
+    || (!pregenesis && (body.type !== "catalyst-c341-worker-post-bootstrap-rollback" || body.schemaVersion !== 1))
+    || (pregenesis && (body.databaseId !== K1_WORKER_RELEASE_DATABASE || !iso(body.firstDayUntil)
+      || body.effectiveAt < body.firstDayUntil || body.soleDeploymentWriter !== true
+      || !(body.noticeReadbackSha256 === null || hex.test(body.noticeReadbackSha256))))
     || body.accountId !== K1_WORKER_RELEASE_ACCOUNT || body.workerId !== K1_WORKER_RELEASE_ID
     || body.workerName !== K1_WORKER_RELEASE_NAME || !actors.includes(body.actor)
     || !uuid.test(body.approvalId) || !uuid.test(body.rolloutApprovalId) || body.approvalId === body.rolloutApprovalId

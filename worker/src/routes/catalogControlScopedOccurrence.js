@@ -1,5 +1,5 @@
 import { isAuthorized, jsonResponse, readRequestPayload } from "./catalogControlSchema.js";
-import { c341GenesisInventoryBinding, c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
+import { c341GenesisInventoryBinding, c341WorkerPurpose, c341WriteGuard, c341FirstDayNoticeGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
 import { a6PilotScopeNameForRecords } from "../../../shared/a6PilotScopes.js";
 
 import { validCurrentScopedInventoryBinding, sameScopedInventoryBinding } from "../../../shared/a6ScopedInventoryBinding.js";
@@ -76,7 +76,10 @@ export function normalizeScopedOccurrenceReport(input, standing) {
 // two classes are delivered by different owners: the Mac emails an INCOMPLETE it can see, and
 // only the Worker can report a MISSING the Mac was not present for.
 function message(occurrence) { return `SCOPED OCCURRENCE INCOMPLETE: ${occurrence}. Local capture ran but did not complete every lane, as of 09:30 America/New_York.`; }
-function missingMessage(occurrence) { return `SCOPED OCCURRENCE MISSING: ${occurrence}. No local capture was reported at all by 09:30 America/New_York.`; }
+function missingMessage(occurrence, firstDay = false) {
+  const repair = firstDay ? " Check the signed Worker authority and Window Zero capture status. Reconcile any open claim before the authorized same-day wake." : "";
+  return `SCOPED OCCURRENCE MISSING: ${occurrence}. No local capture was reported at all by 09:30 America/New_York.` + repair;
+}
 export function scopedOccurrenceOriginOfMessage(text) { return String(text || "").startsWith("SCOPED OCCURRENCE MISSING:") ? "MISSING" : "INCOMPLETE"; }
 async function batch(db, statements) { if (typeof db?.batch !== "function") throw new Error("scoped_occurrence_atomic_batch_unavailable"); return db.batch(statements); }
 function historicalStanding(config, authority) {
@@ -87,7 +90,7 @@ function historicalStanding(config, authority) {
       selectionHash: config.inventoryBinding.selectionHash, cohortHash: config.inventoryBinding.cohortHash,
       authorityId: authority.authorityId, authorityEpoch: authority.epoch, authorityHash: authority.authorityHash } };
 }
-async function observeMissing(db, standing, occurrence, now, guard = null) {
+async function observeMissing(db, standing, occurrence, now, guard = null, firstDay = false) {
   const fence = guard ? " AND (" + guard.predicate + ")" : "";
   const args = guard?.args ?? [];
   const id = standing.assignmentIdentity;
@@ -95,7 +98,7 @@ async function observeMissing(db, standing, occurrence, now, guard = null) {
   if (report?.status === "COMPLETED") return { occurrence, missing: false, inserted: false };
   const result = await batch(db, [
     db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_incidents (assignment_identity, occurrence, status, first_observed_at, last_observed_at) SELECT ?, ?, 'MISSING', ?, ? WHERE NOT EXISTS (SELECT 1 FROM catalog_control_scoped_occurrence_reports WHERE assignment_identity = ? AND occurrence = ? AND status = 'COMPLETED')" + fence).bind(id, occurrence, now, now, id, occurrence, ...args),
-    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?" + fence).bind(missingMessage(occurrence), now, id, occurrence, ...args),
+    db.prepare("INSERT OR IGNORE INTO catalog_control_scoped_occurrence_outbox (assignment_identity, occurrence, message, created_at) SELECT assignment_identity, occurrence, ?, ? FROM catalog_control_scoped_occurrence_incidents WHERE assignment_identity = ? AND occurrence = ?" + fence).bind(missingMessage(occurrence, firstDay), now, id, occurrence, ...args),
   ]);
   return { occurrence, missing: true, inserted: Number(result?.[0]?.meta?.changes || 0) > 0 };
 }
@@ -105,15 +108,27 @@ export async function monitorScopedOccurrences(env, { now = new Date() } = {}) {
   if (purpose !== null) {
     const tick = civilDate(now);
     const occurrence = "daily:" + tick.date;
-    const state = await readC341AuthorityState(env, purpose, setup.config);
-    const guard = state?.current && c341WriteGuard(purpose, "observe",
-      { ...state.current, assignmentIdentity: setup.config.assignmentIdentity, occurrence });
-    if (!guard || tick.hour !== 9 || tick.minute !== 30
+    if (!purpose || tick.hour !== 9 || tick.minute !== 30
       || tick.date < setup.config.windowStart || tick.date > setup.config.windowEnd) {
       return { ok: true, checked: false, reason: "c341_occurrence_monitor_held" };
     }
+    const firstDay = setup.config.inventoryBinding?.genesisPolicyHash != null && tick.date === purpose.days[0].date;
+    const guardFor = state => firstDay
+      ? c341FirstDayNoticeGuard(purpose, setup.config, state, { occurrence, scheduledAt: now.toISOString() })
+      : state?.current && c341WriteGuard(purpose, "observe",
+        { ...state.current, assignmentIdentity: setup.config.assignmentIdentity, occurrence });
+    const state = await readC341AuthorityState(env, purpose, setup.config);
+    const guard = guardFor(state);
+    if (!guard) return { ok: true, checked: false, reason: "c341_occurrence_monitor_held" };
     try {
-      const observation = await observeMissing(env.DB, setup.config, occurrence, new Date().toISOString(), guard);
+      let observation = await observeMissing(env.DB, setup.config, occurrence, new Date().toISOString(), guard, firstDay);
+      if (firstDay && state.genesisAbsent && observation.missing && !observation.inserted) {
+        const current = await readC341AuthorityState(env, purpose, setup.config);
+        const activeGuard = current?.current && guardFor(current);
+        if (activeGuard) {
+          observation = await observeMissing(env.DB, setup.config, occurrence, new Date().toISOString(), activeGuard, true);
+        }
+      }
       return { ok: true, checked: true, observations: [observation] };
     } catch {
       return { ok: false, error: "scoped_occurrence_atomic_persistence_failed" };

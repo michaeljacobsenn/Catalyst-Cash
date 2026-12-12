@@ -294,6 +294,19 @@ export function assertC341RollbackVersion(permit, identity, version, mode) {
     || purpose.lifecycleId !== permit.lifecycleId
     || (permit.purpose && releaseCanonical(purpose) !== releaseCanonical({ ...permit.purpose, mode })))
     throw new Error("K1_WORKER_C341_ROLLBACK_VERSION_DRIFT");
+  if (permit.type === "catalyst-c341-worker-pregenesis-rollback") {
+    const db = bindings.find(row => row.name === "DB");
+    const assignmentText = bindings.find(row => row.name === ASSIGNMENT && row.type === "plain_text")?.text;
+    const policyText = bindings.find(row => row.name === ISSUANCE_POLICY && row.type === "plain_text")?.text;
+    const assignment = validateScopedStandingConfiguration(assignmentText, purpose);
+    const policy = validateA6IssuancePolicy(JSON.parse(policyText));
+    if (db?.type !== "d1" || db.id !== permit.databaseId || !assignment
+      || assignment.assignmentIdentity !== purpose.assignmentIdentity
+      || purpose.days[0].until !== permit.firstDayUntil
+      || (mode === "RECOVERY_READ_ONLY" && bindings.some(row => [NOTICE_CHANNEL, NOTICE_SEND_KEY].includes(row.name))))
+      throw new Error("K1_WORKER_C341_ROLLBACK_DATABASE_OR_ASSIGNMENT_DRIFT");
+    return { purpose, databaseId: db.id, policy, assignment };
+  }
 }
 
 async function responseResult(response) {

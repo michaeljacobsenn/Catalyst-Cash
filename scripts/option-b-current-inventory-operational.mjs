@@ -289,11 +289,11 @@ function assertAdmissionProductCompatibility(tuple, builder) {
     "worker/src/routes/catalogControlScheduled.js": ["667efd5d19f5ec1ef650cb7c567a6c2b50b7b124cca54ff3ef6dcf27d66a4492",
       "f64744087e4d3a4e0e0ad4414bd171bf7c691a8cb6b6a758efcf68dfa9431bd9"],
     "worker/src/routes/catalogControlScopedNotice.js": ["462108e14d9273e8b609b9579007650022ac33a60c9d3437e73cf7d8dbffabad",
-      "81eb43ecfcce8549298d462e8279dc1d1cc11133a494268314cc307ade8b69f1"],
+      "b584cacb5da599caee2449305a5583f35d0b8452a207b67ad56af9e495f3f5c8"],
     "worker/src/routes/catalogControlScopedOccurrence.js": ["bc9d98b68e70796317330a7ccf29ba1cae8a0f007a8ff11db044844a5830b4ef",
-      "e70a68d07b1a3c50d2bedf3084fa5ed2e3dedeb1840c6eef7a52dbc2691f9b5d"],
+      "9753e252ad6325302138fa56f78e433d3ac8fb3d5c7595079f3b9114e1aeb4b1"],
     "worker/src/routes/catalogControlScopedOutbox.js": ["56306cb1006e6db31529ee3fc1296bbf94b309876da15a22018c163ed881605c",
-      "4ad8c004212c2e77ae5f05de2891c1975e4b7ba9e4e4a691fba4ae3b6bc645c1"],
+      "9127d4fea81590fdaad89f0faba889fbf0f3f4144c2fbff0d28f32228862fcf2"],
     "worker/src/routes/catalogRoutes.js": ["e0f6e5eb36513f6faf4c4ec42cb2d1563330eeb698ad4c3069db6e39e93340cb",
       "f44af73a1128f4061960cf829690598d2eb751a41a453650994e0167fc7e6790"],
     "worker/src/routes/catalogRoutes.test.js": ["87607f4258cffc7e4e2bfe908113dae44ad7be15977586b447ccf867c163c304",
@@ -307,7 +307,7 @@ function assertAdmissionProductCompatibility(tuple, builder) {
     "worker/src/routes/catalogControlScopedNotice.test.js": ["5ca4980ac07fd9ff71cafa218bebfc84758b3a496201616fe6b54f59614faeb9",
       "1a88c5caace2e4e031aa014ef565f1315871899fd8c70a9e7c8a7bc9e8979dbd"],
     "worker/src/routes/catalogControlScopedOccurrence.test.js": ["d6c3b70dbfa1b8ff6436ecd49c79ce78dfc986d27e45c4f472016f38a4d2f786",
-      "67599438de1caad0ec5ae92b65d8f325c9b759e3bf517487c29041286baeaf8a"],
+      "fa4369ca9af221378a5ca0dd36ea71f838e380b356da75cbaf668ad6ce371aca"],
   };
   const pilot = Object.hasOwn(implementation, "worker/src/routes/catalogControlK1PilotPurpose.js");
   if (builder === CURRENT341_C341_ADMISSION_BUILDER) {

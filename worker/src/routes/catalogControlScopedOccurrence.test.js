@@ -32,7 +32,7 @@ const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
 const assignmentIdentity = "9".repeat(64);
 const cohortHash = "8".repeat(64);
 const standing = { assignmentIdentity, authorityId: "scoped-authority", authorityEpoch: 1, cohort, cohortHash, denominator: 339, owner: "scoped-owner", selectionHash: "a".repeat(64), timeZone: "America/New_York", windowStart: "2026-03-07", windowEnd: "2026-03-09" };
-function d1({ failAt = null, marked = false, sqlNow = () => new Date(), beforeRun = null } = {}) {
+function d1({ failAt = null, marked = false, sqlNow = () => new Date(), beforeRun = null, afterRun = null } = {}) {
   const database = new DatabaseSync(":memory:");
   const migrations = new URL("../../migrations/", import.meta.url);
   const files = marked ? readdirSync(migrations).filter(name => /^00(?:29|3[0-9])_/u.test(name)).sort()
@@ -43,7 +43,7 @@ function d1({ failAt = null, marked = false, sqlNow = () => new Date(), beforeRu
     return sqlNow().toISOString();
   });
   let batches = 0;
-  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { beforeRun?.(sql); const result = database.prepare(sql).run(...values); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
+  const prepare = (sql) => { let values = []; const statement = { bind(...next) { values = next; return statement; }, async run() { beforeRun?.(sql); const result = database.prepare(sql).run(...values); await afterRun?.(sql); return { success: true, meta: { changes: Number(result.changes) } }; }, async first() { return database.prepare(sql).get(...values) || null; }, async all() { return { results: database.prepare(sql).all(...values) }; } }; return statement; };
   return { database, prepare, async batch(statements) { batches += 1; database.exec("BEGIN IMMEDIATE"); try { const results = []; for (let index = 0; index < statements.length; index += 1) { if (failAt === index) throw new Error("fixture_batch_fault"); results.push(await statements[index].run()); } database.exec("COMMIT"); return results; } catch (error) { database.exec("ROLLBACK"); throw error; } }, batches: () => batches };
 }
 function env(db, overrides = {}) { return { DB: db, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN, CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(standing), CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *", ...overrides }; }
@@ -73,10 +73,11 @@ async function compileMarkedFixture(core, appPublicKey) {
   return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].contents).toString("base64"));
 }
 
-it("opens one finite C341 Worker authority on the first day after authenticated Window Zero", async () => {
+it.each(["after notice", "after claim", "during original send"])(
+  "opens one finite C341 Worker authority after authenticated Window Zero, %s", async issuanceTiming => {
   const material = await signingMaterial(), core = "b".repeat(64);
   const marked = await compileMarkedFixture(core, material.appPublicKeySpki);
-  const rootAt = "2027-01-11T14:00:00.000Z", firstDaily = "2027-01-12T14:31:00.000Z";
+  const rootAt = "2027-01-11T14:00:00.000Z", firstDaily = "2027-01-12T14:30:30.000Z";
   const sourceBasis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: core }, capacity = a6C341FiniteCapacity(sourceBasis);
   const starts = Array.from({ length: 8 }, (_, index) => new Date(Date.parse(rootAt) + index * 86400000).toISOString());
   const [draft] = finitePilotWindowsForTest({ starts, baselineLines: sourceBasis.starts,
@@ -113,8 +114,11 @@ it("opens one finite C341 Worker authority on the first day after authenticated 
       monitorFrom: window.effectiveFrom.slice(0, 10) + "T14:30:00.000Z", until: window.expiresAt })) };
   const livenessToken = "l".repeat(48), statusToken = "s".repeat(48);
   let mutationClock = null, onGenesisInsert = null;
+  let afterClaim = null;
   const db = d1({ marked: true, sqlNow: () => mutationClock ?? new Date(), beforeRun(sql) {
     if (sql.startsWith("INSERT OR IGNORE INTO a6_authority_issuances")) onGenesisInsert?.();
+  }, async afterRun(sql) {
+    if (sql.startsWith("UPDATE catalog_control_scoped_occurrence_outbox SET status = 'claimed'")) await afterClaim?.();
   } });
   const bindings = makeEnv(material, policy, { ...BINDING_ENV, DB: db,
     CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: material.appPrivateKeyPkcs8,
@@ -123,7 +127,9 @@ it("opens one finite C341 Worker authority on the first day after authenticated 
     DISCORD_CATALOG_CONTROL_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789012345678/example",
     CATALOG_K1_SUPERVISED_PILOT_PURPOSE_SHA256: JSON.stringify(purpose),
     CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(assignment), CATALOG_CONTROL_SCOPED_REPORT_TOKEN: TOKEN,
-    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: livenessToken, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy) });
+    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: livenessToken, [A6_SCOPED_CAPTURE_RELEASE_BINDING]: a6ScopedCaptureReleasePin(policy),
+    CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING: "30 13 * * *,30 14 * * *",
+    CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL: "email", CATALOG_CONTROL_SCOPED_RESEND_API_KEY: "disposable-absent-notice" });
   const route = async (routePath, token, body, extras = {}, dispatch = marked.handleCatalogControlRoute) => {
     const req = new Request("https://fixture.invalid" + routePath, { method: body === undefined ? "GET" : "POST",
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
@@ -133,6 +139,25 @@ it("opens one finite C341 Worker authority on the first day after authenticated 
   const witness = () => route(A6_WITNESS_PATH + "?challenge=" + "3".repeat(64), statusToken);
   const rows = () => db.database.prepare("SELECT COUNT(*) AS n FROM a6_authority_issuances").get().n;
   const issue = extras => route(A6_AUTHORITY_PATH, AUTH_TOKEN, unsigned, extras);
+  const outbox = () => db.database.prepare(
+    "SELECT * FROM catalog_control_scoped_occurrence_outbox WHERE assignment_identity = ?",
+  ).all(assignment.assignmentIdentity);
+  const requests = [];
+  let issuedDuringNotice = null;
+  const tick = async (cron, at, overrides = {}, onSend = null) => {
+    const scheduledTime = Date.parse(at);
+    return marked.runCatalogControlScheduled({ cron, scheduledTime }, { ...bindings, ...overrides }, {
+      monitorCatalogControl: () => { throw Error("generic monitor ran"); },
+      publishLatestPublicCatalog: () => { throw Error("publication ran"); },
+      workerLog: vi.fn(),
+      dispatchScopedOccurrenceNotices: (env, options) => marked.dispatchScopedOccurrenceNotices(env, { ...options,
+        fetchImpl: async (url, init) => {
+          requests.push({ url, method: init.method, key: init.headers["Idempotency-Key"] });
+          await onSend?.();
+          return Response.json({ id: "disposable-first-day-notice" });
+        } }),
+    });
+  };
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(new Date("2027-01-11T14:31:00.000Z"));
@@ -146,6 +171,8 @@ it("opens one finite C341 Worker authority on the first day after authenticated 
     expect(ready.status, JSON.stringify(ready.value)).toBe(201);
     expect((await issue()).status).toBe(409);
     expect((await witness()).value.authorityState).toBe("ABSENT");
+    await tick("30 14 * * *", "2027-01-11T14:30:00.000Z");
+    expect(outbox()).toEqual([]);
     vi.setSystemTime(new Date("2027-01-13T14:31:00.000Z"));
     expect((await issue()).status).not.toBe(201);
     vi.setSystemTime(new Date(firstDaily));
@@ -167,8 +194,38 @@ it("opens one finite C341 Worker authority on the first day after authenticated 
     expect((await issue()).status).toBe(409);
     expect(rows()).toBe(0);
     db.database.exec("ROLLBACK TO liveness_race_test; RELEASE liveness_race_test");
+    db.database.exec("SAVEPOINT liveness_row_change");
+    onGenesisInsert = () => {
+      db.database.exec("DROP TRIGGER catalog_control_capture_liveness_no_update");
+      db.database.prepare("UPDATE catalog_control_capture_liveness SET payload_json = payload_json || ' ' WHERE attempt_id = ?")
+        .run(bootstrap.attemptId);
+    };
+    expect((await issue()).status).toBe(409);
+    expect(rows()).toBe(0);
+    db.database.exec("ROLLBACK TO liveness_row_change; RELEASE liveness_row_change");
     onGenesisInsert = null;
-    const issued = await issue();
+    const morning = "2027-01-12T14:30:00.000Z";
+    await tick("30 13 * * *", "2027-01-12T13:30:00.000Z");
+    await tick("17 * * * *", "2027-01-12T14:17:00.000Z");
+    expect(outbox()).toEqual([]);
+    await tick("30 14 * * *", morning, { CATALOG_CONTROL_SCOPED_STANDING_CONFIG: JSON.stringify(changed) });
+    expect(outbox()).toEqual([]);
+    if (issuanceTiming === "after claim") afterClaim = async () => {
+      afterClaim = null;
+      issuedDuringNotice = await issue();
+    };
+    const scheduled = await tick("30 14 * * *", morning, {}, async () => {
+      expect(outbox()).toMatchObject([{ occurrence: "daily:2027-01-12", status: "claimed" }]);
+      if (issuanceTiming === "during original send") issuedDuringNotice = await issue();
+    });
+    expect(scheduled.scopedOccurrence).toMatchObject({ checked: true,
+      notices: { dispatched: [{ status: "sent", attempted: 1 }], owed: 0 } });
+    expect(outbox()).toMatchObject([{ occurrence: "daily:2027-01-12", status: "sent", provider_id: "disposable-first-day-notice",
+      message: expect.stringContaining("Check the signed Worker authority and Window Zero capture status") }]);
+    expect(requests).toEqual([{ url: "https://api.resend.com/emails", method: "POST", key: outbox()[0].idempotency_key }]);
+    await tick("30 14 * * *", morning);
+    expect(requests).toHaveLength(1);
+    const issued = issuedDuringNotice ?? await issue();
     expect(issued.status, JSON.stringify(issued.value)).toBe(201);
     expect(rows()).toBe(1);
     const active = await witness();
@@ -192,6 +249,21 @@ it("opens one finite C341 Worker authority on the first day after authenticated 
     const status = await route("/api/admin/catalog-control/scoped-occurrence-status?occurrence=" + occurrence, TOKEN);
     expect(status).toMatchObject({ status: 200, value: { report: { status: "COMPLETED", payload_json: JSON.stringify(body) } } });
     vi.setSystemTime(new Date("2027-01-12T15:15:00.000Z"));
+    expect(await issue({ CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "" })).toEqual(issued);
+    db.database.exec("SAVEPOINT bad_genesis_signature");
+    const corrupted = structuredClone(issued.value.authority);
+    const originalSignature = corrupted.signature.value;
+    corrupted.signature.value = (originalSignature.startsWith("A") ? "B" : "A") + originalSignature.slice(1);
+    db.database.prepare("UPDATE a6_authority_issuances SET signed_authority_json = ?").run(JSON.stringify(corrupted));
+    expect((await issue({ CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "" })).status).not.toBe(201);
+    db.database.exec("ROLLBACK TO bad_genesis_signature; RELEASE bad_genesis_signature");
+    const prior = { authorityId: unsigned.authorityId, authorityEpoch: 1, unsignedAuthorityHash: authorityHash };
+    const successorAuthority = await issuer.request(new Date(), 2, authorityHash);
+    const control = await buildA6AuthorityControlRequest({ policy, authority: issued.value.authority, action: "SUPERSEDE",
+      successorAuthority, floor: { sequence: 0, controlHash: null, active: prior }, now: new Date(),
+      pinnedKeys: { [policy.roles.appSignerKeyId]: material.appPublicKeySpki } });
+    const replaced = await route("/api/admin/catalog-control/a6-authority-control", CONTROL_TOKEN, { control, successorAuthority });
+    expect(replaced.status, JSON.stringify(replaced.value)).toBe(201);
     expect(await issue({ CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "" })).toEqual(issued);
     expect(rows()).toBe(1);
   } finally {

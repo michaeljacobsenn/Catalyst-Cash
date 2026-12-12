@@ -9,6 +9,7 @@ import { assertK1PermitCurrent, assertK1WorkerArtifact, assertK1WorkerNativeRequ
 import { assertC341RollbackVersion, assertK1Predecessor, assertK1ServingDeployment, assertK1StagedVersion, prepareK1WorkerVersion }
   from "./worker-k1-release-provider.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
+import { c341GenesisAssignmentMatchesPolicy } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 
 function record(dir, name, value) {
   const fd = fs.openSync(path.join(dir, name + ".json"), "wx", 0o600);
@@ -97,29 +98,42 @@ export async function runC341PostBootstrapRollback({
   }
   readVerifiedC341RecoveryStage(root, target);
   const dir = releaseClaimRoot(evidence, permit);
-  const claim = read(dir, "post-bootstrap-rollback");
+  const pregenesis = permit.type === "catalyst-c341-worker-pregenesis-rollback";
+  const label = pregenesis ? "pregenesis-rollback" : "post-bootstrap-rollback";
+  const claim = read(dir, label);
   const expected = { permitSha256: permit.sha256, snapshotSha256: permit.snapshotSha256,
     from: permit.activatedDeploymentId, target: permit.recoveryTarget.versionId };
   if (reconcile ? !claim || sha(claim) !== sha(expected) : claim !== null) {
     throw new Error("K1_WORKER_C341_ROLLBACK_CLAIM_REFUSED");
   }
+  let originalFacts = null;
   const verifyRetainedState = async () => {
-    if (typeof readRollbackState !== "function" || await readRollbackState() !== permit.snapshotSha256) {
+    if (typeof readRollbackState !== "function" || await readRollbackState(originalFacts) !== permit.snapshotSha256) {
       throw new Error("K1_WORKER_C341_ROLLBACK_SNAPSHOT_CHANGED");
     }
   };
   const tag = "k1-" + permit.approvalId + "-rollback";
   const verifyTarget = async () => assertC341RollbackVersion(permit, permit.recoveryTarget,
     await provider.readVersion(permit.recoveryTarget.versionId), "RECOVERY_READ_ONLY");
-  await verifyTarget();
+  const targetFacts = await verifyTarget();
+  const verifyOriginal = async () => assertC341RollbackVersion(permit, permit.activated,
+    await provider.readVersion(permit.activated.versionId), "ACTIVE");
+  if (pregenesis) {
+    originalFacts = await verifyOriginal();
+    if (permit.soleDeploymentWriter !== true || originalFacts.databaseId !== targetFacts.databaseId
+      || releaseCanonical(originalFacts.purpose) !== releaseCanonical({ ...targetFacts.purpose, mode: "ACTIVE" })
+      || !await c341GenesisAssignmentMatchesPolicy(originalFacts.assignment, originalFacts.purpose, originalFacts.policy)) {
+      throw new Error("K1_WORKER_C341_ROLLBACK_DATABASE_OR_ASSIGNMENT_DRIFT");
+    }
+  }
   if (!reconcile) {
     if (typeof verifyMigrationStatus !== "function") throw new Error("K1_WORKER_STRICT_MIGRATION_CHECK_REQUIRED");
     await verifyMigrationStatus();
-    assertC341RollbackVersion(permit, permit.activated, await provider.readVersion(permit.activated.versionId), "ACTIVE");
+    if (!pregenesis) await verifyOriginal();
     await verifyRetainedState();
     assertK1ServingDeployment(await provider.readDeployment(), permit.activated.versionId, permit.activatedDeploymentId);
     assertK1PermitCurrent(permit, clock());
-    record(dir, "post-bootstrap-rollback", expected);
+    record(dir, label, expected);
     await provider.deploy(permit.recoveryTarget.versionId, tag);
   }
   const deployment = await provider.readDeployment();
@@ -130,8 +144,9 @@ export async function runC341PostBootstrapRollback({
   await verifyTarget();
   await verifyRetainedState();
   const result = { ...expected, deploymentId: deployment.id, state: "C341_ROLLED_BACK_PUBLICATION_HELD" };
-  const retained = read(dir, "post-bootstrap-rolled-back");
-  if (!retained) record(dir, "post-bootstrap-rolled-back", result);
+  const receiptLabel = pregenesis ? "pregenesis-rolled-back" : "post-bootstrap-rolled-back";
+  const retained = read(dir, receiptLabel);
+  if (!retained) record(dir, receiptLabel, result);
   else if (sha(retained) !== sha(result)) throw new Error("K1_WORKER_C341_ROLLBACK_READBACK_CHANGED");
   return result;
 }

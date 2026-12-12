@@ -12,7 +12,7 @@
 // an incident; the alert outbox row is transport. Delivery rides the alert lane
 // that the live cron already flushes, so nothing new has to be deployed to run it.
 import { consumeScopedOccurrenceOutbox } from "./catalogControlScopedOutbox.js";
-import { c341CheckEffect, c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
+import { c341CheckEffect, c341FirstDayNoticeGuard, c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
 import { enqueueAlert, flushCatalogControlAlerts, loadAlertOutboxRow } from "./catalogControlAlerts.js";
 import { catalogControlScopedOccurrenceInternals, scopedOccurrenceOriginOfMessage } from "./catalogControlScopedOccurrence.js";
 import { createResendEmailTransport, resendCutoffInstant, resendPostWithinIdempotencyWindow } from "../../../shared/catalogEmailNotice.js";
@@ -390,7 +390,7 @@ async function resolveOne(db, transports, assignmentIdentity, row, now, stale, g
   return { occurrence: row.occurrence, state: resolution.notice_state, notified, closed };
 }
 
-async function dispatchRow(db, transports, assignmentIdentity, row, now, reconcile, guard, recoveryGuard) {
+async function dispatchRow(db, transports, assignmentIdentity, row, now, reconcile, guard, recoveryGuard, firstDayGuard = null) {
   const transport = laneFor(transports, row);
   const fingerprint = noticeFingerprint(row.occurrence);
   // The alert lane addresses a row by fingerprint; the email lane addresses it by the
@@ -406,7 +406,7 @@ async function dispatchRow(db, transports, assignmentIdentity, row, now, reconci
     reconcile: (request) => transport.reconcile({ ...request, fingerprint }),
   });
   const result = await consumeScopedOccurrenceOutbox({ db, assignmentIdentity, occurrence: row.occurrence, transport: bound,
-    now: now.toISOString(), reconcile, guard, recoveryGuard });
+    now: now.toISOString(), reconcile, guard, recoveryGuard, firstDayGuard });
   return { occurrence: row.occurrence, incident: row.incident_status, channel: transport.mode === "ALERT_OUTBOX" ? "alert" : "email", ...result };
 }
 
@@ -424,11 +424,16 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
   if (!Number.isFinite(now.getTime())) return { ok: false, error: "scoped_notice_clock_unavailable" };
   const authority = purpose ? await readC341AuthorityState(env, purpose, configured) : null;
   const subject = authority?.current ? { ...authority.current, assignmentIdentity } : null;
-  if (purpose === false || (purpose && (purpose.mode !== "ACTIVE" || !subject
-    || subject.assignmentIdentity !== assignmentIdentity || assignmentIdentity !== purpose.assignmentIdentity))) {
+  const finiteInitial = purpose && configured.inventoryBinding?.genesisPolicyHash != null;
+  const firstOccurrence = finiteInitial ? "daily:" + purpose.days[0].date : null;
+  const firstDay = !c341ResolutionOnly && finiteInitial && now.toISOString() === purpose.days[0].monitorFrom;
+  const firstGuardFor = (state, settle = false) => c341FirstDayNoticeGuard(purpose, configured, state,
+    { occurrence: firstOccurrence, scheduledAt: now.toISOString(), settle });
+  if (purpose === false || (purpose && (purpose.mode !== "ACTIVE" || assignmentIdentity !== purpose.assignmentIdentity
+    || (!subject && (!firstDay || !firstGuardFor(authority)))))) {
     return { ok: false, error: "c341_notice_held" };
   }
-  if (c341ResolutionOnly && (!purpose || env.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL !== "email"
+  if ((firstDay || c341ResolutionOnly) && (!purpose || env.CATALOG_CONTROL_SCOPED_NOTICE_CHANNEL !== "email"
     || !env.CATALOG_CONTROL_SCOPED_RESEND_API_KEY?.trim()
     || env.CATALOG_CONTROL_SCOPED_MONITOR_TICK_BINDING !== "30 13 * * *,30 14 * * *")) {
     return { ok: false, error: "c341_resolution_transport_not_configured" };
@@ -454,7 +459,8 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // and letting a throw in the first abandon the second would mean one stuck recovered day
     // silently suppressing every missed-run notice after it.
     let resolutions;
-    try { resolutions = await resolveRecoveries(db, selected, assignmentIdentity, now, bounded, guardFor, c341); }
+    try { resolutions = purpose && !subject ? []
+      : await resolveRecoveries(db, selected, assignmentIdentity, now, bounded, guardFor, c341); }
     catch { resolutions = [{ occurrence: null, state: "RESOLUTION_FAILED" }]; }
     // A row the resolution path owns is never dispatched here as well: once an occurrence has
     // recovered, the notice that goes out is the recovery one, not the stale missed-run text.
@@ -475,12 +481,15 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
     // reconciled in the same tick that produced the ambiguity — the provider has had no
     // chance to settle, and an immediate reconcile would turn one ambiguous send into a
     // retry on every tick.
+    const firstDayFilter = !finiteInitial ? "" : firstDay
+      ? " AND outbox.occurrence = ? AND incidents.status = 'MISSING'" : " AND outbox.occurrence <> ?";
     const due = c341ResolutionOnly ? []
-      : await select("outbox.status IN ('pending', 'retry') AND (outbox.next_at IS NULL OR outbox.next_at <= ?)", now.toISOString());
+      : await select("outbox.status IN ('pending', 'retry') AND (outbox.next_at IS NULL OR outbox.next_at <= ?)"
+        + firstDayFilter, now.toISOString(), ...(finiteInitial ? [firstOccurrence] : []));
     // Ambiguity is resolved by asking the transport, never by sending again. An expired
     // claim belongs here too: it means a dispatcher died mid-send, so whether the message
     // went out is a question, not a retry.
-    const ambiguous = c341ResolutionOnly ? []
+    const ambiguous = c341ResolutionOnly || firstDay ? []
       : await select("(outbox.status IN ('unknown', 'needs_attention') OR (outbox.status = 'claimed' AND outbox.claimed_at <= ?))",
         new Date(now.getTime() - CLAIM_EXPIRY_MS).toISOString());
     // Per row, not per sweep. `consumeScopedOccurrenceOutbox` throws on a row whose identity no
@@ -492,14 +501,20 @@ export async function dispatchScopedOccurrenceNotices(env, { now = new Date(), t
         if (c341 && reconcile && laneFor(selected, row).mode === "RESEND_INJECTED") {
           return { occurrence: row.occurrence, incident: row.incident_status, status: "C341_STATUS_OPERATOR_REQUIRED", attempted: 0 };
         }
-        const fence = guardFor(reconcile ? "reconcile" : "notice", row.occurrence);
+        const firstMiss = firstDay && row.occurrence === firstOccurrence && row.incident_status === "MISSING" && !reconcile;
+        if (firstMiss && laneFor(selected, row).mode !== "RESEND_INJECTED") {
+          return { occurrence: row.occurrence, status: "C341_FIRST_DAY_EMAIL_REQUIRED", attempted: 0 };
+        }
+        const fence = firstMiss ? firstGuardFor(await readC341AuthorityState(env, purpose, configured))
+          : guardFor(reconcile ? "reconcile" : "notice", row.occurrence);
         const claim = c341 && fence && !reconcile ? {
           predicate: fence.predicate + ` AND NOT EXISTS (SELECT 1 FROM ${INCIDENTS}
             WHERE assignment_identity = ? AND occurrence = ? AND status = 'LATE_COMPLETED')`,
           args: [...fence.args, assignmentIdentity, row.occurrence],
         } : fence;
         return await dispatchRow(db, selected, assignmentIdentity, row, now, reconcile, claim,
-          () => guardFor("reconcile", row.occurrence));
+          () => guardFor("reconcile", row.occurrence),
+          firstMiss ? async settle => firstGuardFor(await readC341AuthorityState(env, purpose, configured), settle) : null);
       }
       catch (error) { return { occurrence: row.occurrence, incident: row.incident_status, status: "DISPATCH_FAILED", error: String(error?.message || error) }; }
     };

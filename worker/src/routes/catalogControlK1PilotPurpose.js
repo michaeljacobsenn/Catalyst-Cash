@@ -171,7 +171,9 @@ export async function readC341AuthorityState(env, purpose, standing) {
       if (!Array.isArray(rows)) throw new TypeError("c341_authority_history_unreadable");
       return rows;
     });
-    if (!issued.length && !controls.length && !index.length) return { current: null, historical: new Map() };
+    if (!issued.length && !controls.length && !index.length) {
+      return { current: null, historical: new Map(), genesisAbsent: committedGenesis };
+    }
     if (issued.length !== 1 || controls.length > purpose.days.length + 1 || index.length !== issued.length + controls.filter(row => row.successor !== null).length)
       return null;
     const historical = new Map();
@@ -311,6 +313,34 @@ export function c341WriteGuard(purpose, effect, subject) {
       + (authority === "active" ? " AND valid_until > " + sqlClock : "") + ")",
     args: [from, until, authorityId, epoch],
   };
+}
+
+/** The first scheduled occurrence also exists when its epoch-1 issuance has not happened. */
+export function c341FirstDayNoticeGuard(purpose, standing, state, { occurrence, scheduledAt, settle = false }) {
+  if (purpose?.mode !== "ACTIVE" || !c341GenesisInventoryBinding(standing, purpose)) return false;
+  const day = purpose.days[0];
+  if (occurrence !== "daily:" + day.date || scheduledAt !== day.monitorFrom
+    || (!state?.current && state?.genesisAbsent !== true)) return false;
+  if (settle && state.current) return c341WriteGuard(purpose, "reconcile", {
+    ...state.current, assignmentIdentity: standing.assignmentIdentity, occurrence,
+  });
+  const until = settle ? purpose.recoveryUntil
+    : new Date(Math.min(Date.parse(day.until), Date.parse(day.monitorFrom) + 60_000)).toISOString();
+  const now = new Date().toISOString();
+  if (now < day.monitorFrom || now >= until) return false;
+  const time = sqlClock + " >= ? AND " + sqlClock + " < ?";
+  if (state.current) {
+    const current = c341WriteGuard(purpose, "notice", {
+      ...state.current, assignmentIdentity: standing.assignmentIdentity, occurrence,
+    });
+    return current && { predicate: time + " AND (" + current.predicate + ")",
+      args: [day.monitorFrom, until, ...current.args] };
+  }
+  return { predicate: time
+    + " AND NOT EXISTS (SELECT 1 FROM a6_authority_issuances WHERE lifecycle_id = ?)"
+    + " AND NOT EXISTS (SELECT 1 FROM a6_authority_controls WHERE lifecycle_id = ?)"
+    + " AND NOT EXISTS (SELECT 1 FROM a6_active_authorities WHERE authority_id LIKE ?)",
+    args: [day.monitorFrom, until, purpose.lifecycleId, purpose.lifecycleId, purpose.lifecycleId + "-e%"] };
 }
 
 /** Recheck before external transport. Database effect predicates are checked again on settlement. */
