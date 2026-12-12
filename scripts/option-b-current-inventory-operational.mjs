@@ -283,7 +283,7 @@ function assertAdmissionProductCompatibility(tuple, builder) {
     "worker/src/routes/catalogControlCompilerDelivery.js": ["162f59bd9c9c3ac9523d0b91e9eabec6bbc498acb4a7fc069ccb34d88db76859",
       "a1b49953943b86ff86c1d7033650e05525cd62bf4c9e0da0aad7c2eb19f7262d"],
     "worker/src/routes/catalogControlK1PilotPurpose.js": [null,
-      "23d49d384b478254c3822668e60830230f350e574d4ac32b0d14c8645eb896b3"],
+      "1b5cf78b61f4f293824cc629a6f1ca9635b788b862b3a23e56898ca61a650e0f"],
     "worker/src/routes/catalogControlLiveReadiness.js": ["730cb7a9d91671dc618f02ae1b793966e8a97ffefef141a3f57985b68e2fb80f",
       "75b83d08bbe38d312c0dee1a8d066cfdfedce5a3e7f914b40ca38ae9c44e3875"],
     "worker/src/routes/catalogControlScheduled.js": ["667efd5d19f5ec1ef650cb7c567a6c2b50b7b124cca54ff3ef6dcf27d66a4492",

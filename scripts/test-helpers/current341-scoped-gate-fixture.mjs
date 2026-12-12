@@ -386,7 +386,7 @@ async function produceGatePair(c, confinedCutover = false, nativePreclaim = fals
     releaseBindingReceiptCanonicalHash: native?.governed.bindingReceipt.receiptCanonicalHash ?? "5".repeat(64),
     watcherTrustHash: native?.watcherEnvironment.CATALOG_WATCHER_TRANSPORT_TRUST_STORE_SHA256 ?? "6".repeat(64),
     watcherPrincipalId: roles.watcherPrincipalId,
-    ledgerPath: capacity.ledgerPath, stateRoot: native?.native.stateRoot ?? path.join(root, "scoped-admission-state"),
+    ledgerPath: allocation.ledgerPath, stateRoot: native?.native.stateRoot ?? path.join(root, "scoped-admission-state"),
     releaseBundle, releaseBinding, roles, roleKeys,
     watcherEnvironment, allocation, standingPolicy: { pending: true },
     budget: { baselineStarts: allocation.globalConsumedStarts, choiceARemainingStarts: allocation.choiceARemainingStarts,
