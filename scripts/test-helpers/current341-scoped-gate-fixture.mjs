@@ -782,11 +782,12 @@ async function prepareFiniteWorker({ finite, policy, owner, native, manifest, ke
   );
   const readiness = Object.fromEntries([...readinessHashes].map(([, field, binding]) => [binding,
     native.governed.bindingReceipt[field] ?? sha256Canonical(["disposable-readiness", field, policy.releaseBindingHash])]));
-  const tokens = Object.fromEntries(["authority", "control", "heartbeat", "status", "liveness"].map(role =>
+  const tokens = Object.fromEntries(["authority", "control", "heartbeat", "status", "liveness", "report"].map(role =>
     [role, crypto.randomBytes(36).toString("base64url")]));
   const env = { ...readiness, DB, CATALOG_A6_AUTHORITY_TOKEN: tokens.authority, CATALOG_A6_AUTHORITY_CONTROL_TOKEN: tokens.control,
     CATALOG_CONTROL_HEARTBEAT_TOKEN: tokens.heartbeat, CATALOG_CONTROL_STATUS_TOKEN: tokens.status,
-    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: tokens.liveness, CATALOG_A6_ISSUANCE_POLICY_JSON: JSON.stringify(policy),
+    CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN: tokens.liveness, CATALOG_CONTROL_SCOPED_REPORT_TOKEN: tokens.report,
+    CATALOG_A6_ISSUANCE_POLICY_JSON: JSON.stringify(policy),
     CATALOG_CONTROL_APP_SNAPSHOT_COMMIT: policy.appSnapshotCommit,
     CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH: policy.releaseBindingReceiptCanonicalHash,
     CATALOG_CONTROL_RELEASE_ID: "offline-bounded-governed", CATALOG_CONTROL_RELEASE_VERIFIED_AT: bootstrap.effectiveFrom,
