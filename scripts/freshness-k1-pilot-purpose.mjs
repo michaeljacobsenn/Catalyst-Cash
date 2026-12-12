@@ -254,7 +254,7 @@ function verifyProgramme(adoption, verified, asOf) {
     || canonicalDigest(first) !== descriptor.programmeRootSha256
     || canonicalCatalogJson(a6FinitePilotProgrammeWindows(first)) !== canonicalCatalogJson(programme)
     || canonicalCatalogJson(dates) !== canonicalCatalogJson(descriptor.core.windows)
-    || asOf > timestamp(first.effectiveFrom)) refuse("ADOPTION_PROGRAMME_CHANGED");
+    || asOf < timestamp(first.approvedAt) || asOf > timestamp(first.effectiveFrom)) refuse("ADOPTION_PROGRAMME_CHANGED");
 }
 
 function hasProgrammeAdoptionShape(adoption) {

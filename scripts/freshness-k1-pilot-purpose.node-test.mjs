@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
+import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -10,15 +11,18 @@ import { fileURLToPath } from "node:url";
 
 import { canonicalCatalogJson, signCatalogEnvelope } from "../shared/catalogEnvelopeSignature.js";
 import {
-  A6_C341_FINITE_PILOT_DECISION, A6_C341_SOURCE_HISTORY, a6C341FiniteCapacity, a6FinitePilotProgrammeWindows,
+  A6_C265_FINITE_SOURCE, A6_C265_RENEWED_FINITE_PILOT_DECISION, A6_C341_FINITE_PILOT_DECISION,
+  A6_C341_SOURCE_HISTORY, a6C265RenewedFiniteCapacity, a6C341FiniteCapacity, a6FinitePilotProgrammeWindows,
 } from "../shared/a6FreshnessCapacity.js";
 import {
   inspectC341IntegrationPurpose, inspectC341TestProgrammeOrigin,
   qualifyC341ProgrammeInTest, qualifyC341PurposeInTest, readC341AdoptedProgramme,
 } from "./freshness-k1-pilot-purpose.mjs";
+import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
+import { bindProspectiveCapture, testProspectiveConfiguration } from "./acquisition-prospective-integration.mjs";
 import { createRecordedRegistrationCapture } from "./acquisition-prospective-registration.mjs";
 import { inspectC341RetainedAccountingForTest } from "./option-b-current-inventory-operational.mjs";
-import { readRecordedNativeProgramme } from "./acquisition-prospective-window.mjs";
+import { readRecordedNativeProgramme, validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
 import { prospectiveWindowPolicySha256, prospectiveWindowTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
 import { createC341PurposeTestFixture as fixture } from "./test-helpers/current341-scoped-gate-fixture.mjs";
 import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
@@ -65,20 +69,28 @@ test("C341 refuses tampered Git projection and altered signed core", async (t) =
   }
 });
 
+function prospectiveC341Root(starts, purposeCoreId) {
+  const sourceBasis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId };
+  const prefix = { baselineLines: sourceBasis.starts, baselineStarts: sourceBasis.starts,
+    baselineSha256: sourceBasis.ledgerSha256 };
+  const capacity = a6C341FiniteCapacity(sourceBasis);
+  const [initial] = finitePilotWindowsForTest({ ...prefix, starts });
+  const root = { ...initial, ...prefix, schemaVersion: 15, approvalDecision: A6_C341_FINITE_PILOT_DECISION,
+    sourceBasis, approvedAt: new Date(Date.parse(initial.effectiveFrom) - 45 * 60_000).toISOString(),
+    operatingCeilingBefore: capacity.operatingCeiling, operatingCeiling: sourceBasis.starts + 56,
+    globalCeiling: capacity.globalCeiling, sourceRecordSha256: sourceBasis.recordSha256,
+    capacityPolicySha256: hash(capacity) };
+  root.transportPolicySha256 = prospectiveWindowPolicySha256(root);
+  return root;
+}
+
 test("C341 TEST preclaim programme authenticates signed bytes and refuses copied or changed origins", async t => {
   const state = await fixture(t, { consumerInputs: true });
   const { root, unsigned, signing, publicKey, candidate } = state;
   const renewalRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "preclaim-context-TEST-c341-")));
   t.after(() => fs.rmSync(renewalRoot, { recursive: true, force: true }));
   const file = path.join(renewalRoot, "c341-adopted-programme.json");
-  const basis = { ...A6_C341_SOURCE_HISTORY, purposeCoreId: unsigned.purposeCoreId };
-  const [first] = finitePilotWindowsForTest({ baselineLines: basis.starts, baselineStarts: basis.starts,
-    baselineSha256: basis.ledgerSha256, starts: unsigned.core.windows.map(child => child.effectiveFrom) });
-  Object.assign(first, { schemaVersion: 15, approvalDecision: A6_C341_FINITE_PILOT_DECISION, sourceBasis: basis,
-    baselineLines: basis.starts, baselineStarts: basis.starts, baselineSha256: basis.ledgerSha256,
-    operatingCeilingBefore: 1676, operatingCeiling: 1674, globalCeiling: 1759,
-    sourceRecordSha256: basis.recordSha256, capacityPolicySha256: hash(a6C341FiniteCapacity(basis)) });
-  first.transportPolicySha256 = prospectiveWindowPolicySha256(first);
+  const first = prospectiveC341Root(unsigned.core.windows.map(child => child.effectiveFrom), unsigned.purposeCoreId);
   const programme = a6FinitePilotProgrammeWindows(first);
   const descriptor = await signCatalogEnvelope({ ...unsigned, programmeRootSha256: hash(programme[0]) }, signing);
   const { push } = candidate(descriptor);
@@ -106,16 +118,34 @@ test("C341 TEST preclaim programme authenticates signed bytes and refuses copied
   assert.equal(programmeOrigin.descriptorSha256, hash(descriptor));
   assert.equal(programmeOrigin.testInstant, later);
   assert.equal(programmeOrigin.executionAuthority, false);
+  assert.equal(programme.every(record => record.approvedAt === first.approvedAt
+    && record.approvalReceiptSha256 === first.approvalReceiptSha256), true);
+  assert.equal(programme[1].predecessorRecordSha256, hash(programme[0]));
+  for (const changed of [
+    { adoptedAt: new Date(Date.parse(first.approvedAt) - 1).toISOString() },
+    { adoptedAt: new Date(Date.parse(first.effectiveFrom) + 1).toISOString() },
+    { sourceAuthoritySha256: "b".repeat(64) },
+    { purposeCoreId: "b".repeat(64) },
+    { head: state.base },
+    { records: [...body.records.slice(0, 19),
+      ...a6FinitePilotProgrammeWindows({ ...first, approvedAt: body.adoptedAt })] },
+  ]) {
+    write(await signAdoption({ ...body, ...changed }));
+    await assert.rejects(qualifyC341ProgrammeInTest({ ...input, now: later }), changed.head
+      ? /TEST_ADOPTION_SIGNATURE_INVALID/ : /ADOPTION_(PROGRAMME_CHANGED|BINDING_INVALID)/);
+  }
+  write(signed);
   await assert.rejects(qualifyC341ProgrammeInTest({ ...input, now: Date.parse(unsigned.core.recoveryUntil) }), /TEST_ADOPTION_NOT_CURRENT/);
-  for (const copy of [{ ...handle }, JSON.parse(JSON.stringify(handle)), structuredClone(handle)]) {
+  const restoredHandle = await qualifyC341ProgrammeInTest({ ...input, now: later });
+  for (const copy of [{ ...restoredHandle }, JSON.parse(JSON.stringify(restoredHandle)), structuredClone(restoredHandle)]) {
     assert.throws(() => inspectC341TestProgrammeOrigin(copy, renewalRoot), /TEST_ADOPTION_ORIGIN_REQUIRED/);
   }
-  assert.throws(() => inspectC341TestProgrammeOrigin(handle, root), /TEST_ADOPTION_ORIGIN_REQUIRED/);
+  assert.throws(() => inspectC341TestProgrammeOrigin(restoredHandle, root), /TEST_ADOPTION_ORIGIN_REQUIRED/);
   write(await signAdoption({ ...body, records: [...body.records.slice(0, 26), first] }));
   await assert.rejects(qualifyC341ProgrammeInTest(input), /ADOPTION_PROGRAMME_CHANGED/);
-  assert.throws(() => inspectC341TestProgrammeOrigin(handle, renewalRoot), /TEST_ADOPTION_CHANGED/);
+  assert.throws(() => inspectC341TestProgrammeOrigin(restoredHandle, renewalRoot), /TEST_ADOPTION_CHANGED/);
   write(signed);
-  assert.throws(() => inspectC341TestProgrammeOrigin(handle, renewalRoot), /TEST_ADOPTION_CHANGED/);
+  assert.throws(() => inspectC341TestProgrammeOrigin(restoredHandle, renewalRoot), /TEST_ADOPTION_CHANGED/);
   assert.equal(readC341AdoptedProgramme(), null);
 });
 
@@ -163,6 +193,154 @@ test("C341 finite metadata keeps the exact archival prefix and two-card phase ce
   assert.equal(readRecordedNativeProgramme().length, 0);
   await assert.rejects(createRecordedRegistrationCapture({}, { recordId: "rewards-card:paypal-cashback-mastercard" }),
     { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+});
+
+test("C341 prospective assent preserves legacy and renewed opening equality", () => {
+  const [legacy] = finitePilotWindowsForTest();
+  const early = date => new Date(Date.parse(date) - 1).toISOString();
+  assert.equal(a6FinitePilotProgrammeWindows(legacy).length, 8);
+  assert.throws(() => a6FinitePilotProgrammeWindows({ ...legacy, approvedAt: early(legacy.effectiveFrom) }),
+    /programme_window_invalid/);
+
+  const prior = A6_C265_FINITE_SOURCE;
+  const sourceBasis = { recordSha256: "e".repeat(64), artifactSha256: "e".repeat(64),
+    ledgerSha256: "e".repeat(64), journalSha256: "e".repeat(64), ledgerBytes: prior.ledgerBytes + 256,
+    journalBytes: prior.journalBytes + 1024, starts: prior.starts + 1, journalRequests: prior.journalRequests + 1,
+    maximumSourceStarts: 1, lastSettledAt: early(early(legacy.effectiveFrom)), requiredThrough: legacy.expiresAt };
+  const capacity = a6C265RenewedFiniteCapacity(sourceBasis);
+  const prefix = { baselineLines: sourceBasis.starts, baselineStarts: sourceBasis.starts,
+    baselineSha256: sourceBasis.ledgerSha256 };
+  const [initial] = finitePilotWindowsForTest(prefix);
+  const renewed = { ...initial, ...prefix, schemaVersion: 15, approvalDecision: A6_C265_RENEWED_FINITE_PILOT_DECISION,
+    sourceBasis, sourceRecordSha256: sourceBasis.recordSha256, capacityPolicySha256: hash(capacity),
+    operatingCeilingBefore: capacity.operatingCeiling, operatingCeiling: sourceBasis.starts + 56,
+    globalCeiling: capacity.globalCeiling };
+  renewed.transportPolicySha256 = prospectiveWindowPolicySha256(renewed);
+  assert.equal(a6FinitePilotProgrammeWindows(renewed).length, 8);
+  assert.throws(() => a6FinitePilotProgrammeWindows({ ...renewed, approvedAt: early(renewed.effectiveFrom) }),
+    /programme_window_invalid/);
+});
+
+const chronologyTestRoot = process.env.C341_CHRONOLOGY_TEST_ROOT;
+test("C341 refuses early and expired acquisition inside the real locked admission callback", {
+  skip: !chronologyTestRoot,
+}, async t => {
+  const root = chronologyTestRoot;
+  assert.equal(fs.realpathSync(root), root);
+  assert.equal(fs.statSync(root).mode & 0o777, 0o700);
+  await new Promise((resolve, reject) => {
+    const socket = connect({ host: "127.0.0.1", port: 9 });
+    socket.setTimeout(2000, () => { socket.destroy(); reject(new Error("TEST_NETWORK_DENIAL_NOT_PROVEN")); });
+    socket.once("connect", () => { socket.destroy(); reject(new Error("TEST_NETWORK_ALLOWED")); });
+    socket.once("error", error => ["EPERM", "EACCES", "EAFNOSUPPORT"].includes(error.code) ? resolve() : reject(error));
+  });
+
+  const history = JSON.parse(fs.readFileSync(path.join(root, "historical-windows.json"), "utf8"));
+  const ledgerPath = path.join(root, "TEST-acquisition-ledger.jsonl");
+  const journalPath = path.join(root, "TEST-integration-attempts.jsonl");
+  const bytes = fs.readFileSync(ledgerPath);
+  const archive = A6_C341_SOURCE_HISTORY;
+  assert.equal(history.length, 19);
+  assert.equal(sha256(bytes), archive.ledgerSha256);
+  assert.equal(sha256(fs.readFileSync(journalPath)), archive.journalSha256);
+  assert.equal(readAcquisitionLedger(ledgerPath).starts, archive.starts);
+  const windows = Array.from({ length: 8 }, (_, index) => `2027-01-${11 + index}T14:00:00.000Z`);
+  const first = prospectiveC341Root(windows, "5".repeat(64));
+  const programme = a6FinitePilotProgrammeWindows(first);
+  const records = [...history, ...programme];
+  assert.equal(validateProspectiveWindowRecords(records).length, 27);
+  for (const approvedAt of [archive.lastSettledAt, new Date(Date.parse(first.effectiveFrom) + 1).toISOString()]) {
+    assert.throws(() => a6FinitePilotProgrammeWindows({ ...first, approvedAt }),
+      /finite_pilot_binding_invalid|programme_window_invalid/);
+  }
+  const beforeSourceExpiry = new Date(Date.parse(history.at(-1).expiresAt) - 1).toISOString();
+  assert.ok(Date.parse(beforeSourceExpiry) > Date.parse(archive.lastSettledAt));
+  assert.throws(() => validateProspectiveWindowRecords([
+    ...history, ...a6FinitePilotProgrammeWindows({ ...first, approvedAt: beforeSourceExpiry }),
+  ]), /expired source interval/);
+
+  const from = Date.parse(first.effectiveFrom), expires = Date.parse(programme.at(-1).expiresAt);
+  const initialUrl = "https://account.adobe.com/plans";
+  const barred = () => assert.fail("closed chronology reached acquisition effects");
+  let now = from - 1;
+  const { configuration } = testProspectiveConfiguration({ root, records, initialUrl, clock: () => now, wait: barred });
+  const inspect = millis => configuration.resolve.inspect(bytes, { ledgerPath: first.ledgerPath, now: new Date(millis) });
+  const open = inspect(from);
+  assert.equal(open.status, "RECORDED_WINDOW_BOUND_METADATA");
+  assert.equal(open.window.windowIndex, 0);
+  assert.equal(open.executionAuthority, false);
+  const rollover = inspect(Date.parse(programme[1].effectiveFrom));
+  assert.equal(rollover.status, "RECORDED_WINDOW_BOUND_METADATA");
+  assert.equal(rollover.window.windowIndex, 1);
+  assert.equal(rollover.window.approvedAt, first.approvedAt);
+  assert.equal(rollover.window.approvalReceiptSha256, first.approvalReceiptSha256);
+
+  const lock = ledgerPath + ".TEST-lock";
+  let lockEntries = 0;
+  const services = {
+    registerScheduler: () => () => undefined,
+    withLedgerLock(file, task, options) {
+      assert.equal(file, ledgerPath);
+      assert.equal(options.retainOnFailure, true);
+      fs.mkdirSync(lock, { mode: 0o700 });
+      lockEntries++;
+      try { return task(); } finally { fs.rmdirSync(lock); }
+    },
+    readAcquisitionLedger(file) {
+      assert.equal(file, ledgerPath);
+      assert.equal(fs.existsSync(lock), true);
+      return readAcquisitionLedger(file);
+    },
+    appendRecord: barred, validateRecord: barred, runAdmission: barred, bindLookup: barred,
+  };
+  const lockedReadbacks = [];
+  let issuingWindowId = null;
+  const config = { ...configuration, verifyBinding(window) {
+    assert.equal(window.windowId, issuingWindowId);
+  }, resolve(ledger, input) {
+    assert.equal(fs.existsSync(lock), true);
+    assert.deepEqual(ledger, bytes);
+    const binding = configuration.resolve(ledger, input);
+    lockedReadbacks.push({ at: input.now.getTime(), status: binding.status, windowId: binding.window.windowId });
+    return binding;
+  } };
+  const clockRefusal = { code: "ACQUISITION_WINDOW_REFUSED", message: /recorded window not open/ };
+  assert.throws(() => bindProspectiveCapture(services, config, initialUrl), clockRefusal);
+  assert.equal(lockEntries, 1);
+  const issuanceRefusal = lockedReadbacks.shift();
+  assert.equal(issuanceRefusal.at, from - 1);
+  assert.ok(["FUTURE", "EXPIRED"].includes(issuanceRefusal.status));
+
+  // A finite permit initially binds an open window. Change the clock only after issuance so
+  // the closed-clock check being tested runs inside admitHop rather than the issuance guard.
+  for (const [index, closedAt, closedWindow] of [
+    [0, from - 1, history.at(-1)], [7, expires, programme.at(-1)],
+  ]) {
+    const issuingWindow = programme[index];
+    now = Date.parse(issuingWindow.effectiveFrom);
+    issuingWindowId = issuingWindow.windowId;
+    const capture = bindProspectiveCapture(services, config, initialUrl);
+    issuingWindowId = null;
+    const bound = lockedReadbacks.pop();
+    assert.deepEqual(bound, { at: now, status: "RECORDED_WINDOW_BOUND_METADATA", windowId: issuingWindow.windowId });
+    now = closedAt;
+    const expected = inspect(now);
+    assert.equal(expected.status, "EXPIRED");
+    assert.equal(expected.window.windowId, closedWindow.windowId);
+    const entriesBeforeRun = lockEntries;
+    await assert.rejects(() => capture.run(), clockRefusal);
+    assert.equal(lockEntries, entriesBeforeRun + 1);
+    assert.deepEqual(lockedReadbacks.at(-1), { at: now, status: expected.status, windowId: expected.window.windowId });
+  }
+  assert.equal(lockEntries, 5);
+  assert.equal(lockedReadbacks.length, 2);
+  assert.equal(sha256(fs.readFileSync(ledgerPath)), archive.ledgerSha256);
+  assert.equal(readAcquisitionLedger(ledgerPath).starts, archive.starts);
+  assert.equal(sha256(fs.readFileSync(journalPath)), archive.journalSha256);
+  t.diagnostic("C341_CHRONOLOGY_LOCKED_REFUSALS " + JSON.stringify({
+    lockEntries, issuanceRefusal, lockedReadbacks, historicalWindows: history.length, starts: archive.starts,
+    newStarts: 0, ledgerUnchanged: true, journalUnchanged: true, counted: false,
+  }));
 });
 
 test("C341 checks the D1 clock and authority at mutation time after a JavaScript guard was issued", () => {

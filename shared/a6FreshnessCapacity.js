@@ -138,7 +138,7 @@ const validHash = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(va
 const validWindowId = value => typeof value === "string" && /^approved-prospective-freshness-window-[A-Za-z0-9._:-]{1,120}$/.test(value);
 
 /** Structural approval metadata only. This creates neither an approval nor an active registry entry. */
-function validateLegacyA6FinitePilotWindow(value) {
+function validateLegacyA6FinitePilotWindow(value, allowProspectiveApproval = false) {
   dataObject(value, [...KEYS, "programme", "windowIndex", "predecessorRecordSha256"]);
   const design = A6_PROSPECTIVE_WINDOW_DESIGN, finite = A6_FINITE_PILOT_DESIGN, capacity = A6_FRESHNESS_CAPACITY;
   if (value.schemaVersion !== 2 || value.type !== A6_PROSPECTIVE_WINDOW_RECORD_TYPE
@@ -165,7 +165,7 @@ function validateLegacyA6FinitePilotWindow(value) {
     if (!validWindowId(child.windowId) || ids.has(child.windowId) || typeof child.civilDate !== "string"
       || !/^\d{4}-\d{2}-\d{2}$/.test(child.civilDate) || nyDate(from) !== child.civilDate
       || until <= from || until - from > finite.maximumWindowMs || from < approved
-      || (index === 0 ? from !== approved || child.predecessorWindowId !== null
+      || (index === 0 ? (!allowProspectiveApproval && from !== approved) || child.predecessorWindowId !== null
         : child.predecessorWindowId !== prior.windowId || from < instant(prior.expiresAt)
           || Date.parse(child.civilDate + "T00:00:00.000Z") - Date.parse(prior.civilDate + "T00:00:00.000Z") !== 86400000))
       fail("programme_window_invalid");
@@ -521,7 +521,7 @@ export function validateA6C265FinitePilotWindow(value) {
     approvalDecision: A6_FINITE_PILOT_DECISION, baselineLines: 884, baselineStarts: 884,
     baselineSha256: A6_PROSPECTIVE_WINDOW_DESIGN.baselineSha256, operatingCeilingBefore: 913,
     operatingCeiling: 1133, globalCeiling: 1250,
-    programme: { ...value.programme, baselineLines: 1077, baselineStarts: 1077 } });
+    programme: { ...value.programme, baselineLines: 1077, baselineStarts: 1077 } }, isolated);
   return Object.freeze({ ...value, phaseMaxima: validated.phaseMaxima,
     ...(renewed || isolated ? { sourceBasis: Object.freeze({ ...source }) } : {}),
     programme: Object.freeze({ ...value.programme, windows: validated.programme.windows }) });

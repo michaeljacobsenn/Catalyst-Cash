@@ -24,7 +24,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
 const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
-  "scripts/freshness-k1-pilot-purpose.mjs": "ef6de896ecb5fd48af1492c0384a27e67d867c522a6336daedcb20e1cf934ff9",
+  "scripts/freshness-k1-pilot-purpose.mjs": "95206614fb78f023134c2b5f6f21fb76bb74e7accfdc399cb421e7353c033465",
   "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b",
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
   "scripts/acquisition-c323-source-successor-policy.mjs": "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9",
@@ -62,7 +62,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.mjs": "6f6ea327d95bd10e3f0da1fe11fcdfb47b43dca9515c0c023057d8a27ed7be29",
   "scripts/runtime-patches/source-visible-html.patch": "07ef86e404da49f129d74d9cd47ca95a8b7468c581321b6d7b1d41352dcc073a",
   "scripts/runtime-patches/source-visible-html.pins.json": "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8",
-  "shared/a6FreshnessCapacity.js": "29b5a68e5c653ffa98089942e2391029acd8f0e28ddcd656f565cf556070b0b0",
+  "shared/a6FreshnessCapacity.js": "18f603aab8225805cf194728cc4ab13971ab209688d429875cf5cc1ee7f2577b",
   "shared/a6PilotAllocation.js": "05d8ec419088ec8bf12387d347816690a8bca4897ab86679d34d591a85ea9520",
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
@@ -70,7 +70,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-pilot-protected-context.mjs": "2243fb5bdf9f643d9e7a4b4eb8455ebcf67789c1ff27c28afe6d083803cb32ff",
   "scripts/worker-k1-release-permit.mjs": "128c63ad3f566129e87b8e1afc8442b68178056fa5ab2f8f3d3970a84ee03a3b"
 });
-const SELF_SHA256 = "25dc5054904b29b6e1bf3d99fa00cf16f5dfab9866bad539a55657cacd74c5a6";
+const SELF_SHA256 = "bb3fa818a2b05aa50ea6a9b31ccf77eb8d8f79fbbd499db3e19b145864454415";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

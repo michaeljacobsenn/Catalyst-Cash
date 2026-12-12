@@ -100,7 +100,7 @@ function assertProductCompatibility(tuple) {
     // The Worker test remains exact-byte pinned too; no test-path wildcard is admitted.
     const isolatedPairs = {
       "shared/a6FreshnessCapacity.js": ["72edf9f1dfc55eff541146bcf76aeff6e065210a9007d7598eba90b997da873f",
-        "29b5a68e5c653ffa98089942e2391029acd8f0e28ddcd656f565cf556070b0b0"],
+        "18f603aab8225805cf194728cc4ab13971ab209688d429875cf5cc1ee7f2577b"],
       "worker/src/routes/catalogControlA6Authority.js": ["b5d34496b962b24a4cd8eb209f8bc8a61415c8be9238d030acb8fbb9a54880af",
         "0a03aab047896d3799ea996969ea95644d470e58dd7e01f388b034f1c81320c2"],
       "worker/src/routes/catalogControlA6AuthorityControl.js": ["52fdd4cef5e158e3ac2c9e68a4cf3b647c91b689ef592ae765195e10b668866d",
