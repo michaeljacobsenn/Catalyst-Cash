@@ -17,6 +17,7 @@ import { verifyCatalogEnvelopeSignature } from "../../shared/catalogEnvelopeSign
 import { a6UnsignedAuthorityHash, verifySignedA6Authority } from "../../shared/a6AuthorityRevocation.js";
 import { pilotInventoryContract } from "../../shared/a6PilotInventory.js";
 import { validCurrentScopedInventoryBinding } from "../../shared/a6ScopedInventoryBinding.js";
+import { isC341FinitePilotWindow } from "../../shared/a6FreshnessCapacity.js";
 
 const capabilities = new WeakMap(), executionCapabilities = new WeakMap(), consumedClaims = new Set();
 const HELPER = "scripts/test-helpers/scoped-qualification-bootstrap.mjs";
@@ -41,7 +42,7 @@ function regular(root, name) {
   if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid()) fail("SCOPED_QUALIFICATION_UNSAFE_FILE");
   return fs.readFileSync(file);
 }
-export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
+export async function bootstrapScopedQualification(pins, { moduleURL, finiteArchive = null } = {}) {
   // Clone before any await. Neither adjacent receipts nor module exports establish trust.
   const pinned = ownData(pins);
   const { implementationRoot, applicationRoot, candidateRoot, runtimeRootHash, manifestDigest,
@@ -53,6 +54,15 @@ export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
       fail("SCOPED_TEST_CANONICAL_HELPER_REQUIRED");
     validateOwner(scopedTestOwner, current341Test.root);
   }
+  const readFiniteLedger = finiteArchive === null ? null : async () => {
+    if (!process.env.NODE_TEST_CONTEXT || !scopedTestOwner?.nativePreclaimStateRoot) fail("SCOPED_TEST_FINITE_ARCHIVE_REQUIRED");
+    const { current341FiniteArchiveInputsForTest } = await import("./current341-preclaim-window.mjs");
+    const ledger = current341FiniteArchiveInputsForTest(finiteArchive);
+    if (ledger.ledgerPath !== path.join(path.dirname(current341Test.root), "finite-c328-TEST", "TEST-acquisition-ledger.jsonl"))
+      fail("SCOPED_TEST_FINITE_ARCHIVE_REQUIRED");
+    return ledger;
+  };
+  await readFiniteLedger?.();
   for (const root of [implementationRoot, applicationRoot, candidateRoot]) directory(root);
   const expectedURL = pathToFileURL(path.join(implementationRoot, SELECTOR)).href;
   if (moduleURL !== undefined && moduleURL !== expectedURL) fail("SCOPED_QUALIFICATION_MODULE_SUBSTITUTED");
@@ -97,7 +107,7 @@ export async function bootstrapScopedQualification(pins, { moduleURL } = {}) {
   const selector = await import(expectedURL);
   await verify();
   const capability = Object.freeze({ evidence: Object.freeze(evidence) });
-  capabilities.set(capability, { selector, verify, pins: pinned, execution: null, issuing: false });
+  capabilities.set(capability, { selector, verify, pins: pinned, execution: null, issuing: false, readFiniteLedger });
   return capability;
 }
 export async function verifiedScopedQualification(capability) {
@@ -223,8 +233,12 @@ async function verifyExecution(value, previous = null) {
     privatePath(files.root, file, true);
   const admission = privateJson(files.root, files.admission), execution = privateJson(files.root, files.execution),
     policy = privateJson(files.root, files.policy);
+  const finite = await value.readFiniteLedger?.();
+  if (finite && (!isC341FinitePilotWindow(admission.allocation?.acquisitionWindow)
+    || admission.allocation.ledgerPrefixSha256 !== finite.ledgerSha256 || admission.allocation.ledgerPrefixStarts !== 1618
+    || canonicalHash(admission.allocation) !== canonicalHash(execution.allocation))) fail("SCOPED_TEST_FINITE_ALLOCATION_REQUIRED");
   if (admission.stateRoot !== files.admissionState || execution.stateRoot !== files.executionState
-    || admission.ledgerPath !== path.join(files.root, "shared-acquisition-ledger.jsonl")
+    || admission.ledgerPath !== (finite?.ledgerPath ?? path.join(files.root, "shared-acquisition-ledger.jsonl"))
     || execution.ledgerPath !== admission.ledgerPath || now.getTime() < Date.parse(execution.validFrom)
     || now.getTime() >= Date.parse(execution.validUntil)) fail("SCOPED_TEST_FIXED_PAIR_REQUIRED");
   if (value.runtimeBinding) {

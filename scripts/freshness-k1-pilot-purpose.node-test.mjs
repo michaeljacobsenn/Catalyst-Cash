@@ -200,7 +200,11 @@ test("C341 checks the D1 clock and authority at mutation time after a JavaScript
 });
 
 const nativeInputsOnly = process.env.C341_NATIVE_PRECLAIM_INPUTS_ONLY === "1";
-test(nativeInputsOnly ? "C341 validates real native registration and private preclaim inputs"
+const finiteMode = process.env.C341_FINITE_PRECLAIM_TEST === "1";
+const finiteInputsOnly = process.env.C341_FINITE_PRECLAIM_INPUTS_ONLY === "1";
+test(finiteInputsOnly ? "C341 qualifies the private archival and signed finite projection inputs"
+  : finiteMode ? "C341 binds real marked Worker issuance and successor to the selected native release and signed preclaim"
+  : nativeInputsOnly ? "C341 validates real native registration and private preclaim inputs"
   : "C341 genuine TEST replaces the same-stage execution pointer once across independently signed floors", {
   skip: !process.env.C341_CUTOVER_TEST_ROOT, timeout: 480_000,
 }, async t => {
@@ -218,10 +222,34 @@ test(nativeInputsOnly ? "C341 validates real native registration and private pre
   const context = JSON.parse(fs.readFileSync(path.join(root, "runtime-context.json")));
   assert.equal(context.applicationRoot, applicationRoot);
   assert.equal(context.tuple.implementation.commit, git(repoRoot, "rev-parse", "HEAD"));
+  if (finiteInputsOnly) {
+    assert.equal(finiteMode, true);
+    const prepared = await gate.prepareFiniteProgramme(context);
+    const { readCurrent341PreclaimWindowForTest } = await import("./test-helpers/current341-preclaim-window.mjs");
+    const read = () => readCurrent341PreclaimWindowForTest(prepared.window, { ledgerPath: prepared.allocation.ledgerPath });
+    const verified = read();
+    assert.equal(verified.history.sourceStarts, 1618);
+    assert.equal(verified.history.programmeStarts, 0);
+    assert.equal(verified.executionAuthority, false);
+    assert.equal(verified.grantAvailable, false);
+    assert.equal(verified.record.windowIndex, 1);
+    assert.notEqual(verified.stockRootSha256, verified.signedRootSha256);
+    assert.deepEqual(read(), verified);
+    assert.throws(() => readCurrent341PreclaimWindowForTest(structuredClone(prepared.window),
+      { ledgerPath: prepared.allocation.ledgerPath }), /ORIGINAL_WINDOW_REQUIRED/);
+    assert.throws(() => readCurrent341PreclaimWindowForTest(prepared.window,
+      { ledgerPath: path.join(root, "shared-acquisition-ledger.jsonl") }), /FINITE_TEST_PRIVATE_LEDGER_CHANGED/);
+    fs.appendFileSync(path.join(path.dirname(prepared.allocation.ledgerPath), "TEST-integration-attempts.jsonl"), "torn TEST only");
+    assert.throws(read, /FINITE_TEST_ARCHIVE_CHANGED/);
+    t.diagnostic("C341_FINITE_TEST_PROJECTION_INPUTS " + JSON.stringify({ sourceStarts: verified.history.sourceStarts,
+      stockRootSha256: verified.stockRootSha256, signedRootSha256: verified.signedRootSha256,
+      journalSha256: verified.history.journalSha256, wrongPathRefused: true, tornCopyRefused: true, counted: false }));
+    return;
+  }
   // The existing role fixture imports only the staged TEST verifiers here.
   const previousRuntime = process.env.OPTION_B_CANDIDATE_ROOT;
   process.env.OPTION_B_CANDIDATE_ROOT = context.gate.runtimeRoot;
-  const nativePreclaim = nativeInputsOnly || process.env.C341_NATIVE_PRECLAIM_TEST === "1";
+  const nativePreclaim = nativeInputsOnly || finiteMode || process.env.C341_NATIVE_PRECLAIM_TEST === "1";
   let pair;
   try { pair = await gate.produceCurrent341CutoverPairForTest(context, { nativePreclaim }); }
   finally {
@@ -260,6 +288,26 @@ test(nativeInputsOnly ? "C341 validates real native registration and private pre
     authorityFile: path.join(root, "scoped-execution.json"), expectedCurrentHash: null };
   assert.equal((await selector.cutoverExecutableSelection(fixed)).state, "COMMITTED");
   const before = await readCurrent341PreclaimPairForTest(first);
+  let joinedPreclaim = null, firstAdoptionSha256 = null;
+  if (finiteMode) {
+    const worker = pair.workerPreclaim;
+    assert.ok(worker);
+    t.after(worker.close);
+    const { inspectProtectedPreclaimContextForTest } = await import("./freshness-pilot-protected-context.mjs");
+    joinedPreclaim = async (execution, wrongVersion = false) => inspectProtectedPreclaimContextForTest(pair.nativePreclaim.input, {
+      pinnedKeys: worker.key, witnessDependencies: worker.witnessDependencies(wrongVersion), testWindow: pair.nativePreclaim.testWindow,
+      readSelection: () => assert.fail("genuine selector pair is required"),
+      signedWorkerAdoption: { programme: worker.programme, pinnedKeys: worker.pins, execution },
+    });
+    firstAdoptionSha256 = worker.publishPacket(await worker.makePacket(pair.nativePreclaim, pair.admission));
+    const initial = await joinedPreclaim(first);
+    assert.equal(initial.status, "HOLD");
+    assert.equal(initial.claimAllowed, false);
+    assert.equal(initial.evidence.workerObservation.authenticated, true);
+    assert.equal(initial.evidence.workerObservation.witness.authority.authorityEpoch, 1);
+    assert.equal(initial.evidence.nativeObservation.registration.recordDenominator, 341);
+    await assert.rejects(joinedPreclaim(first, true), /WITNESS_AUTHENTICATION_FAILED/);
+  }
   assert.equal(before.selection.authority.authorityEpoch, 1);
   assert.notEqual(before.admissionBytesSha256, before.selection.authorityBytesSha256);
   console.log("C341_CONFINED_SIGNED_FIRST", JSON.stringify({ pointer: before.selection.pointerSha256, epoch: 1, counted: false }));
@@ -274,6 +322,11 @@ test(nativeInputsOnly ? "C341 validates real native registration and private pre
   };
   await successor.applyAdmission();
   await assert.rejects(() => readCurrent341PreclaimPairForTest(first), /NOT_CURRENT|REVOKED/u);
+  if (joinedPreclaim) {
+    const before = pair.workerPreclaim.counters();
+    await assert.rejects(joinedPreclaim(first), /NOT_CURRENT|REVOKED|PAIR_CUSTODY_CHANGED/u);
+    assert.equal(pair.workerPreclaim.counters().credentialReads, before.credentialReads);
+  }
   publish(before.admissionFile, successor.nextAdmission);
   publish(fixed.authorityFile, successor.nextExecution);
   await assert.rejects(() => selector.cutoverExecutableSelection({ ...fixed, expectedCurrentHash: before.selection.pointerSha256 }),
@@ -296,6 +349,29 @@ test(nativeInputsOnly ? "C341 validates real native registration and private pre
   assert.deepEqual(fs.readFileSync(pair.policy.ledgerPath), pair.prefix);
   assert.equal(after.selection.executionAuthority, false);
   assert.equal(after.selection.claimAllowed, false);
+  if (joinedPreclaim) {
+    const worker = pair.workerPreclaim;
+    const before = worker.counters();
+    await assert.rejects(joinedPreclaim(second), /WORKER_LOCAL_BINDING_MISMATCH/);
+    assert.equal(worker.counters().credentialReads, before.credentialReads);
+    const adopted = worker.publishPacket(await worker.makePacket(pair.nativePreclaim, successor.nextAdmission));
+    assert.notEqual(firstAdoptionSha256, adopted);
+    const observed = await joinedPreclaim(second);
+    assert.equal(observed.status, "HOLD");
+    assert.equal(observed.executionAuthority, false);
+    assert.equal(observed.claimAllowed, false);
+    assert.equal(observed.launchAllowed, false);
+    assert.equal(observed.evidence.workerObservation.witness.authority.authorityEpoch, 2);
+    assert.equal(observed.evidence.workerObservation.witness.floor.controlHash, successor.admissionControlHash);
+    assert.equal(observed.evidence.nativeObservation.registration.recordDenominator, 341);
+    assert.deepEqual(worker.counters(), { issuances: 1, controls: 1, credentialReads: 3, witnessReads: 3 });
+    t.diagnostic("C341_CONNECTED_FINITE_TEST_PRECLAIM " + JSON.stringify({
+      runtime: observed.evidence.workerObservation.witness.runtimeVersion,
+      nativeRelease: observed.evidence.nativeObservation.registration.releaseId,
+      authorityHash: observed.evidence.workerObservation.witness.authority.unsignedAuthorityHash,
+      firstAdoptionSha256, successorAdoptionSha256: adopted, stockLedgerStarts: 1618, startsAdded: 0, counted: false,
+    }));
+  }
   console.log("C341_CONFINED_SIGNED_CUTOVER", JSON.stringify({ first: before.selection.pointerSha256,
     successor: after.selection.pointerSha256, executionControl: successor.executionControlHash,
     admissionControl: successor.admissionControlHash, counted: false }));
