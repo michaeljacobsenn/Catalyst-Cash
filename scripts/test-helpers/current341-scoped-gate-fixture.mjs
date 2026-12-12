@@ -704,20 +704,20 @@ async function prepareFiniteWorker({ finite, policy, owner, native, manifest, ke
   const compiled = await build({ bundle: true, write: false, platform: "node", format: "esm",
     stdin: { contents: 'export { handleCatalogControlRoute } from "./catalogControlRoutes.js";', resolveDir: dir },
     plugins: [{ name: "sealed-c341-finite-preclaim", setup(builder) {
-      builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/u }, ({ path: file }) => {
+      builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path: file }) => {
         if (file !== path.join(dir, "catalogControlK1PilotPurpose.js")) fail("FINITE_TEST_WORKER_MODULE_CHANGED");
         const original = fs.readFileSync(file, "utf8"), marker = "C341_WORKER_PURPOSE_CORE_ID = null;";
         if (original.split(marker).length !== 2) fail("FINITE_TEST_WORKER_MODULE_CHANGED");
         return { contents: original.replace(marker, "C341_WORKER_PURPOSE_CORE_ID = " + JSON.stringify(purposeCoreId) + ";") };
       });
-      builder.onLoad({ filter: /catalogSigningKeys\.js$/u }, ({ path: file }) => {
+      builder.onLoad({ filter: /catalogSigningKeys\.js$/ }, ({ path: file }) => {
         if (file !== path.join(ROOT, "shared/catalogSigningKeys.js")) fail("FINITE_TEST_WORKER_PIN_CHANGED");
         const original = fs.readFileSync(file, "utf8");
         const pin = /(\[ACTIVE_CATALOG_SIGNING_KEY_ID\]:\s*)["'][A-Za-z0-9_-]+["']/gu;
         if ([...original.matchAll(pin)].length !== 1) fail("FINITE_TEST_WORKER_PIN_CHANGED");
         return { contents: original.replace(pin, (_match, prefix) => prefix + JSON.stringify(key.publicKey)) };
       });
-      builder.onLoad({ filter: /a6FreshnessCapacity\.js$/u }, ({ path: file }) => {
+      builder.onLoad({ filter: /a6FreshnessCapacity\.js$/ }, ({ path: file }) => {
         if (file !== path.join(ROOT, "shared/a6FreshnessCapacity.js")) fail("FINITE_TEST_WORKER_CAPACITY_CHANGED");
         return { contents: finiteCapacitySource };
       });
