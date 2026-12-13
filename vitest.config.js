@@ -1,9 +1,25 @@
 import { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 import process from "node:process";
+import { URL, fileURLToPath } from "node:url";
 import viteConfig from "./vite.config.js";
 
+const workerPurposeFile = fileURLToPath(new URL("./worker/src/routes/catalogControlK1PilotPurpose.js", import.meta.url));
+
+// Keep ordinary Worker unit fixtures on their unmarked profile. The raw Worker
+// probes compile outside Vitest and the release build uses vite.config.js.
+const ordinaryWorkerUnitProfile = {
+  name: "c341-ordinary-worker-unit-profile",
+  enforce: "pre",
+  transform(source, id) {
+    if (id !== workerPurposeFile) return;
+    const declaration = /^export const C341_WORKER_PURPOSE_CORE_ID = (?:null|"[a-f0-9]{64}");$/gmu;
+    if ([...source.matchAll(declaration)].length !== 1) throw new Error("Unexpected C341 Worker purpose declaration");
+    return source.replace(declaration, "export const C341_WORKER_PURPOSE_CORE_ID = null;");
+  },
+};
+
 // Bound CPU contention in the ordinary verification entry too.
-export default mergeConfig(viteConfig, defineConfig({ test: {
+export default mergeConfig(viteConfig, defineConfig({ plugins: [ordinaryWorkerUnitProfile], test: {
   maxWorkers: 2,
   // These bounded candidate regressions use node:test and run through their
   // governed candidate lane; Vitest must not treat their module-only imports

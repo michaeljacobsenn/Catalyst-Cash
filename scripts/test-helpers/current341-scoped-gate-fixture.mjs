@@ -686,6 +686,14 @@ function c341DisposableSigner(keyId) {
   } };
 }
 
+export function replaceC341TestWorkerMarker(source, purposeCoreId) {
+  const marker = /^export const C341_WORKER_PURPOSE_CORE_ID = (?:null|"[a-f0-9]{64}");$/gmu;
+  if (!/^[a-f0-9]{64}$/u.test(purposeCoreId) || [...source.matchAll(marker)].length !== 1) {
+    fail("FINITE_TEST_WORKER_MODULE_CHANGED");
+  }
+  return source.replace(marker, "export const C341_WORKER_PURPOSE_CORE_ID = " + JSON.stringify(purposeCoreId) + ";");
+}
+
 async function prepareFiniteWorker({ finite, policy, owner, native, manifest, key, request, judge }) {
   const { DatabaseSync } = await import("node:sqlite");
   const { build } = await import("esbuild");
@@ -706,9 +714,7 @@ async function prepareFiniteWorker({ finite, policy, owner, native, manifest, ke
     plugins: [{ name: "sealed-c341-finite-preclaim", setup(builder) {
       builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path: file }) => {
         if (file !== path.join(dir, "catalogControlK1PilotPurpose.js")) fail("FINITE_TEST_WORKER_MODULE_CHANGED");
-        const original = fs.readFileSync(file, "utf8"), marker = "C341_WORKER_PURPOSE_CORE_ID = null;";
-        if (original.split(marker).length !== 2) fail("FINITE_TEST_WORKER_MODULE_CHANGED");
-        return { contents: original.replace(marker, "C341_WORKER_PURPOSE_CORE_ID = " + JSON.stringify(purposeCoreId) + ";") };
+        return { contents: replaceC341TestWorkerMarker(fs.readFileSync(file, "utf8"), purposeCoreId) };
       });
       builder.onLoad({ filter: /catalogSigningKeys\.js$/ }, ({ path: file }) => {
         if (file !== path.join(ROOT, "shared/catalogSigningKeys.js")) fail("FINITE_TEST_WORKER_PIN_CHANGED");

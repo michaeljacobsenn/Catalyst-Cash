@@ -15,16 +15,15 @@ import {
   A6_C341_SOURCE_HISTORY, a6C265RenewedFiniteCapacity, a6C341FiniteCapacity, a6FinitePilotProgrammeWindows,
 } from "../shared/a6FreshnessCapacity.js";
 import {
-  inspectC341IntegrationPurpose, inspectC341TestProgrammeOrigin,
-  qualifyC341ProgrammeInTest, qualifyC341PurposeInTest, readC341AdoptedProgramme,
+  inspectC341TestProgrammeOrigin, qualifyC341ProgrammeInTest, qualifyC341PurposeInTest,
 } from "./freshness-k1-pilot-purpose.mjs";
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { bindProspectiveCapture, testProspectiveConfiguration } from "./acquisition-prospective-integration.mjs";
-import { createRecordedRegistrationCapture } from "./acquisition-prospective-registration.mjs";
 import { inspectC341RetainedAccountingForTest } from "./option-b-current-inventory-operational.mjs";
-import { readRecordedNativeProgramme, validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
+import { validateProspectiveWindowRecords } from "./acquisition-prospective-window.mjs";
 import { prospectiveWindowPolicySha256, prospectiveWindowTransportTarget } from "./acquisition-prospective-transport-policy.mjs";
-import { createC341PurposeTestFixture as fixture } from "./test-helpers/current341-scoped-gate-fixture.mjs";
+import { createC341PurposeTestFixture as fixture, replaceC341TestWorkerMarker }
+  from "./test-helpers/current341-scoped-gate-fixture.mjs";
 import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
 import { c341WriteGuard } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 
@@ -55,7 +54,6 @@ test("C341 verifies immutable PR and ordinary main merge trees in disposable cus
     /PURPOSE_NOT_CURRENT/);
   git(root, "update-ref", "refs/remotes/origin/main", push.sha);
   await assert.rejects(qualifyC341PurposeInTest({ root, context: pull, now, keyId, publicKey }), /PR_GIT_BINDING_INVALID/);
-  assert.equal(await inspectC341IntegrationPurpose(), null);
 });
 
 test("C341 refuses tampered Git projection and altered signed core", async (t) => {
@@ -146,7 +144,6 @@ test("C341 TEST preclaim programme authenticates signed bytes and refuses copied
   assert.throws(() => inspectC341TestProgrammeOrigin(restoredHandle, renewalRoot), /TEST_ADOPTION_CHANGED/);
   write(signed);
   assert.throws(() => inspectC341TestProgrammeOrigin(restoredHandle, renewalRoot), /TEST_ADOPTION_CHANGED/);
-  assert.equal(readC341AdoptedProgramme(), null);
 });
 
 test("a copied C341 production stage cannot enter cutover on disposable paths", async t => {
@@ -190,9 +187,53 @@ test("C341 finite metadata keeps the exact archival prefix and two-card phase ce
   assert.throws(() => a6C341FiniteCapacity({ ...sourceBasis, starts: 1617 }), /archival_source_binding_invalid/);
   assert.throws(() => a6C341FiniteCapacity({ ...sourceBasis, requiredThrough: root.expiresAt }), /shape_invalid/);
   assert.throws(() => prospectiveWindowTransportTarget(windows[0], { phase: "integration", initialUrl: "https://example.invalid" }));
-  assert.equal(readRecordedNativeProgramme().length, 0);
-  await assert.rejects(createRecordedRegistrationCapture({}, { recordId: "rewards-card:paypal-cashback-mastercard" }),
-    { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+});
+
+test("C341 finite Worker fixture replaces one raw marker for either checkout profile", () => {
+  const source = fs.readFileSync(path.join(repoRoot, "worker/src/routes/catalogControlK1PilotPurpose.js"), "utf8");
+  const first = "1".repeat(64), second = "2".repeat(64);
+  const populated = replaceC341TestWorkerMarker(source, first);
+  assert.match(populated, new RegExp('^export const C341_WORKER_PURPOSE_CORE_ID = "' + first + '";$', "mu"));
+  const inactive = populated.replace(JSON.stringify(first), "null");
+  assert.equal(replaceC341TestWorkerMarker(inactive, second), replaceC341TestWorkerMarker(populated, second));
+  assert.throws(() => replaceC341TestWorkerMarker(populated + "\n" + populated, second),
+    /FINITE_TEST_WORKER_MODULE_CHANGED/);
+});
+
+test("C341 preapproval readers refuse in an isolated empty trust fixture", async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "c341-empty-trust-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const check = `
+    import assert from "node:assert/strict";
+    import { registerHooks } from "node:module";
+    import { join } from "node:path";
+    import { pathToFileURL } from "node:url";
+
+    const scripts = pathToFileURL(join(process.argv[1], "scripts") + "/");
+    const purpose = new URL("freshness-k1-pilot-purpose.mjs", scripts).href;
+    const declaration = /^const (PRODUCTION_TRUST|ADOPTION_TRUST) = Object\\.freeze\\(\\{[^}]*\\}\\);$/gmu;
+    let replaced = false;
+    registerHooks({ load(url, context, next) {
+      const loaded = next(url, context);
+      if (url !== purpose) return loaded;
+      const source = Buffer.from(loaded.source).toString("utf8");
+      assert.deepEqual([...source.matchAll(declaration)].map(m => m[1]).sort(), ["ADOPTION_TRUST", "PRODUCTION_TRUST"]);
+      replaced = true;
+      return { ...loaded, source: source.replace(declaration, (_line, name) => "const " + name + " = Object.freeze({});") };
+    } });
+
+    const { inspectC341IntegrationPurpose, readC341AdoptedProgramme } = await import(purpose);
+    const { readRecordedNativeProgramme } = await import(new URL("acquisition-prospective-window.mjs", scripts));
+    const { createRecordedRegistrationCapture } = await import(new URL("acquisition-prospective-registration.mjs", scripts));
+    assert.equal(replaced, true);
+    assert.equal(await inspectC341IntegrationPurpose(), null);
+    assert.equal(readC341AdoptedProgramme(), null);
+    assert.equal(readRecordedNativeProgramme().length, 0);
+    await assert.rejects(createRecordedRegistrationCapture({}, { recordId: "rewards-card:paypal-cashback-mastercard" }),
+      { code: "ACQUISITION_WINDOW_NOT_AUTHORIZED" });
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "--eval", check, repoRoot],
+    { cwd: root, env: { HOME: root, TMPDIR: root }, timeout: 10_000 });
 });
 
 test("C341 prospective assent preserves legacy and renewed opening equality", () => {

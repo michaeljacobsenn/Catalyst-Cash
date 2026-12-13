@@ -307,7 +307,7 @@ function assertAdmissionProductCompatibility(tuple, builder) {
     "worker/src/routes/catalogControlScopedNotice.test.js": ["5ca4980ac07fd9ff71cafa218bebfc84758b3a496201616fe6b54f59614faeb9",
       "1a88c5caace2e4e031aa014ef565f1315871899fd8c70a9e7c8a7bc9e8979dbd"],
     "worker/src/routes/catalogControlScopedOccurrence.test.js": ["d6c3b70dbfa1b8ff6436ecd49c79ce78dfc986d27e45c4f472016f38a4d2f786",
-      "fa4369ca9af221378a5ca0dd36ea71f838e380b356da75cbaf668ad6ce371aca"],
+      "00f0f35559fae190868485e10f53faaf1dd9249b4cb94bdb5f3e652f6c9aafa8"],
   };
   const pilot = Object.hasOwn(implementation, "worker/src/routes/catalogControlK1PilotPurpose.js");
   if (builder === CURRENT341_C341_ADMISSION_BUILDER) {

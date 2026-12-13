@@ -1,5 +1,6 @@
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../../../shared/rewardsRecordInventoryContracts.js";
 import { hashCatalogValueSync } from "../../../shared/catalogValueHash.js";
+import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { KeyObject } from "node:crypto";
@@ -26,6 +27,9 @@ import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "..
 import { AUTH_TOKEN, CONTROL_TOKEN, makeAuthority, makeEnv, makeTwoCardPolicy, signingMaterial }
   from "./catalogControlA6AuthorityTestSupport.js";
 import { BINDING_ENV } from "./catalogControlTestSupport.js";
+import { signCatalogEnvelope, verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
+import { C341_PURPOSE_FILE, c341PurposeCoreId, inspectC341IntegrationPurpose }
+  from "../../../scripts/freshness-k1-pilot-purpose.mjs";
 
 const TOKEN = "p".repeat(48);
 const cohort = [...A6_PILOT_SCOPES.EXACT_TEN_RECORD_CAPTURE.recordIds];
@@ -50,20 +54,28 @@ function env(db, overrides = {}) { return { DB: db, CATALOG_CONTROL_SCOPED_REPOR
 function report(overrides = {}) { return { assignmentIdentity, authority: { id: standing.authorityId, epoch: standing.authorityEpoch, cohortHash }, cohort, denominator: 339, liveness: { status: "completed" }, capture: { status: "completed" }, compilation: { status: "completed" }, delivery: { status: "completed" }, occurrence: "daily:2026-03-08", outcomes: cohort.map((recordId, index) => ({ recordId, status: index < 8 ? "eligible" : "debt", reasons: [index < 8 ? "qualified" : "unresolved"], evidenceHash: `${index}`.padStart(64, "a") })), owner: standing.owner, selectionHash: standing.selectionHash, status: "SCOPED", ...overrides }; }
 async function dispatch(db, body, options = {}) { const request = new Request("https://test/api/admin/catalog-control/scoped-occurrence-report", { method: "POST", headers: { Authorization: `Bearer ${options.token ?? TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }); return handleCatalogControlRoute({ request, url: new URL(request.url), env: env(db, options.env), workerLog: vi.fn() }); }
 
+const workerDir = fileURLToPath(new URL(".", import.meta.url));
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const purposeModule = "worker/src/routes/catalogControlK1PilotPurpose.js";
+const purposeFile = fileURLToPath(new URL("./catalogControlK1PilotPurpose.js", import.meta.url));
+const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", timeout: 10_000 });
+
+function withFixtureMarker(path, core) {
+  if (path !== purposeFile) throw new Error("unexpected C341 Worker module");
+  const source = readFileSync(path, "utf8");
+  const declaration = /^export const C341_WORKER_PURPOSE_CORE_ID = (?:null|"[a-f0-9]{64}");$/gmu;
+  if ([...source.matchAll(declaration)].length !== 1) throw new Error("unexpected C341 Worker marker");
+  return { contents: source.replace(declaration, "export const C341_WORKER_PURPOSE_CORE_ID = " + JSON.stringify(core) + ";") };
+}
+
 async function compileMarkedFixture(core, appPublicKey) {
-  const dir = fileURLToPath(new URL(".", import.meta.url));
   const compiled = await build({ bundle: true, write: false, platform: "node", format: "esm",
     stdin: { contents: `export { handleCatalogControlRoute } from "./catalogControlRoutes.js";
       export { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
       export { runCatalogControlScheduled } from "./catalogControlScheduled.js";
-      export { dispatchScopedOccurrenceNotices } from "./catalogControlScopedNotice.js";`, resolveDir: dir },
+      export { dispatchScopedOccurrenceNotices } from "./catalogControlScopedNotice.js";`, resolveDir: workerDir },
     plugins: [{ name: "disposable-c341-profile", setup(builder) {
-      builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path }) => {
-        const original = readFileSync(path, "utf8");
-        const marker = "C341_WORKER_PURPOSE_CORE_ID = null;";
-        if (original.split(marker).length !== 2) throw Error("unexpected C341 marker");
-        return { contents: original.replace(marker, "C341_WORKER_PURPOSE_CORE_ID = " + JSON.stringify(core) + ";") };
-      });
+      builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path }) => withFixtureMarker(path, core));
       builder.onLoad({ filter: /catalogSigningKeys\.js$/ }, () => ({
         contents: `export const ACTIVE_CATALOG_SIGNING_KEY_ID = "catalog-p256-2026-07-30";
           export const PINNED_CATALOG_PUBLIC_KEYS = Object.freeze({ [ACTIVE_CATALOG_SIGNING_KEY_ID]: ${JSON.stringify(appPublicKey)} });`,
@@ -72,6 +84,68 @@ async function compileMarkedFixture(core, appPublicKey) {
   });
   return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(compiled.outputFiles[0].contents).toString("base64"));
 }
+
+async function compileRawCatalog(fixtureCore) {
+  const buildOptions = { absWorkingDir: repoRoot, bundle: true, write: false, platform: "node", format: "esm",
+    metafile: true, stdin: { resolveDir: workerDir, contents: [
+      'export { handleCatalogRoute } from "./catalogRoutes.js";',
+      'export { C341_WORKER_PURPOSE_CORE_ID } from "./catalogControlK1PilotPurpose.js";',
+    ].join("\n") } };
+  if (fixtureCore !== undefined) buildOptions.plugins = [{ name: "disposable-c341-public-hold", setup(builder) {
+    builder.onLoad({ filter: /catalogControlK1PilotPurpose\.js$/ }, ({ path }) => withFixtureMarker(path, fixtureCore));
+  } }];
+  const built = await build(buildOptions);
+  const inputs = Object.keys(built.metafile.inputs).filter(file => file !== "<stdin>");
+  expect(inputs).toContain(purposeModule);
+  expect(git("diff", "--name-only", "HEAD", "--", ...inputs)).toBe("");
+  expect(git("ls-files", "--error-unmatch", "--", ...inputs).trim().split("\n").sort()).toEqual(inputs.sort());
+  return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].contents).toString("base64"));
+}
+
+async function assertRawPublicCatalog(raw, core) {
+  expect(raw.C341_WORKER_PURPOSE_CORE_ID).toBe(core);
+  const denied = vi.fn(() => { throw new Error("public catalog probe must not fetch or read storage"); });
+  for (const route of ["/data/catalog.json", "/catalog.json", "/api/catalog"]) {
+    const request = new Request("https://fixture.invalid" + route, { method: core === null ? "HEAD" : "GET" });
+    const response = await raw.handleCatalogRoute({ request, url: new URL(request.url),
+      env: { DB: { prepare: denied } }, buildHeaders: (_cors, headers) => headers,
+      getCatalogControlLiveReadiness: denied, fetchWithTimeout: denied });
+    expect(response.status).toBe(core === null ? 405 : 503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("X-Catalog-Control")).toBe(core === null ? null : "blocked");
+  }
+  expect(denied).not.toHaveBeenCalled();
+}
+
+it("probes the raw Git-bound Worker catalog outside the ordinary Vitest transform", async () => {
+  const raw = await compileRawCatalog();
+  const purposeInGit = git("ls-tree", "HEAD", "--", C341_PURPOSE_FILE);
+  if (!purposeInGit) {
+    await assertRawPublicCatalog(raw, null);
+    return;
+  }
+  const descriptor = JSON.parse(git("show", "HEAD:" + C341_PURPOSE_FILE));
+  expect(descriptor.purposeCoreId).toBe(c341PurposeCoreId(descriptor.core));
+  if (process.env.GITHUB_ACTIONS === "true") {
+    expect(await inspectC341IntegrationPurpose()).toMatchObject({ descriptorSha256: hashCatalogValueSync(descriptor) });
+  }
+  await assertRawPublicCatalog(raw, descriptor.purposeCoreId);
+});
+
+it("holds raw catalog reads for a disposable marker matching a fixture-signed core", async () => {
+  const material = await signingMaterial();
+  const keyId = "c341-test-worker-catalog";
+  const core = { scope: "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY", publicationAllowed: false,
+    cancellationNavigationAllowed: false };
+  const purposeCoreId = c341PurposeCoreId(core);
+  const descriptor = await signCatalogEnvelope({ core, purposeCoreId }, {
+    keyId, privateKeyPkcs8: material.appPrivateKeyPkcs8,
+  });
+  expect(await verifyCatalogEnvelopeSignature(descriptor, { pinnedKeys: { [keyId]: material.appPublicKeySpki } }))
+    .toMatchObject({ valid: true });
+  const raw = await compileRawCatalog(purposeCoreId);
+  await assertRawPublicCatalog(raw, descriptor.purposeCoreId);
+});
 
 it.each(["after notice", "after claim", "during original send"])(
   "opens one finite C341 Worker authority after authenticated Window Zero, %s", async issuanceTiming => {

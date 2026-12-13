@@ -15,6 +15,8 @@ const K1_RELEASE_SIGNER_WINDOW = Object.freeze({
   start: Date.parse("2026-11-19T13:34:59.702Z"),
   end: Date.parse("2026-12-02T20:09:37.000Z"),
 });
+// An approved dated C341 candidate may bind one exact purpose and release interval.
+const C341_RELEASE_SIGNER_SCOPE = null;
 export const K1_WORKER_RELEASE_KEYS = Object.freeze({
   [K1_RELEASE_SIGNER]: `-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4Abu
@@ -98,9 +100,19 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     || !hex.test(body.nativeHandoff.predecessorPacketSha256)
     || !hex.test(body.nativeHandoff.presenceAttemptSha256))) throw new Error("K1_WORKER_NATIVE_HANDOFF_INVALID");
 
-  if (packet.keyId === K1_RELEASE_SIGNER && (Date.parse(body.effectiveAt) < K1_RELEASE_SIGNER_WINDOW.start
-    || Date.parse(body.expiresAt) > K1_RELEASE_SIGNER_WINDOW.end)) {
-    throw new Error("K1_WORKER_RELEASE_SIGNER_WINDOW_REFUSED");
+  if (packet.keyId === K1_RELEASE_SIGNER) {
+    if (purposeRelease) {
+      const scope = C341_RELEASE_SIGNER_SCOPE;
+      if (!exactKeys(scope, ["purposeCoreId", "effectiveAt", "expiresAt"])
+        || scope.purposeCoreId !== body.c341.purposeCoreId
+        || !iso(scope.effectiveAt) || !iso(scope.expiresAt) || scope.effectiveAt >= scope.expiresAt
+        || body.effectiveAt < scope.effectiveAt || body.expiresAt > scope.expiresAt) {
+        throw new Error("K1_WORKER_C341_RELEASE_SIGNER_SCOPE_REFUSED");
+      }
+    } else if (Date.parse(body.effectiveAt) < K1_RELEASE_SIGNER_WINDOW.start
+      || Date.parse(body.expiresAt) > K1_RELEASE_SIGNER_WINDOW.end) {
+      throw new Error("K1_WORKER_RELEASE_SIGNER_WINDOW_REFUSED");
+    }
   }
   const key = createPublicKey(keyring[packet.keyId]);
   if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1"

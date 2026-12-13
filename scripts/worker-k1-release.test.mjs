@@ -3,6 +3,8 @@ import { createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:cry
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { test } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
@@ -12,7 +14,7 @@ import { bindPreparedWorkerAttestation, buildAttestation } from "./release-attes
 import { activeReleaseAttempt, confirmPublish, settleC341WorkerRecoveryStage } from "./release-preflight.mjs";
 import { consumeStagedArtifact } from "./release-artifact.mjs";
 import { stagedConfigFrom } from "./release-artifact-contract.mjs";
-import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_DATABASE, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, releaseCanonical, releaseHash,
+import { K1_WORKER_RELEASE_ACCOUNT, K1_WORKER_RELEASE_DATABASE, K1_WORKER_RELEASE_ID, K1_WORKER_RELEASE_KEYS, K1_WORKER_RELEASE_NAME, assertK1PermitCurrent, releaseCanonical, releaseHash,
   verifyC341WorkerRollbackPermit, verifyK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, k1VersionBindingDigest, k1WorkerDeltaDigest, K1_WORKER_RELEASE_ROLE_FILES,
   K1_WORKER_RELEASE_ROLES, loadK1WorkerRoleSecrets, prepareK1WorkerVersion }
@@ -155,7 +157,7 @@ test("C341 post-bootstrap rollback retains nonempty evidence, refuses a wrong ta
   const signer = "catalystcash-c341-worker-rollback-v1";
   const packet = { ...pack(body), keyId: signer };
   const permit = verifyC341WorkerRollbackPermit(packet, { keyring: { [signer]: keyring.test } });
-  assert.throws(() => verifyC341WorkerRollbackPermit(packet), /ROLLBACK_HELD/);
+  assert.throws(() => verifyC341WorkerRollbackPermit({ ...packet, keyId: "unapproved-rollback-test" }), /ROLLBACK_HELD/);
   const readRollbackState = () => c341PostBootstrapRollbackFacts([receipt], schedules, ledger, pauseReceipt, permit);
   assert.equal(readRollbackState(), permit.snapshotSha256);
   assert.throws(() => c341PostBootstrapRollbackFacts([{ ...receipt, results: [{ ...row, pending: 1 }] }],
@@ -741,6 +743,50 @@ test("the approved public release pin has exact bytes, purpose and dates", t => 
   assert.throws(() => verifyK1WorkerPermit(reattribute({
     effectiveAt: "2026-12-02T20:00:00.000Z", expiresAt: "2026-12-02T20:09:37.001Z",
   })), /SIGNER_WINDOW_REFUSED/);
+});
+
+test("the C341 release signer requires its own exact purpose and whole permit interval", async t => {
+  const { body, root } = fixture(t, { c341Stage: true });
+  const signer = "catalystcash-worker-expected-adoption-v1";
+  const ring = { [signer]: keyring.test };
+  const signBody = value => ({ ...pack(value), keyId: signer });
+  const scope = { purposeCoreId: body.c341.purposeCoreId,
+    effectiveAt: "2027-01-11T12:00:00.000Z", expiresAt: "2027-01-11T18:00:00.000Z" };
+  const scoped = { ...body, effectiveAt: scope.effectiveAt, expiresAt: scope.expiresAt };
+  const source = new URL("./worker-k1-release-permit.mjs", import.meta.url);
+  const raw = fs.readFileSync(source, "utf8");
+  const declaration = /^const C341_RELEASE_SIGNER_SCOPE = (null|Object\.freeze\(\{[^}]*\}\));$/gmu;
+  const [entry, ...extra] = [...raw.matchAll(declaration)];
+  assert.ok(entry && !extra.length);
+  const compile = async (value, name) => {
+    const contents = raw.replace(declaration, () => "const C341_RELEASE_SIGNER_SCOPE = "
+      + (value ? "Object.freeze(" + JSON.stringify(value) + ")" : "null") + ";");
+    const built = await build({ bundle: true, write: false, platform: "node", format: "esm",
+      stdin: { contents, resolveDir: path.dirname(fileURLToPath(source)) } });
+    const file = path.join(root, name + ".mjs");
+    fs.writeFileSync(file, built.outputFiles[0].contents, { flag: "wx", mode: 0o600 });
+    return (await import(/* @vite-ignore */ pathToFileURL(file).href)).verifyK1WorkerPermit;
+  };
+  const inactive = entry[1] === "null" ? verifyK1WorkerPermit : await compile(null, "inactive-signer");
+  assert.throws(() => inactive(signBody(scoped), { keyring: ring }), /C341_RELEASE_SIGNER_SCOPE_REFUSED/);
+  const verify = await compile(scope, "disposable-signer");
+  const permitted = verify(signBody(scoped), { keyring: ring });
+  assert.equal(permitted.c341.purposeCoreId, scope.purposeCoreId);
+  assert.doesNotThrow(() => assertK1PermitCurrent(permitted, Date.parse(scope.effectiveAt)));
+  assert.throws(() => assertK1PermitCurrent(permitted, Date.parse(scope.expiresAt)), /PERMIT_OUTSIDE_WINDOW/);
+  for (const change of [
+    { c341: { ...scoped.c341, purposeCoreId: "f".repeat(64) } },
+    { effectiveAt: "2027-01-11T11:59:59.999Z" },
+    { expiresAt: "2027-01-11T18:00:00.001Z" },
+  ]) assert.throws(() => verify(signBody({ ...scoped, ...change }), { keyring: ring }), /C341_RELEASE_SIGNER_SCOPE_REFUSED/);
+  assert.throws(() => verify(signBody({ ...scoped, expiresAt: "2027-01-12T12:00:00.001Z" }), { keyring: ring }),
+    /PERMIT_INVALID/);
+  assert.throws(() => verify({ ...signBody(scoped), keyId: "unapproved-release-test" }, { keyring: ring }), /PREPARATION_ONLY/);
+  const ordinary = fixture(t).body;
+  assert.throws(() => verify(signBody({ ...ordinary, effectiveAt: scope.effectiveAt, expiresAt: scope.expiresAt }),
+    { keyring: ring }), /SIGNER_WINDOW_REFUSED/);
+  const changedWhileSigned = { ...signBody(scoped), body: { ...scoped, moduleSha256: "0".repeat(64) } };
+  assert.throws(() => verify(changedWhileSigned, { keyring: ring }), /SIGNATURE_INVALID/);
 });
 
 test("rollback is unavailable without a paused, retained baseline and expected schedules", async t => {
