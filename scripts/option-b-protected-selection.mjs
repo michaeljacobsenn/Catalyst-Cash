@@ -12,7 +12,8 @@ import { verifyRuntime, readRegular, hash, plistBytes, parsePlist, validateFullC
 import { verifyFrozenPilotApplication } from './frozen-pilot-application.mjs';
 import { validateBoundedPilotManifest } from './bounded-pilot-entry.mjs';
 import { sha256Canonical } from './catalog-maintenance-adapter-contracts.mjs';
-import { EXECUTABLE_INPUTS, executableInputSourceBytes, productionExecutableInputSourceBytes } from './executable-runtime-inputs.mjs';
+import { C341_ISOLATED_RUNTIME_SOURCE, EXECUTABLE_INPUTS, c341IsolatedRuntimeTrust,
+  executableInputSourceBytes, productionExecutableInputSourceBytes } from './executable-runtime-inputs.mjs';
 import { prepareRecordProofNativeVerifier, verifyRecordProofNativeVerifier,
   QUALIFIED_RECORD_PROOF_VERIFIER_ROOT } from './record-proof-native-verifier.mjs';
 
@@ -204,8 +205,10 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
       : manifest.preparationQualification.pilotScope !== scopeName)
     || manifest.inputs.executableWatcherPatchSha256 !== metadata.executablePatchHash) fail('MANIFEST_CANDIDATE_MISMATCH');
   const executableBytes = productionPackage ? productionExecutableInputSourceBytes : executableInputSourceBytes;
+  const isolated = productionPackage ? c341IsolatedRuntimeTrust(readRegular(path.join(REPOSITORY, C341_ISOLATED_RUNTIME_SOURCE)),
+    readRegular(path.join(REPOSITORY, EXECUTABLE_INPUTS["lib/catalog-signing-keys.mjs"]))) : null;
   for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
-    const expected = hash(executableBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+    const expected = hash(executableBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile)), isolated));
     if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected
       || executableInputHash(metadata.executableInputHashes?.[runtimeFile]) !== expected
       || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected) fail('EXECUTABLE_INPUT_MISMATCH');
@@ -270,7 +273,7 @@ async function stageSelection({ output, candidateRoot, manifestFile, frozenApp, 
     ...(productionPackage ? { productionPackage } : {}),
     manifestFile: path.resolve(manifestFile), manifestDigest: manifest.manifestDigest, app, prior,
     priorFullHash: hash(fullBytes), config, dependencies, metadataHash: hash(metadataBytes),
-    signerKeyId: ACTIVE_CATALOG_SIGNING_KEY_ID, ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
+    signerKeyId: isolated?.keyId ?? ACTIVE_CATALOG_SIGNING_KEY_ID, ledgerPath: manifest.accounting.ledgerPath, scheduled: false };
   const temporary = fs.mkdtempSync(path.join(parent, '.selection-preparing-'));
   try {
     fs.cpSync(candidateRoot, path.join(temporary, 'runtime'), { recursive: true, errorOnExist: true });
@@ -349,8 +352,11 @@ async function verifySelectionStage(directory, continuation) {
       const { validateSuccessorPilotManifest } = await import('./option-b-pilot-package-successor.mjs');
       await validateSuccessorPilotManifest(manifest);
     }
+    const isolated = c341IsolatedRuntimeTrust(readRegular(path.join(REPOSITORY, C341_ISOLATED_RUNTIME_SOURCE)),
+    readRegular(path.join(REPOSITORY, EXECUTABLE_INPUTS["lib/catalog-signing-keys.mjs"])));
+    if (body.signerKeyId !== (isolated?.keyId ?? ACTIVE_CATALOG_SIGNING_KEY_ID)) fail('EXECUTABLE_INPUT_MISMATCH');
     for (const [runtimeFile, sourceFile] of Object.entries(EXECUTABLE_INPUTS)) {
-      const expected = hash(productionExecutableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile))));
+      const expected = hash(productionExecutableInputSourceBytes(runtimeFile, readRegular(path.join(REPOSITORY, sourceFile)), isolated));
       if (manifest.inputs.executableWatcherInputs[sourceFile] !== expected || hash(readRegular(path.join(candidateRoot, runtimeFile))) !== expected)
         fail('EXECUTABLE_INPUT_MISMATCH');
     }

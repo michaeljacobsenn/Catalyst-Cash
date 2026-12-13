@@ -22,6 +22,8 @@ import { readCurrent341PreclaimWindowForTest } from "./test-helpers/current341-p
 import { readAcquisitionLedger } from "./acquisition-grant-ledger.mjs";
 import { observeWorkerAuthorityWitness, inspectWorkerAuthorityWitnessForTest } from "./freshness-authority-witness-client.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { compiledC341IsolatedTarget } from "../shared/c341IsolatedPilotTarget.js";
+import { readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 import { observeProductionK1Provider, inspectProductionK1ProviderObservationOrigin } from "./freshness-k1-presence.mjs";
 import { canonicalCatalogJson, verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { validateUnsignedAuthorityWitness, authorityWitnessReasons } from "../worker/src/routes/catalogControlA6AuthorityWitnessSchema.js";
@@ -82,10 +84,14 @@ function validateWorkerAdoption(packet, bindings, now, windowZero = false, c341 
   if (successor && (!exact(packet.successorOf, ["predecessorPacketSha256", "presenceAttemptSha256"])
     || Object.values(packet.successorOf).some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))))
     fail("WORKER_ADOPTION_SUCCESSOR_INVALID");
+  const isolated = c341?.descriptor?.schemaVersion === 2 ? compiledC341IsolatedTarget() : null;
+  if (c341?.descriptor?.schemaVersion === 2 && (!isolated
+    || c341.descriptor.core.isolatedTargetDigest !== isolated.targetDigest)) fail("WORKER_ADOPTION_C341_RELEASE_MISMATCH");
   if (c341) {
     const release = packet.c341Release;
     if (!exact(release, ["purposeCoreId", "descriptorSha256", "assignmentSha256", "moduleSha256", "bindingsSha256",
-      "releaseReadbackSha256", "rollbackTargetSha256", "runtimeVersionId"])
+      "releaseReadbackSha256", "rollbackTargetSha256", "runtimeVersionId", ...(isolated ? ["targetDigest"] : [])])
+      || (isolated && release.targetDigest !== isolated.targetDigest)
       || release.purposeCoreId !== c341.descriptor.purposeCoreId || release.descriptorSha256 !== c341.descriptorSha256
       || release.runtimeVersionId !== packet.expected.runtimeVersion?.id
       || ["assignmentSha256", "moduleSha256", "bindingsSha256", "releaseReadbackSha256", "rollbackTargetSha256"]
@@ -98,9 +104,11 @@ function validateWorkerAdoption(packet, bindings, now, windowZero = false, c341 
     || until <= now.getTime() || until <= from) fail("WORKER_ADOPTION_NOT_CURRENT");
   // Schema validation only: this constructed value is neither a witness nor an authenticated observation.
   const authorityState = windowZero ? "ABSENT" : "ACTIVE";
-  validateUnsignedAuthorityWitness({ schemaVersion: 1, type: "catalog-control-a6-authority-witness",
-    challenge: "0".repeat(64), attestedAt: now.toISOString(), workerName: "catalystcash-api", ...packet.expected,
-    authorityState, decision: "HOLD", reasons: authorityWitnessReasons(authorityState), executionAllowed: false }, { now });
+  validateUnsignedAuthorityWitness({ schemaVersion: isolated ? 2 : 1, type: "catalog-control-a6-authority-witness",
+    challenge: "0".repeat(64), attestedAt: now.toISOString(), workerName: isolated?.workerName ?? "catalystcash-api",
+    ...(isolated ? { targetDigest: isolated.targetDigest } : {}), ...packet.expected,
+    authorityState, decision: "HOLD", reasons: authorityWitnessReasons(authorityState), executionAllowed: false },
+  { now, target: isolated });
   if (packet.expected.selection.scope !== bindings.scope
     || packet.expected.selection.appSnapshotCommit !== bindings.appSnapshotCommit) fail("WORKER_ADOPTION_BINDING_INVALID");
 }
@@ -355,7 +363,7 @@ export async function collectWindowZeroAnchorPreflight(input) {
     guard.verify();
     adoption.verifyCurrent();
     const now = new Date(), { signature: _signature, ...unsignedWitness } = worker.witness;
-    validateUnsignedAuthorityWitness(unsignedWitness, { now });
+    validateUnsignedAuthorityWitness(unsignedWitness, { now, target: compiledC341IsolatedTarget() });
     if (now.getTime() >= Math.min(Date.parse(policy.standingPolicy.reviewerAuthorization.expiresAt),
       Date.parse(policy.standingPolicy.judgeAuthorization.expiresAt))) fail("WINDOW_ZERO_STANDING_EXPIRED");
     noDailySelection();
@@ -818,7 +826,7 @@ async function inspect(input, dependencies, test, externalOnly = false, renewalI
       fail("OBSERVED_LOCAL_AUTHORITY_NOT_CURRENT");
     if (worker) {
       const { signature: _signature, ...unsigned } = worker.witness;
-      validateUnsignedAuthorityWitness(unsigned, { now: current });
+      validateUnsignedAuthorityWitness(unsigned, { now: current, target: test ? null : compiledC341IsolatedTarget() });
     }
     if (identity(directory(root)) !== identity(rootIdentity)
     || [...rootState].some(([file, expected]) => identity(directory(file)) !== expected)
@@ -969,7 +977,7 @@ export function inspectProtectedPreclaimObservationOrigin(observation) {
 }
 /** Root-only production inspection. Empty independent adoption-key pins prevent credential or network access. */
 export function inspectProtectedPreclaimContext(root) {
-  return inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
+  return inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: readC341IsolatedMacContext({ renewalRoot: root })?.pinnedKeys ?? PINNED_CATALOG_PUBLIC_KEYS,
     witness: observeWorkerAuthorityWitness }, false);
 }
 /** Confined TEST component composition; no supplied callback, pin or anchor can qualify production. */
@@ -1041,7 +1049,7 @@ export async function collectProductionK1RegisteredAssociation(root) {
 }
 /** Root-only external facts during a private owner's already-observed native transition; no preclaim or execution authority. */
 export async function collectProductionK1ExternalPreparation(root) {
-  const observation = await inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
+  const observation = await inspect({ root }, { readSelection: readExecutableSelectionContext, pinnedKeys: readC341IsolatedMacContext({ renewalRoot: root })?.pinnedKeys ?? PINNED_CATALOG_PUBLIC_KEYS,
     witness: observeWorkerAuthorityWitness }, false, true, true);
   return productionK1PreparationFacts(observation, true);
 }

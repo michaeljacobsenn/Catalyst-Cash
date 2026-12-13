@@ -80,6 +80,7 @@ function readVerifiedC341RecoveryStage(root, target) {
 export async function runC341PostBootstrapRollback({
   root, permit, provider, verifyMigrationStatus, readRollbackState, reconcile = false, clock = Date.now,
 }) {
+  if (Object.hasOwn(permit, "targetDigest")) throw new Error("K1_WORKER_ISOLATED_ROLLBACK_REQUIRES_SEPARATE_CUSTODY");
   if (!reconcile) assertK1PermitCurrent(permit, clock());
   const evidence = attestationDirectory(root);
   const original = path.join(evidence, "k1-worker-releases", permit.rolloutApprovalId);
@@ -156,6 +157,7 @@ export async function runK1WorkerRelease({
   facts = () => gatherPreflightFacts({ root, destination: "worker", workerPermitSha256: permit.sha256 }),
   verifyMigrationStatus, readRollbackState, nativeRequest = null,
 }) {
+  if (permit.c341 && Object.hasOwn(permit.c341, "targetDigest")) throw new Error("K1_WORKER_ISOLATED_RELEASE_REQUIRES_SEPARATE_CUSTODY");
   if (!["upload", "activate", "rollback"].includes(operation) || !permit.operations.includes(operation)) {
     throw new Error("K1_WORKER_OPERATION_NOT_PERMITTED");
   }

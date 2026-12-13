@@ -14,6 +14,7 @@ import {
 } from "../shared/a6AuthorityRevocation.js";
 import { a6AuthorityInternals, validateA6IssuancePolicy } from "../shared/a6BoundedPilotAuthority.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 
 const MAX_EVENTS = 10_000;
 const GENESIS_KEYS = [
@@ -306,7 +307,7 @@ export async function assertA6AuthorityNotRevoked({
   policy,
   authority,
   now = new Date(),
-  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS,
+  pinnedKeys = readC341IsolatedMacContext({ stateRoot: policy?.stateRoot })?.pinnedKeys ?? PINNED_CATALOG_PUBLIC_KEYS,
 }) {
   await verifySignedA6Authority(authority, policy, { now, pinnedKeys });
   const floor = await loadA6AuthorityRevocationFloor({ root, policy, now, pinnedKeys });

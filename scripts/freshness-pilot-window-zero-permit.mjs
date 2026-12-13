@@ -207,7 +207,7 @@ export async function claimWindowZeroAnchorCapture(input, { requireLiveness = fa
   const config = readAnchorRenewalConfiguration(bindings.renewalRoot);
   if (config.configSha256 !== bindings.configSha256 || config.stateRoot !== bindings.stateRoot) fail("WINDOW_ZERO_CAPTURE_CONFIG_CHANGED");
   const credential = requireLiveness
-    ? await (await import("./freshness-pilot-day-state.mjs")).captureLivenessCredential() : null;
+    ? await (await import("./freshness-pilot-day-state.mjs")).captureLivenessCredential({ renewalRoot: bindings.renewalRoot, stateRoot: bindings.stateRoot }) : null;
   const { readAcquisitionLedger } = await import("./acquisition-grant-ledger.mjs");
   const openingStarts = readAcquisitionLedger(config.ledgerPath).starts;
   const sourceUrls = registeredRoot.selected.map(row => {

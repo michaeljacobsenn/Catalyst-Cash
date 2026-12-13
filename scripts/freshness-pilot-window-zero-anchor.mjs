@@ -260,6 +260,8 @@ async function signAndReportWindowZeroAnchor(owner, descriptor, settled) {
   });
   const { buildWindowZeroScopedCaptureLiveness, deliverScopedCaptureLivenessReport } = await import("./freshness-capture-liveness-report.mjs");
   const report = await buildWindowZeroScopedCaptureLiveness({ attemptId: outcome.attemptId, receipt, policy, sourceGroups: manifest.sourceGroups });
+  const { readC341IsolatedMacContext } = await import("./freshness-c341-isolated-context.mjs");
+  readC341IsolatedMacContext({ stateRoot: policy.stateRoot });
   verify();
   preserve(claim.outcomeDirectory, "anchor.liveness.report.json", report);
   const currentCredential = await captureLivenessCredential();
@@ -311,6 +313,8 @@ export async function reconcileWindowZeroAnchorLiveness(root) {
   const recovered = await openWindowZeroLivenessReconciliation(root);
   const { evidence, report, policy, capture } = recovered;
   if (recovered.confirmation) return Object.freeze({ status: "MATCHED", recovered: true, counted: false });
+  const { readC341IsolatedMacContext } = await import("./freshness-c341-isolated-context.mjs");
+  readC341IsolatedMacContext({ stateRoot: policy.stateRoot });
   const credential = await captureLivenessCredential();
   const token = readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim();
   const { reconcileScopedCaptureLivenessReport } = await import("./freshness-capture-liveness-report.mjs");

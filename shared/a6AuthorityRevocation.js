@@ -8,6 +8,13 @@ import {
 } from "./a6BoundedPilotAuthority.js";
 import { verifyCatalogEnvelopeSignature } from "./catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID, PINNED_CATALOG_PUBLIC_KEYS } from "./catalogSigningKeys.js";
+import { compiledC341IsolatedTarget } from "./c341IsolatedPilotTarget.js";
+
+function authorityKeyId(pinnedKeys) {
+  const target = compiledC341IsolatedTarget();
+  return target && Object.keys(pinnedKeys ?? {}).length === 1 && pinnedKeys[target.signingKeyId] === target.publicKeySpki
+    ? target.signingKeyId : ACTIVE_CATALOG_SIGNING_KEY_ID;
+}
 
 export const A6_AUTHORITY_CONTROL_PATH = "/api/admin/catalog-control/a6-authority-control";
 
@@ -93,11 +100,11 @@ export async function validateUnsignedA6AuthorityControl(control, policyInput, {
 export async function verifySignedA6AuthorityControl(
   control,
   policyInput,
-  { now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS } = {},
+  { now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, keyId = authorityKeyId(pinnedKeys) } = {},
 ) {
   const { signature, ...unsigned } = control || {};
   await validateUnsignedA6AuthorityControl(unsigned, policyInput, { now });
-  if (signature?.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID) fail("root_key_invalid");
+  if (signature?.keyId !== keyId) fail("root_key_invalid");
   const verified = await verifyCatalogEnvelopeSignature(control, { pinnedKeys });
   if (!verified.valid) fail("signature_invalid");
   return control;
@@ -106,14 +113,14 @@ export async function verifySignedA6AuthorityControl(
 export async function verifySignedA6Authority(
   authority,
   policyInput,
-  { now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, restoreOnly = false } = {},
+  { now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, keyId = authorityKeyId(pinnedKeys), restoreOnly = false } = {},
 ) {
   const { signature, ...unsigned } = authority || {};
   const validationTime = restoreOnly
     ? new Date(Math.max(Date.parse(unsigned.validFrom), Date.parse(unsigned.validUntil) - 1))
     : now;
   await validateUnsignedA6Authority(unsigned, policyInput, { now: validationTime });
-  if (signature?.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID) fail("authority_root_key_invalid");
+  if (signature?.keyId !== keyId) fail("authority_root_key_invalid");
   const verified = await verifyCatalogEnvelopeSignature(authority, { pinnedKeys });
   if (!verified.valid) fail("authority_signature_invalid");
   return authority;
@@ -121,7 +128,7 @@ export async function verifySignedA6Authority(
 
 /** Pure replay of the existing signed-control floor; callers separately authenticate genesis storage/authority. */
 export async function replayA6AuthorityControlChain({ genesis, controls, policy: policyInput,
-  now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS }) {
+  now = new Date(), pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, keyId = authorityKeyId(pinnedKeys) }) {
   const policy = validateA6IssuancePolicy(policyInput);
   const invalid = code => { throw new TypeError("a6_authority_chain_" + code); };
   if (!Array.isArray(controls) || controls.length > 10000
@@ -130,7 +137,7 @@ export async function replayA6AuthorityControlChain({ genesis, controls, policy:
   let previousControlHash = null, active = genesis;
   for (let index = 0; index < controls.length; index += 1) {
     const control = controls[index];
-    await verifySignedA6AuthorityControl(control, policy, { now, pinnedKeys });
+    await verifySignedA6AuthorityControl(control, policy, { now, pinnedKeys, keyId });
     if (control.sequence !== index + 1 || control.previousControlHash !== previousControlHash) invalid("CHAIN_INVALID");
     const expected = active || { authorityId: control.lifecycleId + "-e1", authorityEpoch: 1,
       unsignedAuthorityHash: control.unsignedAuthorityHash };

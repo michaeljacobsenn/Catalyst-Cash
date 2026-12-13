@@ -2,7 +2,7 @@
 import { a6AuthorityLifecycleId, a6IssuancePolicyHash } from "../../../shared/a6BoundedPilotAuthority.js";
 import { a6AuthorityControlHash, a6UnsignedAuthorityHash, replayA6AuthorityControlChain, verifySignedA6Authority } from "../../../shared/a6AuthorityRevocation.js";
 import { canonicalCatalogJson } from "../../../shared/catalogEnvelopeSignature.js";
-import { PINNED_CATALOG_PUBLIC_KEYS } from "../../../shared/catalogSigningKeys.js";
+import { c341A6Signer, c341A6Trust, c341IsolatedWorkerContext } from "./catalogControlC341PilotContext.js";
 import { areAuthorityTokensSeparated, catalogControlA6AuthorityInternals } from "./catalogControlA6Authority.js";
 import { isAuthorized, jsonResponse } from "./catalogControlSchema.js";
 import { normalizeCatalogControlRuntimeVersion } from "./catalogControlRuntimeVersion.js";
@@ -52,7 +52,7 @@ function decode(value) {
   if (typeof value !== "string" || new TextEncoder().encode(value).length > 65536) invalid();
   try { return JSON.parse(value); } catch { invalid(); }
 }
-async function observe(records, policy, now, pinnedKeys) {
+async function observe(records, policy, now, trust) {
   if (!policy) return { state: "UNCONFIGURED", authority: null, floor: null };
   const lifecycleId = a6AuthorityLifecycleId(policy);
   if (!records.issuances.length) {
@@ -62,7 +62,7 @@ async function observe(records, policy, now, pinnedKeys) {
   const verified = new Map();
   for (const row of records.issuances) {
     const authority = decode(row.signed);
-    await verifySignedA6Authority(authority, policy, { now, pinnedKeys, restoreOnly: true });
+    await verifySignedA6Authority(authority, policy, { now, ...trust, restoreOnly: true });
     const hash = await a6UnsignedAuthorityHash(authority);
     if (authority.lifecycleId !== lifecycleId || row.id !== authority.authorityId || row.epoch !== authority.authorityEpoch
       || row.hash !== hash || verified.has(row.id)) invalid();
@@ -73,7 +73,7 @@ async function observe(records, policy, now, pinnedKeys) {
   const controls = records.controls.map(row => decode(row.signed));
   if (controls.some(control => Date.parse(control.issuedAt) > now.getTime())) invalid();
   const chain = await replayA6AuthorityControlChain({ genesis: { authorityId: genesis.authority.authorityId,
-    authorityEpoch: 1, unsignedAuthorityHash: genesis.hash }, controls, policy, now, pinnedKeys });
+    authorityEpoch: 1, unsignedAuthorityHash: genesis.hash }, controls, policy, now, ...trust });
   const known = new Map([[genesis.authority.authorityId, genesis]]);
   for (let index = 0; index < controls.length; index++) {
     const control = controls[index], row = records.controls[index];
@@ -81,7 +81,7 @@ async function observe(records, policy, now, pinnedKeys) {
     if (row.sequence !== control.sequence || row.hash !== await a6AuthorityControlHash(control)) invalid();
     if (control.action === "SUPERSEDE") {
       const authority = decode(row.successor);
-      await verifySignedA6Authority(authority, policy, { now, pinnedKeys, restoreOnly: true });
+      await verifySignedA6Authority(authority, policy, { now, ...trust, restoreOnly: true });
       const hash = await a6UnsignedAuthorityHash(authority);
       if (authority.authorityId !== control.successor.authorityId || authority.authorityEpoch !== control.successor.authorityEpoch
         || hash !== control.successor.unsignedAuthorityHash || known.has(authority.authorityId)
@@ -109,7 +109,7 @@ async function observe(records, policy, now, pinnedKeys) {
   const authority = { authorityId: current.authority.authorityId, authorityEpoch: current.authority.authorityEpoch,
     unsignedAuthorityHash: current.hash, validFrom: current.authority.validFrom, validUntil: current.authority.validUntil };
   const expired = Date.parse(authority.validUntil) <= now.getTime();
-  if (!expired) await verifySignedA6Authority(current.authority, policy, { now, pinnedKeys });
+  if (!expired) await verifySignedA6Authority(current.authority, policy, { now, ...trust });
   return { state: expired ? "EXPIRED" : "ACTIVE", authority, floor };
 }
 export async function handleCatalogControlA6AuthorityWitness({ request, url, env, options = {} }) {
@@ -124,7 +124,10 @@ export async function handleCatalogControlA6AuthorityWitness({ request, url, env
   if (entries.length !== 1 || entries[0][0] !== "challenge" || !/^[a-f0-9]{64}$/.test(entries[0][1]))
     return jsonResponse({ error: "a6_witness_query_invalid" }, 400);
   try {
-    const now = options.now || new Date(), pinnedKeys = options.pinnedKeys || PINNED_CATALOG_PUBLIC_KEYS;
+    const now = options.now || new Date();
+    const isolated = c341IsolatedWorkerContext(env);
+    const trust = c341A6Trust(env);
+    if (!isolated && options.pinnedKeys) trust.pinnedKeys = options.pinnedKeys;
     const runtimeVersion = normalizeCatalogControlRuntimeVersion(env?.CF_VERSION_METADATA);
     const recordControl = normalizeCatalogRecordControlBinding(catalogRecordControlBindingFromEnv(env));
     const publicCatalogCanonicalHash = String(env?.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH || "").trim();
@@ -135,18 +138,20 @@ export async function handleCatalogControlA6AuthorityWitness({ request, url, env
       && (!policy || !catalogControlA6AuthorityInternals.hasCaptureReleaseBinding(env, policy))) invalid();
     const lifecycleId = policy ? a6AuthorityLifecycleId(policy) : null;
     const records = await snapshot(env?.DB, lifecycleId);
-    const state = await observe(records, policy, now, pinnedKeys);
+    const state = await observe(records, policy, now, trust);
     const selection = policy ? Object.fromEntries(["scope", "appSnapshotCommit", "manifestDigest", "runtimeRootHash",
       "selectionHash", "sourceGroupsHash", "releaseBindingHash"].map(key => [key, policy[key]])) : null;
-    const unsigned = { schemaVersion: 1, type: A6_WITNESS_TYPE, challenge: entries[0][1], attestedAt: now.toISOString(),
-      workerName: "catalystcash-api", runtimeVersion, publicCatalogCanonicalHash, recordControl,
+    const unsigned = { schemaVersion: isolated ? 2 : 1, type: A6_WITNESS_TYPE, challenge: entries[0][1], attestedAt: now.toISOString(),
+      workerName: isolated?.target.workerName ?? "catalystcash-api",
+      ...(isolated ? { targetDigest: isolated.target.targetDigest } : {}), runtimeVersion, publicCatalogCanonicalHash, recordControl,
       selection: selection ? { lifecycleId, ...selection } : null, authorityState: state.state,
       authority: state.authority, floor: state.floor,
       policyBindings: { issuancePolicyHash: policy ? await a6IssuancePolicyHash(policy) : null,
         captureStandingPolicyHash: policy?.standingPolicy ? await digest(policy.standingPolicy) : null,
         recordJudgeDelegation: { status: "NOT_CONFIGURED", hash: null } },
       decision: "HOLD", reasons: authorityWitnessReasons(state.state), executionAllowed: false };
-    const signed = await signAuthorityWitness(unsigned, env, { ...options, now, pinnedKeys });
+    const signed = await signAuthorityWitness(unsigned, env, { ...options, now, pinnedKeys: trust.pinnedKeys,
+      ...(isolated ? { target: isolated.target, signer: c341A6Signer(env) } : {}) });
     return jsonResponse(signed, 503);
   } catch {
     return jsonResponse({ error: "a6_witness_unavailable", reason: "UNREADABLE_OR_INCONSISTENT_STATE",

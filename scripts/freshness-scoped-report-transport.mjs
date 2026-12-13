@@ -9,6 +9,7 @@
 // returns the route's JSON as-is (report/incident/outbox/resolution) or throws.
 import { readCredentialReference } from "./freshness-notification-credential.mjs";
 import { requireValue } from "./freshness-notification-outbox.mjs";
+import { readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 
 export const REPORT_PATH = "/api/admin/catalog-control/scoped-occurrence-report";
 export const STATUS_PATH = "/api/admin/catalog-control/scoped-occurrence-status";
@@ -37,6 +38,8 @@ export function createScopedReportTransport({ endpoint, authorization, fetch: fe
   requireValue(typeof fetchImpl === "function", "PRODUCTION_TRANSPORT_REQUIRED");
   requireValue(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1000 && timeoutMs <= 120_000, "INVALID_SCOPED_REPORT_TIMEOUT");
   // Secret-free record of every call, for the run receipt.
+  const isolated = readC341IsolatedMacContext({ endpoint });
+  if (isolated && fetchImpl !== globalThis.fetch) throw new Error("C341_ISOLATED_TRUST_OVERRIDE_REFUSED");
   const trace = [];
   const call = async (operation, url, init) => {
     const controller = new AbortController();
@@ -46,8 +49,9 @@ export function createScopedReportTransport({ endpoint, authorization, fetch: fe
     try {
       let response;
       try {
-        response = await fetchImpl(url, { ...init, headers: { ...init.headers, Authorization: authorization }, signal: controller.signal });
+        response = await fetchImpl(url, { ...init, ...(isolated ? { redirect: "error", cache: "no-store" } : {}), headers: { ...init.headers, Authorization: authorization }, signal: controller.signal });
       } catch { entry.code = "SCOPED_REPORT_UNAVAILABLE"; throw new Error(entry.code); }
+      if (isolated && (response.redirected || response.url !== url)) throw new Error("C341_ISOLATED_RESPONSE_ORIGIN_REFUSED");
       entry.httpStatus = response.status;
       let body = null;
       try { body = await response.json(); } catch { body = null; }

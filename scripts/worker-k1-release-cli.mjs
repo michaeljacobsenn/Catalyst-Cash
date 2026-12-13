@@ -4,8 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertK1PermitCurrent, K1_WORKER_RELEASE_HOLD, exactKeys, releaseCanonical,
-  readC341WorkerRollbackPermit, readK1PrivateReleaseFile, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
+  readC341IsolatedRollbackPermit, readC341IsolatedWorkerPermit, readC341WorkerRollbackPermit, readK1PrivateReleaseFile, readK1WorkerPermit } from "./worker-k1-release-permit.mjs";
 import { createK1WorkerProvider, loadK1WorkerRoleSecrets } from "./worker-k1-release-provider.mjs";
+import { inspectC341IsolatedRelease, inspectC341IsolatedStop, runC341IsolatedRelease, runC341IsolatedStop } from "./worker-c341-isolated-release-target.mjs";
+import { c341IsolatedRoleFile } from "./freshness-c341-isolated-context.mjs";
+import { compiledC341IsolatedTarget } from "../shared/c341IsolatedPilotTarget.js";
 import { runC341PostBootstrapRollback, runK1WorkerRelease } from "./worker-k1-release.mjs";
 import { APPROVED_ACQUISITION_LEDGER } from "./acquisition-approved-extension.mjs";
 import { K1_PRE_BOOTSTRAP_READ_SQL, c341PostBootstrapReadSql, c341PostBootstrapRollbackFacts,
@@ -15,7 +18,10 @@ import { a6IssuancePolicyHash, validateA6IssuancePolicy } from "../shared/a6Boun
 import { c341GenesisAssignmentMatchesPolicy, c341GenesisInventoryBinding, C341_WORKER_PURPOSE_CORE_ID, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const [operation, ...argv] = process.argv.slice(2);
+const [command, ...argv] = process.argv.slice(2);
+const isolatedStop = command === "isolated-stop";
+const isolated = ["isolated-upload", "isolated-activate"].includes(command);
+const operation = isolated ? command.slice("isolated-".length) : command;
 const option = name => {
   const options = argv.filter(arg => arg.startsWith(name + "="));
   return options.length === 1 ? options[0].slice(name.length + 1) : null;
@@ -24,8 +30,9 @@ const option = name => {
 async function run() {
   const permitPath = option("--worker-permit");
   if (!permitPath) throw new Error(K1_WORKER_RELEASE_HOLD);
-  const rollback = operation === "rollback-c341";
-  const permit = rollback ? readC341WorkerRollbackPermit(permitPath) : readK1WorkerPermit(permitPath);
+  const rollback = operation === "rollback-c341" || isolatedStop;
+  const permit = isolatedStop ? readC341IsolatedRollbackPermit(permitPath) : isolated ? readC341IsolatedWorkerPermit(permitPath)
+    : rollback ? readC341WorkerRollbackPermit(permitPath) : readK1WorkerPermit(permitPath);
   const pregenesis = rollback && permit.type === "catalyst-c341-worker-pregenesis-rollback";
   const reconcile = argv.includes("--reconcile");
   const inputsPath = option("--inputs");
@@ -37,7 +44,8 @@ async function run() {
   if (!reconcile) assertK1PermitCurrent(permit);
   const inputs = JSON.parse(readK1PrivateReleaseFile(inputsPath, 128 * 1024));
   if (!exactKeys(inputs, rollback ? ["pauseReceipt", ...(pregenesis ? ["noticeReadback"] : [])]
-    : ["assignment", "recordControl", "nativeRequest", "operating", ...(permit.c341 ? ["c341"] : [])])) {
+    : ["assignment", "recordControl", "nativeRequest", "operating", ...(permit.c341 ? ["c341"] : []),
+      ...(isolated ? ["isolatedBindings"] : [])])) {
     throw new Error("K1_WORKER_EXACT_INPUTS_REQUIRED");
   }
   const verifyProtectedHead = () => {
@@ -45,7 +53,16 @@ async function run() {
       { cwd: root, encoding: "utf8", timeout: 15_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
     if (head !== permit.commit + "\trefs/heads/main") throw new Error("K1_WORKER_PROTECTED_HEAD_DRIFT");
   };
+  if (isolated) inspectC341IsolatedRelease({ root, permit, operation, reconcile });
+  const stop = isolatedStop ? inspectC341IsolatedStop({ root, permit, reconcile }) : null;
   verifyProtectedHead();
+  if (stop) {
+    const expected = c341IsolatedRoleFile(stop.target, "c341-isolated-stop-provider");
+    if (credentialPath !== expected) throw new Error("K1_WORKER_ISOLATED_CREDENTIAL_REFERENCE_REFUSED");
+    const token = readK1PrivateReleaseFile(expected, 2048).toString("utf8").trim();
+    const provider = createK1WorkerProvider({ permit, token });
+    return runC341IsolatedStop({ root, permit, provider, reconcile, verifyProtectedHead, ...inputs });
+  }
   const verifyMigrationStatus = () => {
     verifyProtectedHead();
     execFileSync(process.execPath, ["scripts/check-remote-migrations.mjs", "--strict"], {
@@ -88,13 +105,17 @@ async function run() {
     };
     return runC341PostBootstrapRollback({ root, permit, provider, reconcile, verifyMigrationStatus, readRollbackState });
   }
-  if ((C341_WORKER_PURPOSE_CORE_ID !== null) !== Boolean(permit.c341)) throw new Error("K1_WORKER_C341_RELEASE_HELD");
+  const target = isolated ? compiledC341IsolatedTarget() : null;
+  const expectedPurposeCore = isolated ? target?.purposeCoreId : C341_WORKER_PURPOSE_CORE_ID;
+  if (isolated ? (!target || C341_WORKER_PURPOSE_CORE_ID !== null || target.targetDigest !== permit.c341?.targetDigest)
+    : ((expectedPurposeCore !== null) !== Boolean(permit.c341))) throw new Error("K1_WORKER_C341_RELEASE_HELD");
   if (permit.c341) {
     const { descriptor, descriptorSha256 } = readC341ProtectedReleasePurpose(permit.commit);
-    const purpose = validateC341WorkerBinding(releaseCanonical(inputs.c341), C341_WORKER_PURPOSE_CORE_ID);
+    const purpose = validateC341WorkerBinding(releaseCanonical(inputs.c341), expectedPurposeCore);
     const [bootstrap, ...days] = descriptor.core.windows;
     if (!purpose || descriptorSha256 !== permit.c341.descriptorSha256 || descriptorSha256 !== purpose.descriptorSha256
-      || descriptor.purposeCoreId !== C341_WORKER_PURPOSE_CORE_ID || descriptor.purposeCoreId !== permit.c341.purposeCoreId
+      || descriptor.purposeCoreId !== expectedPurposeCore || descriptor.purposeCoreId !== permit.c341.purposeCoreId
+      || (isolated && (descriptor.schemaVersion !== 2 || descriptor.core.isolatedTargetDigest !== target.targetDigest))
       || purpose.assignmentIdentity !== inputs.assignment?.assignmentIdentity || purpose.mode !== permit.c341.mode
       || !c341GenesisInventoryBinding(inputs.assignment, purpose)
       || inputs.assignment.inventoryBinding.programmeRootSha256 !== descriptor.programmeRootSha256
@@ -108,12 +129,16 @@ async function run() {
     }
   }
   const roleRoot = path.join(os.homedir(), ".config", "catalystcash", "freshness");
+  if (target && credentialPath !== c341IsolatedRoleFile(target, "c341-isolated-release-provider"))
+    throw new Error("K1_WORKER_ISOLATED_CREDENTIAL_REFERENCE_REFUSED");
   const roleSecrets = loadK1WorkerRoleSecrets(permit, inputs,
-    file => readK1PrivateReleaseFile(path.join(roleRoot, file), 1024).toString("utf8").trim());
+    file => readK1PrivateReleaseFile(target ? c341IsolatedRoleFile(target, file) : path.join(roleRoot, file), 1024).toString("utf8").trim());
   const delta = { assignment: inputs.assignment, recordControl: inputs.recordControl, roleSecrets, operating: inputs.operating,
-    ...(permit.c341 ? { c341: inputs.c341 } : {}) };
+    ...(permit.c341 ? { c341: inputs.c341 } : {}), ...(isolated ? { isolatedBindings: inputs.isolatedBindings } : {}) };
   const token = readK1PrivateReleaseFile(credentialPath, 2048).toString("utf8").trim();
   const provider = createK1WorkerProvider({ permit, token });
+  if (isolated) return runC341IsolatedRelease({ root, operation, permit, delta, nativeRequest: inputs.nativeRequest,
+    provider, reconcile, verifyProtectedHead });
   const readRollbackState = async () => {
     verifyProtectedHead();
     const schedules = await provider.readSchedules();

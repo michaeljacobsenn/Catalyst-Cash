@@ -20,6 +20,8 @@ import { copyOriginalScopedCumulativeReceipt } from "./freshness-k1-full-artifac
 import { a6UnsignedAuthorityHash } from "../shared/a6AuthorityRevocation.js";
 import { countedInventoryMatches } from "./freshness-counted-inventory.mjs";
 import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
+import { c341IsolatedRoleFile, readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
+import { captureC341EvaluationFacts } from "./freshness-c341-finalize-day.mjs";
 import { CYCLE_STEPS } from "./freshness-daily-cycle.mjs";
 import { prepareOriginalFullRegistrationReference,deriveOriginalFullRegistrationReference,assertOriginalFullRegistrationReference,discardOriginalFullRegistrationReference } from "./freshness-k1-full-native-views.mjs";
 import { predictK1TestRecordReservation, predictK1ProductionRecordReservation, predictK1TestSigningJournalAppend, predictK1ProductionSigningJournalAppend, predictK1TestSignedReleaseWrite, assertK1TestSigningFiles } from "./freshness-k1-signing-files.mjs";
@@ -1376,10 +1378,12 @@ export async function refreshOriginalProductionContinuation(handle) {
   owner.productionObservation = next; assertProductionContinuationCurrent(owner);
 }
 
-export async function captureLivenessCredential() {
+export async function captureLivenessCredential(context = {}) {
+  const isolated = readC341IsolatedMacContext(context);
   const { K1_WORKER_RELEASE_ROLE_FILES } = await import("./worker-k1-release-provider.mjs");
-  const file = path.join(os.homedir(), ".config", "catalystcash", "freshness",
-    K1_WORKER_RELEASE_ROLE_FILES.CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN);
+  const role = K1_WORKER_RELEASE_ROLE_FILES.CATALOG_CONTROL_CAPTURE_LIVENESS_TOKEN;
+  const file = isolated ? c341IsolatedRoleFile(isolated.target, "c341-isolated-" + role)
+    : path.join(os.homedir(), ".config", "catalystcash", "freshness", role);
   const stat = fs.lstatSync(file, { bigint: true });
   if (!stat.isFile() || stat.nlink !== 1n || stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o077n)
     || stat.size < 43n || stat.size > 1024n || fs.realpathSync(file) !== file) fail("DAY_K1_LIVENESS_CREDENTIAL_UNAVAILABLE");
@@ -1407,7 +1411,7 @@ async function publishOwnedK1ScopedCaptureLiveness(handle, renewal) {
 
   const { readK1PrivateReleaseFile } = await import("./worker-k1-release-permit.mjs");
   await refreshOriginalProductionContinuation(handle);
-  const credential = await captureLivenessCredential();
+  const credential = await captureLivenessCredential({ stateRoot: policy.stateRoot, renewalRoot: prepared.root });
   if (credential.identity !== prepared.captureLivenessIdentity) fail("DAY_K1_LIVENESS_CREDENTIAL_CHANGED");
   const token = readK1PrivateReleaseFile(credential.file, 1024).toString("utf8").trim();
   const result = await deliverScopedCaptureLivenessReport({ report, policy, token });
@@ -2232,6 +2236,36 @@ export function closePilotTestDayOwnership(handle) {
   if (owner){owner.active=false;owner.fullDiagnostic?.discardRetainedReference?.();}
 }
 
+/** Reconstruct the exact held day only. It grants neither renewed presence nor dispatch. */
+export function readC341OriginalEvaluation(config, date) {
+  if (typeof date !== "string" || !/^\d{4}-\d\d-\d\d$/u.test(date)) fail("DAY_C341_EVALUATION_DATE_INVALID");
+  const noon = new Date(date + "T12:00:00.000Z");
+  const files = locations(config, noon);
+  if (files.civilDate !== date || !directory(files.cycles)) fail("DAY_C341_EVALUATION_DATE_INVALID");
+  const get = () => {
+    const state = readPilotDayState(config, noon);
+    const claim = read(files.claim), outcome = read(files.outcome);
+    const rows = CYCLE_STEPS.map((_, index) => read(files.progress(index)));
+    const receipt = state.receipt;
+    if (!claim || !outcome || !validK1Claim(claim.value, config, true) || !receipt?.isolatedEvaluation
+      || receipt.privateOwnerClosed !== true || receipt.counted !== false || receipt.stoppedAt !== null
+      || json(state.completedSteps) !== json(CYCLE_STEPS) || rows.some(row => !row)
+      || receipt.ledgerPrefixSha256 !== rows[0].value.evidence.ledgerPrefixSha256
+      || json(receipt.anchorReceipt) !== json(rows[1].value.evidence.anchorReceipt)
+      || json(receipt.anchorReceipt) !== json(rows[2].value.evidence.anchorReceipt)
+      || rows[2].value.evidence.status !== 0
+      || json(receipt.runReceipt) !== json(rows[3].value.evidence.runReceipt)
+      || json(receipt.verdict) !== json(rows[4].value.evidence.verdict)) fail("DAY_C341_EVALUATION_EVIDENCE_INCOMPLETE");
+    return { receipt, evidenceSha256: hash(json([claim.sha256, outcome.sha256, ...rows.map(row => row.sha256)])) };
+  };
+  const original = get();
+  const verify = () => {
+    if (get().evidenceSha256 !== original.evidenceSha256) fail("DAY_C341_EVALUATION_EVIDENCE_CHANGED");
+  };
+  return Object.freeze({ ...original, ledgerBytes: k1Ledger(config), verify,
+    finalFile: path.join(files.cycles, date + ".c341-final.json") });
+}
+
 /** Read-only; an existing claim never becomes permission for another renewal. */
 export function readPilotDayState(config, when = new Date()) {
   const files = locations(config, when);
@@ -2528,7 +2562,7 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
         presenceAttemptCreated: false, canonicalClaimCreated: false, nativeApprovalInvoked: false });
     let captureLivenessIdentity = null;
     if (observedScoped) {
-      try { captureLivenessIdentity = (await captureLivenessCredential()).identity; }
+      try { captureLivenessIdentity = (await captureLivenessCredential({ renewalRoot: root, stateRoot: initial.config.stateRoot })).identity; }
       catch { return diagnostic({ stoppedAt: "DAY_K1_LIVENESS_CREDENTIAL_UNAVAILABLE" }); }
     }
     if (fullWorkflow) {
@@ -2685,14 +2719,21 @@ async function runProductionK1Boundary(root, fullWorkflow, continuation = false,
               // This is the fixed bridge's independently read-back Worker result, never a caller label.
               // A monitoring tick is not invented by the day runner. Its absence remains criterion e7.
               const workerStatus=report?.status==="MATCHED"?{reportStatus:report.workerReportStatus,acceptedReports:report.acceptedReports,incident:report.incident}:null;
+              const evaluationAt = new Date();
+              const isolated = readC341IsolatedMacContext({ stateRoot: stable.stateRoot, renewalRoot: prepared.root });
+              const evaluationFacts = isolated && workerStatus ? captureC341EvaluationFacts({ evaluationAt: evaluationAt.toISOString(),
+                allocation: daily.allocation, workerStatus, targetDigest: isolated.target.targetDigest, ledgerBytes: k1Ledger(stable) }) : null;
               const verdict=evaluateCountedCycle({receipt:scopedResult,allocation:daily.allocation,ledgerPath:stable.ledgerPath,
-                ledgerPrefixSha256:prepared.ownedContext.ledgerPrefixSha256,anchorReceipt:renewed.receipt,asOf:new Date(),workerStatus,tick:null});
+                ledgerPrefixSha256:prepared.ownedContext.ledgerPrefixSha256,anchorReceipt:renewed.receipt,asOf:evaluationAt,workerStatus,tick:null});
               owner.scopedDay.verdict=verdict;
               await recordProgress({step:CYCLE_STEPS[4],evidence:{verdict}});
               return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",completedSteps:[...CYCLE_STEPS],stoppedAt:null,
                 code:verdict.counted?0:78,counted:verdict.counted,verdict,ledgerPrefixSha256:prepared.ownedContext.ledgerPrefixSha256,
                 anchorReceipt:renewed.receipt,localRegistration:registered,workerAssociation:association,
-                runReceipt:scopedResult,privateOwnerClosed:true};
+                runReceipt:scopedResult,privateOwnerClosed:true,
+                ...(evaluationFacts ? { isolatedEvaluation: evaluationFacts,
+                  isolatedObservation: { versionId: owner.workerAssociation.observation.workerAdoption?.expected?.runtimeVersion?.id,
+                    adoptionPacketSha256: owner.workerAssociation.adoptionPacketSha256 } } : {}) };
             }
             return {schemaVersion:1,type:"scoped-pilot-daily-cycle-receipt",
               completedSteps:CYCLE_STEPS.slice(0,3),stoppedAt:association.status==="MATCHED"

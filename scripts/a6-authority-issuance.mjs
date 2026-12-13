@@ -22,11 +22,21 @@ import {
 import { verifyCatalogEnvelopeSignature } from "../shared/catalogEnvelopeSignature.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
 import { a6PilotScopeDecision } from "../shared/a6PilotScopes.js";
+import { readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 
 const MAX_JSON_BYTES = 64 * 1024;
 const PRODUCTION_ISSUANCE_ORIGIN = "https://api.catalystcash.app";
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
 const fail = (reason) => { throw new TypeError("A6 authority issuance: " + reason); };
+
+export function assertA6AuthorityEndpoint(endpoint, pathname, stateRoot) {
+  const isolated = readC341IsolatedMacContext({ stateRoot });
+  const url = new URL(endpoint);
+  if (url.origin !== (isolated?.target.origin ?? PRODUCTION_ISSUANCE_ORIGIN) || url.pathname !== pathname
+    || url.username || url.password || url.search || url.hash)
+    fail(pathname === A6_AUTHORITY_CONTROL_PATH ? "unsafe authority-control endpoint" : "unsafe issuance endpoint");
+  return { url, isolated };
+}
 
 async function readBoundedResponseBody(response) {
   if (!response.body?.getReader) {
@@ -311,11 +321,9 @@ export async function assembleA6AuthorityRequest({ policy: policyInput, authorit
 }
 
 export async function issueA6Authority({ endpoint, token, request, fetchImpl = globalThis.fetch, pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS }) {
-  const url = new URL(endpoint);
-  if (url.origin !== PRODUCTION_ISSUANCE_ORIGIN || url.pathname !== A6_AUTHORITY_PATH
-    || url.username || url.password || url.search || url.hash || typeof fetchImpl !== "function") {
-    fail("unsafe issuance endpoint");
-  }
+  const { url, isolated } = assertA6AuthorityEndpoint(endpoint, A6_AUTHORITY_PATH, request?.stateRoot);
+  if (typeof fetchImpl !== "function" || (isolated && (fetchImpl !== globalThis.fetch || pinnedKeys !== PINNED_CATALOG_PUBLIC_KEYS)))
+    fail("unsafe issuance transport");
   if (!/^[^\s]{43,512}$/.test(token || "")) fail("invalid authority credential");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
@@ -336,7 +344,8 @@ export async function issueA6Authority({ endpoint, token, request, fetchImpl = g
   }
   let payload;
   try { payload = JSON.parse(body); } catch { fail("Worker response is not JSON"); }
-  const verified = await verifyCatalogEnvelopeSignature(payload?.authority, { pinnedKeys });
+  const verified = await verifyCatalogEnvelopeSignature(payload?.authority, { pinnedKeys: isolated?.pinnedKeys ?? pinnedKeys });
+  if (isolated && payload?.authority?.signature?.keyId !== isolated.keyId) fail("Worker authority signer mismatch");
   if (!verified.valid) fail("Worker returned an invalid authority signature");
   const { signature: _signature, ...unsigned } = payload.authority;
   if (a6AuthorityInternals.canonical(unsigned) !== a6AuthorityInternals.canonical(request)) {
@@ -354,11 +363,10 @@ export async function issueA6AuthorityControl({
   fetchImpl = globalThis.fetch,
   pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS,
 }) {
-  const url = new URL(endpoint);
-  if (url.origin !== PRODUCTION_ISSUANCE_ORIGIN || url.pathname !== A6_AUTHORITY_CONTROL_PATH
-    || url.username || url.password || url.search || url.hash || typeof fetchImpl !== "function") {
-    fail("unsafe authority-control endpoint");
-  }
+  const { url, isolated } = assertA6AuthorityEndpoint(endpoint, A6_AUTHORITY_CONTROL_PATH, policy?.stateRoot);
+  if (typeof fetchImpl !== "function" || (isolated && (fetchImpl !== globalThis.fetch || pinnedKeys !== PINNED_CATALOG_PUBLIC_KEYS)))
+    fail("unsafe authority-control transport");
+  const trust = isolated ? { pinnedKeys: isolated.pinnedKeys, keyId: isolated.keyId } : { pinnedKeys };
   if (!/^[^\s]{43,512}$/.test(token || "")) fail("invalid authority-control credential");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
@@ -379,13 +387,13 @@ export async function issueA6AuthorityControl({
   }
   let payload;
   try { payload = JSON.parse(body); } catch { fail("Worker response is not JSON"); }
-  await verifySignedA6AuthorityControl(payload?.control, policy, { pinnedKeys });
+  await verifySignedA6AuthorityControl(payload?.control, policy, trust);
   const { signature: _signature, ...unsigned } = payload.control;
   if (a6AuthorityInternals.canonical(unsigned) !== a6AuthorityInternals.canonical(request)) {
     fail("Worker response differs from the submitted authority control");
   }
   if (request.action === "SUPERSEDE") {
-    await verifySignedA6Authority(payload?.successorAuthority, policy, { pinnedKeys });
+    await verifySignedA6Authority(payload?.successorAuthority, policy, trust);
     const { signature: _successorSignature, ...unsignedSuccessor } = payload.successorAuthority;
     if (a6AuthorityInternals.canonical(unsignedSuccessor)
       !== a6AuthorityInternals.canonical(successorAuthority)) {

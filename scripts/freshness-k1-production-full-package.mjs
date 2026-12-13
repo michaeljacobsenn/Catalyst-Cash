@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyExactTuple, exactTupleReference } from "./freshness-exact-tuple.mjs";
-import { EXECUTABLE_INPUTS, productionExecutableInputSourceBytes } from "./executable-runtime-inputs.mjs";
+import { C341_ISOLATED_RUNTIME_SOURCE, EXECUTABLE_INPUTS, c341IsolatedRuntimeTrust,
+  productionExecutableInputSourceBytes } from "./executable-runtime-inputs.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { originalFullMechanicalInput, ORIGINAL_FULL_MECHANICAL_PINS } from "./freshness-k1-original-full-mechanics.mjs";
 const HASH = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -174,9 +175,9 @@ async function integrity(root) {
   if (HASH(verifier) !== VERIFIER) refused();
   return import("data:text/javascript;base64," + verifier.toString("base64"));
 }
-function productionInputBytes(runtimeFile,value){
+function productionInputBytes(runtimeFile,value, isolated){
   if(runtimeFile!=="lib/pilot-cohort-manifest.mjs")return Object.hasOwn(EXECUTABLE_INPUTS,runtimeFile)
-    ?productionExecutableInputSourceBytes(runtimeFile,value):value;
+    ?productionExecutableInputSourceBytes(runtimeFile,value,isolated):value;
   let text=value.toString("utf8");
   text=replace(text,'import { applyRegisteredCatalogRecordDiscoveryOverlay }',
     'import { readPilotRenewalCapturePlan } from "./pilot-renewal-input-plan.mjs";\n'
@@ -192,13 +193,26 @@ function productionInputBytes(runtimeFile,value){
 }
 function currentExecutableModules(tuple, runtimeRoot = null) {
   const modules = [];
+  const implementationFiles = JSON.parse(tuple.bytes).implementation.files;
+  const isolatedBasis = "lib/k1-current-executable-basis/" + C341_ISOLATED_RUNTIME_SOURCE;
+  let isolated = null;
+  if (implementationFiles[C341_ISOLATED_RUNTIME_SOURCE]) {
+    const source = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, C341_ISOLATED_RUNTIME_SOURCE))
+      : bytes(runtimeRoot, isolatedBasis);
+    if (HASH(source) !== implementationFiles[C341_ISOLATED_RUNTIME_SOURCE].sha256) refused();
+    const catalogSourceFile = EXECUTABLE_INPUTS["lib/catalog-signing-keys.mjs"];
+    const catalogSource = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, catalogSourceFile))
+      : bytes(runtimeRoot, "lib/k1-current-executable-basis/" + catalogSourceFile);
+    if (HASH(catalogSource) !== implementationFiles[catalogSourceFile]?.sha256) refused();
+    isolated = c341IsolatedRuntimeTrust(source, catalogSource);
+    modules.push({ path: isolatedBasis, bytes: source });
+  }
   for (const [runtimeFile, sourceFile] of Object.entries(PRODUCTION_INPUTS)) {
     const basisPath = "lib/k1-current-executable-basis/" + sourceFile;
     const value = runtimeRoot === null ? fs.readFileSync(path.join(IMPLEMENTATION, sourceFile)) : bytes(runtimeRoot, basisPath);
-    const sourceTuple = JSON.parse(tuple.bytes);
-    if (HASH(value) !== sourceTuple.implementation.files[sourceFile]?.sha256) refused();
+    if (HASH(value) !== implementationFiles[sourceFile]?.sha256) refused();
     modules.push({ path: basisPath, bytes: value },
-      { path: runtimeFile, bytes: productionInputBytes(runtimeFile,value) });
+      { path: runtimeFile, bytes: productionInputBytes(runtimeFile,value,isolated) });
   }
   return modules;
 }

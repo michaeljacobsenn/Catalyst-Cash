@@ -13,6 +13,7 @@ import { createScopedReportTransport, resolveScopedReportAuthorization } from ".
 import { describeCredentialReference } from "./freshness-notification-credential.mjs";
 import { publishTask } from "./freshness-notification-outbox.mjs";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { assertC341IsolatedRole, readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 import { verifyRecordProofNativeVerifier } from "./record-proof-native-verifier.mjs";
 import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
@@ -253,6 +254,11 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   if (!authority || typeof authority !== "object" || !Buffer.isBuffer(authorityBytes) || JSON.stringify(JSON.parse(authorityBytes)) !== JSON.stringify(authority)) throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   if (typeof root !== "string" || !path.isAbsolute(root) || fs.realpathSync(root) !== path.resolve(root)) throw new Error("UNSAFE_MAINTENANCE_ROOT");
   const config = scopedRunConfiguration(root);
+  const isolated = readC341IsolatedMacContext({ endpoint: config.endpoint, stateRoot: authority.stateRoot });
+  assertC341IsolatedRole(isolated?.target, config.reportCredentialRef, "c341-isolated-k1-scoped-report-token", "file:");
+  assertC341IsolatedRole(isolated?.target, config.statusCredentialRef, "c341-isolated-status-token", "file:");
+  if (isolated && (fetch !== globalThis.fetch || pinnedKeys !== PINNED_CATALOG_PUBLIC_KEYS))
+    throw new Error("C341_ISOLATED_TRUST_OVERRIDE_REFUSED");
   const selection = await verifySelection(stage);
   const manifest = JSON.parse(fs.readFileSync(selection.manifestFile, "utf8"));
   const binding = verifyTuple({ tuple: manifest.localMaintenanceTuple, applicationRoot: selection.app.checkout, implementationRoot: ROOT, runtimeRoot: path.join(selection.directory, "runtime") });
@@ -268,7 +274,7 @@ export async function productionScopedRunBridge({ root, stage, authority, author
   const policy = readProtectedJson(config.policyFile);
   const floorRoot = path.join(authority.stateRoot, "a6-authority-revocations");
   const admitted = await admitAuthenticatedScopedOccurrence({ assignment: { selectionHash: selection.selectionHash, cohort },
-    owner: config.owner, ownerEpoch: config.epoch, now, trusted: { authority, policy, pinnedKeys, floorRoot, cohort } });
+    owner: config.owner, ownerEpoch: config.epoch, now, trusted: { authority, policy, pinnedKeys: isolated?.pinnedKeys ?? pinnedKeys, floorRoot, cohort } });
   // The admission and execution authorities are one document here; the pair records that
   // the bytes the child will read are the bytes admission verified.
   let inventoryBinding;
@@ -362,7 +368,9 @@ export async function productionScopedRunBridge({ root, stage, authority, author
         reportAssociation={type:"SCOPED_DURABLE_REPORT_READBACK",status:"MATCHED",occurrence:occurrence.occurrence,
           reportSha256,selectionHash:selection.selectionHash,denominator:payload.denominator,
           acceptedReports:1,workerReportStatus:"COMPLETED",incident:remote.incident!==null,
-          receivedAt:remote.report.received_at??null,executionAuthority:false,publicationAuthorization:false,counted:false};
+          receivedAt:remote.report.received_at??null,executionAuthority:false,publicationAuthorization:false,counted:false,
+          ...(isolated ? { targetDigest: isolated.target.targetDigest, assignmentIdentity: payload.assignmentIdentity,
+            authorityId: payload.authority?.id, epoch: payload.authority?.epoch } : {}) };
       }catch(error){reportAssociation=held(reasonOf(error));}
     }
   }

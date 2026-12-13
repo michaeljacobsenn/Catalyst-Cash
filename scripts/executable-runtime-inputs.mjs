@@ -1,4 +1,5 @@
-// The existing executable runtime input map and byte transforms. No TEST helper or authority imports.
+// The executable runtime source map, with a separate isolated production trust input.
+import { createHash, createPublicKey } from "node:crypto";
 export const EXECUTABLE_INPUTS = Object.freeze({
   "lib/bounded-campaign.mjs": "scripts/runtime-patches/bounded-executable/campaign.mjs",
   "lib/bounded-pilot-authorization.mjs": "scripts/runtime-patches/bounded-executable/authorization.mjs",
@@ -49,8 +50,63 @@ export function executableInputSourceBytes(runtimeFile, sourceBytes) {
 
 // The sealed native package, admission manifest and selector verify the same
 // finite reservation route. The original portable TEST compiler is unchanged.
-export function productionExecutableInputSourceBytes(runtimeFile, sourceBytes) {
+export const C341_ISOLATED_RUNTIME_SOURCE = "shared/c341IsolatedPilotTarget.js";
+
+export function c341IsolatedRuntimeTrust(sourceBytes, catalogKeySource) {
+  const text = sourceBytes.toString("utf8");
+  const declarations = [...text.matchAll(/^export const C341_ISOLATED_TARGET = (null|Object\.freeze\((\{.*\})\));$/gmu)];
+  if (declarations.length !== 1) fail("isolated target declaration is not exact");
+  const [, entry, body] = declarations[0];
+  if (entry === "null") return null;
+  const value = JSON.parse(body);
+  if (!/^[a-f0-9]{64}$/u.test(value?.purposeCoreId ?? "") || !value.identity
+    || !/^[A-Za-z0-9_-]{121}[AQgw]$/u.test(value.publicKeySpki ?? "")
+    || !Buffer.isBuffer(catalogKeySource) || catalogKeySource.includes(value.publicKeySpki)) fail("isolated runtime trust is invalid");
+  const bytes = Buffer.from(value.publicKeySpki, "base64url");
+  const key = createPublicKey({ key: bytes, format: "der", type: "spki" });
+  if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1"
+    || createHash("sha256").update(bytes).digest("hex") !== value.identity.signingPublicSpkiSha256) {
+    fail("isolated runtime trust is invalid");
+  }
+  const sourceKey = /^export const C341_ISOLATED_WORKER_SIGNING_KEY_ID = "([^"]+)";$/gmu;
+  const keys = [...text.matchAll(sourceKey)];
+  if (keys.length !== 1 || keys[0][1] !== "catalystcash-c341-isolated-worker-v1") fail("isolated runtime key ID changed");
+  return Object.freeze({ purposeCoreId: value.purposeCoreId, keyId: keys[0][1], publicKeySpki: value.publicKeySpki });
+}
+
+function isolatedTrustInput(runtimeFile, executable, trust) {
+  let source = executable.toString("utf8");
+  const replace = (before, after) => {
+    if (source.split(before).length !== 2) fail("isolated operational trust source changed");
+    source = source.replace(before, after);
+  };
+  const stock = "import { ACTIVE_CATALOG_SIGNING_KEY_ID, PINNED_CATALOG_PUBLIC_KEYS } from './catalog-signing-keys.mjs';";
+  const binding = "const isolatedAuthorityTrust = Object.freeze(" + JSON.stringify(trust) + ");\n"
+    + "const isolatedAuthorityMatches = authority => authority.allocation?.schemaVersion === 6\n"
+    + "  && authority.allocation.acquisitionWindow?.sourceBasis?.purposeCoreId === isolatedAuthorityTrust.purposeCoreId\n"
+    + "  && authority.scope === 'EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY'\n"
+    + "  && authority.roles?.appSignerKeyId === isolatedAuthorityTrust.keyId;\n";
+  replace(stock, binding);
+  if (runtimeFile === "lib/bounded-pilot-authorization.mjs") {
+    replace("  if (offline) {", "  if (offline) {\n    fail('isolated live-native trust refuses test authorization');");
+    replace("authority.signature.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID",
+      "!isolatedAuthorityMatches(authority) || authority.signature.keyId !== isolatedAuthorityTrust.keyId");
+    replace("pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS;", "pinnedKeys = { [isolatedAuthorityTrust.keyId]: isolatedAuthorityTrust.publicKeySpki };");
+  } else {
+    replace("function verifyControlSignature(control) {", "function verifyControlSignature(control, authority) {");
+    replace("signature.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID",
+      "!isolatedAuthorityMatches(authority) || signature.keyId !== isolatedAuthorityTrust.keyId");
+    replace("const pinned = PINNED_CATALOG_PUBLIC_KEYS[signature.keyId];",
+      "const pinned = isolatedAuthorityTrust.publicKeySpki;");
+    replace("verifyControlSignature(control);", "verifyControlSignature(control, authority);");
+  }
+  return Buffer.from(source);
+}
+
+export function productionExecutableInputSourceBytes(runtimeFile, sourceBytes, isolated = null) {
   const executable = executableInputSourceBytes(runtimeFile, sourceBytes);
+  if (isolated && ["lib/bounded-pilot-authorization.mjs", "lib/a6-authority-revocation-floor.mjs"].includes(runtimeFile))
+    return isolatedTrustInput(runtimeFile, executable, isolated);
   if (runtimeFile !== "lib/bounded-campaign.mjs") return executable;
   let text = executable.toString("utf8");
   const replace = (before, after) => {

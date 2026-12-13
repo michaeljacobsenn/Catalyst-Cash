@@ -14,6 +14,7 @@ import { groupCancellationLinks, validateObservationArtifact } from "./catalog-c
 import { exactKeys, isCanonicalIso } from "./catalog-maintenance-adapter-contracts.mjs";
 import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
 import { captureExactInputs } from "./freshness-exact-tuple.mjs";
+import { compiledC341IsolatedTarget } from "../shared/c341IsolatedPilotTarget.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const C341_SCOPE = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
@@ -83,10 +84,12 @@ function datesInOrder(windows) {
   return previousUntil;
 }
 
-function validateCore(core, now) {
+function validateCore(core, now, isolatedTarget) {
   if (!exactKeys(core, ["repository", "base", "scope", "recordIds", "denominator", "catalogSha256",
     "inventorySha256", "sourceGroupsSha256", "cancellationUrlSetSha256", "history", "windows",
-    "notBefore", "expiresAt", "recoveryUntil", "publicationAllowed", "cancellationNavigationAllowed"])
+    "notBefore", "expiresAt", "recoveryUntil", "publicationAllowed", "cancellationNavigationAllowed",
+    ...(isolatedTarget ? ["isolatedTargetDigest"] : [])])
+    || (isolatedTarget && core.isolatedTargetDigest !== isolatedTarget.targetDigest)
     || core.repository !== REPOSITORY || !OID.test(core.base)
     || core.scope !== C341_SCOPE || !isExactA6PilotScope(core.scope, core.recordIds) || core.denominator !== 341
     || ![core.catalogSha256, core.inventorySha256, core.sourceGroupsSha256, core.cancellationUrlSetSha256].every(
@@ -220,14 +223,17 @@ function verifiedPurpose(root, head, now, pinnedKeys, keyId) {
   const descriptor = JSON.parse(bytes);
   if (!exactKeys(descriptor, ["type", "schemaVersion", "core", "purposeCoreId", "gitProjectionSha256",
     "programmeRootSha256", "consumerDigests", "pullRequestNumber", "signature"])
-    || descriptor.type !== TYPE || descriptor.schemaVersion !== 1
+    || descriptor.type !== TYPE || ![1, 2].includes(descriptor.schemaVersion)
     || !Number.isSafeInteger(descriptor.pullRequestNumber) || descriptor.pullRequestNumber < 1
     || ![descriptor.purposeCoreId, descriptor.gitProjectionSha256, descriptor.programmeRootSha256].every(
       (value) => typeof value === "string" && SHA.test(value))
     || !exactKeys(descriptor.consumerDigests, ["registration", "full", "scoped"])
     || !Object.values(descriptor.consumerDigests).every((value) => typeof value === "string" && SHA.test(value))
     || !validSignature(descriptor, pinnedKeys, keyId)) refuse("DESCRIPTOR_INVALID");
-  validateCore(descriptor.core, now);
+  const target = compiledC341IsolatedTarget();
+  if ((descriptor.schemaVersion === 2) !== Boolean(target)
+    || (target && target.purposeCoreId !== descriptor.purposeCoreId)) refuse("ISOLATED_TARGET_MISMATCH");
+  validateCore(descriptor.core, now, target);
   if (c341PurposeCoreId(descriptor.core) !== descriptor.purposeCoreId
     || c341GitProjection(root, head) !== descriptor.gitProjectionSha256) refuse("PURPOSE_OR_TREE_CHANGED");
   checkInventory(root, head, descriptor.core, now);

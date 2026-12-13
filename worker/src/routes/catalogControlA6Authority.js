@@ -8,7 +8,8 @@ import {
 } from "../../../shared/catalogSigningKeys.js";
 import { a6UnsignedAuthorityHash, verifySignedA6Authority } from "../../../shared/a6AuthorityRevocation.js";
 import { signCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
-import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
+import { c341A6Signer, c341A6Trust, c341IsolatedCaptureReady, c341IsolatedWorkerContext,
+  validateC341A6Signer } from "./catalogControlC341PilotContext.js";
 import { loadMonitorStatus } from "./catalogControlAlerts.js";
 import {
   evaluateControlStatus,
@@ -63,7 +64,9 @@ function hasCaptureReleaseBinding(env, policy) {
   if (!usesScopedCaptureReleaseBinding(env)) return hasFullCaptureReleaseBinding(env, policy);
   const expected = a6ScopedCaptureReleasePin(policy);
   return expected !== null && env[A6_SCOPED_CAPTURE_RELEASE_BINDING] === expected
-    && String(env.CATALOG_SIGNING_KEY_ID || "").trim() === ACTIVE_CATALOG_SIGNING_KEY_ID;
+    && (c341IsolatedWorkerContext(env)
+      ? c341A6Signer(env).privateKeyPkcs8.length > 0
+      : String(env.CATALOG_SIGNING_KEY_ID || "").trim() === ACTIVE_CATALOG_SIGNING_KEY_ID);
 }
 
 function hasCurrentReleaseBinding(env, policy) {
@@ -253,7 +256,7 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     const stored = await findStoredAuthority(env.DB, authority, unsignedHash);
     if (stored) {
       if (finiteGenesis) {
-        await verifySignedA6Authority(stored, policy, { restoreOnly: true });
+        await verifySignedA6Authority(stored, policy, { ...c341A6Trust(env), restoreOnly: true });
         const readback = await readC341AuthorityState(env, purpose, standing);
         if (!readback || readback.historical.get(1)?.authorityHash !== unsignedHash
           || await a6UnsignedAuthorityHash(stored) !== unsignedHash)
@@ -276,20 +279,21 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
   }
   let windowZeroLiveness = null;
   try {
+    const isolated = c341IsolatedWorkerContext(env);
     const [status, readiness, exactLiveness] = await Promise.all([
-      loadMonitorStatus(env.DB),
-      getCatalogControlReadiness(env, { bypassCache: true, capture: true }),
+      isolated ? null : loadMonitorStatus(env.DB),
+      isolated ? { ready: c341IsolatedCaptureReady(env) } : getCatalogControlReadiness(env, { bypassCache: true, capture: true }),
       finiteGenesis ? scopedCaptureLivenessReady(env, policy, new Date(), { exactRow: true }) : null,
     ]);
     windowZeroLiveness = exactLiveness;
-    const evaluation = evaluateControlStatus(
+    const evaluation = isolated ? null : evaluateControlStatus(
       status,
       new Date(),
       parseBoundedHours(env.CATALOG_CONTROL_STALE_HOURS, 27),
       expectedCatalogControlBindingFromEnv(env),
     );
     if (!readiness.ready || !(finiteGenesis ? windowZeroLiveness?.ready
-      : (!usesScopedCaptureReleaseBinding(env) && evaluation.captureReady) || await captureLivenessAlternative(env, policy))) {
+      : (!usesScopedCaptureReleaseBinding(env) && evaluation?.captureReady) || await captureLivenessAlternative(env, policy))) {
       return jsonResponse({ error: "a6_authority_release_not_current" }, 503);
     }
   } catch (error) {
@@ -303,19 +307,16 @@ export async function handleCatalogControlA6AuthorityRoute({ request, url, env, 
     if (!await c341CheckEffect(env.DB, currentGuard())) {
       return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
     }
-    if (!await validateConfiguredCatalogSigningKeyPair(env)) {
+    if (!await validateC341A6Signer(env)) {
       return jsonResponse({ error: "a6_authority_signer_not_ready" }, 503);
     }
     await validateUnsignedA6Authority(authority, policy);
     const guard = currentGuard();
     if (!await c341CheckEffect(env.DB, guard)) return jsonResponse({ error: "c341_authority_issuance_held" }, 409);
-    const signed = await signCatalogEnvelope(authority, {
-      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-      privateKeyPkcs8: String(env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "").trim(),
-    });
+    const signed = await signCatalogEnvelope(authority, c341A6Signer(env));
     const persisted = await persistAuthority(env.DB, signed, unsignedHash, guard);
     if (finiteGenesis) {
-      await verifySignedA6Authority(persisted, policy, { restoreOnly: true });
+      await verifySignedA6Authority(persisted, policy, { ...c341A6Trust(env), restoreOnly: true });
       if (await a6UnsignedAuthorityHash(persisted) !== unsignedHash)
         return jsonResponse({ error: "c341_authority_readback_held" }, 409);
     }

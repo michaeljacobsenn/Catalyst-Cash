@@ -6,6 +6,7 @@ import { scopedRunConfiguration } from "./freshness-maintenance-bridge.mjs";
 import { readCredentialReference } from "./freshness-notification-credential.mjs";
 import { canonicalCatalogJson } from "../shared/catalogEnvelopeSignature.js";
 import { PINNED_CATALOG_PUBLIC_KEYS } from "../shared/catalogSigningKeys.js";
+import { assertC341IsolatedRole, readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 import {
   A6_WITNESS_PATH, validateUnsignedAuthorityWitness, verifyAuthorityWitness,
 } from "../worker/src/routes/catalogControlA6AuthorityWitnessSchema.js";
@@ -59,7 +60,9 @@ async function observe(input, dependencies, mode) {
   try { config = scopedRunConfiguration(input.root); } catch { fail("WITNESS_CONFIGURATION_INVALID"); }
   if (config.schemaVersion !== 2) fail("WITNESS_READ_ROLE_UNCONFIGURED");
   const endpoint = origin(config.endpoint), expected = input.expected;
-  const pins = snapshot(dependencies.pinnedKeys);
+  const isolated = mode === "READ_ONLY_PRODUCTION_TRANSPORT" ? readC341IsolatedMacContext({ endpoint }) : null;
+  assertC341IsolatedRole(isolated?.target, config.statusCredentialRef, "c341-isolated-status-token", "file:");
+  const pins = snapshot(isolated?.pinnedKeys ?? dependencies.pinnedKeys);
   const challenge = Buffer.from(dependencies.randomBytes(32)).toString("hex");
   if (!/^[a-f0-9]{64}$/u.test(challenge)) fail("WITNESS_CHALLENGE_INVALID");
   const url = endpoint + A6_WITNESS_PATH + "?challenge=" + challenge;
@@ -110,13 +113,13 @@ async function observe(input, dependencies, mode) {
     let witness;
     try { witness = snapshot(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)))); }
     catch { fail("WITNESS_BODY_INVALID"); }
-    const verification = await verifyAuthorityWitness(witness, { challenge, expected, now: time(dependencies.clock), pinnedKeys: pins });
+    const verification = await verifyAuthorityWitness(witness, { challenge, expected, now: time(dependencies.clock), pinnedKeys: pins, target: isolated?.target });
     checkDeadline();
     if (!verification.valid) fail("WITNESS_AUTHENTICATION_FAILED");
     const completed = time(dependencies.clock);
     const { signature: _signature, ...unsigned } = witness;
     // Crypto/body work can outlive the first freshness check; check again at completion.
-    try { validateUnsignedAuthorityWitness(unsigned, { now: completed }); } catch { fail("WITNESS_AUTHENTICATION_FAILED"); }
+    try { validateUnsignedAuthorityWitness(unsigned, { now: completed, target: isolated?.target }); } catch { fail("WITNESS_AUTHENTICATION_FAILED"); }
     checkDeadline();
     return Object.freeze({ schemaVersion: 1, type: "worker-authority-readonly-observation", mode,
       observedAt: completed.toISOString(), challenge, httpStatus: 503, authenticated: true,

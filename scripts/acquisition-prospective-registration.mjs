@@ -24,7 +24,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "runtime-package-manifest-v19.1.json";
 const ARCHIVE = "scripts/runtime-patches/base-runtime.json.gz";
 const IMPLEMENTATION_PINS = Object.freeze({
-  "scripts/freshness-k1-pilot-purpose.mjs": "95206614fb78f023134c2b5f6f21fb76bb74e7accfdc399cb421e7353c033465",
+  "scripts/freshness-k1-pilot-purpose.mjs": "07511d58245cb03e1b6e7c1e95e295ec7a6c6b3df9765258b0c402dc617b276a",
   "scripts/acquisition-c326-fabfitfun-diagnostic-policy.mjs": "e6f9ee2b0748617ffde059a8f0377e8bef216bb775d3d1e3f56c0221fbeb7b2b",
   "scripts/acquisition-c324-fifth-redirect-policy.mjs": "e19f11d76eafaf7d4466b11171ad1f9de856d57266bfead4a7d153a4178fb8d4",
   "scripts/acquisition-c323-source-successor-policy.mjs": "0c96a79a8f7f371046aac9853b50a27ed8dcf8e86a7514f7cfe15f6a443375d9",
@@ -67,10 +67,12 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/a6PilotScopes.js": "7300ebeab288fe518e1879ba1a72ff88b34010dcbf06358576d50e9bb3d9102a",
   "shared/catalogEnvelopeSignature.js": "4121e815bdcc48b37f59bdd3ee26f46bc9078b8f5aee5e3d7540e1cc56a69692",
   "shared/catalogValueHash.js": "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5",
-  "scripts/freshness-pilot-protected-context.mjs": "2243fb5bdf9f643d9e7a4b4eb8455ebcf67789c1ff27c28afe6d083803cb32ff",
-  "scripts/worker-k1-release-permit.mjs": "697984aa3e54af16b05b34f17a3f048ab7da33e777b3a13ad218de116d1ceae4"
+  "scripts/freshness-pilot-protected-context.mjs": "261b8cbd07d92d01f7193fef6b3358f445401f9d590bd43fcc5822c965a275d9",
+  "scripts/worker-k1-release-permit.mjs": "27db0f7ef0f4ed4fe00247dc14127376ba118a5bb0e84f76766f3306287dc331",
+  "shared/c341IsolatedPilotTarget.js": "5f518b60ba5cbd4cb4edb6fab7788dc824b4c40f333ff3d4bb7554544b2c50ed",
+  "shared/catalogSigningKeys.js": "f1124009dd273baacfbcfa1656ffd6ebf3f37f2f8624834ee012e9431b806ca1",
 });
-const SELF_SHA256 = "ba99c2259a411eeb0cf2958c777282a0ef8d4d4316028fdb263f50640c9f36cd";
+const SELF_SHA256 = "29eab9d99168c2eb088f07d787d99a2bb29f628bcd03f4408d49069f1dbe3fbd";
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const refuse = detail => { throw Object.assign(new Error("prospective registration: " + detail),
   { code: "ACQUISITION_WINDOW_REFUSED" }); };

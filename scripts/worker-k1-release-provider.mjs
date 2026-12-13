@@ -7,6 +7,8 @@ import { validateA6CaptureStandingPolicy } from "../shared/a6CaptureStandingPoli
 import { A6_SCOPED_CAPTURE_RELEASE_BINDING, a6ScopedCaptureReleasePin } from "../shared/a6ScopedCaptureLiveness.js";
 import { validateScopedStandingConfiguration } from "../worker/src/routes/catalogControlScopedOccurrence.js";
 import { c341GenesisAssignmentMatchesPolicy, C341_WORKER_PURPOSE_BINDING, validateC341WorkerBinding } from "../worker/src/routes/catalogControlK1PilotPurpose.js";
+import { compiledC341IsolatedTarget } from "../shared/c341IsolatedPilotTarget.js";
+import { C341_PILOT_PUBLIC_BINDINGS } from "../worker/src/routes/catalogControlC341PilotContext.js";
 import { exactKeys, releaseCanonical, releaseHash } from "./worker-k1-release-permit.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -40,6 +42,48 @@ export const K1_WORKER_RELEASE_ROLE_FILES = Object.freeze({
   CATALOG_A6_COMPILER_DELIVERY_TOKEN: "k1-compiler-delivery-token",
 });
 export const K1_WORKER_RELEASE_ROLES = Object.freeze(Object.keys(K1_WORKER_RELEASE_ROLE_FILES));
+const ISOLATED_ROLE_FILES = Object.freeze({
+  ...Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(([name, file]) => [name, "c341-isolated-" + file])),
+  CATALOG_CONTROL_STATUS_TOKEN: "c341-isolated-status-token",
+  C341_PILOT_SIGNING_PKCS8: "c341-isolated-signing-pkcs8",
+  C341_PILOT_NOTICE_WEBHOOK: "c341-isolated-notice-webhook",
+});
+const ISOLATED_STATIC_TEXT = ["CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+  "CATALOG_CONTROL_APP_SNAPSHOT_COMMIT", "CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH"];
+
+function verifiedIsolatedTarget(permit) {
+  const scope = permit.c341 ?? permit;
+  if (!Object.hasOwn(scope, "targetDigest")) return null;
+  const target = compiledC341IsolatedTarget();
+  if (!target || target.targetDigest !== scope.targetDigest || target.purposeCoreId !== scope.purposeCoreId
+    || ["accountId", "workerId", "workerName"].some(key => target[key] !== permit[key])) {
+    throw new Error("K1_WORKER_ISOLATED_TARGET_REFUSED");
+  }
+  return target;
+}
+
+function isolatedResources(bindings, target, inert) {
+  const db = bindings.find(row => row.name === "DB");
+  const limiter = bindings.find(row => row.name === "RATE_LIMITER");
+  const runtime = bindings.find(row => row.name === "CF_VERSION_METADATA");
+  if (db?.type !== "d1" || db.id !== target.databaseId || limiter?.type !== "durable_object_namespace"
+    || limiter.namespace_id !== target.rateLimiterNamespaceId || limiter.class_name !== "RateLimiter"
+    || (Object.hasOwn(limiter, "script_name") && limiter.script_name !== target.workerName)
+    || runtime?.type !== "version_metadata" || (inert && bindings.length !== 3)
+    || (!inert && bindings.some(row => ![db.name, limiter.name, runtime.name,
+      ...C341_PILOT_PUBLIC_BINDINGS, ...Object.keys(ISOLATED_ROLE_FILES), NOTICE_SEND_KEY].includes(row.name)))) {
+    throw new Error("K1_WORKER_ISOLATED_BINDING_DRIFT");
+  }
+}
+
+function assertIsolatedStaticText(delta, target, nativeHandoff) {
+  if (!exactKeys(delta.isolatedBindings, ISOLATED_STATIC_TEXT)
+    || !HASH.test(delta.isolatedBindings.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH)
+    || !HASH.test(delta.isolatedBindings.CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH)
+    || delta.isolatedBindings.CATALOG_CONTROL_APP_SNAPSHOT_COMMIT !== delta.assignment?.inventoryBinding?.appSnapshotCommit
+    || (!nativeHandoff && delta.operating?.monitorEnabled !== true && delta.c341?.mode === "ACTIVE")
+    || target.purposeCoreId !== delta.c341?.purposeCoreId) throw new Error("K1_WORKER_ISOLATED_BINDINGS_REFUSED");
+}
 
 function compareNames(a, b) { return a.name < b.name ? -1 : Number(a.name > b.name); }
 const digest = payload => releaseHash(releaseCanonical(payload));
@@ -83,6 +127,8 @@ export function assertK1ServingDeployment(deployment, versionId, deploymentId = 
 }
 
 export function assertK1Predecessor(permit, version) {
+  const isolated = verifiedIsolatedTarget(permit);
+  if (isolated) isolatedResources(k1VersionBindingFacts(version?.bindings), isolated, !permit.nativeHandoff);
   if (version?.id !== permit.predecessor.versionId || moduleDigest(version) !== permit.predecessor.moduleSha256
     || k1VersionBindingDigest(version.bindings) !== permit.predecessor.bindingsSha256
     || version.migration_tag !== "v1" || !Array.isArray(version.urls) || version.urls.length) {
@@ -101,8 +147,9 @@ function roleSecretDigests(roleSecrets) {
   return Object.fromEntries(Object.entries(roleSecrets).map(([name, text]) => [name, releaseHash(text)]));
 }
 
-function bindingDeltaDigest({ recordControl, assignment, operating, c341 }, secretDigests) {
-  return digest({ recordControl, assignment, operating, ...(c341 ? { c341 } : {}), roleSecrets: secretDigests });
+function bindingDeltaDigest({ recordControl, assignment, operating, c341, isolatedBindings }, secretDigests) {
+  return digest({ recordControl, assignment, operating, ...(c341 ? { c341 } : {}),
+    ...(isolatedBindings === undefined ? {} : { isolatedBindings }), roleSecrets: secretDigests });
 }
 
 export function k1WorkerDeltaDigest(delta) {
@@ -140,7 +187,9 @@ export function loadK1WorkerRoleSecrets(permit, inputs, readRole) {
     return {};
   }
   const notice = releaseEmailNotice(permit, inputs.operating);
-  const roleSecrets = Object.fromEntries(Object.entries(K1_WORKER_RELEASE_ROLE_FILES).map(
+  const isolated = verifiedIsolatedTarget(permit);
+  const roles = isolated ? ISOLATED_ROLE_FILES : K1_WORKER_RELEASE_ROLE_FILES;
+  const roleSecrets = Object.fromEntries(Object.entries(roles).map(
     ([name, file]) => [name, readRole(file)],
   ));
   if (!notice) return roleSecrets;
@@ -150,7 +199,7 @@ export function loadK1WorkerRoleSecrets(permit, inputs, readRole) {
   if (bindingDeltaDigest(inputs, digests) !== permit.bindingDeltaSha256) {
     throw new Error("K1_WORKER_EXACT_BINDING_DELTA_REFUSED");
   }
-  const credential = readRole(NOTICE_SEND_ROLE);
+  const credential = readRole(isolated ? "c341-isolated-" + NOTICE_SEND_ROLE : NOTICE_SEND_ROLE);
   if (!validSendCredential(notice, credential)) throw new Error("K1_WORKER_SCOPED_EMAIL_CREDENTIAL_REFUSED");
   return { ...roleSecrets, [NOTICE_SEND_KEY]: credential };
 }
@@ -216,22 +265,32 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
     throw new Error("K1_WORKER_VERSION_PAYLOAD_REFUSED");
   }
   const priorBindings = k1VersionBindingFacts(predecessor.bindings);
+  const isolated = verifiedIsolatedTarget(permit);
   const notice = releaseEmailNotice(permit, delta.operating);
-  const rolesToAdd = permit.nativeHandoff ? [] : K1_WORKER_RELEASE_ROLES;
+  const roles = isolated ? Object.keys(ISOLATED_ROLE_FILES) : K1_WORKER_RELEASE_ROLES;
+  const rolesToAdd = permit.nativeHandoff ? [] : roles;
+  if (isolated) {
+    assertIsolatedStaticText(delta, isolated, permit.nativeHandoff);
+    if (permit.c341.mode === "ACTIVE" && !permit.nativeHandoff && !notice)
+      throw new Error("K1_WORKER_ISOLATED_NOTICE_REFUSED");
+  }
   const expectedRoles = notice ? [...rolesToAdd, NOTICE_SEND_KEY] : rolesToAdd;
   const purposeText = permit.c341 ? releaseCanonical(delta.c341) : null;
   const purpose = permit.c341 ? validateC341WorkerBinding(purposeText, permit.c341.purposeCoreId) : null;
-  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating", ...(permit.c341 ? ["c341"] : [])])
+  if (!exactKeys(delta, ["recordControl", "assignment", "roleSecrets", "operating", ...(permit.c341 ? ["c341"] : []),
+    ...(isolated ? ["isolatedBindings"] : [])])
     || !exactKeys(delta.roleSecrets, expectedRoles)
     || !exactKeys(delta.recordControl, Object.keys(RECORD_CONTROL)) || Object.entries(delta.recordControl).some(([key, value]) =>
       typeof value !== "string" || (key === "releaseId" ? !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value) : !HASH.test(value)))
     || rolesToAdd.some(name => typeof delta.roleSecrets[name] !== "string" || delta.roleSecrets[name].length < 43
-      || delta.roleSecrets[name].length > 512 || !/^[A-Za-z0-9_-]+$/.test(delta.roleSecrets[name])
+      || delta.roleSecrets[name].length > 512 || (name === "C341_PILOT_NOTICE_WEBHOOK"
+        ? !/^https:\/\/discord\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+$/u.test(delta.roleSecrets[name])
+        : !/^[A-Za-z0-9_-]+$/.test(delta.roleSecrets[name]))
       || priorBindings.some(binding => binding.name === name))
     || (!permit.nativeHandoff && priorBindings.some(binding => [NOTICE_CHANNEL, NOTICE_SEND_KEY].includes(binding.name)))
     || (notice && (permit.nativeHandoff || !validSendCredential(notice, delta.roleSecrets[NOTICE_SEND_KEY])))
     || new Set(Object.values(delta.roleSecrets)).size !== expectedRoles.length
-    || (permit.nativeHandoff && K1_WORKER_RELEASE_ROLES.some(name =>
+    || (permit.nativeHandoff && roles.some(name =>
       !priorBindings.some(binding => binding.name === name && binding.type === "secret_text")))
     || delta.assignment?.denominator !== 341 || a6PilotScopeNameForRecords(delta.assignment.cohort) !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY"
     || !validateScopedStandingConfiguration(releaseCanonical(delta.assignment), purpose)
@@ -261,6 +320,7 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
     }
     publicDelta.push({ name: C341_WORKER_PURPOSE_BINDING, type: "plain_text", text: purposeText });
   }
+  if (isolated) publicDelta.push(...Object.entries(delta.isolatedBindings).map(([name, text]) => ({ name, type: "plain_text", text })));
   publicDelta.push(...operating.bindings);
   const privateDelta = Object.entries(delta.roleSecrets).map(([name, text]) => ({ name, type: "secret_text", text }));
   const updated = new Set([...publicDelta, ...privateDelta].map(binding => binding.name));
@@ -277,6 +337,8 @@ export async function prepareK1WorkerVersion({ permit, predecessor, module, delt
 }
 
 export function assertK1StagedVersion(permit, version, expected, versionId) {
+  const isolated = verifiedIsolatedTarget(permit);
+  if (isolated) isolatedResources(k1VersionBindingFacts(version?.bindings), isolated, false);
   if (!UUID.test(version?.id || "") || version.id !== versionId || version.id === permit.predecessor.versionId
     || version.annotations?.["workers/tag"] !== expected.tag || moduleDigest(version) !== permit.moduleSha256
     || !Array.isArray(version.urls) || version.urls.length || version.migrations
@@ -286,6 +348,8 @@ export function assertK1StagedVersion(permit, version, expected, versionId) {
 
 export function assertC341RollbackVersion(permit, identity, version, mode) {
   const bindings = k1VersionBindingFacts(version.bindings);
+  const isolated = verifiedIsolatedTarget(permit);
+  if (isolated) isolatedResources(bindings, isolated, false);
   const marker = bindings.find(row => row.name === C341_WORKER_PURPOSE_BINDING);
   const purpose = marker?.type === "plain_text" && validateC341WorkerBinding(marker.text, permit.purposeCoreId);
   if (version.id !== identity.versionId || moduleDigest(version) !== identity.moduleSha256
@@ -325,7 +389,9 @@ async function responseResult(response) {
 
 export function createK1WorkerProvider({ permit, token, fetchImpl = fetch }) {
   if (typeof token !== "string" || !/^[A-Za-z0-9_.-]{30,2048}$/.test(token)) throw new Error("K1_WORKER_PROVIDER_CREDENTIAL_REQUIRED");
-  const root = `${API}/accounts/${permit.accountId}/workers`;
+  const isolated = verifiedIsolatedTarget(permit);
+  const account = `${API}/accounts/${permit.accountId}`;
+  const root = account + "/workers";
   const worker = `${root}/workers/${permit.workerId}`;
   const deployments = `${root}/scripts/${permit.workerName}/deployments`;
   const request = async (url, method, payload) => {
@@ -343,6 +409,12 @@ export function createK1WorkerProvider({ permit, token, fetchImpl = fetch }) {
     }
   };
   return Object.freeze({
+    ...(isolated ? { readC341Database(sql) {
+      if (typeof sql !== "string" || sql.length > 20_000 || !sql.startsWith("SELECT ") || sql.includes(";") || sql.includes(String.fromCharCode(0))) {
+        throw new Error("K1_WORKER_ISOLATED_DATABASE_QUERY_REFUSED");
+      }
+      return request(account + "/d1/database/" + isolated.databaseId + "/query", "POST", { sql, params: [] });
+    } } : {}),
     readVersion(versionId) {
       if (!UUID.test(versionId)) throw new Error("K1_WORKER_VERSION_ID_INVALID");
       return request(`${worker}/versions/${versionId}?include=modules`, "GET");

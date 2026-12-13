@@ -4,6 +4,7 @@ import { a6AuthorityControlHash, a6UnsignedAuthorityHash, replayA6AuthorityContr
 import { hashCatalogValueSync } from "../../../shared/catalogValueHash.js";
 import { a6FinitePilotProgrammeWindows, isC341FinitePilotWindow } from "../../../shared/a6FreshnessCapacity.js";
 import { isExactA6PilotScope } from "../../../shared/a6PilotScopes.js";
+import { c341A6Trust, c341IsolatedWorkerContext } from "./catalogControlC341PilotContext.js";
 import { CURRENT_REWARDS_RECORD_INVENTORY, resolveRewardsInventoryDescriptor } from "../../../shared/rewardsRecordInventoryContracts.js";
 
 // An independently approved final candidate may pin one exact purpose core.
@@ -35,8 +36,8 @@ const canonicalTime = (value) => typeof value === "string" && Number.isFinite(Da
 
 /** Derived only from the compiled purpose and release-permit-bound plain binding. */
 export function c341WorkerPurpose(env) {
-  if (!c341PublicCatalogHeld()) return null;
-  return validateC341WorkerBinding(env?.[C341_WORKER_PURPOSE_BINDING], C341_WORKER_PURPOSE_CORE_ID);
+  const coreId = c341IsolatedWorkerContext(env)?.target.purposeCoreId ?? C341_WORKER_PURPOSE_CORE_ID;
+  return coreId === null ? null : validateC341WorkerBinding(env?.[C341_WORKER_PURPOSE_BINDING], coreId);
 }
 
 export function validateC341WorkerBinding(raw, expectedCoreId) {
@@ -179,7 +180,7 @@ export async function readC341AuthorityState(env, purpose, standing) {
     const historical = new Map();
     const add = async (rawAuthority, approved) => {
       const authority = JSON.parse(rawAuthority);
-      await verifySignedA6Authority(authority, policy, { now, restoreOnly: true });
+      await verifySignedA6Authority(authority, policy, { ...c341A6Trust(env), now, restoreOnly: true });
       const authorityHash = await a6UnsignedAuthorityHash(authority);
       const matching = index.filter(row => row.id === authority.authorityId);
       if (authority.authorityId !== approved.authorityId || authority.authorityEpoch !== approved.authorityEpoch
@@ -199,7 +200,7 @@ export async function readC341AuthorityState(env, purpose, standing) {
     if (historical.get(1)?.assignmentIdentity !== standing.assignmentIdentity) return null;
     const signedControls = controls.map(row => JSON.parse(row.signed));
     if (signedControls.some(control => Date.parse(control.issuedAt) > now.getTime())) return null;
-    const floor = await replayA6AuthorityControlChain({ genesis, controls: signedControls, policy, now });
+    const floor = await replayA6AuthorityControlChain({ genesis, controls: signedControls, policy, now, ...c341A6Trust(env) });
     for (const [offset, control] of signedControls.entries()) {
       const row = controls[offset];
       if (row.sequence !== control.sequence || row.hash !== await a6AuthorityControlHash(control)) return null;

@@ -6,6 +6,7 @@ import { fetchWithTimeout } from "../lib/http.js";
 import { workerLog } from "../lib/observability.js";
 import { publishLatestPublicCatalog } from "./catalogRoutes.js";
 import { C341_RECOVERY_CRON, c341PublicCatalogHeld } from "./catalogControlK1PilotPurpose.js";
+import { c341IsolatedWorkerContext } from "./catalogControlC341PilotContext.js";
 import {
   monitorCatalogControl,
   purgeCatalogControlHistory,
@@ -42,7 +43,8 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   const monitorScoped = dependencies.monitorScopedOccurrences || monitorScopedOccurrences;
   const dispatchScopedNotices = dependencies.dispatchScopedOccurrenceNotices || dispatchScopedOccurrenceNotices;
 
-  const pilotHeld = c341PublicCatalogHeld();
+  const isolated = c341IsolatedWorkerContext(env);
+  const pilotHeld = c341PublicCatalogHeld() || Boolean(isolated);
   const monitorJob = pilotHeld ? Promise.resolve(null) : Promise.resolve()
     .then(() => monitor(env))
     .then((result) => {
@@ -102,7 +104,7 @@ export async function runCatalogControlScheduled(controller, env, dependencies =
   const scopedOccurrenceJob = c341ResolutionTick || scopedBindings.includes(String(controller?.cron || ""))
     ? Promise.resolve()
       .then(() => c341ResolutionTick ? { ok: true, checked: false, reason: "c341_resolution_tick" }
-        : monitorScoped(env, { now: scheduledAt }))
+        : monitorScoped(env, { now: scheduledAt, ...(isolated ? { cron: controller.cron } : {}) }))
       .then(async (observation) => {
         if (!observation?.ok) return observation;
         // A K1 monitor permit can record an observation while the email route is held.

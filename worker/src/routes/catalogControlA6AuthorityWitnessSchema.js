@@ -33,12 +33,13 @@ export function authorityWitnessReasons(state) {
   if (!Object.hasOwn(REASONS, state)) throw new TypeError("a6_witness_state_invalid");
   return [REASONS[state], K2_REASON].sort();
 }
-export function validateUnsignedAuthorityWitness(value, { now = new Date() } = {}) {
+export function validateUnsignedAuthorityWitness(value, { now = new Date(), target = null } = {}) {
   const fail = () => { throw new TypeError("a6_witness_schema_invalid"); };
-  if (!exact(value, KEYS) || value.schemaVersion !== 1 || value.type !== A6_WITNESS_TYPE
+  if (!exact(value, target ? [...KEYS, "targetDigest"] : KEYS) || value.schemaVersion !== (target ? 2 : 1)
+    || (target && (!hash(target.targetDigest) || value.targetDigest !== target.targetDigest)) || value.type !== A6_WITNESS_TYPE
     || !hash(value.challenge) || !iso(value.attestedAt) || !(now instanceof Date) || !Number.isFinite(now.getTime())
     || now.getTime() - Date.parse(value.attestedAt) > 300000 || Date.parse(value.attestedAt) - now.getTime() > 30000
-    || value.workerName !== "catalystcash-api" || !hash(value.publicCatalogCanonicalHash)
+    || value.workerName !== (target?.workerName ?? "catalystcash-api") || !hash(value.publicCatalogCanonicalHash)
     || !normalizeCatalogControlRuntimeVersion(value.runtimeVersion)
     || !same(normalizeCatalogControlRuntimeVersion(value.runtimeVersion), value.runtimeVersion)
     || !normalizeCatalogRecordControlBinding(value.recordControl)
@@ -112,15 +113,16 @@ function witnessDataSnapshot(value, depth = 0) {
   })));
 }
 export async function verifyAuthorityWitness(value, { challenge, expected, now = new Date(),
-  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, subtle } = {}) {
+  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, subtle, target = null } = {}) {
   try {
     value = witnessDataSnapshot(value);
     expected = witnessDataSnapshot(expected);
-    if (!exact(value, [...KEYS, "signature"]) || value.signature?.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID
+    if (!exact(value, [...KEYS, ...(target ? ["targetDigest"] : []), "signature"])
+      || value.signature?.keyId !== (target?.signingKeyId ?? ACTIVE_CATALOG_SIGNING_KEY_ID)
       || !hash(challenge) || value.challenge !== challenge || !exact(expected, EXPECTED_KEYS))
       throw new TypeError("a6_witness_binding_invalid");
     const { signature: _signature, ...unsigned } = value;
-    validateUnsignedAuthorityWitness(unsigned, { now });
+    validateUnsignedAuthorityWitness(unsigned, { now, target });
     if (!EXPECTED_KEYS.every(key => same(unsigned[key], expected[key]))) throw new TypeError("a6_witness_binding_invalid");
     const result = await verifyCatalogEnvelopeSignature(value, { pinnedKeys, subtle });
     if (!result.valid) throw new TypeError("a6_witness_signature_invalid");
@@ -130,15 +132,15 @@ export async function verifyAuthorityWitness(value, { challenge, expected, now =
   }
 }
 export async function signAuthorityWitness(unsigned, env, { now = new Date(),
-  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, subtle } = {}) {
-  validateUnsignedAuthorityWitness(unsigned, { now });
-  if (env?.CATALOG_SIGNING_KEY_ID !== ACTIVE_CATALOG_SIGNING_KEY_ID
-    || !String(env?.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || "").trim())
+  pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, subtle, target = null, signer = null } = {}) {
+  validateUnsignedAuthorityWitness(unsigned, { now, target });
+  const keyId = target?.signingKeyId ?? ACTIVE_CATALOG_SIGNING_KEY_ID;
+  const key = signer ?? { keyId: env?.CATALOG_SIGNING_KEY_ID, privateKeyPkcs8: env?.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL };
+  if (key.keyId !== keyId || !String(key.privateKeyPkcs8 || "").trim() || (target && !signer))
     throw new TypeError("a6_witness_signer_unavailable");
-  const signed = await signCatalogEnvelope(unsigned, { keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-    privateKeyPkcs8: env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL, subtle });
+  const signed = await signCatalogEnvelope(unsigned, { keyId, privateKeyPkcs8: key.privateKeyPkcs8, subtle });
   const expected = Object.fromEntries(EXPECTED_KEYS.map(key => [key, unsigned[key]]));
-  const verified = await verifyAuthorityWitness(signed, { challenge: unsigned.challenge, expected, now, pinnedKeys, subtle });
+  const verified = await verifyAuthorityWitness(signed, { challenge: unsigned.challenge, expected, now, pinnedKeys, subtle, target });
   if (!verified.valid) throw new TypeError("a6_witness_self_verification_failed");
   return signed;
 }

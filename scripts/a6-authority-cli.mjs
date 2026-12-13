@@ -1,3 +1,7 @@
+import { A6_AUTHORITY_PATH } from "../shared/a6BoundedPilotAuthority.js";
+import { A6_AUTHORITY_CONTROL_PATH } from "../shared/a6AuthorityRevocation.js";
+import { assertC341IsolatedRole, readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
+import { assertA6AuthorityEndpoint } from "./a6-authority-issuance.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -167,7 +171,8 @@ export async function runA6AuthorityCli(args) {
     requireFlags(values, ["--policy", "--predecessor", "--output"]);
     const policy = readJson(values["--policy"]);
     const predecessor = readJson(values["--predecessor"]);
-    await verifySignedA6Authority(predecessor, policy, { restoreOnly: true });
+    const isolated = readC341IsolatedMacContext({ stateRoot: policy.stateRoot });
+    await verifySignedA6Authority(predecessor, policy, { restoreOnly: true, ...(isolated ? { pinnedKeys: isolated.pinnedKeys, keyId: isolated.keyId } : {}) });
     return writeNew(values["--output"], buildA6AuthorityCore(policy, {
       authorityEpoch: predecessor.authorityEpoch + 1,
       predecessorUnsignedAuthorityHash: await a6UnsignedAuthorityHash(predecessor),
@@ -210,10 +215,13 @@ export async function runA6AuthorityCli(args) {
   }
   if (command === "issue") {
     requireFlags(values, ["--endpoint", "--token-file", "--request", "--output"]);
+    const request = readJson(values["--request"]);
+    const { isolated } = assertA6AuthorityEndpoint(values["--endpoint"], A6_AUTHORITY_PATH, request?.stateRoot);
+    assertC341IsolatedRole(isolated?.target, values["--token-file"], "c341-isolated-k1-a6-authority-token");
     return writeNew(values["--output"], await issueA6Authority({
       endpoint: values["--endpoint"],
       token: readProtected(values["--token-file"], 1024).toString("utf8").trim(),
-      request: readJson(values["--request"]),
+      request,
     }));
   }
   if (command === "issue-control") {
@@ -230,6 +238,8 @@ export async function runA6AuthorityCli(args) {
       successorAuthority,
       policy,
     });
+    const { isolated } = assertA6AuthorityEndpoint(values["--endpoint"], A6_AUTHORITY_CONTROL_PATH, policy?.stateRoot);
+    assertC341IsolatedRole(isolated?.target, values["--token-file"], "c341-isolated-k1-a6-authority-control-token");
     const result = await issueA6AuthorityControl({
       endpoint: values["--endpoint"],
       token: readProtected(values["--token-file"], 1024).toString("utf8").trim(),

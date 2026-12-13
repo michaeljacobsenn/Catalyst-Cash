@@ -23,12 +23,19 @@ import { civilDateOf, readAnchorRenewalConfiguration, RENEWAL_JOURNAL_DIRECTORY 
 import { readPilotEnvironmentDescriptor } from "./freshness-pilot-environment.mjs";
 import { readCredentialReference } from "./freshness-notification-credential.mjs";
 import { readK1PrivateReleaseFile } from "./worker-k1-release-permit.mjs";
+import { assertC341IsolatedRole, readC341IsolatedMacContext } from "./freshness-c341-isolated-context.mjs";
 
 export const CAPTURE_LIVENESS_ENDPOINT = "https://api.catalystcash.app/api/admin/catalog-control/capture-liveness";
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const CIVIL_DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const TOKEN_VALUE = /^[^\s]{43,512}$/;
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+function livenessEndpoint(stateRoot, fetchImpl) {
+  const isolated = readC341IsolatedMacContext({ stateRoot });
+  if (!isolated) return CAPTURE_LIVENESS_ENDPOINT;
+  if (fetchImpl !== globalThis.fetch) fail("ISOLATED_TRANSPORT_OVERRIDE_REFUSED");
+  return isolated.target.origin + new URL(CAPTURE_LIVENESS_ENDPOINT).pathname;
+}
 
 const fail = (code, detail = "") => {
   const error = new Error("capture liveness report: " + code + (detail ? " — " + detail : ""));
@@ -138,9 +145,11 @@ export async function buildScopedCaptureLivenessReport({ stateRoot, civilDate, p
 }
 
 /** Verify locally with the Worker's own verifier, then POST. `fetchImpl` is injected only by tests. */
-export async function postScopedCaptureLivenessReport({ report, policy, token, fetchImpl = globalThis.fetch, endpoint = CAPTURE_LIVENESS_ENDPOINT,
+export async function postScopedCaptureLivenessReport({ report, policy, token, fetchImpl = globalThis.fetch, endpoint,
   now = new Date(), beforeDispatch = null }) {
-  if (endpoint !== CAPTURE_LIVENESS_ENDPOINT && fetchImpl === globalThis.fetch) fail("ENDPOINT_NOT_PINNED");
+  const fixedEndpoint = livenessEndpoint(policy?.stateRoot, fetchImpl);
+  endpoint ??= fixedEndpoint;
+  if (endpoint !== fixedEndpoint && fetchImpl === globalThis.fetch) fail("ENDPOINT_NOT_PINNED");
   if (!TOKEN_VALUE.test(token || "")) fail("CREDENTIAL_INVALID");
   if (report.outcome === "SUCCEEDED") {
     try { await verifyScopedCaptureLiveness(report, { policy, now }); }
@@ -189,8 +198,8 @@ function writeDeliveryEvidence(file, data) {
 }
 
 /** Exact confirmation without resending a POST or reading the signed payload. */
-async function readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, beforeDispatch = null }) {
-  const url = new URL(CAPTURE_LIVENESS_ENDPOINT);
+async function readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, stateRoot, beforeDispatch = null }) {
+  const url = new URL(livenessEndpoint(stateRoot, fetchImpl));
   url.searchParams.set("attemptId", expected.attemptId);
   let response, receipt;
   beforeDispatch?.();
@@ -226,7 +235,7 @@ export async function reconcileScopedCaptureLivenessReport({ report: reportInput
     if (JSON.stringify(readProtectedJson(file, "liveness delivery intent")) !== JSON.stringify(intent)) fail("DELIVERY_INTENT_MISMATCH");
   };
   check();
-  const result = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, beforeDispatch });
+  const result = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, stateRoot: report.stateRoot, beforeDispatch });
   check();
   return result;
 }
@@ -259,7 +268,7 @@ export async function deliverScopedCaptureLivenessReport({ report: reportInput, 
   if (JSON.stringify(saved) !== JSON.stringify(intent)) fail("DELIVERY_INTENT_MISMATCH");
   const post = existing ? null : await postScopedCaptureLivenessReport({ report, policy, token, fetchImpl, now, beforeDispatch });
   if (post?.status === "REFUSED") return { status: "HOLD", reason: "POST_REFUSED", httpStatus: post.httpStatus };
-  const readback = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, beforeDispatch });
+  const readback = await readScopedCaptureLivenessReceipt({ expected, token, fetchImpl, stateRoot: report.stateRoot, beforeDispatch });
   if (readback.receipt) {
     const evidence = { type: "scoped-capture-liveness-delivery-confirmation", observedAt: new Date().toISOString(), ...readback.receipt };
     try { writeDeliveryEvidence(receiptFile, evidence); }
@@ -293,6 +302,8 @@ async function main(argv) {
     return { dryRun: true, outcome: report.outcome, attemptId: report.attemptId, completedAt: report.completedAt };
   }
   if (!values["--credential-ref"]) fail("USAGE", "missing --credential-ref");
+  const isolated = readC341IsolatedMacContext({ stateRoot: policy.stateRoot, renewalRoot: path.resolve(values["--renewal-root"]) });
+  assertC341IsolatedRole(isolated?.target, values["--credential-ref"], "c341-isolated-k1-capture-liveness-token", "file:");
   return deliverScopedCaptureLivenessReport({ report, policy, token: readCredentialReference(values["--credential-ref"]) });
 }
 

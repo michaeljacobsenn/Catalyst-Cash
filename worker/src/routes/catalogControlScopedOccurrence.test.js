@@ -102,6 +102,22 @@ async function compileRawCatalog(fixtureCore) {
   return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].contents).toString("base64"));
 }
 
+async function compileRawIsolatedPilot() {
+  const built = await build({ absWorkingDir: repoRoot, bundle: true, write: false, platform: "node", format: "esm",
+    metafile: true, stdin: { resolveDir: repoRoot, contents: [
+      'export { default as pilot } from "./worker/src/c341Pilot.js";',
+      'export { default as inert } from "./worker/src/c341PilotInert.js";',
+      'export { compiledC341IsolatedTarget } from "./shared/c341IsolatedPilotTarget.js";',
+    ].join("\n") } });
+  const inputs = Object.keys(built.metafile.inputs).filter(file => file !== "<stdin>");
+  expect(inputs).toContain("worker/src/c341Pilot.js");
+  expect(inputs).toContain("worker/src/c341PilotInert.js");
+  expect(inputs).toContain("shared/c341IsolatedPilotTarget.js");
+  expect(git("diff", "--name-only", "HEAD", "--", ...inputs)).toBe("");
+  expect(git("ls-files", "--error-unmatch", "--", ...inputs).trim().split("\n").sort()).toEqual(inputs.sort());
+  return import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].contents).toString("base64"));
+}
+
 async function assertRawPublicCatalog(raw, core) {
   expect(raw.C341_WORKER_PURPOSE_CORE_ID).toBe(core);
   const denied = vi.fn(() => { throw new Error("public catalog probe must not fetch or read storage"); });
@@ -119,8 +135,25 @@ async function assertRawPublicCatalog(raw, core) {
 
 it("probes the raw Git-bound Worker catalog outside the ordinary Vitest transform", async () => {
   const raw = await compileRawCatalog();
+  const { pilot, inert, compiledC341IsolatedTarget } = await compileRawIsolatedPilot();
+  const target = compiledC341IsolatedTarget();
+  const origin = target?.origin ?? "https://fixture.invalid";
+  const deny = vi.fn(() => { throw new Error("pilot probe must not read storage"); });
+  const testEnv = { DB: { prepare: deny } };
+  for (const route of ["/data/catalog.json", "/api/catalog", "/api/admin/catalog-control/refresh"]) {
+    const request = new Request(origin + route);
+    for (const [entry, status] of [[pilot, target ? 404 : 503], [inert, 503]]) {
+      const response = await entry.fetch(request, testEnv);
+      expect(response.status).toBe(status);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    }
+  }
+  const alias = new Request("https://fixture.invalid/api/admin/catalog-control/a6-authority-witness");
+  expect((await pilot.fetch(alias, testEnv)).status).toBe(target ? 404 : 503);
+  expect(deny).not.toHaveBeenCalled();
   const purposeInGit = git("ls-tree", "HEAD", "--", C341_PURPOSE_FILE);
   if (!purposeInGit) {
+    expect(target).toBeNull();
     await assertRawPublicCatalog(raw, null);
     return;
   }
@@ -129,7 +162,13 @@ it("probes the raw Git-bound Worker catalog outside the ordinary Vitest transfor
   if (process.env.GITHUB_ACTIONS === "true") {
     expect(await inspectC341IntegrationPurpose()).toMatchObject({ descriptorSha256: hashCatalogValueSync(descriptor) });
   }
-  await assertRawPublicCatalog(raw, descriptor.purposeCoreId);
+  if (descriptor.schemaVersion === 2) {
+    expect(target).toMatchObject({ purposeCoreId: descriptor.purposeCoreId, targetDigest: descriptor.core.isolatedTargetDigest });
+    await assertRawPublicCatalog(raw, null);
+  } else {
+    expect(target).toBeNull();
+    await assertRawPublicCatalog(raw, descriptor.purposeCoreId);
+  }
 });
 
 it("holds raw catalog reads for a disposable marker matching a fixture-signed core", async () => {

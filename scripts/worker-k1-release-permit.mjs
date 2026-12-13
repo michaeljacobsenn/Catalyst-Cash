@@ -2,6 +2,7 @@
 // proves the artifact but cannot supply this authority.
 import { createHash, createPublicKey, verify } from "node:crypto";
 import fs from "node:fs";
+import { compiledC341IsolatedTarget } from "../shared/c341IsolatedPilotTarget.js";
 import { WORKER_207_PUBLICATION_HOLD } from "./worker-release-baseline-207.mjs";
 
 export const K1_WORKER_RELEASE_ACCOUNT = "3dd82966616ac69a088bd19f7f96eb3d";
@@ -17,6 +18,12 @@ const K1_RELEASE_SIGNER_WINDOW = Object.freeze({
 });
 // An approved dated C341 candidate may bind one exact purpose and release interval.
 const C341_RELEASE_SIGNER_SCOPE = null;
+const C341_ISOLATED_RELEASE_SIGNER = "catalystcash-c341-isolated-release-v1";
+const C341_ISOLATED_RELEASE_SIGNER_SCOPE = null;
+const C341_ISOLATED_RELEASE_KEYS = Object.freeze({});
+const C341_ISOLATED_STOP_SIGNER = "catalystcash-c341-isolated-stop-v1";
+const C341_ISOLATED_STOP_SIGNER_SCOPE = null;
+const C341_ISOLATED_STOP_KEYS = Object.freeze({});
 export const K1_WORKER_RELEASE_KEYS = Object.freeze({
   [K1_RELEASE_SIGNER]: `-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfVeytrA3Po39w7TTnCgISclA4Abu
@@ -57,6 +64,13 @@ export function assertK1PermitCurrent(permit, at = Date.now()) {
 }
 
 export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS } = {}) {
+  const isolatedDigest = packet?.body?.c341?.targetDigest;
+  const isolated = isolatedDigest === undefined ? null : compiledC341IsolatedTarget();
+  if (isolatedDigest !== undefined && (!isolated || isolated.targetDigest !== isolatedDigest
+    || packet?.keyId !== C341_ISOLATED_RELEASE_SIGNER || keyring !== C341_ISOLATED_RELEASE_KEYS)) {
+    throw new Error("K1_WORKER_ISOLATED_RELEASE_HELD");
+  }
+  if (!isolated && packet?.keyId === C341_ISOLATED_RELEASE_SIGNER) throw new Error("K1_WORKER_ISOLATED_RELEASE_HELD");
   if (!exactKeys(packet, ["body", "keyId", "signature"]) || typeof packet.keyId !== "string"
     || !Object.hasOwn(keyring, packet.keyId)) throw new Error(K1_WORKER_RELEASE_HOLD);
   const { body } = packet;
@@ -65,8 +79,9 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     "effectiveAt", "expiresAt", "commit", "sourceSha256", "bundleSha256", "moduleSha256", "stagedConfigSha256",
     "predecessor", "assignmentSha256", "bindingDeltaSha256", "operations", "nativeHandoff", ...(purposeRelease ? ["c341"] : [])])
     || (!purposeRelease && (body.type !== "catalyst-k1-worker-release" || body.schemaVersion !== 1))
-    || body.accountId !== K1_WORKER_RELEASE_ACCOUNT || body.workerId !== K1_WORKER_RELEASE_ID
-    || body.workerName !== K1_WORKER_RELEASE_NAME || !actors.includes(body.actor)
+    || body.accountId !== (isolated?.accountId ?? K1_WORKER_RELEASE_ACCOUNT)
+    || body.workerId !== (isolated?.workerId ?? K1_WORKER_RELEASE_ID)
+    || body.workerName !== (isolated?.workerName ?? K1_WORKER_RELEASE_NAME) || !actors.includes(body.actor)
     || typeof body.approvalId !== "string" || !uuid.test(body.approvalId)
     || typeof body.commit !== "string" || !commit.test(body.commit)
     || !iso(body.effectiveAt) || !iso(body.expiresAt)
@@ -81,7 +96,9 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     || !body.operations.every((op, i) => op === phases[i])) throw new Error("K1_WORKER_PERMIT_INVALID");
   const activeC341 = purposeRelease && body.c341?.mode === "ACTIVE";
   if (purposeRelease && (!exactKeys(body.c341, ["purposeCoreId", "descriptorSha256", "mode",
-    ...(activeC341 ? ["recoveryTarget"] : [])])
+    ...(activeC341 ? ["recoveryTarget"] : []), ...(isolated ? ["targetDigest", "attestationSha256", "networkReadbackSha256"] : [])])
+    || (isolated && (isolated.purposeCoreId !== body.c341.purposeCoreId
+      || ![body.c341.attestationSha256, body.c341.networkReadbackSha256].every(value => hex.test(value))))
     || !hex.test(body.c341.purposeCoreId) || !hex.test(body.c341.descriptorSha256)
     || !["ACTIVE", "RECOVERY_READ_ONLY"].includes(body.c341.mode) || (!activeC341 && body.nativeHandoff !== null)
     || body.operations.join() !== (activeC341 ? "upload,activate" : "upload"))) {
@@ -100,6 +117,15 @@ export function verifyK1WorkerPermit(packet, { keyring = K1_WORKER_RELEASE_KEYS 
     || !hex.test(body.nativeHandoff.predecessorPacketSha256)
     || !hex.test(body.nativeHandoff.presenceAttemptSha256))) throw new Error("K1_WORKER_NATIVE_HANDOFF_INVALID");
 
+  if (isolated) {
+    const scope = C341_ISOLATED_RELEASE_SIGNER_SCOPE;
+    if (!exactKeys(scope, ["targetDigest", "purposeCoreId", "effectiveAt", "expiresAt"])
+      || scope.targetDigest !== isolated.targetDigest || scope.purposeCoreId !== isolated.purposeCoreId
+      || !iso(scope.effectiveAt) || !iso(scope.expiresAt) || scope.effectiveAt >= scope.expiresAt
+      || body.effectiveAt < scope.effectiveAt || body.expiresAt > scope.expiresAt) {
+      throw new Error("K1_WORKER_ISOLATED_RELEASE_SIGNER_SCOPE_REFUSED");
+    }
+  }
   if (packet.keyId === K1_RELEASE_SIGNER) {
     if (purposeRelease) {
       const scope = C341_RELEASE_SIGNER_SCOPE;
@@ -160,8 +186,22 @@ export function readK1WorkerPermit(path) {
   return verifyK1WorkerPermit(JSON.parse(readK1PrivateReleaseFile(path, 32 * 1024)));
 }
 
+/** Sealed target and its own dated trust are required before reading a private permit. */
+export function readC341IsolatedWorkerPermit(path) {
+  const target = compiledC341IsolatedTarget();
+  if (!target || !Object.hasOwn(C341_ISOLATED_RELEASE_KEYS, C341_ISOLATED_RELEASE_SIGNER))
+    throw new Error("K1_WORKER_ISOLATED_RELEASE_HELD");
+  return verifyK1WorkerPermit(JSON.parse(readK1PrivateReleaseFile(path, 32 * 1024)),
+    { keyring: C341_ISOLATED_RELEASE_KEYS });
+}
+
 export function verifyC341WorkerRollbackPermit(packet, { keyring = C341_ROLLBACK_KEYS } = {}) {
-  if (!exactKeys(packet, ["body", "keyId", "signature"]) || packet.keyId !== C341_ROLLBACK_SIGNER
+  const isolatedDigest = packet?.body?.targetDigest;
+  const isolated = isolatedDigest === undefined ? null : compiledC341IsolatedTarget();
+  if (isolatedDigest !== undefined && (!isolated || isolated.targetDigest !== isolatedDigest
+    || keyring !== C341_ISOLATED_STOP_KEYS)) throw new Error("K1_WORKER_ISOLATED_STOP_HELD");
+  const signer = isolated ? C341_ISOLATED_STOP_SIGNER : C341_ROLLBACK_SIGNER;
+  if (!exactKeys(packet, ["body", "keyId", "signature"]) || packet.keyId !== signer
     || !Object.hasOwn(keyring, packet.keyId)) throw new Error("K1_WORKER_C341_ROLLBACK_HELD");
   const { body } = packet;
   const pregenesis = body?.type === "catalyst-c341-worker-pregenesis-rollback" && body.schemaVersion === 2;
@@ -171,13 +211,17 @@ export function verifyC341WorkerRollbackPermit(packet, { keyring = C341_ROLLBACK
     "effectiveAt", "expiresAt", "commit", "purposeCoreId", "descriptorSha256", "assignmentIdentity", "lifecycleId",
     "rolloutApprovalId", "rolloutPermitSha256", "uploadReceiptSha256", "activationReceiptSha256", "activatedDeploymentId",
     "activated", "recoveryTarget", "snapshotSha256", "pauseReceiptSha256",
-    ...(pregenesis ? ["databaseId", "firstDayUntil", "noticeReadbackSha256", "soleDeploymentWriter"] : [])])
+    ...(pregenesis ? ["databaseId", "firstDayUntil", "noticeReadbackSha256", "soleDeploymentWriter"] : []),
+    ...(isolated ? ["targetDigest", "networkReadbackSha256", "tickStateSha256", ...(!pregenesis ? ["databaseId"] : [])] : [])])
+    || (isolated && (body.databaseId !== isolated.databaseId || body.purposeCoreId !== isolated.purposeCoreId
+      || ![body.networkReadbackSha256, body.tickStateSha256].every(value => hex.test(value))))
     || (!pregenesis && (body.type !== "catalyst-c341-worker-post-bootstrap-rollback" || body.schemaVersion !== 1))
-    || (pregenesis && (body.databaseId !== K1_WORKER_RELEASE_DATABASE || !iso(body.firstDayUntil)
+    || (pregenesis && (body.databaseId !== (isolated?.databaseId ?? K1_WORKER_RELEASE_DATABASE) || !iso(body.firstDayUntil)
       || body.effectiveAt < body.firstDayUntil || body.soleDeploymentWriter !== true
       || !(body.noticeReadbackSha256 === null || hex.test(body.noticeReadbackSha256))))
-    || body.accountId !== K1_WORKER_RELEASE_ACCOUNT || body.workerId !== K1_WORKER_RELEASE_ID
-    || body.workerName !== K1_WORKER_RELEASE_NAME || !actors.includes(body.actor)
+    || body.accountId !== (isolated?.accountId ?? K1_WORKER_RELEASE_ACCOUNT)
+    || body.workerId !== (isolated?.workerId ?? K1_WORKER_RELEASE_ID)
+    || body.workerName !== (isolated?.workerName ?? K1_WORKER_RELEASE_NAME) || !actors.includes(body.actor)
     || !uuid.test(body.approvalId) || !uuid.test(body.rolloutApprovalId) || body.approvalId === body.rolloutApprovalId
     || !uuid.test(body.activatedDeploymentId) || !commit.test(body.commit) || !/^a6-[a-f0-9]{64}$/u.test(body.lifecycleId)
     || !iso(body.effectiveAt) || !iso(body.expiresAt) || Date.parse(body.effectiveAt) >= Date.parse(body.expiresAt)
@@ -189,6 +233,15 @@ export function verifyC341WorkerRollbackPermit(packet, { keyring = C341_ROLLBACK
       body.uploadReceiptSha256, body.activationReceiptSha256, body.snapshotSha256, body.pauseReceiptSha256].every(value => hex.test(value))
     || typeof packet.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/u.test(packet.signature)) {
     throw new Error("K1_WORKER_C341_ROLLBACK_PERMIT_INVALID");
+  }
+  if (isolated) {
+    const scope = C341_ISOLATED_STOP_SIGNER_SCOPE;
+    if (!exactKeys(scope, ["targetDigest", "purposeCoreId", "effectiveAt", "expiresAt"])
+      || scope.targetDigest !== isolated.targetDigest || scope.purposeCoreId !== isolated.purposeCoreId
+      || !iso(scope.effectiveAt) || !iso(scope.expiresAt) || scope.effectiveAt >= scope.expiresAt
+      || body.effectiveAt < scope.effectiveAt || body.expiresAt > scope.expiresAt) {
+      throw new Error("K1_WORKER_ISOLATED_STOP_SIGNER_SCOPE_REFUSED");
+    }
   }
   const key = createPublicKey(keyring[packet.keyId]);
   const signature = Buffer.from(packet.signature, "base64url");
@@ -205,6 +258,13 @@ export function verifyC341WorkerRollbackPermit(packet, { keyring = C341_ROLLBACK
 export function readC341WorkerRollbackPermit(path) {
   if (!Object.hasOwn(C341_ROLLBACK_KEYS, C341_ROLLBACK_SIGNER)) throw new Error("K1_WORKER_C341_ROLLBACK_HELD");
   return verifyC341WorkerRollbackPermit(JSON.parse(readK1PrivateReleaseFile(path, 64 * 1024)));
+}
+
+export function readC341IsolatedRollbackPermit(path) {
+  if (!compiledC341IsolatedTarget() || !Object.hasOwn(C341_ISOLATED_STOP_KEYS, C341_ISOLATED_STOP_SIGNER))
+    throw new Error("K1_WORKER_ISOLATED_STOP_HELD");
+  return verifyC341WorkerRollbackPermit(JSON.parse(readK1PrivateReleaseFile(path, 64 * 1024)),
+    { keyring: C341_ISOLATED_STOP_KEYS });
 }
 
 export function assertK1WorkerArtifact(permit, { head, releaseRootCommit, deployableContent }, actor = permit.actor) {
