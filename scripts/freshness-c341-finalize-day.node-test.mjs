@@ -9,7 +9,9 @@ import { test } from "node:test";
 import { CURRENT_REWARDS_RECORD_INVENTORY } from "../shared/rewardsRecordInventoryContracts.js";
 import { a6PilotScope } from "../shared/a6PilotScopes.js";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
-import { captureC341EvaluationFacts, evaluateC341FinalEvidence, settleC341FinalVerdict } from "./freshness-c341-finalize-day.mjs";
+import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
+import { c341BridgeReportAssignments } from "./freshness-maintenance-bridge.mjs";
+import { c341TickFromStatus, captureC341EvaluationFacts, evaluateC341FinalEvidence, settleC341FinalVerdict } from "./freshness-c341-finalize-day.mjs";
 import { evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 import { c341MonitorWindow, c341PilotTickStatement, readC341PilotTick } from "../worker/src/routes/catalogControlC341PilotMonitor.js";
 
@@ -17,16 +19,21 @@ const scope = "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY";
 const occurrence = "daily:2027-01-12";
 const targetDigest = "a".repeat(64);
 const purposeCoreId = "b".repeat(64);
-const assignmentIdentity = "c".repeat(64);
 const versionId = "fac00000-0000-4000-8000-000000000012";
-const authorityId = "a6-" + "e".repeat(64) + "-e1";
+const lifecycleId = "a6-" + "e".repeat(64);
+const epoch = 2;
+const authorityId = lifecycleId + "-e" + epoch;
+const selectionHash = "1".repeat(64);
+const cohortHash = hashCatalogValueSync([...a6PilotScope(scope).recordIds].sort());
+const standingAssignmentIdentity = hashCatalogValueSync([lifecycleId + "-e1", 1, selectionHash, cohortHash]);
+const reportAssignmentIdentity = hashCatalogValueSync([authorityId, epoch, selectionHash, cohortHash]);
 const cron = "30 14 * * *";
 const scheduledAt = "2027-01-12T14:30:00.000Z";
 const observedAt = "2027-01-12T14:30:01.000Z";
 const beforeTick = "2027-01-12T14:28:00.000Z";
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
-const baseTick = { occurrence, targetDigest, purposeCoreId, assignmentIdentity, versionId,
-  authorityId, epoch: 1, cron, scheduledAt };
+const baseTick = { occurrence, targetDigest, purposeCoreId, standingAssignmentIdentity, reportAssignmentIdentity,
+  versionId, authorityId, epoch, cron, scheduledAt };
 const app = "d".repeat(40), manifest = "e".repeat(64), bridge = "f".repeat(64);
 const workerStatus = { reportStatus: "COMPLETED", acceptedReports: 1, incident: false };
 
@@ -49,7 +56,7 @@ function dbFor(test) {
 
 function insertReport(db, payload, at) {
   db.prepare("INSERT INTO catalog_control_scoped_occurrence_reports VALUES (?,?,?,?,?,?,'COMPLETED',?,?)")
-    .run(assignmentIdentity, occurrence, authorityId, 1, "1".repeat(64), "2".repeat(64), payload, at);
+    .run(standingAssignmentIdentity, occurrence, authorityId, epoch, selectionHash, cohortHash, payload, at);
 }
 
 function localEvidence(test, report) {
@@ -61,7 +68,7 @@ function localEvidence(test, report) {
   const closing = { type: "START", campaign: application.campaignPrefix + "fixture" };
   const ledger = Buffer.from(opening + JSON.stringify(closing) + "\n");
   fs.writeFileSync(ledgerPath, ledger, { flag: "wx", mode: 0o600 });
-  const scopedOccurrence = { occurrence, selectionHash: "1".repeat(64), authorityHash: "2".repeat(64), authorityEpoch: 1 };
+  const scopedOccurrence = { occurrence, selectionHash, authorityHash: "2".repeat(64), authorityEpoch: epoch };
   const artifactReferences = { attemptBindingSha256: "3".repeat(64), dispatchBindingsSha256: "4".repeat(64) };
   const receiptHashes = ["5".repeat(64), "6".repeat(64)];
   const witness = { schemaVersion: 1, type: "verified-counted-inventory-agreement",
@@ -71,7 +78,7 @@ function localEvidence(test, report) {
     scopedOccurrence, artifactReferences, receiptHashes };
   const runReceipt = { mode: "PRODUCTION_SCOPED_RUN", occurrence: { occurrence, status: "COMPLETED", dispatched: 1 },
     selectionHash: scopedOccurrence.selectionHash, reportAssociation: report, notification: { messages: [] },
-    admission: { authorityHash: scopedOccurrence.authorityHash, authorityEpoch: 1, manifestDigest: manifest, appSnapshotCommit: app },
+    admission: { authorityHash: scopedOccurrence.authorityHash, authorityEpoch: epoch, manifestDigest: manifest, appSnapshotCommit: app },
     execution: { attemptId: witness.attemptId, scopedOccurrence },
     compilation: { ok: true, eligibleRecordCount: 2, accounting: { recordDenominator: 341, selectedRecordCount: 2 },
       outcomes: application.recordIds.map(recordId => ({ recordId, runtimeBindingPrepared: true, reasonCodes: [] })),
@@ -93,18 +100,37 @@ function localEvidence(test, report) {
   return { original, facts, ledger, state };
 }
 
-test("the same isolated SQL tick and retained 341-production-shaped evidence finalizes once", async t => {
+test("epoch 2 report association, isolated SQL clock and cold 341 verdict bind distinct assignment identities", async t => {
   const { d1, db } = dbFor(t);
-  const payload = JSON.stringify({ occurrence, status: "COMPLETED", denominator: 341 });
-  insertReport(db, payload, beforeTick);
+  assert.notEqual(standingAssignmentIdentity, reportAssignmentIdentity);
+  const payload = { occurrence, status: "SCOPED", denominator: 341, assignmentIdentity: reportAssignmentIdentity,
+    selectionHash, authority: { id: authorityId, epoch, cohortHash } };
+  const assignments = { standingAssignmentIdentity, reportAssignmentIdentity, authorityId, epoch, cohortHash, selectionHash };
+  const workerReport = { occurrence, status: "COMPLETED", payload_json: JSON.stringify(payload), received_at: beforeTick,
+    assignmentEvidence: assignments };
+  const bridgeInput = { payload, workerReport, retained: { assignmentIdentity: reportAssignmentIdentity },
+    authority: { id: authorityId, epoch, cohortHash, selectionHash } };
+  const observedAssignments = c341BridgeReportAssignments(bridgeInput);
+  assert.deepEqual(observedAssignments, assignments);
+  for (const changed of [
+    { retained: { assignmentIdentity: standingAssignmentIdentity } },
+    { authority: { ...bridgeInput.authority, epoch: 1 } },
+    { workerReport: { ...workerReport, assignmentEvidence: { ...assignments, standingAssignmentIdentity: reportAssignmentIdentity } } },
+    { payload: { ...payload, assignmentIdentity: standingAssignmentIdentity } },
+  ]) assert.throws(() => c341BridgeReportAssignments({ ...bridgeInput, ...changed }), /ASSIGNMENT_CHANGED/);
+  insertReport(db, workerReport.payload_json, beforeTick);
   const guard = { predicate: "1 = ?", args: [1] };
   assert.equal(c341PilotTickStatement(d1, baseTick, guard).run().changes, 1);
   assert.equal(c341PilotTickStatement(d1, baseTick, guard).run().changes, 0);
   assert.throws(() => db.exec("UPDATE c341_pilot_monitor_ticks SET cron = '30 13 * * *'"), /immutable/);
   const tick = await readC341PilotTick(d1, baseTick);
   const report = { type: "SCOPED_DURABLE_REPORT_READBACK", status: "MATCHED", occurrence,
-    reportSha256: hash(payload), denominator: 341, workerReportStatus: "COMPLETED", acceptedReports: 1,
-    incident: false, receivedAt: beforeTick };
+    reportSha256: hash(workerReport.payload_json), denominator: 341, workerReportStatus: "COMPLETED", acceptedReports: 1,
+    incident: false, receivedAt: beforeTick, targetDigest, ...observedAssignments };
+  const status = { occurrence, report: workerReport, incident: null, tick };
+  assert.equal(c341TickFromStatus(status, report, occurrence), tick);
+  assert.throws(() => c341TickFromStatus({ ...status, report: { ...workerReport,
+    assignmentEvidence: { ...assignments, reportAssignmentIdentity: standingAssignmentIdentity } } }, report, occurrence), /EVIDENCE_REFUSED/);
   const { original, facts, ledger, state } = localEvidence(t, report);
   assert.deepEqual(original.verdict.failures, ["e7"]);
   const target = { ...baseTick, monitorFrom: scheduledAt };
@@ -133,6 +159,9 @@ test("the same isolated SQL tick and retained 341-production-shaped evidence fin
   assert.throws(() => settleC341FinalVerdict(file, { ...final, type: "different" }), /EEXIST/);
   for (const changed of [
     { tick: null }, { tick: { ...tick, targetDigest: "0".repeat(64) } },
+    { tick: { ...tick, standingAssignmentIdentity: reportAssignmentIdentity } },
+    { tick: { ...tick, reportAssignmentIdentity: standingAssignmentIdentity } },
+    { tick: { ...tick, authorityId: lifecycleId + "-e1", epoch: 1 } },
     { tick: { ...tick, versionId: "foreign-version" } }, { tick: { ...tick, occurrence: "daily:2027-01-13" } },
     { tick: { ...tick, reportReceivedAt: observedAt } }, { tick: { ...tick, cron: "30 13 * * *" } }, { tick: { ...tick, reportStatus: null } },
     { ledgerBytes: Buffer.from(laterLedger.toString().replace("existing", "changed")) },
@@ -153,5 +182,7 @@ test("late SQL report remains absent, wrong guard and clocks cannot create a tic
   setClock(observedAt);
   insertReport(db, "{}", scheduledAt);
   assert.equal(c341PilotTickStatement(d1, baseTick, guard).run().changes, 1);
-  assert.equal((await readC341PilotTick(d1, baseTick)).reportStatus, null);
+  const missing = await readC341PilotTick(d1, baseTick);
+  assert.equal(missing.reportStatus, null);
+  assert.equal(missing.reportAssignmentIdentity, null);
 });

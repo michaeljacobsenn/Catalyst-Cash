@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { c341MonitorWindow } from "../worker/src/routes/catalogControlC341PilotMonitor.js";
+import { c341MonitorWindow, c341ReportAssignments } from "../worker/src/routes/catalogControlC341PilotMonitor.js";
 import { countedCycleVerdictHash, evaluateCountedCycle } from "./freshness-cycle-acceptance.mjs";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -30,8 +30,14 @@ export function captureC341EvaluationFacts({ evaluationAt, ledgerBytes, allocati
 
 function verifyTick({ target, report, tick, facts }) {
   const window = c341MonitorWindow(tick?.cron, tick?.scheduledAt);
-  if (!window || window.occurrence !== target.occurrence || tick?.targetDigest !== facts.targetDigest || tick?.targetDigest !== target.targetDigest
-    || tick?.purposeCoreId !== target.purposeCoreId || tick.assignmentIdentity !== target.assignmentIdentity
+  const assignments = c341ReportAssignments({ authority: { id: report.authorityId, epoch: report.epoch, cohortHash: report.cohortHash },
+    selectionHash: report.selectionHash, assignmentIdentity: report.reportAssignmentIdentity });
+  if (!assignments || Object.entries(assignments).some(([key, value]) => report[key] !== value)
+    || report.targetDigest !== target.targetDigest || target.standingAssignmentIdentity !== assignments.standingAssignmentIdentity
+    || target.reportAssignmentIdentity !== assignments.reportAssignmentIdentity || target.authorityId !== assignments.authorityId
+    || target.epoch !== assignments.epoch || !window || window.occurrence !== target.occurrence || tick?.targetDigest !== facts.targetDigest || tick?.targetDigest !== target.targetDigest
+    || tick?.purposeCoreId !== target.purposeCoreId || tick.standingAssignmentIdentity !== target.standingAssignmentIdentity
+    || tick.reportAssignmentIdentity !== target.reportAssignmentIdentity
     || tick.versionId !== target.versionId
     || tick.occurrence !== report.occurrence || tick.occurrence !== target.occurrence
     || tick.authorityId !== target.authorityId || tick.epoch !== target.epoch
@@ -154,10 +160,19 @@ async function fixedWorkerTick({ isolated, config, occurrence, original }) {
     await reader.cancel().catch(() => {});
   }
   const body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
-  const record = original.receipt.runReceipt.reportAssociation;
+  return c341TickFromStatus(body, original.receipt.runReceipt.reportAssociation, occurrence);
+}
+
+export function c341TickFromStatus(body, record, occurrence) {
   if (body.occurrence !== occurrence || body.incident !== null || body.report?.status !== "COMPLETED"
+    || body.report.occurrence !== occurrence
     || body.report.received_at !== record.receivedAt || typeof body.report.payload_json !== "string"
     || hash(body.report.payload_json) !== record.reportSha256 || !body.tick) fail();
+  const payload = JSON.parse(body.report.payload_json);
+  const assignments = c341ReportAssignments(payload);
+  if (payload.occurrence !== occurrence || !assignments || !body.report.assignmentEvidence
+    || Object.keys(body.report.assignmentEvidence).length !== Object.keys(assignments).length
+    || Object.entries(assignments).some(([key, value]) => body.report.assignmentEvidence[key] !== value || record[key] !== value)) fail();
   return body.tick;
 }
 
@@ -176,7 +191,8 @@ export async function finalizeC341IsolatedPilotDay(renewalRoot, civilDate) {
   const retained = readC341OriginalEvaluation(config, civilDate);
   const initial = retained.receipt;
   const report = initial.runReceipt.reportAssociation;
-  if (report.targetDigest !== isolated.target.targetDigest || !HASH.test(report.assignmentIdentity)
+  if (report.targetDigest !== isolated.target.targetDigest
+    || ![report.standingAssignmentIdentity, report.reportAssignmentIdentity].every(value => HASH.test(value))
     || !HASH.test(initial.isolatedObservation?.adoptionPacketSha256)
     || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(initial.isolatedObservation?.versionId)) fail();
   const descriptor = readPilotEnvironmentDescriptor(renewalRoot);
@@ -186,7 +202,8 @@ export async function finalizeC341IsolatedPilotDay(renewalRoot, civilDate) {
     .filter(time => c341MonitorWindow(time.slice(11, 13) === "13" ? "30 13 * * *" : "30 14 * * *", time));
   if (!scheduledAt || scheduledAt < window.effectiveFrom || scheduledAt >= window.expiresAt) fail();
   const target = { targetDigest: isolated.target.targetDigest, purposeCoreId: isolated.target.purposeCoreId,
-    assignmentIdentity: report.assignmentIdentity, authorityId: report.authorityId, epoch: report.epoch,
+    standingAssignmentIdentity: report.standingAssignmentIdentity, reportAssignmentIdentity: report.reportAssignmentIdentity,
+    authorityId: report.authorityId, epoch: report.epoch,
     versionId: initial.isolatedObservation.versionId, occurrence, monitorFrom: scheduledAt };
   const tick = await fixedWorkerTick({ isolated, original: retained, occurrence,
     config: { scopeEndpoint: scoped.endpoint, statusCredentialRef: scoped.statusCredentialRef } });

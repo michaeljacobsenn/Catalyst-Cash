@@ -133,7 +133,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/frozen-pilot-application.mjs": { algorithm: "sha256", encoding: "hex", digest: "fa5ecaeaae57856184fd079effb3755f8aeeb5ee88490bea7977cd4009e0f595" },
   "scripts/generate-rewards-evidence-receipt.mjs": { algorithm: "sha256", encoding: "hex", digest: "111fc2f45916eed72fb79a5f7d611d4cfd12c88a6c31f9c9c9cb7374c18c6cbc" },
   "scripts/native-reviewed-candidate-custody.mjs": { algorithm: "sha256", encoding: "hex", digest: "5642889301e076513b20468de22113b8b6c4a1e987a00ceef150da9e2777b3bf" },
-  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "ee40e9cb0e892ea2187c963f6306716ce25f0b8082c192a14143ebd979314021" },
+  "scripts/option-b-current-inventory-operational.mjs": { algorithm: "sha256", encoding: "hex", digest: "0745a546f1ff39b07720d5af149661844a0fbf5ac4021cf4b898b065f085b426" },
   "scripts/option-b-installation-contract.mjs": { algorithm: "sha256", encoding: "hex", digest: "931beb49cc73ab46ecad8d1259c25cae4d1227a08a8b5a99e03a2ac9e121300f" },
   "scripts/option-b-pilot-package-successor.mjs": { algorithm: "sha256", encoding: "hex", digest: "40b76915b838d37cec055b426f78cbe984ce3af01d2b865aad059699e003ea43" },
   "scripts/option-b-pilot-package.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ac63fb4223ace8a30a9d171e180044f33282feee5a3808f4f021a9e32ea70bb" },
@@ -179,7 +179,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/runtime-patches/source-visible-html.pins.json": { algorithm: "sha256", encoding: "hex", digest: "b81d7b8094dc144dcda72fae9a05ebc055eb6c717fc828be4ff9e2638c9942a8" },
   "scripts/scan-generated-content.mjs": { algorithm: "sha256", encoding: "hex", digest: "c3bfb8a82ad1f664808a8283e0a7ae0c57af396eb48e4bf3712095fdc04e162f" },
   "scripts/test-helpers/a6-standing-test-signer.mjs": { algorithm: "sha256", encoding: "hex", digest: "9ad08ecd6457bbf65329d6dfb8a232c5309e303a0278468196ef7a47dc0f367f" },
-  "scripts/test-helpers/current341-test-derivative.mjs": { algorithm: "sha256", encoding: "hex", digest: "ae498e79eae858b497f5b835fe927a74b266357afb630366f3b4ca243a23a7ee" },
+  "scripts/test-helpers/current341-test-derivative.mjs": { algorithm: "sha256", encoding: "hex", digest: "f9140b068bc9afa1cc9df103db0b7578d09bf24dc39296691d242f4f7693ec17" },
   "scripts/test-helpers/current884-accounting-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "072b5d4722d9c24af09eb4a139e64114c83e746931d3008c53425d150910c697" },
   "scripts/test-helpers/current884-anchor-fixture.mjs": { algorithm: "sha256", encoding: "hex", digest: "f7d3d682eced2b4d7707f88c543232ef1764c5edd7e37c7e80ef3e8c180b6851" },
   "scripts/test-helpers/current884-runtime-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "bd1651141fa3d8d26df78d3e755ecb3d90127c25ee4c5fbd8c67a9c5aec02910" },
@@ -196,9 +196,9 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/worker-k1-release-permit.mjs": { algorithm: "sha256", encoding: "hex", digest: "27db0f7ef0f4ed4fe00247dc14127376ba118a5bb0e84f76766f3306287dc331" },
   "scripts/worker-k1-release-provider.mjs": { algorithm: "sha256", encoding: "hex", digest: "5e6fc42d174c34503b16a62c09f071233928d394fafec72a1d57fd1b9fd5e324" },
   "shared/a6ScopedCaptureLiveness.js": { algorithm: "sha256", encoding: "hex", digest: "1b80142f957eaf41fe3b048030791f382161c8bffe34bb19fcc217c1ef777054" },
-  "worker/src/routes/catalogControlCaptureLiveness.js": { algorithm: "sha256", encoding: "hex", digest: "de72e2fae092b49bd80af7ab34e57323ff8688f2f4ddabcccf7b57af4be72ddc" },
+  "worker/src/routes/catalogControlCaptureLiveness.js": { algorithm: "sha256", encoding: "hex", digest: "32b848598f2599fd6b98e4aa3055f29615722e88a2811310896499e876788927" },
   "shared/a6AuthorityRevocation.js": { algorithm: "sha256", encoding: "hex", digest: "d2eeea6a9dfa4ac08cb95ae65434bf0ce27bb20040b1723d444afdf6ca33e76f" },
-  "shared/a6BoundedPilotAuthority.js": { algorithm: "sha256", encoding: "hex", digest: "9d2b389e2cf7b156c5b70429956a493d3f303603a2ef6c56a400d4c90e75552d" },
+  "shared/a6BoundedPilotAuthority.js": { algorithm: "sha256", encoding: "hex", digest: "b70cffbc0d515c0451519a6cae11425eabdcba1a67286e4742156ca118b64c6c" },
   "shared/a6CaptureStandingPolicy.js": { algorithm: "sha256", encoding: "hex", digest: "595e5c667373b0d63d582d8cf9ad81aa69f7c539048c27d503ac72f19bcdcf3c" },
   "shared/a6CompilerAttestation.js": { algorithm: "sha256", encoding: "hex", digest: "e1607ed43aa8af4c4927040d0a9153dc1f419b104bdd74e7e53232ee756dfa72" },
   "shared/a6CompilerDeliveryCapability.js": { algorithm: "sha256", encoding: "hex", digest: "f7227245549358b388ad210f4a855b83e4624286fe2f4ce7329aecc901fcf8a4" },
@@ -239,12 +239,13 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" },
   "scripts/freshness-c341-isolated-context.mjs": { algorithm: "sha256", encoding: "hex", digest: "d5193b5d5029f1e93edbcdf29904d4e62c9ce0549e12f4e25a758fd3673f6831" },
-  "scripts/freshness-c341-finalize-day.mjs": { algorithm: "sha256", encoding: "hex", digest: "de71769f90c966d7b85530772eb8d7bb390683d411eec3b8287304e36293f9b1" },
+  "scripts/freshness-c341-finalize-day.mjs": { algorithm: "sha256", encoding: "hex", digest: "a3f80defee139482ecc362d772f7de0fba37a48a87054894e069bb709189f229" },
   "shared/c341IsolatedPilotTarget.js": { algorithm: "sha256", encoding: "hex", digest: "5f518b60ba5cbd4cb4edb6fab7788dc824b4c40f333ff3d4bb7554544b2c50ed" },
   "worker/src/routes/catalogControlC341PilotContext.js": { algorithm: "sha256", encoding: "hex", digest: "523483698a86eee1b4d1eacf6ddd5aaf3548c64486d720fbd44e514967eef008" },
-  "worker/src/routes/catalogControlC341PilotMonitor.js": { algorithm: "sha256", encoding: "hex", digest: "f126397766f87a2304d91c7efb012934453364cc11674b4154231d5926da20ac" },
+  "worker/src/routes/catalogControlC341PilotMonitor.js": { algorithm: "sha256", encoding: "hex", digest: "85b354e03dd2d7bac3a612559bc94149c5866fd55bc2761176cdb9d221413c89" },
+  "scripts/freshness-maintenance-bridge.mjs": { algorithm: "sha256", encoding: "hex", digest: "8b34a8571fee82877fda66ba4c9736b07969e67f1eb89311119fbe96bc22a009" },
 });
-const SELF_SHA256 = "30e356d7cfcc86bef8b6f180c60542f6e9bf3e67495ca10f6a3b1a87655fcce1";
+const SELF_SHA256 = "9e842af66aedc97023effad4b953673529be2dc9622e52ed8654aca505c3a11d";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

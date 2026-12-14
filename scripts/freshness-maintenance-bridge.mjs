@@ -19,6 +19,7 @@ import { isExactA6PilotScope } from "../shared/a6PilotScopes.js";
 
 import { pilotInventoryContract } from "../shared/a6PilotInventory.js";
 import { hashCatalogValueSync } from "../shared/catalogValueHash.js";
+import { c341ReportAssignments } from "../worker/src/routes/catalogControlC341PilotMonitor.js";
 import { validCurrentScopedInventoryBinding } from "../shared/a6ScopedInventoryBinding.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -248,6 +249,19 @@ function noticeText(occurrence, outcome, transportTrace) {
 // `pinnedKeys`, `fetch`, `isAlive` and `now` are seams for qualification, not modes: the
 // selector — the only production caller — passes none of them, so a scheduled run admits
 // against the pinned production signer, dials the real endpoint and reads the real clock.
+export function c341BridgeReportAssignments({ payload, workerReport, retained, authority }) {
+  const assigned = c341ReportAssignments(payload);
+  const observed = workerReport?.assignmentEvidence;
+  if (!assigned || !observed || Object.keys(observed).length !== Object.keys(assigned).length
+    || Object.entries(assigned).some(([key, value]) => observed[key] !== value)
+    || assigned.reportAssignmentIdentity !== retained.assignmentIdentity
+    || assigned.authorityId !== authority.id || assigned.epoch !== authority.epoch
+    || assigned.selectionHash !== authority.selectionHash || assigned.cohortHash !== authority.cohortHash) {
+    throw new Error("C341_ISOLATED_REPORT_ASSIGNMENT_CHANGED");
+  }
+  return assigned;
+}
+
 export async function productionScopedRunBridge({ root, stage, authority, authorityBytes, executeSelection, verifySelection, verifyTuple = verifyExactTuple, fetch = globalThis.fetch, now = new Date().toISOString(), isAlive = undefined, claimNew = true, pinnedKeys = PINNED_CATALOG_PUBLIC_KEYS, compileScoped = null }) {
   for (const callback of [executeSelection, verifySelection, verifyTuple, fetch]) if (typeof callback !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
   if (compileScoped !== null && typeof compileScoped !== "function") throw new Error("SCOPED_AUTHENTICATED_ADMISSION_REQUIRED");
@@ -365,12 +379,13 @@ export async function productionScopedRunBridge({ root, stage, authority, author
           ||typeof remote.report.payload_json!=="string")throw new Error("WORKER_REPORT_NOT_COMPLETED");
         let payload;try{payload=JSON.parse(remote.report.payload_json);}catch{throw new Error("WORKER_REPORT_PAYLOAD_INVALID");}
         if(JSON.stringify(payload)!==submittedReportBytes)throw new Error("WORKER_REPORT_DIGEST_MISMATCH");
+        const identities = isolated ? c341BridgeReportAssignments({ payload, workerReport: remote.report,
+          retained: before, authority: admitted.authority }) : null;
         reportAssociation={type:"SCOPED_DURABLE_REPORT_READBACK",status:"MATCHED",occurrence:occurrence.occurrence,
           reportSha256,selectionHash:selection.selectionHash,denominator:payload.denominator,
           acceptedReports:1,workerReportStatus:"COMPLETED",incident:remote.incident!==null,
           receivedAt:remote.report.received_at??null,executionAuthority:false,publicationAuthorization:false,counted:false,
-          ...(isolated ? { targetDigest: isolated.target.targetDigest, assignmentIdentity: payload.assignmentIdentity,
-            authorityId: payload.authority?.id, epoch: payload.authority?.epoch } : {}) };
+          ...(isolated ? { targetDigest: isolated.target.targetDigest, ...identities } : {}) };
       }catch(error){reportAssociation=held(reasonOf(error));}
     }
   }

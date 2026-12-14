@@ -239,7 +239,7 @@ function c341RecoveryNoticeWindow(purpose, day, scheduledAt) {
 export function c341WriteGuard(purpose, effect, subject) {
   if (purpose === null) return null;
   if (!purpose || purpose.mode !== "ACTIVE") return false;
-  const { lifecycleId, authorityId, epoch, assignmentIdentity, occurrence, validFrom, scheduledAt } = subject;
+  const { lifecycleId, authorityId, epoch, assignmentIdentity, occurrence, validFrom, scheduledAt, completedAt } = subject;
   if ((lifecycleId != null && lifecycleId !== purpose.lifecycleId)
     || (assignmentIdentity != null && assignmentIdentity !== purpose.assignmentIdentity)) return false;
   const now = new Date().toISOString();
@@ -259,6 +259,15 @@ export function c341WriteGuard(purpose, effect, subject) {
         from = day?.from;
         until = day?.until;
       }
+      break;
+    case "isolated-daily-liveness":
+      // The new day attests its FULL renewal before the signed successor exists.
+      // This evidence needs the immediate unrevoked predecessor, even after its execution window.
+      if (!day || !canonicalTime(completedAt) || completedAt < day.from || completedAt > now
+        || authorityId !== purpose.lifecycleId + "-e" + epoch) return false;
+      from = day.from;
+      until = day.until;
+      authority = "unrevoked";
       break;
     case "report":
     case "observe":

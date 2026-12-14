@@ -23,6 +23,7 @@ import { isAuthorized, jsonResponse, parseBoundedHours, readRequestPayload } fro
 
 import { c341WorkerPurpose, c341WriteGuard, readC341AuthorityState } from "./catalogControlK1PilotPurpose.js";
 import { catalogControlScopedOccurrenceInternals } from "./catalogControlScopedOccurrence.js";
+import { c341IsolatedWorkerContext } from "./catalogControlC341PilotContext.js";
 
 const LIVENESS_PATH = "/api/admin/catalog-control/capture-liveness";
 const TABLE = "catalog_control_capture_liveness";
@@ -150,8 +151,10 @@ export async function handleCatalogControlCaptureLivenessRoute({ request, url, e
   const purpose = c341WorkerPurpose(env);
   const standing = purpose ? catalogControlScopedOccurrenceInternals.configured(env)?.config : null;
   const authority = purpose ? await readC341AuthorityState(env, purpose, standing) : null;
-  const subject = { ...authority?.current, assignmentIdentity: standing?.assignmentIdentity };
-  const guard = c341WriteGuard(purpose, "liveness", subject);
+  const isolated = c341IsolatedWorkerContext(env);
+  const daily = isolated && purpose && now.toISOString() >= purpose.bootstrapUntil;
+  const subject = { ...authority?.current, assignmentIdentity: standing?.assignmentIdentity, completedAt: report.completedAt };
+  const guard = c341WriteGuard(purpose, daily ? "isolated-daily-liveness" : "liveness", subject);
   if (guard === false || (purpose && !authority)) return jsonResponse({ error: "c341_capture_liveness_held" }, 409);
   const canonical = JSON.stringify(report);
   const payloadSha256 = await sha256Hex(canonical);

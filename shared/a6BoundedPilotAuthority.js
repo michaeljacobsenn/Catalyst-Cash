@@ -1,6 +1,7 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "./catalogSigningKeys.js";
+import { compiledC341IsolatedTarget } from "./c341IsolatedPilotTarget.js";
 import { validateA6PilotAllocation } from "./a6PilotAllocation.js";
-import { a6FinitePilotProgrammeWindows, a6FinitePilotWindowContainsInterval, a6ProspectiveWindowContainsInterval } from "./a6FreshnessCapacity.js";
+import { a6FinitePilotProgrammeWindows, a6FinitePilotWindowContainsInterval, a6ProspectiveWindowContainsInterval, isC341FinitePilotWindow } from "./a6FreshnessCapacity.js";
 import { validateA6CaptureStandingPolicy } from "./a6CaptureStandingPolicy.js";
 import { a6PilotScope, a6PilotScopeDecision } from "./a6PilotScopes.js";
 
@@ -157,7 +158,15 @@ export function validateA6IssuancePolicy(policy) {
     || !exact(policy.roles, ROLE_BINDING_KEYS) || !exact(policy.roleKeys, ["judge", "reviewer"])
     || !exact(policy.budget, POLICY_BUDGET_KEYS) || !exact(policy.validity, POLICY_VALIDITY_KEYS)
     || !exact(policy.watcherEnvironment, WATCHER_ENVIRONMENT_KEYS)) fail("policy_invalid");
-  if (policy.roles.appSignerKeyId !== ACTIVE_CATALOG_SIGNING_KEY_ID
+  const target = compiledC341IsolatedTarget();
+  const window = policy.allocation?.acquisitionWindow;
+  const matchesIsolatedCore = target !== null && window?.sourceBasis?.purposeCoreId === target.purposeCoreId;
+  if (matchesIsolatedCore && (policy.schemaVersion !== 2 || policy.allocation.schemaVersion !== 6
+    || policy.scope !== "EXACT_TWO_RECORD_CAPTURE_PAYPAL_ONEPAY" || !isC341FinitePilotWindow(window))) {
+    fail("policy_isolated_purpose_invalid");
+  }
+  const appSignerKeyId = matchesIsolatedCore ? target.signingKeyId : ACTIVE_CATALOG_SIGNING_KEY_ID;
+  if (policy.roles.appSignerKeyId !== appSignerKeyId
     || policy.roles.watcherPrincipalId !== policy.watcherPrincipalId
     || Object.values(policy.roles).some((value) => !ID.test(value || ""))
     || new Set([

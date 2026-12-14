@@ -9,7 +9,7 @@ const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 const OCCURRENCE = /^daily:\d{4}-\d\d-\d\d$/;
 const CIVIL_DATE = /^\d{4}-\d\d-\d\d$/;
 import { c341IsolatedWorkerContext } from "./catalogControlC341PilotContext.js";
-import { C341_PILOT_SQL_CLOCK, c341MonitorWindow, c341PilotTickStatement, readC341PilotTick } from "./catalogControlC341PilotMonitor.js";
+import { C341_PILOT_SQL_CLOCK, c341MonitorWindow, c341PilotTickStatement, c341ReportAssignments, readC341PilotTick } from "./catalogControlC341PilotMonitor.js";
 
 const REPORT_PATH = "/api/admin/catalog-control/scoped-occurrence-report";
 const STATUS_PATH = "/api/admin/catalog-control/scoped-occurrence-status";
@@ -137,7 +137,8 @@ export async function monitorScopedOccurrences(env, { now = new Date(), cron = n
     try {
       const isolated = c341IsolatedWorkerContext(env);
       const tickFor = state => isolated && ({ targetDigest: isolated.target.targetDigest,
-        purposeCoreId: purpose.purposeCoreId, assignmentIdentity: setup.config.assignmentIdentity, occurrence,
+        purposeCoreId: purpose.purposeCoreId, standingAssignmentIdentity: setup.config.assignmentIdentity, occurrence,
+        reportAssignmentIdentity: state.current?.assignmentIdentity ?? null,
         versionId: isolated.runtimeVersion.id, cron, scheduledAt: now.toISOString(),
         authorityId: state.current?.authorityId ?? null, epoch: state.current?.epoch ?? null });
       let expectedTick = tickFor(state);
@@ -152,7 +153,8 @@ export async function monitorScopedOccurrences(env, { now = new Date(), cron = n
       }
       if (isolated) {
         const saved = await readC341PilotTick(env.DB, expectedTick);
-        if (!saved || Object.entries(expectedTick).some(([key, value]) => saved[key] !== value)) {
+        if (!saved || Object.entries(expectedTick).some(([key, value]) =>
+          key === "reportAssignmentIdentity" && saved.reportStatus === null ? saved[key] !== null : saved[key] !== value)) {
           return { ok: false, error: "c341_isolated_tick_not_recorded" };
         }
       }
@@ -210,6 +212,7 @@ export async function handleCatalogControlScopedOccurrenceRoute({ request, url, 
   // rather than 500-ing the whole status read. Every other column here predates 0036, so this
   // endpoint keeps answering on any database from 0035 forward.
   env.DB.prepare("SELECT occurrence, notice_state, resolved_at, fingerprint, notified_at FROM catalog_control_scoped_occurrence_resolutions WHERE assignment_identity = ? AND occurrence = ?").bind(setup.config.assignmentIdentity, occurrence).first().catch(() => null)]);
+    let assignmentEvidence;
     if (purpose && report) {
       try {
         const payload = JSON.parse(report.payload_json);
@@ -225,16 +228,24 @@ export async function handleCatalogControlScopedOccurrenceRoute({ request, url, 
           || acceptedAt < day.from || acceptedAt >= day.until || acceptedAt < authority.validFrom || acceptedAt >= authority.validUntil) {
           return jsonResponse({ error: "c341_scoped_report_storage_mismatch" }, 503);
         }
+        if (isolated) {
+          assignmentEvidence = c341ReportAssignments(payload);
+          if (!assignmentEvidence || assignmentEvidence.standingAssignmentIdentity !== setup.config.assignmentIdentity
+            || assignmentEvidence.reportAssignmentIdentity !== authority.assignmentIdentity) {
+            return jsonResponse({ error: "c341_scoped_report_storage_mismatch" }, 503);
+          }
+        }
       } catch { return jsonResponse({ error: "c341_scoped_report_storage_mismatch" }, 503); }
     }
     const readback = purpose && report
-      ? { occurrence: report.occurrence, status: report.status, payload_json: report.payload_json, received_at: report.received_at }
+      ? { occurrence: report.occurrence, status: report.status, payload_json: report.payload_json, received_at: report.received_at,
+        ...(isolated ? { assignmentEvidence } : {}) }
       : report || null;
     let tick;
     if (evidence) {
       try {
         tick = await readC341PilotTick(env.DB, { targetDigest: isolated.target.targetDigest,
-          purposeCoreId: purpose.purposeCoreId, assignmentIdentity: setup.config.assignmentIdentity, occurrence });
+          purposeCoreId: purpose.purposeCoreId, standingAssignmentIdentity: setup.config.assignmentIdentity, occurrence });
       } catch { return jsonResponse({ error: "scoped_occurrence_tick_storage_mismatch" }, 503); }
     }
     return jsonResponse({ occurrence, report: readback, incident: incident || null,
