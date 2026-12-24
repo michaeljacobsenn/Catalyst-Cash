@@ -25,6 +25,7 @@ import {
 } from "./rewardsCatalogTrust.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 import { getDailyAnnualFeeEvidence, getDailyRewardRuleEvidence, summarizeDailyCardChecks } from "./dailyRewardRowEvidence.js";
+import { describeRewardsCatalog } from "./rewardsCatalogStatus.js";
 import { getRewardsRecordCoverage } from "./ota/rewardsRecordAdmission.js";
 import { resolveTransactionTimeRewardsUniverse, wasRewardsCardOwnedOn } from "./rewardsDeclaredUniverse.js";
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
@@ -3322,37 +3323,13 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
 export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
   const daily = summarizeDailyCardChecks((options?.cards || []).map((card) => getHomeRewardRuleEvidence(card?.name, referenceDate)));
-  if (daily) {
-    return {
-      ...REWARDS_CATALOG_METADATA,
-      version: REWARDS_CATALOG_METADATA.builtInVersion,
-      source: "daily",
-      syncedAt: null,
-      ageDays: null,
-      ...daily,
-      rotatingGaps,
-      currentQuarter: getCurrentRewardQuarter(referenceDate),
-    };
-  }
-  const coverage = getRewardsRecordCoverage(BUNDLED_REWARDS_CATALOG);
-  return {
-    builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
-    version: REWARDS_CATALOG_METADATA.builtInVersion,
-    source: "built-in",
-    syncedAt: null,
-    reviewedAt: null,
-    ageDays: null,
-    status: "unverified",
-    isStale: true,
-    evidenceAuthoritative: false,
-    label: `${coverage.eligible} of ${coverage.denominator} verified`,
-    coverage,
-    rotatingGaps,
-    currentQuarter: getCurrentRewardQuarter(referenceDate),
-    detail: rotatingGaps.length > 0
+  return describeRewardsCatalog({
+    metadata: REWARDS_CATALOG_METADATA, daily, rotatingGaps, currentQuarter: getCurrentRewardQuarter(referenceDate),
+    getCoverage: () => getRewardsRecordCoverage(BUNDLED_REWARDS_CATALOG),
+    describeUnchecked: (coverage) => rotatingGaps.length > 0
       ? `Current-quarter rotating categories are unverified for ${rotatingGaps.join(", ")}.`
       : `${coverage.eligible} of ${coverage.denominator} rewards records have current authorization. Automatic comparisons require every wallet record.`,
-  };
+  });
 }
 
 /**

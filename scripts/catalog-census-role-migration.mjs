@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { commitTimeMs, historicalCensusProgram } from "./catalog-census-commit-time.mjs";
+import { V53_ID, V53_CHAIN_POLICY } from "./catalog-census-daily-catalog-authorization.mjs";
 import { V50_ID, V50_CHAIN_POLICY, V51_ID, V51_CHAIN_POLICY, V52_ID, V52_CHAIN_POLICY } from "./catalog-census-acquisition-policy-authorization.mjs";
 import { V49_ID, V49_CHAIN_POLICY } from "./catalog-census-finite-pilot-authorization.mjs";
 import { V48_ID, V48_CHAIN_POLICY } from "./catalog-census-freshness-policy-authorization.mjs";
@@ -18,7 +20,7 @@ import { EVIDENCED_FACT_ADMISSION_REASON, evidencedFactAdmissionsFor, validateEv
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
   buildCatalogSurfaceCensus,
   summarizeCatalogSurfaceCensus,
@@ -28,7 +30,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v52.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v53.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -216,6 +218,7 @@ export function isChainedMigrationSchema(schemaVersion) {
 // migrationId so that validating a predecessor applies that predecessor's own pin
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  [V53_ID]: V53_CHAIN_POLICY,
   [V52_ID]: V52_CHAIN_POLICY,
   [V51_ID]: V51_CHAIN_POLICY,
   [V50_ID]: V50_CHAIN_POLICY,
@@ -1877,22 +1880,10 @@ export function reproduceExactCatalogCensusSource({ artifact, root = DEFAULT_ROO
     const committedSeconds = execFileSync("git", ["show", "-s", "--format=%ct", policy.sourceCommit], {
       cwd: root, encoding: "utf8",
     }).trim();
-    const committedMs = Number(committedSeconds) * 1000;
-    if (!/^[1-9]\d{0,11}$/.test(committedSeconds) || !Number.isSafeInteger(committedMs)
-      || !Number.isFinite(new Date(committedMs).getTime())) {
-      return { error: "sourceAttestation:COMMITTED_REFERENCE_TIME_INVALID" };
-    }
+    const committedMs = commitTimeMs(committedSeconds);
+    if (committedMs === null) return { error: "sourceAttestation:COMMITTED_REFERENCE_TIME_INVALID" };
     const censusFile = fs.realpathSync(path.join(checkout, "scripts/catalog-surface-census.mjs"));
-    const historicalReplay = `
-      const NativeDate = globalThis.Date;
-      const reference = ${committedMs};
-      globalThis.Date = class extends NativeDate {
-        constructor(...args) { super(...(args.length ? args : [reference])); }
-        static now() { return reference; }
-      };
-      process.argv = [process.execPath, ${JSON.stringify(censusFile)}, "--json"];
-      await import(${JSON.stringify(pathToFileURL(censusFile).href)});
-    `;
+    const historicalReplay = historicalCensusProgram(censusFile, committedMs);
     const sourceSummaryRawBytes = execFileSync(process.execPath, ["--input-type=module", "--eval", historicalReplay], {
       cwd: checkout,
       maxBuffer: 128 * 1024 * 1024,

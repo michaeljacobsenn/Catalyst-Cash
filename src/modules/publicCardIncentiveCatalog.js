@@ -4,7 +4,7 @@
  * progress and payout confirmations live under cw-card-incentives.
  */
 
-import { getDecisionRowWindowDays } from "../../shared/recordCurrentnessRuntime.js";
+import { isOfferReviewCurrent } from "./offerReviewWindow.js";
 import {
   publicCatalogCardMatcherMatches,
   validatePublicCatalogCardMatchers,
@@ -396,15 +396,7 @@ export function isPublicCardIncentiveReviewCurrent(incentive, referenceDate = ne
     parsed.getUTCMonth() !== month - 1 ||
     parsed.getUTCDate() !== day
   ) return false;
-  const referenceDay = Date.UTC(
-    referenceDate.getUTCFullYear(),
-    referenceDate.getUTCMonth(),
-    referenceDate.getUTCDate()
-  );
-  const ageDays = Math.floor((referenceDay - reviewedDay) / (24 * 60 * 60 * 1000));
-  // The signed catalog may shorten the window or switch the section off (0), never lengthen it.
-  const windowDays = Math.min(PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS, getDecisionRowWindowDays("PUBLIC_CARD_INCENTIVES") ?? PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS);
-  return windowDays > 0 && ageDays >= 0 && ageDays <= windowDays;
+  return isOfferReviewCurrent("PUBLIC_CARD_INCENTIVES", reviewedDay, referenceDate, PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS);
 }
 
 export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {

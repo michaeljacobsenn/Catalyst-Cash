@@ -1,8 +1,10 @@
 import { activeServiceNotices, sanitizeServiceNotices } from "../../shared/serviceNotices.js";
+import {
+  cleanBoolean, cleanClampedInteger, cleanHexColor, cleanInteger, cleanString, isPlainObject,
+} from "./appConfigValues.js";
 import { log } from "./logger.js";
 
 const APP_CONFIG_STORAGE_KEY = "ota_app_config_v1";
-const MAX_STRING_LENGTH = 220;
 const REMOTE_CONFIG_VERSION_PATTERN = /^remote-config-\d{4}-\d{2}-\d{2}\.\d+$/;
 const ALLOWED_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const ALLOWED_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
@@ -166,44 +168,6 @@ const DEFAULT_APP_CONFIG = Object.freeze({
 });
 
 let activeAppConfig = DEFAULT_APP_CONFIG;
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function cleanString(value, fallback = "", maxLength = MAX_STRING_LENGTH) {
-  const text = Array.from(String(value ?? ""))
-    .map((char) => {
-      const code = char.charCodeAt(0);
-      return code < 32 || code === 127 ? " " : char;
-    })
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!text) return fallback;
-  return text.slice(0, maxLength);
-}
-
-function cleanBoolean(value, fallback = false) {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function cleanInteger(value, fallback, { min = 0, max = 999999 } = {}) {
-  const number = Number(value);
-  if (!Number.isInteger(number) || number < min || number > max) return fallback;
-  return number;
-}
-
-function cleanClampedInteger(value, fallback, { min = 0, max = 100 } = {}) {
-  const number = Number(value);
-  if (!Number.isInteger(number)) return fallback;
-  return Math.max(min, Math.min(max, number));
-}
-
-function cleanHexColor(value, fallback) {
-  const text = String(value || "").trim();
-  return /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback;
-}
 
 function cleanApplyMode(value, fallback = DEFAULT_APP_CONFIG.applyMode) {
   const mode = cleanString(value, fallback, 40);

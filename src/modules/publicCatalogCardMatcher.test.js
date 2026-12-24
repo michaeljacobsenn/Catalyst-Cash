@@ -115,16 +115,16 @@ describe("public catalog card matcher evaluation", () => {
 
 describe("public catalog display labels", () => {
   it("renders validated OTA casing and keeps long filter labels readable", async () => {
-    const [offerPanel, bonusPanel, filter] = await Promise.all([
+    const [offerPanel, bonusRow, filter] = await Promise.all([
       readFile("src/modules/tabs/RewardOffersPanel.tsx", "utf8"),
-      readFile("src/modules/tabs/SignupBonusPanel.tsx", "utf8"),
+      readFile("src/modules/tabs/CatalogBonusRow.tsx", "utf8"),
       readFile("src/modules/tabs/RewardsCardFilter.tsx", "utf8"),
     ]);
 
     expect(offerPanel).toContain("{catalogOffer.displayTitle || catalogOffer.title || target}");
     expect(offerPanel).not.toContain("formatPublicOfferTitle(catalogOffer.title)");
-    expect(bonusPanel).toContain("{catalogBonus.displayTitle || catalogBonus.title || catalogBonus.cardName || \"Welcome bonus\"}");
-    expect(bonusPanel).not.toContain("formatPublicWelcomeBonusTitle(catalogBonus.title)");
+    expect(bonusRow).toContain("{catalogBonus.displayTitle || catalogBonus.title || catalogBonus.cardName || \"Welcome bonus\"}");
+    expect(bonusRow).not.toContain("formatPublicWelcomeBonusTitle(catalogBonus.title)");
     expect(filter).toContain("buildCardSelectionGroups");
     expect(filter).toContain("<select");
     expect(filter).toContain('data-rewards-card-filter-select="true"');

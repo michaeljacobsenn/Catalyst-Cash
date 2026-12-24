@@ -4,13 +4,13 @@ import { T } from "../../constants.js";
 import { CalendarClock, Edit3, Trash2 } from "../../icons";
 import {
   getLoyaltyProgramDaysUntilRisk,
-  getLoyaltyDisplayMode,
   getLoyaltyProgramDisplayBalance,
   getLoyaltyProgramEstimatedPoints,
   getLoyaltyProgramEstimatedValue,
   type LoyaltyProgram,
   type LoyaltyProgramType,
 } from "../../loyaltyPrograms.js";
+import { getLoyaltyDisplayMode } from "../../loyaltyDisplayMode.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK } from "../../privacyDisplay.js";
 import { rewardsCompactListStyle, rewardsCompactRecordStyle } from "../rewardsCompactRecords.js";
 import LoyaltyProgramLogo from "../LoyaltyProgramLogo.js";

@@ -71,10 +71,11 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/rewardOffers.ts", locator: "\"user-confirmed-offer-terms\"", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
   // Eligibility results for cards the daily catalog maintains.
+  { path: "src/modules/tabs/renewals/NegotiationSheet.tsx", binding: "NESTED_CLAIM_4F073A4CAD7D92F2247C", surface: "NEGOTIATION_TEMPLATES", coverageRole: "DERIVED" },
   { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_05AD99AEA713BF6E97AC", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_31BE224D0023A3FB7E0C", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_A9F0A12323ABFC87C302", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
-  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_AA94A4ED557DB6C45E2D", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_0E04D625A444152F00CA", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_B4EA40E6EE58F21B21A5", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   // Evaluator-identity acceptance policy (S2e): which receipt identities the runtime admits,
   // the one pinned v5 receipt and its observations, and the provenance type each identity must name.

@@ -21,11 +21,11 @@ import {
   getLoyaltyProgramGateDecision,
   isLoyaltyProgramRecordBound,
   normalizeLoyaltyPrograms,
-  getLoyaltyDisplayMode,
   summarizeLoyaltyPrograms,
   type LoyaltyProgram,
   type LoyaltyProgramCatalogEntry,
 } from "../loyaltyPrograms.js";
+import { getLoyaltyDisplayMode } from "../loyaltyDisplayMode.js";
 import { shouldShowGating } from "../subscription.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
 import { useToast } from "../Toast.js";

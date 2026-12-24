@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { V50_AUTHORIZED_HASH, V50_CHAIN_POLICY, V51_AUTHORIZED_HASH, V51_CHAIN_POLICY, V52_AUTHORIZED_HASH, V52_CHAIN_POLICY, validateAcquisitionPolicyCensusAuthorization } from "./catalog-census-acquisition-policy-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import { preflightExactCatalogCensusSourcePolicy, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -83,8 +83,7 @@ describe("exact C249 capacity classification", () => {
 
 describe("exact C265 finite capacity classification", () => {
   it("adds seven deterministic units to retained v51 with no fact or unit removal", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v52.1.json");
-    const { artifact } = read(DEFAULT_ARTIFACT_PATH), predecessor = read(V52_CHAIN_POLICY.artifactPath);
+    const { artifact } = read("catalog/census-role-migration-v52.1.json"), predecessor = read(V52_CHAIN_POLICY.artifactPath);
     expect(artifact.artifactCanonicalHash).toBe(V52_AUTHORIZED_HASH);
     expect(validateCatalogCensusRoleMigration({ artifact, predecessorArtifact: predecessor.artifact,
       predecessorRawBytes: predecessor.rawBytes, resolveChainedArtifact: read })).toEqual([]);

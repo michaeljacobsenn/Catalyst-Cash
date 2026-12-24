@@ -1,5 +1,6 @@
 import type { CustomValuations } from "../types/index.js";
-import { getDecisionRowWindowDays, isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { getLoyaltyDisplayMode } from "./loyaltyDisplayMode.js";
 import { getActiveLoyaltyProgramCatalog } from "./loyaltyProgramCatalog.js";
 import { getHomeRewardRuleEvidence, VALUATIONS } from "./rewardsCatalog.js";
 
@@ -315,14 +316,6 @@ function loyaltyEstimateEntryHasCurrentEvidence(entry: LoyaltyEstimateEntry, ref
     && entry.evidenceRowFactHash === evidence.rowFactHash
     && entry.evidenceClaimSetHash === evidence.claimSetHash
     && entry.evidenceSourcePolicyHash === evidence.sourcePolicyHash;
-}
-
-/**
- * How the points screens show values: as estimates, and labelled that way. They are never treated as
- * checked, and the signed catalog can switch them off.
- */
-export function getLoyaltyDisplayMode(): LoyaltyValuationMode {
-  return getDecisionRowWindowDays("LOYALTY_PROGRAMS") === 0 ? "verified" : "manual-preview";
 }
 
 export function getLoyaltyProgramEstimatedPoints(

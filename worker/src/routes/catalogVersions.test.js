@@ -3,8 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
+import { automatedCatalogSections, catalogSectionRows } from "../../../shared/catalogRowFreshness.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 import { evaluateCatalogUpdate } from "../../../shared/catalogUpdateRules.js";
+import { buildDailyCatalogStart } from "../../../scripts/build-daily-catalog-start.mjs";
 import { catalogPublisherMessage } from "../lib/catalogPublisherAuth.js";
 import { catalogSourceCanonicalHash } from "../lib/catalogSourceIntegrity.js";
 import { registeredOfficialHosts } from "../lib/catalogTrustedHosts.js";
@@ -154,6 +156,23 @@ describe("first version", () => {
     const refused = await send({ action: "publish", baseVersionId: 0, content: baseContent() });
     expect(refused).toMatchObject({ status: 409, body: { error: "catalog_release_required" } });
     expect((await release()).body).toMatchObject({ versionId: 1, kind: "release" });
+  });
+
+  it("starts from the reviewed catalog in this repository, then accepts its first daily check", async () => {
+    const { content, hash } = await buildDailyCatalogStart();
+    const configured = readFileSync(new URL("../../wrangler.toml", import.meta.url), "utf8");
+    expect(configured).toContain(`CATALOG_PIPELINE_RELEASE_HASH = "${hash}"`);
+    expect(content.ROW_FRESHNESS.rows).toEqual({});
+    env.CATALOG_PIPELINE_RELEASE_HASH = hash;
+    expect((await send({ action: "publish", baseVersionId: 0, content })).body).toMatchObject({ versionId: 1, kind: "release" });
+
+    const checked = at(24).toISOString();
+    const rows = Object.fromEntries(automatedCatalogSections().map((section) => [
+      section, Object.fromEntries([...catalogSectionRows(section, content[section]).keys()].map((rowId) => [rowId, checked])),
+    ]));
+    const confirmed = { ...content, ROW_FRESHNESS: { ...content.ROW_FRESHNESS, rows } };
+    const daily = await send({ action: "publish", baseVersionId: 1, content: confirmed }, { now: at(24) });
+    expect(daily).toMatchObject({ status: 201, body: { versionId: 2, kind: "daily", summary: { changedFacts: 0 } } });
   });
 
   it("serves a validly signed catalog with no catalog-wide permit", async () => {

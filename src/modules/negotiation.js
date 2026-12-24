@@ -748,9 +748,8 @@ function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
   }));
 }
 
-// A signed section with its own currentness replaces the scripts below. Without
-// one the scripts shipped with the app stay available as suggestions, never as
-// checked facts, until their own age limit or until the catalog switches them off.
+// A signed section with its own currentness replaces the scripts below. Without one, the app's own
+// scripts stay as suggestions, never checked facts, until their age limit or a switch-off.
 let RUNTIME_NEGOTIABLE_MERCHANTS = [];
 
 export function getActiveNegotiableMerchants() {

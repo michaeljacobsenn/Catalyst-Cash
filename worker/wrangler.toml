@@ -11,7 +11,7 @@ binding = "CF_VERSION_METADATA"
 # Daily catalog. The publisher key is the public half of the key in the Mac's Keychain; the release
 # hash is the one reviewed catalog that may be published outside the daily limits.
 CATALOG_PUBLISHER_PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKA1nzTqMS4nwAp0UX8C0wqn-XLSYAxCCwR7ezss88WX8uaHr5xpd0Xo6HzCpMZqACI7JJo-eq1Qh_lf-_pZokA"
-CATALOG_PIPELINE_RELEASE_HASH = "UNSET"
+CATALOG_PIPELINE_RELEASE_HASH = "d18e4faf7e149ee97c4f78695b87e61f8aeb23eca785e174ce2666746aa19e39"
 ALLOWED_ORIGIN = "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev"
 # Launch default: enforce live gating in production unless an environment overrides it.
 GATING_MODE = "live"

@@ -15,7 +15,6 @@ import {
 import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
 import AlertStrip from "../dashboard/AlertStrip.js";
-import ServiceNotice from "../dashboard/ServiceNotice";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
 import BadgeStrip from "../dashboard/BadgeStrip.js";
 import DeferredTrialCallout from "../dashboard/DeferredTrialCallout.js";
@@ -1181,7 +1180,6 @@ export default memo(function DashboardTab({
               navTo("settings");
             }}
           />
-          <ServiceNotice />
 
           <EmptyDashboard
             {...(onRestore ? { onRestore } : {})}
@@ -1242,7 +1240,6 @@ export default memo(function DashboardTab({
           navTo("settings");
         }}
       />
-      <ServiceNotice />
 
       <TrialClaimedPopup />
 
