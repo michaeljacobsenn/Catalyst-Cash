@@ -4,7 +4,7 @@
   "policy": "semantic-entity-value-and-role-acceptance-v4",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-09-08.1",
-  "acceptedInventoryHash": "1bb638940084565bd5db18ea861cc98784be2b644b92f9db344877b35a63add4",
+  "acceptedInventoryHash": "263940845a9431928dfdf07cd5580217507c0813083fb670bf1497b2ba5b1305",
   "acceptedCoverageUnitCount": 16005,
   "acceptedCoverageUnitHash": "44d4e0ada61992a4466fd49dbc97215f8c0239e79193ae7b0c1384387d79bf62",
   "acceptedFactUnitCount": 2554,
@@ -4412,7 +4412,7 @@
               "requiredEntityIds": [
                 "vuD4u3q2UbBFI_QI"
               ],
-              "acceptedValueHash": "dcc21517a1c20b3fa01d9a7368e6bbb3cac105ed2c57dc4f19a471813c47366a"
+              "acceptedValueHash": "6b736862bc383bf2f61ebb6cbd0c6645db94551d48ecc599964c16b400a25f73"
             }
           ]
         },
@@ -68088,7 +68088,7 @@
                 "ZHY616iNWSXJigWC",
                 "zzBhL4E9JsnKgX79"
               ],
-              "acceptedValueHash": "f948eb76d3091a0121a89498447a9d873b5d52de2b0dac432270d33612131721"
+              "acceptedValueHash": "9e4804f71eb95093dfe533d804070de8bd1bcf5a294f4a6a504e043bf995b353"
             }
           ]
         },
@@ -71084,7 +71084,7 @@
                 "ZRmBGd6TNXqwdkbS",
                 "zVFKH4EqvJZ1n6r0"
               ],
-              "acceptedValueHash": "c0b17973cbd73e0cd2977aaf9e15da7c214872a471f5dd85702c6302d1c5a900"
+              "acceptedValueHash": "be8f6beb21f20ade2779d4a970f5f31630ec62b8eff23d6463b1422b69e66e50"
             }
           ]
         },
