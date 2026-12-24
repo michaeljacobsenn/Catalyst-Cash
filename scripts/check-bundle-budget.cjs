@@ -29,9 +29,9 @@ const budgets = {
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
   merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
   rewardsCatalog: 127317, // restricted-reward valuation/variant/reasoning rules measured at 127253 B (2026-09-24)
-  rewardsEvidenceRuntime: 8914, // fail-closed receipt runtime + S2e evaluator-identity admission (pinned v5 receipt and its 15 observations, ~1.38 kB) measured at 8850 B (2026-09-25)
+  rewardsEvidenceRuntime: 11551, // S2e receipt runtime (8850 B) + per-row evidence for the daily catalog, measured at 11487 B (2026-12-24)
   rewardsEvidenceReceipt: 17725, // v19.1 extraction preserves the prior 2232 B headroom (2026-07-28)
-  rewardsCatalogWithEvidence: 150602, // aggregate after the S2e evaluator-identity admission, measured at 150538 B (2026-09-25)
+  rewardsCatalogWithEvidence: 153064, // aggregate after the daily catalog's per-row evidence, measured at 153000 B (2026-12-24)
   rewardsRecordContract: 20363, // M2 compiler-attested intake binding + S2e per-identity native provenance type, measured at 20299 B (2026-09-25)
   rewardsRecordRuntime: 8865, // isolated admission, capability and module-owned baseline loader, measured at 8801 B (2026-09-13)
   rewardOffers: 18000,

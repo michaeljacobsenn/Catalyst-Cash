@@ -191,7 +191,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/nativeRewardsAuthority.js": { algorithm: "sha256", encoding: "hex", digest: "51872593dea23dd2d5a23118c6722a22614b059db48a1c084790087d532afe5e" },
   "shared/recordAvailability.js": { algorithm: "sha256", encoding: "hex", digest: "da3204b49dcb436528abbf95a4f0862d5cc70d8cfbb0fd8d0629d32683600676" },
   "shared/recordCurrentness.js": { algorithm: "sha256", encoding: "hex", digest: "fd9f85c55655292dcc698026dbc0808ccd8b0c626131015553389f1785a55798" },
-  "shared/recordCurrentnessRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "604905c1a856ce5baaaeb860538b0c6edb8ad2528ee3c0a6520dc5a474ffbf56" },
+  "shared/recordCurrentnessRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "6fb9d469d3bcccf9c8306fdf1856f60348799fff03ef5ce20e2fd37939cbb45a" },
   "shared/restrictedRewardPrograms.js": { algorithm: "sha256", encoding: "hex", digest: "83f39e0e07404c1f9d7387a8159e6141b657f83e471a931d048c40bc5740d544" },
   "shared/rewardsCompilerInventoryBinding.js": { algorithm: "sha256", encoding: "hex", digest: "911b8e33287d8f70132a677a99cffd82081adcb035d632d51e022bc924158e5d" },
   "shared/rewardsRecordCapability.js": { algorithm: "sha256", encoding: "hex", digest: "5c1a9832847ef54d9a3bd6371c33867b1c80794850b7ffc476a392cc70cc7f7a" },
@@ -201,7 +201,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "src/modules/cardProductIdentity.js": { algorithm: "sha256", encoding: "hex", digest: "c66410666779003060737fc1f165b81f048dc2ef0f4d37dce34db2ba59572208" },
   "src/modules/ota/rewardsRecordAdmission.js": { algorithm: "sha256", encoding: "hex", digest: "1dc2faecf8c8bf5a87b489d23409cced818f5b5ac51fe8d05423cd62e17e7c53" },
   "src/modules/restrictedRewardCurrencies.js": { algorithm: "sha256", encoding: "hex", digest: "9658eac7d886b8846a3275a9f6bd362b3a1399309af93e243f6400ccb287afc3" },
-  "src/modules/rewardsCatalog.js": { algorithm: "sha256", encoding: "hex", digest: "5c9f864e201b250dca6d1cf07e019a4618155d89833c912e9976ce406336dccf" },
+  "src/modules/rewardsCatalog.js": { algorithm: "sha256", encoding: "hex", digest: "9ecbcedde8e09e7574a528e53b83f840f8267df92bf7e694496eac8bce4c1efe" },
   "src/modules/rewardsCatalogJuly2026Entries.js": { algorithm: "sha256", encoding: "hex", digest: "0a36beb0bbddd208b14ea6659256a717ce746efb3e080d1bba48fd6eebf60e7e" },
   "src/modules/rewardsCatalogTrust.js": { algorithm: "sha256", encoding: "hex", digest: "9b4579928c2592f08e1188bf0d14067bcdab7507ce36924d129b44efb5a202f1" },
   "src/modules/rewardsDeclaredUniverse.js": { algorithm: "sha256", encoding: "hex", digest: "bdbc0181d0bc261af90ee98c9a7e4c1555005d5c2a84d527ad82057a23ef47a3" },
@@ -213,7 +213,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "47f92177f1896fb23e1654a4d07d0f0f31941dac2ab72f4781ee03a8dd97a745";
+const SELF_SHA256 = "106d8e88ebf9df13d72c67dd9e13d23965148a323f64d96efe0bc81e24ca4e73";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

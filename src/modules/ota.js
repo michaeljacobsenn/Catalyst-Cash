@@ -1,5 +1,6 @@
   import {
     CATALOG_SIGNATURE_ALGORITHM,
+    isVerifiedCatalogEnvelope,
     verifyCatalogEnvelopeSignature,
   } from "../../shared/catalogEnvelopeSignature.js";
   import {
@@ -15,6 +16,8 @@
     getDecisionSectionRuntimeAuthorization,
     grantDecisionSectionRuntimeAuthorization,
   } from "../../shared/recordCurrentnessRuntime.js";
+  import { ROW_FRESHNESS_KEY, sectionFreshUntil, validateRowFreshness } from "../../shared/catalogRowFreshness.js";
+  import { hashCatalogValueSync } from "../../shared/catalogValueHash.js";
   import { validateFinancialPolicyCatalog } from "../../shared/financialPolicy.js";
   import { validateFinancialSafetySupportResources } from "../../shared/financialSafetySupportResources.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
@@ -81,6 +84,7 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "FINANCIAL_POLICY_CATALOG",
   "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
   "RECORD_CURRENTNESS",
+  "ROW_FRESHNESS",
 ];
 
 const OTA_DATA_SECTION_HANDLERS = Object.freeze([
@@ -317,6 +321,11 @@ function validateCatalogEnvelope(payload) {
     log.warn("ota", "Remote catalog schemaVersion is unsupported. Not caching.");
     return false;
   }
+  if (payload[ROW_FRESHNESS_KEY] != null
+    && (payload.RECORD_CURRENTNESS != null || validateRowFreshness(payload).length > 0)) {
+    log.warn("ota", "Remote catalog row checks failed validation. Not caching.");
+    return false;
+  }
   if (!validateRewardsCatalogEnvelopeSections(payload, validateCatalogPayload)) return false;
   if (payload.CARD_ART && !validateCardArtPayload(payload.CARD_ART)) {
     log.warn("ota", "Remote card art failed validation. Not caching.");
@@ -423,7 +432,7 @@ function knownCatalogSectionKeys() {
     ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
     "CARD_ART", "IDLE_CASH_RATE_POLICY", "MERCHANT_DATABASE", "RECORD_CURRENTNESS",
     "REWARDS_CATALOG", "REWARDS_EVIDENCE", "ROTATING_CATEGORIES", "VALUATIONS",
-    "VALUATIONS_METADATA",
+    "VALUATIONS_METADATA", "ROW_FRESHNESS",
   ].sort();
 }
 
@@ -438,6 +447,16 @@ function getRecordCurrentnessSection(envelope, payloadKey) {
 }
 
 function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
+  const rowChecks = envelope?.[ROW_FRESHNESS_KEY]?.rows?.[payloadKey];
+  if (rowChecks) {
+    return grantDecisionSectionRuntimeAuthorization({
+      payloadKey,
+      releaseId: envelope.catalogVersion,
+      payloadValueHash: hashCatalogValueSync(envelope[payloadKey]),
+      expiresAt: sectionFreshUntil(envelope[ROW_FRESHNESS_KEY], payloadKey),
+      rowChecks,
+    }, { now: options.now });
+  }
   const currentness = envelope?.RECORD_CURRENTNESS;
   return grantDecisionSectionRuntimeAuthorization({
     payloadKey,
@@ -448,6 +467,12 @@ function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
 }
 
 async function shouldApplySection(payload, payloadKey, options = {}) {
+  // A daily catalog vouches for rows one by one, so a section applies while any of its rows is inside
+  // its window. Sections it carries no checks for stay withheld.
+  if (payload?.[ROW_FRESHNESS_KEY] != null && DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)) {
+    const freshUntil = Date.parse(sectionFreshUntil(payload[ROW_FRESHNESS_KEY], payloadKey) || "");
+    return isVerifiedCatalogEnvelope(payload) && freshUntil > (options.now ? new Date(options.now) : new Date()).getTime();
+  }
   return !DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)
     || await isRecordDecisionSectionReleaseAuthorized(payload, payloadKey, options);
 }

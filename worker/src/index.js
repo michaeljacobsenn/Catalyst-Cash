@@ -58,6 +58,7 @@ import {
 } from "./routes/catalogControlRoutes.js";
 import { runCatalogControlScheduled } from "./routes/catalogControlScheduled.js";
 import { handleCatalogRoute } from "./routes/catalogRoutes.js";
+import { handleCatalogVersionRoute } from "./routes/catalogVersions.js";
 import { handlePlaidRoute } from "./routes/plaidRoutes.js";
 import { handleAuditRoute } from "./routes/aiRoutes.js";
 
@@ -230,6 +231,9 @@ export default {
       fetchWithTimeout,
     });
     if (brandAssetResponse) return brandAssetResponse;
+
+    const catalogVersionResponse = await handleCatalogVersionRoute({ request, url, env, cors, buildHeaders, workerLog });
+    if (catalogVersionResponse) return catalogVersionResponse;
 
     const catalogResponse = await handleCatalogRoute({
       request,

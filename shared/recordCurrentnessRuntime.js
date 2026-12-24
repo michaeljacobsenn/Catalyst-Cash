@@ -96,6 +96,8 @@ export function grantDecisionSectionRuntimeAuthorization(capability, options = {
     expiresAt: String(capability.expiresAt),
     expiresMs,
     usesSystemClock,
+    // Present only for the daily catalog: when each row was last confirmed.
+    rowChecks: capability.rowChecks ? Object.freeze({ ...capability.rowChecks }) : null,
   });
   const previous = runtimeCapabilities.get(payloadKey);
   runtimeCapabilities.set(payloadKey, next);
@@ -103,7 +105,8 @@ export function grantDecisionSectionRuntimeAuthorization(capability, options = {
   if (!previous
     || previous.releaseId !== next.releaseId
     || previous.payloadValueHash !== next.payloadValueHash
-    || previous.expiresAt !== next.expiresAt) {
+    || previous.expiresAt !== next.expiresAt
+    || Boolean(previous.rowChecks) !== Boolean(next.rowChecks)) {
     notifyRuntimeAuthorizationChange();
   }
   return true;
@@ -147,4 +150,15 @@ export function getDecisionSectionRuntimeAuthorization(payloadKey, options = {})
   if (!capability) return null;
   const { usesSystemClock: _usesSystemClock, ...publicCapability } = capability;
   return { ...publicCapability };
+}
+
+/**
+ * When the daily catalog last confirmed this row: an instant, null when it never did, or undefined
+ * when the section did not come from a daily catalog and its older rules apply.
+ */
+export function getDecisionRowCheck(payloadKey, rowId, options = {}) {
+  if (!isDecisionSectionRuntimeAuthorized(payloadKey, options)) return undefined;
+  const checks = runtimeCapabilities.get(String(payloadKey))?.rowChecks;
+  if (!checks) return undefined;
+  return Object.hasOwn(checks, rowId) ? checks[rowId] : null;
 }

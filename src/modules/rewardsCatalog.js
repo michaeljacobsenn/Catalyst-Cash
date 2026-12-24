@@ -24,6 +24,7 @@ import {
   isRewardsCatalogMutationAuthorized,
 } from "./rewardsCatalogTrust.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { getDailyAnnualFeeEvidence, getDailyRewardRuleEvidence, summarizeDailyCardChecks } from "./dailyRewardRowEvidence.js";
 import { getRewardsRecordCoverage } from "./ota/rewardsRecordAdmission.js";
 import { resolveTransactionTimeRewardsUniverse, wasRewardsCardOwnedOn } from "./rewardsDeclaredUniverse.js";
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
@@ -3241,7 +3242,11 @@ export function resetRewardsCatalogToBundled() {
 }
 
 export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date(), options = {}) {
-  return getHomeRewardRuleEvidenceRuntime({
+  const cardKey = resolveCatalogCardKey(cardNameOrKey);
+  const daily = cardKey && getDailyRewardRuleEvidence({
+    cardKey, referenceDate, catalog: REWARDS_CATALOG, resolveRules: resolveCatalogRulesByKey, getCurrentRewardQuarter,
+  });
+  return daily || getHomeRewardRuleEvidenceRuntime({
     cardNameOrKey,
     referenceDate,
     catalog: REWARDS_CATALOG,
@@ -3255,7 +3260,9 @@ export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Dat
 }
 
 export function getCardAnnualFeeEvidence(cardNameOrKey, referenceDate = new Date()) {
-  return getCardAnnualFeeEvidenceRuntime({
+  const cardKey = resolveCatalogCardKey(cardNameOrKey);
+  const daily = cardKey && getDailyAnnualFeeEvidence({ cardKey, referenceDate, catalog: REWARDS_CATALOG });
+  return daily || getCardAnnualFeeEvidenceRuntime({
     cardNameOrKey,
     referenceDate,
     catalog: REWARDS_CATALOG,
@@ -3313,6 +3320,19 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
 
 export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
+  const daily = summarizeDailyCardChecks((options?.cards || []).map((card) => getHomeRewardRuleEvidence(card?.name, referenceDate)));
+  if (daily) {
+    return {
+      ...REWARDS_CATALOG_METADATA,
+      version: REWARDS_CATALOG_METADATA.builtInVersion,
+      source: "daily",
+      syncedAt: null,
+      ageDays: null,
+      ...daily,
+      rotatingGaps,
+      currentQuarter: getCurrentRewardQuarter(referenceDate),
+    };
+  }
   const coverage = getRewardsRecordCoverage(BUNDLED_REWARDS_CATALOG);
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
@@ -3362,13 +3382,14 @@ export function injectOTACatalog(
     return false;
   }
   if (newCatalog || newEvidenceReceipt) {
-    if (!newEvidenceReceipt) return false;
+    const rowChecked = Boolean(newCatalog && verifiedEnvelope?.ROW_FRESHNESS?.rows?.REWARDS_CATALOG);
+    if (!newEvidenceReceipt && !rowChecked) return false;
     const candidateCatalog = newCatalog
       ? { ...REWARDS_CATALOG, ...newCatalog }
       : REWARDS_CATALOG;
-    if (!validateRewardsEvidenceReceipt(newEvidenceReceipt, candidateCatalog)) return false;
+    if (newEvidenceReceipt && !validateRewardsEvidenceReceipt(newEvidenceReceipt, candidateCatalog)) return false;
     if (newCatalog) REWARDS_CATALOG = candidateCatalog;
-    activeRewardsEvidenceReceipt = newEvidenceReceipt;
+    activeRewardsEvidenceReceipt = newEvidenceReceipt || REWARDS_EVIDENCE_RECEIPT;
   }
   if (newValuations) VALUATIONS = { ...VALUATIONS, ...newValuations };
   if (newValuationsMetadata) VALUATIONS_METADATA = { ...VALUATIONS_METADATA, ...newValuationsMetadata };

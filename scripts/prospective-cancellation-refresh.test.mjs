@@ -1,3 +1,4 @@
+import { retiredPilotObservationBytes, writeRetiredPilotCatalog } from "./test-helpers/retired-pilot-inputs.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -13,7 +14,7 @@ import { A6_FRESHNESS_CAPACITY, A6_PROSPECTIVE_WINDOW_DESIGN, A6_PROSPECTIVE_WIN
 import { PROSPECTIVE_TRANSPORT_POLICY_SHA256 } from "./acquisition-prospective-transport-policy.mjs";
 
 const baseline = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
-const trackedArtifactBytes = fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url));
+const trackedArtifactBytes = retiredPilotObservationBytes();
 // TEST time is fixed. Genuine source updates must not create future-dated TEST fixtures.
 const fixtureArtifact = JSON.parse(trackedArtifactBytes);
 fixtureArtifact.generatedAt = "2026-10-04T00:00:00.000Z";
@@ -45,7 +46,7 @@ beforeEach(() => {
   artifact = path.join(root, "TEST-cancellation-observations.json");
   fs.writeFileSync(ledger, baseline, { mode: 0o600 });
   fs.writeFileSync(artifact, initialArtifact, { mode: 0o600 });
-  fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+  writeRetiredPilotCatalog(path.join(root, "TEST-catalog.json"));
   fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
   time = Date.parse("2026-10-14T14:00:00.000Z"); responses = []; seen = [];
   vi.spyOn(dns.promises, "lookup").mockImplementation(async host => {
@@ -157,11 +158,11 @@ describe("C232 accounted transport to durable cancellation observation connectio
     expect(starts()).toBe(884); expect(seen).toEqual([]);
   });
   it("production refuses a TEST result before touching the tracked observation artifact", async () => {
-    const tracked = new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url);
+    const tracked = new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url), before = fs.readFileSync(tracked);
     vi.spyOn(ledgerModule, "createProspectiveIntegrationCapture").mockResolvedValue({ run: async () => ({
       actualSourceAuthority: false, method: "HEAD", status: 200, startsAdmitted: 1, redirectCount: 0,
       redirectHosts: ["account.adobe.com"], finalUrl: "https://account.adobe.com/plans" }) });
     await expect(refreshRecordedCancellationObservations()).rejects.toMatchObject({ code: "ACQUISITION_REFRESH_HELD" });
-    expect(fs.readFileSync(tracked).equals(trackedArtifactBytes)).toBe(true); expect(seen).toEqual([]);
+    expect(fs.readFileSync(tracked).equals(before)).toBe(true); expect(seen).toEqual([]);
   });
 });

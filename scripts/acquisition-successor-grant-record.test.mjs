@@ -1,6 +1,7 @@
 // The approval-time generator for a successor grant record, over the retained 431-start history.
 // Nothing here records a grant: the production approved record stays unchanged, and every record built here is a
 // disposable one checked by the same resolver the admission paths use.
+import { retiredPilotObservationBytes } from "./test-helpers/retired-pilot-inputs.mjs";
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { RECORDED_SUCCESSOR_GRANTS, resolveApprovedLedgerGrant, validateSuccessorGrants } from "./acquisition-approved-extension.mjs";
@@ -73,7 +74,7 @@ describe("the successor grant record, computed at approval and never applied", (
 
 describe("inactive prospective window intake preserves actual authority", () => {
   const ledgerBytes = fs.readFileSync(new URL("./test-fixtures/approved-ledger-prefix-884.jsonl", import.meta.url));
-  const cancellationUrls = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url)))
+  const cancellationUrls = JSON.parse(retiredPilotObservationBytes())
     .observations.map(row => row.url);
   const input = { ledgerBytes, cancellationUrls };
 

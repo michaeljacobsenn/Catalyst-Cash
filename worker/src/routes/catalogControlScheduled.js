@@ -9,10 +9,25 @@ import {
   monitorCatalogControl,
   purgeCatalogControlHistory,
 } from "./catalogControlRoutes.js";
+import { monitorCatalogPipeline } from "./catalogVersions.js";
 import { monitorScopedOccurrences } from "./catalogControlScopedOccurrence.js";
 import { dispatchScopedOccurrenceNotices } from "./catalogControlScopedNotice.js";
 
 const FULL_MAINTENANCE_CRON = "0 4 * * *";
+
+async function runDailyCatalogScheduled(controller, env, pipeline, dependencies) {
+  const log = dependencies.workerLog || workerLog;
+  if (!pipeline.ok) log(env, "error", "catalog", "Daily catalog alert was not delivered.", { alerts: pipeline.alerts });
+  const maintenance = [];
+  if (controller?.cron === FULL_MAINTENANCE_CRON) {
+    const purge = dependencies.purgeExpiredAuditLogs || purgeExpiredAuditLogs;
+    const retentionDays = (dependencies.resolveAuditLogRetentionDays || resolveAuditLogRetentionDays)(env);
+    maintenance.push(await runBestEffortMaintenance(
+      env, "Audit log retention purge", () => purge(env.DB, retentionDays), log,
+    ));
+  }
+  return { pipeline, maintenance };
+}
 
 async function runBestEffortMaintenance(env, label, job, log) {
   try {
@@ -24,6 +39,11 @@ async function runBestEffortMaintenance(env, label, job, log) {
 }
 
 export async function runCatalogControlScheduled(controller, env, dependencies = {}) {
+  // The daily catalog replaces the older publisher and its watchdog. Until its first version exists
+  // this returns null and nothing below changes.
+  const pipeline = await (dependencies.monitorCatalogPipeline || monitorCatalogPipeline)(env);
+  if (pipeline) return runDailyCatalogScheduled(controller, env, pipeline, dependencies);
+
   const monitor = dependencies.monitorCatalogControl || monitorCatalogControl;
   const purgeControlHistory = dependencies.purgeCatalogControlHistory || purgeCatalogControlHistory;
   const purgeAuditLogs = dependencies.purgeExpiredAuditLogs || purgeExpiredAuditLogs;

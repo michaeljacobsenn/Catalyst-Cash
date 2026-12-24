@@ -71,6 +71,7 @@ import {
   buildRenewalDraft,
   createRenewalId,
   getCancelUrl,
+  getCancelUrlCheckedAt,
   getProjectedRenewalNextDue,
   getRenewalEffectiveAmount,
   isRenewalPaused,
@@ -2063,6 +2064,7 @@ export default memo(function RenewalsTab({
             focusedOpportunityId={focusedSavingsOpportunityId}
             onManageOpportunity={manageSavingsOpportunity}
             canManageOpportunity={canManageSavingsOpportunity}
+            manageLinkCheckedAt={(opportunity) => getCancelUrlCheckedAt(getRenewalForSavingsOpportunity(opportunity)?.name)}
             onNegotiateOpportunity={openSavingsNegotiation}
             canNegotiateOpportunity={canNegotiateSavingsOpportunity}
             onRecordNegotiatedOpportunity={recordNegotiatedSavings}

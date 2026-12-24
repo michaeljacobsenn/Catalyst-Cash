@@ -50,7 +50,7 @@ describe("contract-driven catalog source audit", () => {
     expect(result.ok).toBe(true);
     expect(result.surfaceCount).toBe(41);
     expect(result.publishedSectionCount).toBe(12);
-    expect(result.compatibilityGatedSectionCount).toBe(7);
+    expect(result.compatibilityGatedSectionCount).toBe(8);
     expect(classCounts).toEqual({
       "external-source": 20,
       "durable-internal-approval-or-telemetry": 7,

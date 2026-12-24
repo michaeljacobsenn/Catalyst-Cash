@@ -70,6 +70,12 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/publicWelcomeBonusCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_WELCOME_BONUSES" },
   { path: "src/modules/rewardOffers.ts", locator: "\"user-confirmed-offer-terms\"", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  // Eligibility results for cards the daily catalog maintains.
+  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_05AD99AEA713BF6E97AC", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_31BE224D0023A3FB7E0C", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_A9F0A12323ABFC87C302", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_AA94A4ED557DB6C45E2D", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/dailyRewardRowEvidence.js", binding: "NESTED_CLAIM_B4EA40E6EE58F21B21A5", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
   // Evaluator-identity acceptance policy (S2e): which receipt identities the runtime admits,
   // the one pinned v5 receipt and its observations, and the provenance type each identity must name.
   { path: "src/modules/rewardsEvidenceRuntime.js", binding: "SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSIONS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },

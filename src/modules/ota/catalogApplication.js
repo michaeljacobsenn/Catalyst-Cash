@@ -1,6 +1,6 @@
 import { isVerifiedCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
 import { log } from "../logger.js";
-import { revokeDecisionSensitiveCatalogState, scheduleDecisionStateRevocation, suspendDecisionStateAuthorization } from "./decisionStateRevocation.js";
+import { catalogAuthorizationEnd, revokeDecisionSensitiveCatalogState, scheduleDecisionStateRevocation, suspendDecisionStateAuthorization } from "./decisionStateRevocation.js";
 import { beginSectionAttempt, recoverUnresolvedSections } from "./sectionRollback.js";
 import { ADMISSION, admitCatalogEnvelope, applyAdmissionSideEffects, commitAcceptedRelease } from "./releaseAdmission.js";
 import { prepareRewardsRecordAdmission, suspendRewardsRecords, restoreRewardsRecords,
@@ -84,7 +84,7 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
   const attempt = beginSectionAttempt({ actions: options.sectionActions, storage: options.storage ?? globalThis.localStorage });
   attempts.set(attempt, { restore() {
     if (!previousEnvelope || !isVerifiedCatalogEnvelope(previousEnvelope)
-      || Date.parse(previousEnvelope.RECORD_CURRENTNESS?.expiresAt) <= Date.now()) return false;
+      || Date.parse(catalogAuthorizationEnd(previousEnvelope)) <= Date.now()) return false;
     restoreRewardsRecords(previousRecords);
     for (const grant of previousGrants) context.restoreDecisionGrant(grant);
     if (previousGrants.length) scheduleDecisionStateRevocation(previousEnvelope);

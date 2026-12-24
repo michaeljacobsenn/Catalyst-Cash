@@ -1,7 +1,8 @@
 import { formatInterval } from "../../constants.js";
 import { localIsoDate } from "../../dateHelpers.js";
 import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
-import { isDecisionSectionRuntimeAuthorized } from "../../../../shared/recordCurrentnessRuntime.js";
+import { isCheckFresh } from "../../../../shared/catalogRowFreshness.js";
+import { getDecisionRowCheck, isDecisionSectionRuntimeAuthorized } from "../../../../shared/recordCurrentnessRuntime.js";
 export {
   appendRenewalPriceHistoryOnEdit,
   buildPausedRenewal,
@@ -221,7 +222,7 @@ export const CANCELLATION_LINKS = {
   "fitbit": "https://www.fitbit.com/settings/subscription",
   "tonal": "https://www.tonal.com/account",
   "beachbody": "https://www.beachbodyondemand.com/account",
-  "classpass": "https://classpass.com/account/membership",
+  "classpass": "https://help.classpass.com/hc/en-us/articles/204578119-How-do-I-cancel-my-ClassPass-membership",
   "whoop": "https://app.whoop.com/account",
   "ymca": "https://www.ymca.org/",
   "24 hour fitness": "https://www.24hourfitness.com/members/cancel/",
@@ -369,9 +370,12 @@ function copyCancellationLinks(links: CancellationLinksMap = CANCELLATION_LINKS)
 let RUNTIME_CANCELLATION_LINKS: CancellationLinksMap = {};
 
 export function getActiveCancellationLinks(): CancellationLinksMap {
-  return isDecisionSectionRuntimeAuthorized("CANCELLATION_LINKS")
-    ? RUNTIME_CANCELLATION_LINKS
-    : {};
+  if (!isDecisionSectionRuntimeAuthorized("CANCELLATION_LINKS")) return {};
+  // A daily catalog confirms links one by one, so only those still inside their window are offered.
+  return Object.fromEntries(Object.entries(RUNTIME_CANCELLATION_LINKS).filter(([alias]) => {
+    const checkedAt = getDecisionRowCheck("CANCELLATION_LINKS", alias);
+    return checkedAt === undefined || isCheckFresh("CANCELLATION_LINKS", checkedAt);
+  }));
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -560,6 +564,17 @@ function normalizeCancellationIdentity(value: unknown): string {
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
+}
+
+/** The day the link offered for this subscription was last checked, or null when none is recorded. */
+export function getCancelUrlCheckedAt(itemName: string | undefined): string | null {
+  const url = getCancelUrl(itemName);
+  if (!url) return null;
+  const checks = Object.entries(getActiveCancellationLinks())
+    .filter(([, candidate]) => candidate === url)
+    .map(([alias]) => getDecisionRowCheck("CANCELLATION_LINKS", alias))
+    .filter((checkedAt): checkedAt is string => typeof checkedAt === "string");
+  return checks.sort()[0]?.slice(0, 10) ?? null;
 }
 
 export function getCancelUrl(itemName: string | undefined): string | null {

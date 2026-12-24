@@ -65,7 +65,8 @@ export function validateRewardsCatalogEnvelopeSections(payload, validateCatalogP
     (typeof validateCatalogPayload !== "function" || !validateCatalogPayload(payload.REWARDS_CATALOG))) {
     return false;
   }
-  if (payload.REWARDS_CATALOG && !payload.REWARDS_EVIDENCE) {
+  // A daily catalog proves reward rows through its per-row checks instead of an evidence receipt.
+  if (payload.REWARDS_CATALOG && !payload.REWARDS_EVIDENCE && !payload.ROW_FRESHNESS?.rows?.REWARDS_CATALOG) {
     log.warn("ota", "Remote rewards catalog is missing its evidence receipt. Not caching.");
     return false;
   }

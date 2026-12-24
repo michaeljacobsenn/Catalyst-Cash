@@ -42,6 +42,7 @@ import RewardsCardFilter from "./RewardsCardFilter.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
+import OfficialSourceNote from "./OfficialSourceNote.js";
 import SignupBonusPayoutSheet, { type SignupBonusPayoutFormValue } from "./SignupBonusPayoutSheet.js";
 import { useWelcomeBonusOpportunityTargetFocus } from "./cardWizard/useWelcomeBonusOpportunityTargetFocus.js";
 import type { SignupBonus, SignupBonusProgressCache } from "../signupBonuses.js";
@@ -1426,7 +1427,10 @@ function CatalogBonusRow({
               Reference only: {rewardLabel} · {spendLabel}
             </div>
             <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
-              {cardLabel} · {issuerLabel} · terms unverified · reviewed {catalogBonus.catalogReviewedAt}
+              {cardLabel} · {issuerLabel} · terms unverified
+            </div>
+            <div style={rewardsCompactMetaStyle}>
+              <OfficialSourceNote checkedAt={catalogBonus.catalogReviewedAt} source={catalogBonus.source} subject={cardLabel} />
             </div>
           </div>
         </div>

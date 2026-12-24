@@ -9,6 +9,7 @@ import {
   sumProjectedAnnualSubscriptionSavingsCents,
 } from "../../subscriptionSavingsRealization.js";
 import { fmt } from "../../utils.js";
+import OfficialSourceNote from "../OfficialSourceNote.js";
 
 interface SavingsSectionProps {
   opportunities: RenewalSavingsOpportunity[];
@@ -21,6 +22,8 @@ interface SavingsSectionProps {
   focusedOpportunityId?: string | null;
   onManageOpportunity?: (opportunity: RenewalSavingsOpportunity) => void;
   canManageOpportunity?: (opportunity: RenewalSavingsOpportunity) => boolean;
+  /** The day the official link behind Manage was last checked. */
+  manageLinkCheckedAt?: (opportunity: RenewalSavingsOpportunity) => string | null;
   onCancelOpportunity?: (opportunity: RenewalSavingsOpportunity) => void;
   onNegotiateOpportunity?: (opportunity: RenewalSavingsOpportunity) => void;
   canNegotiateOpportunity?: (opportunity: RenewalSavingsOpportunity) => boolean;
@@ -88,6 +91,7 @@ export default function SavingsSection({
   focusedOpportunityId = null,
   onManageOpportunity,
   canManageOpportunity,
+  manageLinkCheckedAt,
   onCancelOpportunity,
   onNegotiateOpportunity,
   canNegotiateOpportunity,
@@ -217,6 +221,11 @@ export default function SavingsSection({
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {canActOnRenewal && manageLinkCheckedAt?.(opportunity) ? (
+                    <span style={{ color: T.text.secondary, fontSize: 10 }}>
+                      Link <OfficialSourceNote checkedAt={manageLinkCheckedAt(opportunity)} subject={opportunity.name} />
+                    </span>
+                  ) : null}
                   {canActOnRenewal && onManageOpportunity && (canManageOpportunity?.(opportunity) ?? true) ? (
                     <InlineAction ariaLabel={`Manage ${opportunity.name}`} onClick={() => onManageOpportunity(opportunity)}>Manage</InlineAction>
                   ) : null}
