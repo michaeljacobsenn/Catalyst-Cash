@@ -774,7 +774,7 @@ describe("RenewalsTab redesign", () => {
 
     act(() => playbook?.click());
     expect(document.body.textContent).toContain("$79.99/mo · Negotiation playbook");
-    expect(document.body.textContent).toContain("Proven Tactic");
+    expect(document.body.textContent).toContain("Suggested Approach");
   });
 
   it("offers the ledger price-review playbook for Comcast but not City Electric through parent wiring", async () => {
@@ -862,7 +862,7 @@ describe("RenewalsTab redesign", () => {
 
     act(() => playbook?.click());
     expect(document.body.textContent).toContain("$79.99/mo · Negotiation playbook");
-    expect(document.body.textContent).toContain("Proven Tactic");
+    expect(document.body.textContent).toContain("Suggested Approach");
   });
 
   it("opens, focuses, and scrolls to the first matching price-hike row", async () => {

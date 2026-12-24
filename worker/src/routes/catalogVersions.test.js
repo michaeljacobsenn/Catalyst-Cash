@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { evaluateCatalogUpdate } from "../../../shared/catalogUpdateRules.js";
 import { catalogPublisherMessage } from "../lib/catalogPublisherAuth.js";
 import { catalogSourceCanonicalHash } from "../lib/catalogSourceIntegrity.js";
 import { registeredOfficialHosts } from "../lib/catalogTrustedHosts.js";
@@ -207,6 +208,8 @@ describe("daily updates", () => {
     ["a window longer than the maximum", (c) => { c.ROW_FRESHNESS.windows = { PUBLIC_WELCOME_BONUSES: 8 }; }, "row_freshness_window_invalid"],
     ["an unknown freshness setting", (c) => { c.ROW_FRESHNESS.extra = 1; }, "row_freshness_field_unknown"],
     ["an unknown freshness section", (c) => { c.ROW_FRESHNESS.rows.LOYALTY_PROGRAMS = {}; }, "row_freshness_section_invalid"],
+    ["a section with a limit but no row checks", (c) => { c.ROW_FRESHNESS.rows.PUBLIC_OFFERS = {}; }, "row_freshness_section_invalid"],
+    ["a point value the catalog does not carry", (c) => { c.ROW_FRESHNESS.rows.VALUATIONS = { CASH: at(24).toISOString() }; }, "row_freshness_section_invalid"],
     ["a checked date in the future", (c) => {
       c.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES["bonus:citi-b"] = at(48).toISOString();
     }, "row_freshness_time_future"],
@@ -214,6 +217,19 @@ describe("daily updates", () => {
       c.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES["bonus:citi-b"] = at(-1).toISOString();
     }, "checked_date_moved_back"],
   ];
+  it("lets the job confirm a point value but never change one", async () => {
+    const live = { ...baseContent(), VALUATIONS: { CHASE_UR: 1.5 } };
+    const proposed = structuredClone(live);
+    proposed.ROW_FRESHNESS.rows.VALUATIONS = { CHASE_UR: at(24).toISOString() };
+    const evaluate = () => evaluateCatalogUpdate(live, proposed, { now: at(24) }).errors;
+    expect(evaluate()).toEqual([]);
+    proposed.VALUATIONS.CHASE_UR = 1.6;
+    expect(evaluate()).toEqual(["section_not_automated:VALUATIONS"]);
+    proposed.VALUATIONS.CHASE_UR = 1.5;
+    proposed.ROW_FRESHNESS.rows.VALUATIONS.CHASE_UR = at(-72).toISOString();
+    expect(evaluate()).toEqual(["checked_date_not_recent:VALUATIONS:CHASE_UR"]);
+  });
+
   it.each(reviewedEdits)("holds %s even when reviewed", async (_name, edit, code) => {
     await release();
     const result = await publish(next(24, edit), 24, { reviews: [chaseReview] });

@@ -3245,6 +3245,7 @@ export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Dat
   const cardKey = resolveCatalogCardKey(cardNameOrKey);
   const daily = cardKey && getDailyRewardRuleEvidence({
     cardKey, referenceDate, catalog: REWARDS_CATALOG, resolveRules: resolveCatalogRulesByKey, getCurrentRewardQuarter,
+    valuations: VALUATIONS, valuationsMetadata: VALUATIONS_METADATA,
   });
   return daily || getHomeRewardRuleEvidenceRuntime({
     cardNameOrKey,

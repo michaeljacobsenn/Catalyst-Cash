@@ -192,6 +192,15 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
     if (!automated.has(key) && !same(live[key], proposed[key])) errors.push(`section_not_automated:${key}`);
   }
 
+  const checkedDateErrors = (section, rowId) => {
+    const was = rowCheckedAt(live[ROW_FRESHNESS_KEY], section, rowId);
+    const is = rowCheckedAt(proposed[ROW_FRESHNESS_KEY], section, rowId);
+    if (was && is && Date.parse(is) < Date.parse(was)) errors.push(`checked_date_moved_back:${section}:${rowId}`);
+    if (is && is !== was && now - Date.parse(is) > 2 * DAY_MS) errors.push(`checked_date_not_recent:${section}:${rowId}`);
+  };
+  // Point values are our own estimates. The job may confirm one, never change it.
+  for (const currency of Object.keys(proposed[ROW_FRESHNESS_KEY].rows.VALUATIONS || {})) checkedDateErrors("VALUATIONS", currency);
+
   for (const section of sections) {
     const mapped = section === "CANCELLATION_LINKS" || section === "REWARDS_CATALOG";
     const empty = mapped ? {} : [];
@@ -221,10 +230,8 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
       else errors.push(`row_removed:${label(rowId)}`);
     }
     for (const [rowId, row] of after) {
-      const was = rowCheckedAt(live[ROW_FRESHNESS_KEY], section, rowId);
       const is = rowCheckedAt(proposed[ROW_FRESHNESS_KEY], section, rowId);
-      if (was && is && Date.parse(is) < Date.parse(was)) errors.push(`checked_date_moved_back:${label(rowId)}`);
-      if (is && is !== was && now - Date.parse(is) > 2 * DAY_MS) errors.push(`checked_date_not_recent:${label(rowId)}`);
+      checkedDateErrors(section, rowId);
 
       if (!before.has(rowId)) {
         summary.addedRows.push(label(rowId));

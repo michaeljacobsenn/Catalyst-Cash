@@ -4,6 +4,7 @@ import { T } from "../../constants.js";
 import { CalendarClock, Edit3, Trash2 } from "../../icons";
 import {
   getLoyaltyProgramDaysUntilRisk,
+  getLoyaltyDisplayMode,
   getLoyaltyProgramDisplayBalance,
   getLoyaltyProgramEstimatedPoints,
   getLoyaltyProgramEstimatedValue,
@@ -53,12 +54,13 @@ const riskLabel = (program: LoyaltyProgram) => {
 };
 
 export default function LoyaltyProgramRows({ programs, customValuations, privacyMode, quickEditId, quickBalance, onQuickBalanceChange, onSaveQuickBalance, onCancelQuickBalance, onBeginQuickBalance, onRefreshEstimate, onEdit, onDelete }: LoyaltyProgramRowsProps) {
+  const display = { evidenceMode: getLoyaltyDisplayMode() };
   return (
     <div data-rewards-list="loyalty-programs" style={rewardsCompactListStyle}>
       {programs.map((program) => {
-        const estimate = getLoyaltyProgramEstimatedValue(program, customValuations);
-        const estimatedPoints = getLoyaltyProgramEstimatedPoints(program);
-        const displayBalance = getLoyaltyProgramDisplayBalance(program);
+        const estimate = getLoyaltyProgramEstimatedValue(program, customValuations, undefined, display);
+        const estimatedPoints = getLoyaltyProgramEstimatedPoints(program, undefined, display);
+        const displayBalance = getLoyaltyProgramDisplayBalance(program, undefined, display);
         const days = getLoyaltyProgramDaysUntilRisk(program);
         return (
           <div key={program.id} data-loyalty-program-row={program.id} style={rowStyle}>

@@ -21,9 +21,31 @@ export function rowFreshnessWindowDays(section) {
     case "CANCELLATION_LINKS":
     case "REWARDS_CATALOG":
       return 30;
+    case "VALUATIONS":
+      return 90;
     default:
       return null;
   }
+}
+
+/**
+ * The longest a section nobody checks row by row may be shown, always as unchecked reference material.
+ * These carry no checked dates; the signed catalog can only shorten the limit or switch them off.
+ */
+export function referenceSectionMaxDays(section) {
+  switch (section) {
+    case "LOYALTY_PROGRAMS":
+    case "NEGOTIATION_TEMPLATES":
+      return 365;
+    case "PUBLIC_OFFERS":
+      return 180;
+    default:
+      return null;
+  }
+}
+
+function sectionMaxDays(section) {
+  return rowFreshnessWindowDays(section) ?? referenceSectionMaxDays(section);
 }
 
 /**
@@ -31,7 +53,7 @@ export function rowFreshnessWindowDays(section) {
  * off, but it can never go past the maximum above. Anything unreadable switches the section off.
  */
 export function servedWindowDays(freshness, section) {
-  const maximum = rowFreshnessWindowDays(section);
+  const maximum = sectionMaxDays(section);
   if (maximum == null) return null;
   const served = freshness?.windows;
   if (served === undefined) return maximum;
@@ -43,6 +65,13 @@ export function servedWindowDays(freshness, section) {
 /** The sections the daily job maintains, in canonical order. */
 export function automatedCatalogSections() {
   return ["CANCELLATION_LINKS", "PUBLIC_CARD_INCENTIVES", "PUBLIC_WELCOME_BONUSES", "REWARDS_CATALOG"];
+}
+
+/** Every section whose window or switch the signed catalog can set, with the window in force. */
+export function servedWindows(freshness) {
+  return Object.fromEntries([...automatedCatalogSections(), "VALUATIONS",
+    "LOYALTY_PROGRAMS", "NEGOTIATION_TEMPLATES", "PUBLIC_OFFERS"]
+    .map((section) => [section, servedWindowDays(freshness, section)]));
 }
 
 function isPlainObject(value) {
@@ -63,7 +92,7 @@ function referenceMs(now) {
 
 /** A section's rows keyed by their stable identity, or null when the section is malformed. */
 export function catalogSectionRows(section, payload) {
-  if (section === "CANCELLATION_LINKS" || section === "REWARDS_CATALOG") {
+  if (section === "CANCELLATION_LINKS" || section === "REWARDS_CATALOG" || section === "VALUATIONS") {
     return isPlainObject(payload) ? new Map(Object.entries(payload)) : null;
   }
   if (!Array.isArray(payload)) return null;
@@ -96,7 +125,7 @@ export function validateRowFreshness(catalog, options = {}) {
     const windows = freshness.windows ?? {};
     if (!isPlainObject(windows)) errors.push("row_freshness_windows_invalid");
     else for (const [section, days] of Object.entries(windows)) {
-      const maximum = rowFreshnessWindowDays(section);
+      const maximum = sectionMaxDays(section);
       if (maximum == null || !Number.isInteger(days) || days < 0 || days > maximum) {
         errors.push(`row_freshness_window_invalid:${section}`);
       }
@@ -150,7 +179,8 @@ export function catalogFreshUntil(catalog) {
 
 /** The instant after which every row in the section is out of its window, or null when it has none. */
 export function sectionFreshUntil(freshness, section) {
-  const days = servedWindowDays(freshness, section);
+  // Reference sections have a limit but no row checks, so nothing in here can vouch for them.
+  const days = rowFreshnessWindowDays(section) && servedWindowDays(freshness, section);
   const checks = freshness?.rows?.[section];
   if (!days || !isPlainObject(checks)) return null;
   const newest = Math.max(...Object.values(checks).map((value) => canonicalInstant(value) ?? -Infinity));

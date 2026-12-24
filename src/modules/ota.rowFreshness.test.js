@@ -14,7 +14,8 @@ import {
 import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
 import { revokeDecisionSensitiveCatalogState } from "./ota/decisionStateRevocation.js";
 import { __resetSectionLedgerForTests } from "./ota/sectionRollback.js";
-import { getCardAnnualFeeEvidence, getHomeRewardRuleEvidence, getRewardsCatalogMetadata, resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
+import { getCardAnnualFeeEvidence, getHomeRewardRuleEvidence, getRewardsCatalogMetadata, getVerifiedCardMultiplier, resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
+import { getBundledPublicCardIncentivesPayloadEnvelope, getPublicCardIncentivesFromOtaEnvelope } from "./publicCardIncentiveCatalog.js";
 import { isPublicWelcomeBonusFresh } from "./publicWelcomeBonusCatalog.js";
 import { getCancelUrl, getCancelUrlCheckedAt } from "./tabs/renewals/helpers";
 
@@ -179,6 +180,55 @@ describe("daily catalog row windows", () => {
     expect(getCancelUrl("Netflix")).toBe(siteCatalog.CANCELLATION_LINKS.netflix);
     // A check for a section without an approved window vouches for nothing.
     expect(isDecisionSectionRuntimeAuthorized("NEGOTIATION_TEMPLATES")).toBe(false);
+  });
+
+  it("applies the whole real catalog, including sections nobody checks daily", async () => {
+    const { version: _v, generatedAt: _g, reviewedAt: _r, schemaVersion: _s, REWARDS_EVIDENCE: _e, ...content } = siteCatalog;
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, CANCELLATION_LINKS: { netflix: daysBefore(0) } };
+    expect(await apply(await dailyRelease(rows, content))).toBe(true);
+    expect(getCancelUrl("Netflix")).toBe(siteCatalog.CANCELLATION_LINKS.netflix);
+    expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date())).toMatchObject({ eligible: true });
+  });
+
+  it("ranks a points card only while its point value is inside 90 days, and says it is an estimate", async () => {
+    const [card] = Object.entries(siteCatalog.REWARDS_CATALOG)
+      .find(([, row]) => row.currency === "AMEX_MR" && row.dining > 1 && row.source && row.annualFee > 0 && row.pointValuation == null && !row.variantOf);
+    const evidence = async (checks, windows) => {
+      await reset();
+      const rows = { REWARDS_CATALOG: { [card]: daysBefore(0) }, ...(checks ? { VALUATIONS: checks } : {}) };
+      expect(await apply(await dailyRelease(rows, {
+        VALUATIONS: siteCatalog.VALUATIONS, VALUATIONS_METADATA: siteCatalog.VALUATIONS_METADATA,
+        ROW_FRESHNESS: { schemaVersion: 1, type: "catalog-row-freshness", rows, ...(windows ? { windows } : {}) },
+      }))).toBe(true);
+      return getHomeRewardRuleEvidence(card, new Date());
+    };
+    expect(await evidence({ AMEX_MR: daysBefore(89) })).toMatchObject({
+      eligible: true, valueEstimated: true, valuationReviewedAt: daysBefore(89).slice(0, 10),
+      valuationSourceUrl: siteCatalog.VALUATIONS_METADATA.AMEX_MR.source,
+    });
+    expect(getVerifiedCardMultiplier(card, "dining")?.cpp).toBe(siteCatalog.VALUATIONS.AMEX_MR);
+    for (const [checks, windows] of [
+      [{ AMEX_MR: daysBefore(91) }], [{ BILT: daysBefore(0) }], [undefined],
+      [{ AMEX_MR: daysBefore(40) }, { VALUATIONS: 30 }], [{ AMEX_MR: daysBefore(0) }, { VALUATIONS: 0 }],
+    ]) {
+      expect(await evidence(checks, windows)).toMatchObject({ eligible: false, reason: "valuation_unverified" });
+      expect(getVerifiedCardMultiplier(card, "dining")).toBeNull();
+      expect(getCardAnnualFeeEvidence(card, new Date()).eligible).toBe(true);
+    }
+  });
+
+  it("applies rows that carry a field this build does not know", async () => {
+    const bonus = siteCatalog.PUBLIC_WELCOME_BONUSES[0];
+    const [incentive] = getPublicCardIncentivesFromOtaEnvelope(getBundledPublicCardIncentivesPayloadEnvelope());
+    const later = (row) => ({ ...row, someLaterField: { a: 1 } });
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, PUBLIC_WELCOME_BONUSES: { [bonus.id]: daysBefore(0) },
+      PUBLIC_CARD_INCENTIVES: { [incentive.id]: daysBefore(0) } };
+    expect(await apply(await dailyRelease(rows, {
+      REWARDS_CATALOG: { ...siteCatalog.REWARDS_CATALOG, [FRESH_CARD]: later(siteCatalog.REWARDS_CATALOG[FRESH_CARD]) },
+      PUBLIC_WELCOME_BONUSES: [later(bonus)],
+      PUBLIC_CARD_INCENTIVES: [later(incentive)],
+    }))).toBe(true);
+    expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date())).toMatchObject({ eligible: true });
   });
 
   it("never treats a row without a recorded check as confirmed", async () => {

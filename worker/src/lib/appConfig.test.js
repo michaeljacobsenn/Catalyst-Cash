@@ -11,6 +11,12 @@ describe("Worker app config builder", () => {
     });
   });
 
+  it("serves notices from config and none by default", () => {
+    expect(buildAppConfig({}).notices).toEqual([]);
+    const notice = { id: "delay", title: "Updating", body: "Back soon.", startsAt: "2026-12-24T00:00:00.000Z", endsAt: "2026-12-25T00:00:00.000Z" };
+    expect(buildAppConfig({ APP_CONFIG_JSON: JSON.stringify({ notices: [notice, { id: "bad" }] }) }).notices).toEqual([notice]);
+  });
+
   it("includes referralOfferCodes (default off) in the baked flags", () => {
     expect(buildAppConfig({}).flags).toMatchObject({
       valueProof: { enabled: true, killSwitch: false },

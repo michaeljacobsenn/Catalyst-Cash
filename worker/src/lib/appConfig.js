@@ -3,6 +3,7 @@ import {
   PRO_PRIMARY_MODEL_ID,
   canonicalizeModelId,
 } from "./quota.js";
+import { sanitizeServiceNotices } from "../../../shared/serviceNotices.js";
 import { COMPETITIVE_NOTIFICATION_RULES } from "./competitiveNotificationRules.js";
 
 const DEFAULT_APP_CONFIG = Object.freeze({
@@ -498,6 +499,7 @@ export function buildAppConfig(env = {}) {
     paywall: sanitizePaywallConfig(appConfig?.paywall),
     valueProof: sanitizeValueProofConfig(appConfig?.valueProof),
     education: sanitizeEducationConfig(appConfig?.education),
+    notices: sanitizeServiceNotices(appConfig?.notices),
     notifications: {
       plaidSyncReady: sanitizePlaidSyncReadyConfig(notifications.plaidSyncReady),
       rules: sanitizeNotificationRulesConfig(notifications.rules),

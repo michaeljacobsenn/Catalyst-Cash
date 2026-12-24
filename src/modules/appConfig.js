@@ -1,3 +1,4 @@
+import { activeServiceNotices, sanitizeServiceNotices } from "../../shared/serviceNotices.js";
 import { log } from "./logger.js";
 
 const APP_CONFIG_STORAGE_KEY = "ota_app_config_v1";
@@ -370,6 +371,7 @@ function mergeHotSections(currentConfig, nextConfig) {
     configVersion: nextConfig.configVersion,
     generatedAt: nextConfig.generatedAt,
     flags: nextConfig.flags,
+    notices: nextConfig.notices,
     valueProof: nextConfig.valueProof.applyMode === "hot" ? nextConfig.valueProof : currentConfig.valueProof,
   };
 }
@@ -428,6 +430,7 @@ export function sanitizeAppConfig(value) {
     paywall: sanitizePaywallConfig(config.paywall),
     valueProof: sanitizeValueProofConfig(config.valueProof),
     education: isPlainObject(config.education) ? config.education : null,
+    notices: sanitizeServiceNotices(config.notices),
     notifications: {
       plaidSyncReady,
       rules: sanitizeNotificationRulesConfig(config.notifications?.rules),
@@ -512,6 +515,10 @@ export function getValueProofConfig() {
 
 export function getEducationConfig() {
   return activeAppConfig.education;
+}
+
+export function getServiceNotices() {
+  return activeServiceNotices(activeAppConfig.notices);
 }
 
 export function getNotificationConfig(name) {

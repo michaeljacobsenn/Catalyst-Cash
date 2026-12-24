@@ -98,10 +98,11 @@ describe("published catalog.json embedded OTA payloads", () => {
   });
 
   it("NEGOTIATION_TEMPLATES payload is accepted by injectOTANegotiationTemplates and matches via getNegotiableMerchant", () => {
+    const shipped = getActiveNegotiableMerchants();
     const applied = injectOTANegotiationTemplates(catalog.NEGOTIATION_TEMPLATES);
     expect(applied).toBe(true);
-    expect(getActiveNegotiableMerchants()).toEqual([]);
-    expect(getNegotiableMerchant("Comcast Xfinity autopay")).toBeNull();
+    // Injected scripts replace the shipped ones only once their section is authorized.
+    expect(getActiveNegotiableMerchants()).toBe(shipped);
 
     authorizeDecisionSection("NEGOTIATION_TEMPLATES");
     expect(getActiveNegotiableMerchants().length).toBe(catalog.NEGOTIATION_TEMPLATES.length);

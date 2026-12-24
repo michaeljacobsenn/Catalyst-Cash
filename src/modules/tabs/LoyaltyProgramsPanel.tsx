@@ -21,6 +21,7 @@ import {
   getLoyaltyProgramGateDecision,
   isLoyaltyProgramRecordBound,
   normalizeLoyaltyPrograms,
+  getLoyaltyDisplayMode,
   summarizeLoyaltyPrograms,
   type LoyaltyProgram,
   type LoyaltyProgramCatalogEntry,
@@ -153,7 +154,7 @@ export default function LoyaltyProgramsPanel({
   }, [trackingTogglePreview]);
 
   const summary = useMemo(
-    () => summarizeLoyaltyPrograms(programs, customValuations),
+    () => summarizeLoyaltyPrograms(programs, customValuations, new Date(), { evidenceMode: getLoyaltyDisplayMode() }),
     [customValuations, programs]
   );
   const selectedCatalogEntry = catalog.find((entry) => entry.id === form.catalogId) || null;
@@ -310,7 +311,7 @@ export default function LoyaltyProgramsPanel({
   };
 
   const refreshCardEstimate = (program: LoyaltyProgram) => {
-    const result = updateLoyaltyCardEstimate(program, activeCreditCards, transactions as never[]);
+    const result = updateLoyaltyCardEstimate(program, activeCreditCards, transactions as never[], new Date(), { evidenceMode: getLoyaltyDisplayMode() });
     const normalized = normalizeLoyaltyPrograms([{
       ...result.program,
       updatedAt: new Date().toISOString(),

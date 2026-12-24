@@ -2400,7 +2400,7 @@ export default function CardWizardTab({
                 {winner.cpp !== 1.0 && !isRestrictedRewardCurrency(winner.currency) && (
                   <p className="fade-in" style={{ fontSize: 12, fontWeight: 500, color: T.text.secondary, display: "flex", alignItems: "center", gap: 6, margin: "16px 0 12px 12px", animationDelay: "0.3s" }}>
                      <Info size={14} color={T.text.dim} />
-                     Value assumes <span style={{ color: T.text.primary, fontWeight: 700 }}>{winner.cpp}¢</span> per point ({formatRewardRate(winner.currentMultiplier, winner.currency)} current earn rate).
+                     Estimated value, assuming <span style={{ color: T.text.primary, fontWeight: 700 }}>{winner.cpp}¢</span> per point ({formatRewardRate(winner.currentMultiplier, winner.currency)} current earn rate).
                   </p>
                 )}
                 <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>

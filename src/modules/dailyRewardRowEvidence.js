@@ -42,15 +42,27 @@ function rowCheck(cardKey, catalog, referenceDate) {
   return { row, checkedAt: checks.sort()[0], sourceUrl, rowFactHash: hashCatalogValueSync(row) };
 }
 
-export function getDailyRewardRuleEvidence({ cardKey, catalog, referenceDate, resolveRules, getCurrentRewardQuarter }) {
+/**
+ * The checked estimate behind a points card, or null. A card's own point value is used only when it
+ * is no higher than the checked one, so an unchecked number can never raise a card's rank.
+ */
+function pointValueCheck(rules, currency, valuations, metadata, now) {
+  const checkedAt = getDecisionRowCheck("VALUATIONS", currency);
+  if (!checkedAt || !isCheckFresh("VALUATIONS", checkedAt, now, getDecisionRowWindowDays("VALUATIONS"))) return null;
+  if (!(valuations?.[currency] > 0) || rules.pointValuation > valuations[currency]) return null;
+  return { reviewedAt: checkedAt.slice(0, 10), sourceUrl: officialUrl(metadata?.[currency]?.source) };
+}
+
+export function getDailyRewardRuleEvidence({ cardKey, catalog, referenceDate, resolveRules, getCurrentRewardQuarter, valuations, valuationsMetadata }) {
   const check = rowCheck(cardKey, catalog, referenceDate);
   if (!check) return undefined;
   if (check.failure) return { eligible: false, cardKey, reason: check.failure };
   const rules = resolveRules(cardKey);
   const currency = String(rules?.currency || "CASH").trim() || "CASH";
-  if (currency !== "CASH" && !isRestrictedRewardCurrency(currency)) {
-    return { eligible: false, cardKey, currency, reason: "valuation_unverified" };
-  }
+  const needsPointValue = currency !== "CASH" && !isRestrictedRewardCurrency(currency);
+  const pointValue = needsPointValue
+    ? pointValueCheck(rules, currency, valuations, valuationsMetadata, new Date(referenceDate)) : null;
+  if (needsPointValue && !pointValue) return { eligible: false, cardKey, currency, reason: "valuation_unverified" };
   const currentQuarter = getCurrentRewardQuarter(new Date(referenceDate));
   const quarter = check.row.rotatingCalendar?.[currentQuarter];
   return {
@@ -68,8 +80,10 @@ export function getDailyRewardRuleEvidence({ cardKey, catalog, referenceDate, re
     rotatingEligible: Number(rules?.rotating) > 0
       ? Boolean(quarter?.verifiedAt && quarter.categories?.length > 0)
       : null,
-    valuationSourceUrl: null,
-    valuationReviewedAt: null,
+    // The rate is a checked fact; the value of a point is always an estimate.
+    valueEstimated: Boolean(pointValue),
+    valuationSourceUrl: pointValue?.sourceUrl ?? null,
+    valuationReviewedAt: pointValue?.reviewedAt ?? null,
   };
 }
 

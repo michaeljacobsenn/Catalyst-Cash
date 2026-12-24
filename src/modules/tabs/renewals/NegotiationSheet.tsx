@@ -93,7 +93,7 @@ export default function NegotiationSheet({
       )}
     >
       <section
-        aria-label="Proven tactic"
+        aria-label="Suggested approach"
         style={{
           padding: "14px 16px",
           border: `1px solid ${T.border.default}`,
@@ -114,10 +114,13 @@ export default function NegotiationSheet({
           }}
         >
           <span aria-hidden="true" style={{ width: 14, height: 1, background: T.status.green }} />
-          Proven Tactic
+          Suggested Approach
         </div>
         <p style={{ margin: 0, color: T.text.secondary, fontSize: 14, lineHeight: 1.7, whiteSpace: "pre-wrap" }}>
           {sheet.tactic}
+        </p>
+        <p style={{ margin: "10px 0 0", color: T.text.muted, fontSize: 12, lineHeight: 1.5 }}>
+          A general suggestion, not a checked offer. Confirm prices and phone numbers with the provider.
         </p>
       </section>
     </DialogSurface>

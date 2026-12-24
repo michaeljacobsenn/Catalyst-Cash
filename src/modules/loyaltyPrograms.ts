@@ -1,5 +1,5 @@
 import type { CustomValuations } from "../types/index.js";
-import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { getDecisionRowWindowDays, isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 import { getActiveLoyaltyProgramCatalog } from "./loyaltyProgramCatalog.js";
 import { getHomeRewardRuleEvidence, VALUATIONS } from "./rewardsCatalog.js";
 
@@ -317,6 +317,14 @@ function loyaltyEstimateEntryHasCurrentEvidence(entry: LoyaltyEstimateEntry, ref
     && entry.evidenceSourcePolicyHash === evidence.sourcePolicyHash;
 }
 
+/**
+ * How the points screens show values: as estimates, and labelled that way. They are never treated as
+ * checked, and the signed catalog can switch them off.
+ */
+export function getLoyaltyDisplayMode(): LoyaltyValuationMode {
+  return getDecisionRowWindowDays("LOYALTY_PROGRAMS") === 0 ? "verified" : "manual-preview";
+}
+
 export function getLoyaltyProgramEstimatedPoints(
   program: LoyaltyProgram,
   referenceDate = new Date(),
@@ -478,7 +486,9 @@ export async function loadLoyaltyProgramsEstimatedValue(
 ) {
   return summarizeLoyaltyPrograms(
     await store.get(LOYALTY_PROGRAMS_KEY),
-    customValuations
+    customValuations,
+    new Date(),
+    { evidenceMode: getLoyaltyDisplayMode() }
   ).estimatedValue;
 }
 
