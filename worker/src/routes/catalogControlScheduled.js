@@ -17,7 +17,8 @@ const FULL_MAINTENANCE_CRON = "0 4 * * *";
 
 async function runDailyCatalogScheduled(controller, env, pipeline, dependencies) {
   const log = dependencies.workerLog || workerLog;
-  if (!pipeline.ok) log(env, "error", "catalog", "Daily catalog alert was not delivered.", { alerts: pipeline.alerts });
+  const failure = pipeline.ok ? null : pipeline.error || new Error("catalog_control_alert_delivery_pending");
+  if (failure) log(env, "error", "catalog-control", "Catalog control dead-man failed.", { error: failure, alerts: pipeline.alerts });
   const maintenance = [];
   if (controller?.cron === FULL_MAINTENANCE_CRON) {
     const purge = dependencies.purgeExpiredAuditLogs || purgeExpiredAuditLogs;
@@ -26,6 +27,8 @@ async function runDailyCatalogScheduled(controller, env, pipeline, dependencies)
       env, "Audit log retention purge", () => purge(env.DB, retentionDays), log,
     ));
   }
+  // A run that could not read the database or deliver an alert must not be recorded as a success.
+  if (failure) throw failure;
   return { pipeline, maintenance };
 }
 

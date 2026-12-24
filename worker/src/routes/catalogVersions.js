@@ -177,7 +177,7 @@ export async function loadCatalogPipelineStatus(env, options = {}) {
     if (!head) return null;
     lastRun = await loadLastRun(env.DB);
   } catch (error) {
-    return tablesMissing(error) ? null : { unavailable: true };
+    return tablesMissing(error) ? null : { unavailable: true, error };
   }
   const now = options.now instanceof Date ? options.now : new Date();
   const overdueAfterHours = options.overdueAfterHours ?? OVERDUE_AFTER_HOURS;
@@ -204,7 +204,7 @@ export async function monitorCatalogPipeline(env, options = {}) {
     const delivery = await Promise.resolve((options.sendAlert || postDiscordAlert)(env,
       "Catalog database cannot be read. Apps keep the last catalog they accepted; the hourly check will try again."))
       .catch(() => null);
-    return { ok: false, unavailable: true, overdue: null, versionId: null, alerts: [{ sent: Boolean(delivery?.ok), reason: "catalog_database_unavailable" }] };
+    return { ok: false, unavailable: true, error: status.error, overdue: null, versionId: null, alerts: [{ sent: Boolean(delivery?.ok), reason: "catalog_database_unavailable" }] };
   }
   const alerts = [];
   if (status.overdue) {

@@ -539,7 +539,7 @@ describe("late runs", () => {
   it("reports a database that cannot answer instead of treating it as empty", async () => {
     await release();
     env.DB = { prepare() { throw new Error("D1_ERROR: internal error"); } };
-    expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toEqual({ unavailable: true });
+    expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toEqual({ unavailable: true, error: new Error("D1_ERROR: internal error") });
     expect(await monitorCatalogPipeline(env, { now: at(1), sendAlert })).toMatchObject({ ok: false, unavailable: true });
     expect(sendAlert.mock.calls[0][1]).toMatch(/database cannot be read/);
     const served = await read();
@@ -578,6 +578,21 @@ describe("schedule and health", () => {
       monitorCatalogPipeline: (target) => monitorCatalogPipeline(target, { now: at(1), sendAlert }) });
     expect(monitorCatalogControl).toHaveBeenCalledTimes(1);
     expect(result.pipeline).toMatchObject({ ok: true, overdue: false, versionId: 1 });
+  });
+
+  it("fails visibly when an alert is not delivered or the database cannot answer, after its maintenance", async () => {
+    await release();
+    const workerLog = vi.fn();
+    const purgeExpiredAuditLogs = vi.fn(async () => 0);
+    const hourly = (hours) => runCatalogControlScheduled({ cron: "0 4 * * *" }, env, { workerLog, purgeExpiredAuditLogs,
+      monitorCatalogPipeline: (target) => monitorCatalogPipeline(target, { now: at(hours), sendAlert }) });
+    sendAlert.mockResolvedValueOnce({ ok: false, error: "down" });
+    await expect(hourly(50)).rejects.toThrow("catalog_control_alert_delivery_pending");
+    expect(purgeExpiredAuditLogs).toHaveBeenCalledTimes(1);
+    await expect(hourly(51)).resolves.toMatchObject({ pipeline: { ok: true, overdue: true } });
+    env.DB = { prepare() { throw new Error("D1_ERROR: internal error"); } };
+    await expect(hourly(52)).rejects.toThrow("D1_ERROR: internal error");
+    expect(workerLog.mock.calls.filter(([, level]) => level === "error")).toHaveLength(2);
   });
 
   it("reports the daily catalog in /health", async () => {
