@@ -5,6 +5,7 @@ import { automatedCatalogSections } from "../../shared/catalogRowFreshness.js";
 import { signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
 import { isDecisionSectionRuntimeAuthorized, setDecisionRowWindows } from "../../shared/recordCurrentnessRuntime.js";
+import { buildDailyCatalogStart } from "../../scripts/build-daily-catalog-start.mjs";
 import siteCatalog from "../../site/data/catalog.json" with { type: "json" };
 import {
   OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
@@ -15,7 +16,7 @@ import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
 import { revokeDecisionSensitiveCatalogState } from "./ota/decisionStateRevocation.js";
 import { __resetSectionLedgerForTests } from "./ota/sectionRollback.js";
 import { getCardAnnualFeeEvidence, getHomeRewardRuleEvidence, getRewardsCatalogMetadata, getVerifiedCardMultiplier, resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
-import { getBundledPublicCardIncentivesPayloadEnvelope, getPublicCardIncentivesFromOtaEnvelope } from "./publicCardIncentiveCatalog.js";
+import { getBundledPublicCardIncentivesPayloadEnvelope, getPublicCardIncentivesFromOtaEnvelope, isPublicCardIncentiveReviewCurrent } from "./publicCardIncentiveCatalog.js";
 import { isPublicWelcomeBonusFresh } from "./publicWelcomeBonusCatalog.js";
 import { getCancelUrl, getCancelUrlCheckedAt } from "./tabs/renewals/helpers";
 
@@ -152,6 +153,42 @@ describe("daily catalog row windows", () => {
     expect(isPublicWelcomeBonusFresh(bundledToday, new Date())).toBe(false);
     await revokeDecisionSensitiveCatalogState();
     expect(isPublicWelcomeBonusFresh(bundledToday, new Date())).toBe(false);
+  });
+
+  it("shows an offer only on its own signed check, to the minute, whatever its review date says", async () => {
+    const [checked, sibling] = siteCatalog.PUBLIC_WELCOME_BONUSES.filter((row) => !row.endsAt && !row.endsAtInstant && !row.startsAt)
+      .map((row) => ({ ...row, verifiedAt: daysBefore(0).slice(0, 10) }));
+    const incentive = { ...getBundledPublicCardIncentivesPayloadEnvelope().payload.PUBLIC_CARD_INCENTIVES[0], verifiedAt: daysBefore(0).slice(0, 10) };
+    // One minute short of seven days old, so the section itself is still inside its window.
+    const almostOld = new Date(START - 7 * 86_400_000 + 60_000).toISOString();
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, PUBLIC_WELCOME_BONUSES: { [checked.id]: almostOld },
+      PUBLIC_CARD_INCENTIVES: { [incentive.id]: almostOld } };
+    expect(await apply(await dailyRelease(rows, { PUBLIC_WELCOME_BONUSES: [checked, sibling], PUBLIC_CARD_INCENTIVES: [incentive] }))).toBe(true);
+    const later = new Date(START + 120_000);
+    expect(isPublicWelcomeBonusFresh(checked, new Date(START))).toBe(true);
+    expect(isPublicWelcomeBonusFresh(checked, later)).toBe(false);
+    expect(isPublicWelcomeBonusFresh(sibling, new Date(START))).toBe(false);
+    expect(isPublicCardIncentiveReviewCurrent(incentive, new Date(START))).toBe(true);
+    expect(isPublicCardIncentiveReviewCurrent(incentive, later)).toBe(false);
+  });
+
+  it("applies the actual starting catalog, which claims no checks and so shows no row", async () => {
+    const { content } = await buildDailyCatalogStart();
+    expect(content.ROW_FRESHNESS.rows).toEqual({ CANCELLATION_LINKS: {}, PUBLIC_CARD_INCENTIVES: {}, PUBLIC_WELCOME_BONUSES: {}, REWARDS_CATALOG: {}, VALUATIONS: {} });
+    expect(await apply(await dailyRelease({}, content))).toBe(true);
+    expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date())).not.toMatchObject({ eligible: true });
+    for (const bonus of content.PUBLIC_WELCOME_BONUSES) expect(isPublicWelcomeBonusFresh(bonus, new Date())).toBe(false);
+  });
+
+  it("keeps rows for their full 30 days in a session that is never restarted", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: START });
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, CANCELLATION_LINKS: { netflix: daysBefore(0) } };
+    expect(await apply(await dailyRelease(rows))).toBe(true);
+    await vi.advanceTimersByTimeAsync(26 * 86_400_000);
+    expect(getCancelUrl("Netflix")).not.toBeNull();
+    expect(isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG")).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * 86_400_000);
+    expect(isDecisionSectionRuntimeAuthorized("REWARDS_CATALOG")).toBe(false);
   });
 
   it("replaces a running release with one that switches every section off", async () => {

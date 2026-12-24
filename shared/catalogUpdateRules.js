@@ -12,9 +12,9 @@ import {
   rowCheckedAt,
   validateRowFreshness,
 } from "./catalogRowFreshness.js";
+import { hashCatalogValueSync } from "./catalogValueHash.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 export const CATALOG_UPDATE_LIMITS = Object.freeze({
@@ -58,12 +58,39 @@ export function officialLinkHost(value) {
   }
 }
 
+// Sites that publish other people's pages. A page there proves nothing about the company, so they are
+// never trusted for a new row, whoever already links to them.
+const SHARED_SITES = new Set([
+  "blogger.com", "blogspot.com", "discord.gg", "facebook.com", "github.com", "github.io", "gitlab.com", "google.com",
+  "linkedin.com", "medium.com", "myshopify.com", "notion.com", "notion.site", "notion.so", "reddit.com", "shopify.com",
+  "squarespace.com", "substack.com", "tumblr.com", "webflow.com", "webflow.io", "weebly.com", "wix.com", "wixsite.com",
+  "wordpress.com", "x.com", "youtube.com", "zendesk.com",
+]);
+const COUNTRY_SECOND_LEVEL = new Set(["ac", "co", "com", "gov", "net", "org"]);
+
+/** The registrable part of a host: help.example.com and www.example.com are both example.com. */
+function siteOf(host) {
+  const labels = host.split(".");
+  const size = labels.at(-1).length === 2 && COUNTRY_SECOND_LEVEL.has(labels.at(-2)) ? 3 : 2;
+  return labels.slice(-size).join(".");
+}
+
+export function isSharedPublishingHost(host) {
+  return SHARED_SITES.has(siteOf(host));
+}
+
+/** Two hosts run by the same company. On a shared site only the exact host counts. */
+export function sameOfficialSite(left, right) {
+  if (!left || !right) return false;
+  return left === right || (!isSharedPublishingHost(left) && siteOf(left) === siteOf(right));
+}
+
 function withoutWww(host) {
   return host.startsWith("www.") ? host.slice(4) : host;
 }
 
 function hostIsTrusted(host, trustedHosts) {
-  if (!host) return false;
+  if (!host || isSharedPublishingHost(host)) return false;
   const labels = host.split(".");
   // Exact host or a subdomain of a trusted one; never a bare public suffix.
   for (let index = 0; index <= labels.length - 2; index += 1) {
@@ -88,8 +115,18 @@ export function catalogLinkHosts(catalog) {
   return hosts;
 }
 
+const isScalar = (value) => value === null || typeof value !== "object";
+
 function leafChanges(before, after, path = "") {
   if (same(before, after)) return [];
+  if (Array.isArray(before) && Array.isArray(after)) {
+    // A list of names: each one added or dropped is a change. A list of rules is compared rule by rule.
+    if ([...before, ...after].every(isScalar)) {
+      const moved = [...before.filter((value) => !after.includes(value)), ...after.filter((value) => !before.includes(value))];
+      return (moved.length > 0 ? moved : [null]).map((value) => ({ path, before, after, listed: value }));
+    }
+    if (before.length === after.length) return before.flatMap((value, index) => leafChanges(value, after[index], `${path}.${index}`));
+  }
   if (isPlainObject(before) && isPlainObject(after)) {
     return [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()
       .flatMap((key) => leafChanges(before[key], after[key], path ? `${path}.${key}` : key));
@@ -97,20 +134,34 @@ function leafChanges(before, after, path = "") {
   return [{ path, before, after }];
 }
 
-function leafError(change, trustedHosts) {
+/** How many separate facts a value holds, so a new block of facts cannot count as one change. */
+function leafCount(value) {
+  if (value === undefined) return 0;
+  if (isScalar(value)) return 1;
+  return Object.entries(value).filter(([key]) => !REVIEW_DATE_FIELDS.has(key) && !PROSE_FIELDS.has(key))
+    .reduce((sum, [, child]) => sum + leafCount(child), 0);
+}
+
+function leafError(change, { trustedHosts, issuerSites }) {
   const { path, before, after } = change;
   const field = path.split(".").at(-1);
   const root = path.split(".")[0];
   if (REVIEW_DATE_FIELDS.has(field)) return null;
   if (IDENTITY_FIELDS.has(root)) return "identity_changed";
-  if (QUARTER_PATH.test(path)) return null;
+  // A coming quarter is announced as a whole. A recorded number inside one is still a number.
+  if (QUARTER_PATH.test(path) && typeof before !== "number") return null;
   // A row that never had an official page may gain one, on a website already in use.
   if (path === "source" && before === undefined) {
     return hostIsTrusted(officialLinkHost(after), trustedHosts) ? null : "new_website";
   }
   if (before === undefined || after === undefined) return OPTIONAL_FIELDS.has(root) ? null : "shape_changed";
   if (typeof before !== typeof after || Array.isArray(before) !== Array.isArray(after)) return "shape_changed";
-  if (LINK_FIELDS.has(field)) return officialLinkHost(before) === officialLinkHost(after) ? null : "website_changed";
+  // A page may move within the company's own site, or to the card issuer's own site.
+  if (LINK_FIELDS.has(field)) {
+    const host = officialLinkHost(after);
+    return sameOfficialSite(officialLinkHost(before), host) || (host && hostIsTrusted(host, trustedHosts) && issuerSites.has(siteOf(host)))
+      ? null : "website_changed";
+  }
   if (typeof before === "number") {
     if (!Number.isFinite(after) || after < 0) return "number_invalid";
     if (before === 0 || Math.abs(after - before) / Math.abs(before) > CATALOG_UPDATE_LIMITS.numericChangeRatio) {
@@ -124,7 +175,7 @@ function factCount(changes) {
   return changes.filter(({ path }) => {
     const field = path.split(".").at(-1);
     return !REVIEW_DATE_FIELDS.has(field) && !PROSE_FIELDS.has(field);
-  }).length;
+  }).reduce((sum, change) => sum + ("listed" in change ? 1 : Math.max(1, leafCount(change.before), leafCount(change.after))), 0);
 }
 
 function boundedNumber(value, max) {
@@ -156,6 +207,56 @@ function offerHasEnded(row, now) {
   return Number.isFinite(endMs) && endMs < now;
 }
 
+function withoutReviewDates(value) {
+  if (Array.isArray(value)) return value.map(withoutReviewDates);
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !REVIEW_DATE_FIELDS.has(key))
+    .map(([key, child]) => [key, withoutReviewDates(child)]));
+}
+
+/** Identifies exactly what a reviewer approved. Review dates are left out because they are set afterwards. */
+export function reviewedRowHash(row) {
+  return hashCatalogValueSync(withoutReviewDates(row));
+}
+
+const plainAddress = (value) => String(value || "").split(/[?#]/)[0].replace(/\/+$/, "");
+
+/** Whether an approval is for this very row, read on this row's own official site, and covers every change. */
+function reviewCovers(review, section, row, changes) {
+  if (!review || review.rowHash !== reviewedRowHash(row)) return false;
+  const link = rowLink(section, row);
+  if (!sameOfficialSite(officialLinkHost(review.sourceUrl), officialLinkHost(link))) return false;
+  const facts = Array.isArray(review.facts) ? review.facts.filter((path) => typeof path === "string" && path) : [];
+  if (facts.length === 0) return false;
+  return changes.every(({ path }) => {
+    const field = path.split(".").at(-1);
+    if (PROSE_FIELDS.has(field)) return true;
+    // A changed address is proved by having been read there.
+    if (path === "source") return plainAddress(review.sourceUrl) === plainAddress(link);
+    return facts.some((fact) => fact === path || path.startsWith(`${fact}.`) || fact.startsWith(`${path}.`));
+  });
+}
+
+/** For each issuer, the sites at least three of its live offers cite: its own, not a partner's. */
+function issuerSiteIndex(live) {
+  const counts = new Map();
+  const cards = new Map();
+  for (const section of ["PUBLIC_CARD_INCENTIVES", "PUBLIC_WELCOME_BONUSES"]) {
+    for (const row of Array.isArray(live[section]) ? live[section] : []) {
+      const host = officialLinkHost(row?.source);
+      if (!host || !row.issuer) continue;
+      const sites = counts.get(row.issuer) || new Map();
+      sites.set(siteOf(host), (sites.get(siteOf(host)) || 0) + 1);
+      counts.set(row.issuer, sites);
+      for (const name of [row.cardName, ...(row.cardMatchers || []).flatMap((matcher) => matcher?.names || [])]) cards.set(name, row.issuer);
+    }
+  }
+  return (section, rowId, row) => {
+    const issuer = section === "REWARDS_CATALOG" ? [rowId, ...(row?.aliases || [])].map((name) => cards.get(name)).find(Boolean) : row?.issuer;
+    return new Set([...(counts.get(issuer) || [])].filter(([, uses]) => uses >= 3).map(([site]) => site));
+  };
+}
+
 function reviewIndex(reviews) {
   const index = new Map();
   for (const review of Array.isArray(reviews) ? reviews : []) {
@@ -181,6 +282,7 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
   const sections = automatedCatalogSections();
   const automated = new Set([...sections, ROW_FRESHNESS_KEY]);
   const reviews = reviewIndex(options.reviews);
+  const issuerSites = issuerSiteIndex(live);
   const trustedHosts = new Set([...catalogLinkHosts(live), ...(options.trustedHosts || [])]);
   const summary = { changedRows: [], addedRows: [], removedRows: [], changedFacts: 0 };
   if (errors.length > 0) return { errors, summary };
@@ -219,10 +321,7 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
       const checkedAt = rowCheckedAt(proposed[ROW_FRESHNESS_KEY], section, rowId);
       return checkedAt != null && now - Date.parse(checkedAt) <= DAY_MS;
     };
-    const reviewed = (rowId) => {
-      const review = reviews.get(JSON.stringify([section, rowId]));
-      return Boolean(review) && hostIsTrusted(officialLinkHost(review.sourceUrl), trustedHosts);
-    };
+    const reviewed = (rowId, row, changes = []) => reviewCovers(reviews.get(JSON.stringify([section, rowId])), section, row, changes);
 
     for (const [rowId, row] of before) {
       if (after.has(rowId)) continue;
@@ -241,7 +340,7 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
         if (!recentlyChecked(rowId) || (section.startsWith("PUBLIC_") && row.verifiedAt !== is?.slice(0, 10))) {
           errors.push(`new_row_unchecked:${label(rowId)}`);
         }
-        if (!reviewed(rowId)) errors.push(`new_row_unreviewed:${label(rowId)}`);
+        if (!reviewed(rowId, row)) errors.push(`new_row_unreviewed:${label(rowId)}`);
         continue;
       }
       const previous = before.get(rowId);
@@ -258,11 +357,11 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
       summary.changedRows.push(label(rowId));
       summary.changedFacts += factCount(material);
       for (const change of material) {
-        const error = leafError(change, trustedHosts);
+        const error = leafError(change, { trustedHosts, issuerSites: issuerSites(section, rowId, previous) });
         if (error) errors.push(`${error}:${label(rowId)}:${change.path}`);
       }
       if (!recentlyChecked(rowId)) errors.push(`changed_row_unchecked:${label(rowId)}`);
-      if (!reviewed(rowId)) errors.push(`changed_row_unreviewed:${label(rowId)}`);
+      if (!reviewed(rowId, row, material)) errors.push(`changed_row_unreviewed:${label(rowId)}`);
     }
   }
 
@@ -276,13 +375,13 @@ export function evaluateCatalogUpdate(live, proposed, options = {}) {
 }
 
 /**
- * The daily limits apply to a day, not to one request. Sums the published changes from the last 20
+ * The daily limits apply to a day, not to one request. Sums the published changes from the last 24
  * hours with this one, so splitting a large change into several publishes does not get around them.
  */
 export function dailyLimitErrors(recent, summary, now = Date.now()) {
   const inDay = recent.filter((entry) => {
     const at = Date.parse(entry.publishedAt);
-    return Number.isFinite(at) && at <= now + FUTURE_SKEW_MS && now - at < 20 * HOUR_MS;
+    return Number.isFinite(at) && at <= now + FUTURE_SKEW_MS && now - at < DAY_MS;
   });
   const total = (field, current) => inDay.reduce((sum, entry) => sum + Number(entry[field] || 0), current);
   const errors = [];

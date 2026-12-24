@@ -396,7 +396,7 @@ export function isPublicCardIncentiveReviewCurrent(incentive, referenceDate = ne
     parsed.getUTCMonth() !== month - 1 ||
     parsed.getUTCDate() !== day
   ) return false;
-  return isOfferReviewCurrent("PUBLIC_CARD_INCENTIVES", reviewedDay, referenceDate, PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS);
+  return isOfferReviewCurrent("PUBLIC_CARD_INCENTIVES", incentive.id, reviewedDay, referenceDate, PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS);
 }
 
 export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {

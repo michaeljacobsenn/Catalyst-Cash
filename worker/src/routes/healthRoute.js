@@ -13,20 +13,21 @@ import { loadCatalogPipelineStatus } from "./catalogVersions.js";
 // Once the daily catalog has a version, health is about that catalog. A late run is reported but does
 // not make the Worker unhealthy: the last good catalog is still served.
 function dailyCatalogHealth({ env, cors, buildHeaders, DEFAULTS, requiredSecretsConfigured, pipeline }) {
+  const ready = requiredSecretsConfigured && !pipeline.unavailable;
   return new Response(JSON.stringify({
-    status: requiredSecretsConfigured ? "ok" : "degraded",
+    status: ready ? "ok" : "degraded",
     version: "1.4",
     providers: ["openai"],
     defaultProvider: "openai",
     defaultModel: DEFAULTS.openai,
     plaid: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
     requiredSecretsConfigured,
-    catalogServingReady: true,
+    catalogServingReady: !pipeline.unavailable,
     catalogRunOverdue: pipeline.overdue,
     catalogVersionId: pipeline.versionId,
     catalogLastRunAt: pipeline.lastRunAt,
   }), {
-    status: requiredSecretsConfigured ? 200 : 503,
+    status: ready ? 200 : 503,
     headers: buildHeaders(cors, { "Content-Type": "application/json", "Cache-Control": "no-store" }),
   });
 }

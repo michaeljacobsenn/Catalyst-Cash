@@ -1,12 +1,14 @@
-import { getDecisionRowWindowDays } from "../../shared/recordCurrentnessRuntime.js";
+import { isCheckFresh } from "../../shared/catalogRowFreshness.js";
+import { getDecisionRowCheck, getDecisionRowWindowDays } from "../../shared/recordCurrentnessRuntime.js";
 
 /**
- * Whether an offer reviewed on this UTC day is still inside its section's window. The signed catalog
- * may shorten the window or switch the section off (0), never lengthen it.
+ * Whether an offer is still inside its section's window. Once a daily catalog is in use, only the
+ * offer's own signed check counts, to the minute. Before that, the reviewed UTC day decides.
  */
-export function isOfferReviewCurrent(section, reviewedDayMs, referenceDate, maximumDays) {
+export function isOfferReviewCurrent(section, rowId, reviewedDayMs, referenceDate, maximumDays) {
+  const servedDays = getDecisionRowWindowDays(section);
+  if (servedDays !== undefined) return isCheckFresh(section, getDecisionRowCheck(section, rowId), referenceDate, servedDays);
   const referenceDay = Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate());
   const ageDays = Math.floor((referenceDay - reviewedDayMs) / (24 * 60 * 60 * 1000));
-  const windowDays = Math.min(maximumDays, getDecisionRowWindowDays(section) ?? maximumDays);
-  return windowDays > 0 && ageDays >= 0 && ageDays <= windowDays;
+  return ageDays >= 0 && ageDays <= maximumDays;
 }

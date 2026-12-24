@@ -287,6 +287,12 @@ describe("blocked catalog control releases", () => {
       };
       const db = new CatalogControlD1();
       const heartbeat = await callRoute({ db, body: makeHeartbeat(), env: blockedEnv });
+      // As in production before migration 0040: the daily catalog's table does not exist yet.
+      const prepare = db.prepare.bind(db);
+      db.prepare = (sql) => {
+        if (/catalog_versions/.test(sql)) throw new Error("D1_ERROR: no such table: catalog_versions: SQLITE_ERROR");
+        return prepare(sql);
+      };
       const env = { DB: db, ...BINDING_ENV, ...blockedEnv };
       const readiness = await loadCatalogControlLiveReadiness(env, { now: FAKE_NOW, bypassCache: true });
       expect(readiness.catalogReady).toBe(false);

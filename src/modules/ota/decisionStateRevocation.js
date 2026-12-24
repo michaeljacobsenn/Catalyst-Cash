@@ -108,9 +108,15 @@ export function scheduleDecisionStateRevocation(envelope, options = {}) {
     return false;
   }
 
-  const delayMs = Math.min(MAX_TIMEOUT_MS, expiresMs - nowMs + 1);
+  // A timer cannot wait longer than about 25 days, so a longer wait is taken in steps.
+  const remainingMs = expiresMs - nowMs + 1;
+  const delayMs = Math.min(MAX_TIMEOUT_MS, remainingMs);
   decisionStateRevocationTimer = globalThis.setTimeout(() => {
     decisionStateRevocationTimer = null;
+    if (remainingMs > delayMs) {
+      scheduleDecisionStateRevocation(envelope);
+      return;
+    }
     void revokeDecisionSensitiveCatalogState({ clearScheduled: false });
   }, delayMs);
   return true;

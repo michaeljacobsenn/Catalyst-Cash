@@ -1333,7 +1333,7 @@ export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
       parsedVerifiedAt.getUTCMonth() !== month - 1 ||
       parsedVerifiedAt.getUTCDate() !== day ||
       !Number.isFinite(referenceDate.getTime())) return false;
-  return isOfferReviewCurrent("PUBLIC_WELCOME_BONUSES", verifiedDay, referenceDate, PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS);
+  return isOfferReviewCurrent("PUBLIC_WELCOME_BONUSES", bonus.id, verifiedDay, referenceDate, PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS);
 }
 
 export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {

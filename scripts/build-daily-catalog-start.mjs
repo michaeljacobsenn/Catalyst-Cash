@@ -1,14 +1,14 @@
 // Builds the first daily catalog from the reviewed catalog in this repository.
 //   node scripts/build-daily-catalog-start.mjs [output file]
 //
-// It adds no facts and claims no checks: every row starts without a checked date, so new app builds
-// keep it hidden until the daily job has confirmed it. The Worker accepts this exact content, by the
+// It adds no facts and claims no checks: every section starts with an empty list of checks, which the
+// app requires, and no row has a checked date, so new app builds keep it hidden until the daily job has confirmed it. The Worker accepts this exact content, by the
 // hash pinned as CATALOG_PIPELINE_RELEASE_HASH, as the only possible first version.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ROW_FRESHNESS_KEY } from "../shared/catalogRowFreshness.js";
+import { ROW_FRESHNESS_KEY, automatedCatalogSections } from "../shared/catalogRowFreshness.js";
 import { getBundledPublicCardIncentivesPayloadEnvelope } from "../src/modules/publicCardIncentiveCatalog.js";
 import { catalogSourceCanonicalHash } from "../worker/src/lib/catalogSourceIntegrity.js";
 
@@ -25,7 +25,7 @@ export async function buildDailyCatalogStart(root = ROOT) {
     ...Object.fromEntries(Object.entries(reviewed).filter(([key]) => !NOT_CONTENT.includes(key))),
     // A daily update cannot add a section, so the incentives shipped in the app start here too.
     PUBLIC_CARD_INCENTIVES: getBundledPublicCardIncentivesPayloadEnvelope().payload.PUBLIC_CARD_INCENTIVES,
-    [ROW_FRESHNESS_KEY]: { schemaVersion: 1, type: "catalog-row-freshness", rows: {} },
+    [ROW_FRESHNESS_KEY]: { schemaVersion: 1, type: "catalog-row-freshness", rows: Object.fromEntries([...automatedCatalogSections(), "VALUATIONS"].map((section) => [section, {}])) },
   };
   return { content, hash: await catalogSourceCanonicalHash(content) };
 }

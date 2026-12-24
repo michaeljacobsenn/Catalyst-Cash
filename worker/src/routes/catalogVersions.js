@@ -35,10 +35,17 @@ async function loadHead(db) {
     .bind().first();
 }
 
+/** When a run last finished completely. Until one has, the first reviewed release starts the clock. */
 async function loadLastRun(db) {
-  return db.prepare("SELECT version_id, published_at FROM catalog_versions WHERE kind IN ('release', 'daily') "
-    + "ORDER BY version_id DESC LIMIT 1").bind().first();
+  const finished = await db.prepare("SELECT version_id, completed_at FROM catalog_pipeline_runs ORDER BY completed_at DESC LIMIT 1")
+    .bind().first();
+  if (finished) return finished;
+  return db.prepare("SELECT version_id, published_at AS completed_at FROM catalog_versions WHERE kind = 'release' "
+    + "ORDER BY version_id ASC LIMIT 1").bind().first();
 }
+
+/** Before the first deploy the tables do not exist. Any other database error is a real failure. */
+const tablesMissing = (error) => /no such table/i.test(String(error?.message || error));
 
 async function insertVersion(env, { head, kind, content, contentHash, summary, restoredFrom = null, now }) {
   const versionId = Number(head?.version_id || 0) + 1;
@@ -74,11 +81,12 @@ async function publishUpdate(env, body, head, now) {
       now, reviews: body.reviews, trustedHosts: registeredOfficialHosts(),
     });
     summary = evaluated.summary;
-    const { results: recent = [] } = await env.DB.prepare(
-      "SELECT changed_facts AS changedFacts, added_rows AS addedRows, published_at AS publishedAt "
-      + "FROM catalog_versions WHERE kind = 'daily' ORDER BY version_id DESC LIMIT 50",
-    ).bind().all();
-    const errors = [...evaluated.errors, ...dailyLimitErrors(recent, summary, now.getTime())];
+    // Every publish in the last 24 hours counts, however many there were.
+    const day = await env.DB.prepare(
+      "SELECT COALESCE(SUM(changed_facts), 0) AS changedFacts, COALESCE(SUM(added_rows), 0) AS addedRows "
+      + "FROM catalog_versions WHERE kind = 'daily' AND published_at > ?",
+    ).bind(new Date(now.getTime() - 24 * HOUR_MS).toISOString()).first();
+    const errors = [...evaluated.errors, ...dailyLimitErrors([{ ...day, publishedAt: now.toISOString() }], summary, now.getTime())];
     if (errors.length > 0) {
       return { status: 422, body: { error: "catalog_update_held", errors: errors.slice(0, 100), errorCount: errors.length } };
     }
@@ -114,6 +122,16 @@ async function rollBack(env, body, head, now, options) {
   return { status: 201, body: { ok: true, ...version, restoredFrom: restoreId, alertSent: alert.sent } };
 }
 
+/** The job reports a run as finished only after reading the live version back and spot-checking it. */
+async function completeRun(env, body, head, now) {
+  if (!head || head.kind === "rollback" || body.contentHash !== head.content_hash) {
+    return { status: 409, body: { error: "catalog_run_not_live", liveVersionId: Number(head?.version_id || 0) } };
+  }
+  await env.DB.prepare("INSERT OR IGNORE INTO catalog_pipeline_runs (version_id, completed_at) VALUES (?, ?)")
+    .bind(Number(head.version_id), now.toISOString()).run();
+  return { status: 200, body: { ok: true, versionId: Number(head.version_id) } };
+}
+
 /** Deliver an alert unless the same one went out within the repeat window. */
 async function sendOnce(env, key, message, now, options = {}) {
   const previous = await env.DB.prepare("SELECT last_sent_at FROM catalog_pipeline_alerts WHERE alert_key = ?")
@@ -145,11 +163,12 @@ async function sendNotice(env, body, now, options) {
 }
 
 /**
- * Whether the daily catalog is in charge. Null means nothing has been published yet, or the table
- * does not exist yet, and the older publishing path still applies.
+ * Whether the daily catalog is in charge. Null means nothing has been published yet, or the tables
+ * do not exist yet, and the older publishing path still applies. A database that cannot answer is
+ * reported as `unavailable`, never as "nothing published".
  */
 export async function loadCatalogPipelineStatus(env, options = {}) {
-  if (!env?.DB) return null;
+  if (typeof env?.DB?.prepare !== "function") return null;
   let head;
   let lastRun;
   try {
@@ -157,12 +176,12 @@ export async function loadCatalogPipelineStatus(env, options = {}) {
       .bind().first();
     if (!head) return null;
     lastRun = await loadLastRun(env.DB);
-  } catch {
-    return null;
+  } catch (error) {
+    return tablesMissing(error) ? null : { unavailable: true };
   }
   const now = options.now instanceof Date ? options.now : new Date();
   const overdueAfterHours = options.overdueAfterHours ?? OVERDUE_AFTER_HOURS;
-  const lastRunMs = Date.parse(lastRun?.published_at);
+  const lastRunMs = Date.parse(lastRun?.completed_at);
   return {
     versionId: Number(head.version_id),
     catalogVersion: head.catalog_version,
@@ -170,7 +189,7 @@ export async function loadCatalogPipelineStatus(env, options = {}) {
     restoredFrom: head.restored_from ?? null,
     contentHash: head.content_hash,
     publishedAt: head.published_at,
-    lastRunAt: lastRun?.published_at ?? null,
+    lastRunAt: lastRun?.completed_at ?? null,
     overdue: !Number.isFinite(lastRunMs) || now.getTime() - lastRunMs > overdueAfterHours * HOUR_MS,
   };
 }
@@ -180,6 +199,13 @@ export async function monitorCatalogPipeline(env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date();
   const status = await loadCatalogPipelineStatus(env, { now, overdueAfterHours: options.overdueAfterHours });
   if (!status) return null;
+  if (status.unavailable) {
+    // The record of sent alerts is in the same database, so this one repeats hourly until it recovers.
+    const delivery = await Promise.resolve((options.sendAlert || postDiscordAlert)(env,
+      "Catalog database cannot be read. Apps keep the last catalog they accepted; the hourly check will try again."))
+      .catch(() => null);
+    return { ok: false, unavailable: true, overdue: null, versionId: null, alerts: [{ sent: Boolean(delivery?.ok), reason: "catalog_database_unavailable" }] };
+  }
   const alerts = [];
   if (status.overdue) {
     const label = options.drill ? "DRILL: " : "";
@@ -202,12 +228,15 @@ export async function monitorCatalogPipeline(env, options = {}) {
 
 /** The live version as stored, or null when the older path should answer. */
 export async function serveCatalogVersion({ env, cors, buildHeaders, request }) {
-  if (!env?.DB) return null;
+  if (typeof env?.DB?.prepare !== "function") return null;
   let head;
   try {
     head = await loadHead(env.DB);
-  } catch {
-    return null;
+  } catch (error) {
+    if (tablesMissing(error)) return null;
+    return new Response(JSON.stringify({ error: "catalog_database_unavailable" }), {
+      status: 503, headers: buildHeaders(cors, { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "300" }),
+    });
   }
   if (!head) return null;
   const etag = `"catalog-${head.version_id}"`;
@@ -232,7 +261,7 @@ export async function handleCatalogVersionRoute({ request, url, env, cors, build
   if (url.pathname === STATUS_PATH) {
     if (request.method !== "GET") return respond({ status: 405, body: { error: "Method not allowed" } });
     const status = await loadCatalogPipelineStatus(env, { now });
-    return respond(status ? { status: 200, body: status } : { status: 503, body: { error: "catalog_unavailable" } });
+    return respond(status && !status.unavailable ? { status: 200, body: status } : { status: 503, body: { error: "catalog_unavailable" } });
   }
   if (request.method !== "POST") return respond({ status: 405, body: { error: "Method not allowed" } });
   if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY_BYTES) {
@@ -253,6 +282,7 @@ export async function handleCatalogVersionRoute({ request, url, env, cors, build
     if (Number(body?.baseVersionId) !== Number(head?.version_id || 0)) {
       return respond({ status: 409, body: { error: "catalog_version_conflict", liveVersionId: Number(head?.version_id || 0) } });
     }
+    if (body.action === "complete") return respond(await completeRun(env, body, head, now));
     if (body.action === "publish") return respond(await publishUpdate(env, body, head, now));
     if (body.action === "rollback") return respond(await rollBack(env, body, head, now, { sendAlert }));
     return respond({ status: 400, body: { error: "catalog_action_invalid" } });
