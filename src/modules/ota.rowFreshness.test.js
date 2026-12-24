@@ -1,8 +1,10 @@
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { automatedCatalogSections } from "../../shared/catalogRowFreshness.js";
 import { signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
+import { isDecisionSectionRuntimeAuthorized, setDecisionRowWindows } from "../../shared/recordCurrentnessRuntime.js";
 import siteCatalog from "../../site/data/catalog.json" with { type: "json" };
 import {
   OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
@@ -13,6 +15,7 @@ import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
 import { revokeDecisionSensitiveCatalogState } from "./ota/decisionStateRevocation.js";
 import { __resetSectionLedgerForTests } from "./ota/sectionRollback.js";
 import { getCardAnnualFeeEvidence, getHomeRewardRuleEvidence, getRewardsCatalogMetadata, resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
+import { isPublicWelcomeBonusFresh } from "./publicWelcomeBonusCatalog.js";
 import { getCancelUrl, getCancelUrlCheckedAt } from "./tabs/renewals/helpers";
 
 // The daily catalog as the app sees it: a really signed envelope whose rows were checked at different
@@ -47,6 +50,7 @@ async function reset() {
   __resetAppliedReleaseDigestForTests();
   __resetSectionLedgerForTests();
   await revokeDecisionSensitiveCatalogState();
+  setDecisionRowWindows(null);
   resetRewardsCatalogToBundled();
 }
 beforeEach(async () => {
@@ -107,6 +111,76 @@ describe("daily catalog row windows", () => {
     expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date()).eligible).toBe(false);
   });
 
+  it.each([
+    ["shortens a window", { CANCELLATION_LINKS: 14 }, true, false],
+    ["cannot lengthen one past the app's maximum", { CANCELLATION_LINKS: 365 }, true, true],
+    ["switches a section off", { CANCELLATION_LINKS: 0 }, false, false],
+    ["switches a section off when its window is unreadable", { CANCELLATION_LINKS: "30" }, false, false],
+  ])("the signed catalog %s", async (_name, windows, showsRecent, showsOlder) => {
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) },
+      CANCELLATION_LINKS: { netflix: daysBefore(1), hulu: daysBefore(29), classpass: daysBefore(31) } };
+    expect(await apply(await dailyRelease(rows, {
+      ROW_FRESHNESS: { schemaVersion: 1, type: "catalog-row-freshness", rows, windows },
+    }))).toBe(true);
+    expect(getCancelUrl("Netflix") !== null).toBe(showsRecent);
+    expect(getCancelUrl("Hulu") !== null).toBe(showsOlder);
+    expect(getCancelUrl("ClassPass")).toBeNull();
+    // Other sections are unaffected.
+    expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date())).toMatchObject({ eligible: true });
+  });
+
+  it("applies the signed window to welcome bonuses", async () => {
+    const bonus = siteCatalog.PUBLIC_WELCOME_BONUSES.find((row) => !row.endsAt && !row.endsAtInstant && !row.startsAt);
+    const release = (days) => {
+      const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, PUBLIC_WELCOME_BONUSES: { [bonus.id]: daysBefore(5) } };
+      return dailyRelease(rows, {
+        PUBLIC_WELCOME_BONUSES: [{ ...bonus, verifiedAt: daysBefore(5).slice(0, 10) }],
+        ROW_FRESHNESS: { schemaVersion: 1, type: "catalog-row-freshness", rows, windows: { PUBLIC_WELCOME_BONUSES: days } },
+      });
+    };
+    const row = { ...bonus, verifiedAt: daysBefore(5).slice(0, 10) };
+    expect(await apply(await release(7))).toBe(true);
+    expect(isPublicWelcomeBonusFresh(row, new Date())).toBe(true);
+    await reset();
+    expect(await apply(await release(3))).toBe(true);
+    expect(isPublicWelcomeBonusFresh(row, new Date())).toBe(false);
+    // Switched off stays off, even for the rows the app shipped with and after the release expires.
+    await reset();
+    expect(await apply(await release(0))).toBe(true);
+    const bundledToday = { ...bonus, verifiedAt: daysBefore(0).slice(0, 10) };
+    expect(isPublicWelcomeBonusFresh(bundledToday, new Date())).toBe(false);
+    await revokeDecisionSensitiveCatalogState();
+    expect(isPublicWelcomeBonusFresh(bundledToday, new Date())).toBe(false);
+  });
+
+  it("replaces a running release with one that switches every section off", async () => {
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, CANCELLATION_LINKS: { netflix: daysBefore(0) } };
+    expect(await apply(await dailyRelease(rows))).toBe(true);
+    expect(getCancelUrl("Netflix")).not.toBeNull();
+    vi.setSystemTime(START + 2000);
+    const off = Object.fromEntries(automatedCatalogSections().map((section) => [section, 0]));
+    expect(await apply(await dailyRelease(rows, {
+      version: "daily-2026-12-24.2", catalogVersion: "daily-2026-12-24.2",
+      generatedAt: new Date(START + 1000).toISOString(), reviewedAt: new Date(START + 1000).toISOString(),
+      ROW_FRESHNESS: { schemaVersion: 1, type: "catalog-row-freshness", rows, windows: off },
+    }))).toBe(true);
+    expect(getCancelUrl("Netflix")).toBeNull();
+    expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date())).not.toMatchObject({ eligible: true });
+  });
+
+  it("ignores settings and sections a later catalog adds, and still applies the rest", async () => {
+    const rows = { REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, CANCELLATION_LINKS: { netflix: daysBefore(0) },
+      SOME_FUTURE_SECTION: { x: daysBefore(0) }, NEGOTIATION_TEMPLATES: { x: daysBefore(0) } };
+    expect(await apply(await dailyRelease(rows, {
+      SOME_FUTURE_SECTION: { x: 1 },
+      ROW_FRESHNESS: { schemaVersion: 1, type: "catalog-row-freshness", rows, futureSetting: { a: 1 }, windows: { SOME_FUTURE_SECTION: 5 } },
+      NEGOTIATION_TEMPLATES: siteCatalog.NEGOTIATION_TEMPLATES,
+    }))).toBe(true);
+    expect(getCancelUrl("Netflix")).toBe(siteCatalog.CANCELLATION_LINKS.netflix);
+    // A check for a section without an approved window vouches for nothing.
+    expect(isDecisionSectionRuntimeAuthorized("NEGOTIATION_TEMPLATES")).toBe(false);
+  });
+
   it("never treats a row without a recorded check as confirmed", async () => {
     const unchecked = Object.keys(siteCatalog.REWARDS_CATALOG).find((key) => key !== FRESH_CARD);
     expect(await apply(await dailyRelease({ REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) } }))).toBe(true);
@@ -152,7 +226,6 @@ describe("daily catalog row windows", () => {
   it.each([
     ["a check for a row that is not in the catalog", { CANCELLATION_LINKS: { "not a merchant": daysBefore(0) } }],
     ["a check dated in the future", { CANCELLATION_LINKS: { netflix: daysBefore(-1) } }],
-    ["a section it does not maintain", { NEGOTIATION_TEMPLATES: {} }],
   ])("refuses a catalog with %s", async (_label, rows) => {
     const envelope = await dailyRelease({ REWARDS_CATALOG: { [FRESH_CARD]: daysBefore(0) }, ...rows });
     expect(await apply(envelope)).toBe(false);

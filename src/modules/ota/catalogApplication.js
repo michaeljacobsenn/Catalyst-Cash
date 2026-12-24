@@ -1,4 +1,6 @@
 import { isVerifiedCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
+import { automatedCatalogSections, servedWindowDays } from "../../../shared/catalogRowFreshness.js";
+import { setDecisionRowWindows } from "../../../shared/recordCurrentnessRuntime.js";
 import { log } from "../logger.js";
 import { catalogAuthorizationEnd, revokeDecisionSensitiveCatalogState, scheduleDecisionStateRevocation, suspendDecisionStateAuthorization } from "./decisionStateRevocation.js";
 import { beginSectionAttempt, recoverUnresolvedSections } from "./sectionRollback.js";
@@ -222,6 +224,8 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
     // runtime below a floor that refuses to return to it. Anything that fails
     // from here is reported against an accepted release, not rolled back.
     appliedReleaseDigest = admission.identity?.contentDigest ?? null;
+    setDecisionRowWindows(envelope.ROW_FRESHNESS && Object.fromEntries(automatedCatalogSections()
+      .map((section) => [section, servedWindowDays(envelope.ROW_FRESHNESS, section)])));
     // A release can be accepted while a section is still unknown. Reported,
     // never smoothed into a clean acceptance.
     const { unresolved } = attempt.commit();

@@ -2,7 +2,7 @@ import { formatInterval } from "../../constants.js";
 import { localIsoDate } from "../../dateHelpers.js";
 import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
 import { isCheckFresh } from "../../../../shared/catalogRowFreshness.js";
-import { getDecisionRowCheck, isDecisionSectionRuntimeAuthorized } from "../../../../shared/recordCurrentnessRuntime.js";
+import { getDecisionRowCheck, getDecisionRowWindowDays, isDecisionSectionRuntimeAuthorized } from "../../../../shared/recordCurrentnessRuntime.js";
 export {
   appendRenewalPriceHistoryOnEdit,
   buildPausedRenewal,
@@ -372,9 +372,10 @@ let RUNTIME_CANCELLATION_LINKS: CancellationLinksMap = {};
 export function getActiveCancellationLinks(): CancellationLinksMap {
   if (!isDecisionSectionRuntimeAuthorized("CANCELLATION_LINKS")) return {};
   // A daily catalog confirms links one by one, so only those still inside their window are offered.
+  const windowDays = getDecisionRowWindowDays("CANCELLATION_LINKS");
   return Object.fromEntries(Object.entries(RUNTIME_CANCELLATION_LINKS).filter(([alias]) => {
     const checkedAt = getDecisionRowCheck("CANCELLATION_LINKS", alias);
-    return checkedAt === undefined || isCheckFresh("CANCELLATION_LINKS", checkedAt);
+    return checkedAt === undefined || isCheckFresh("CANCELLATION_LINKS", checkedAt, undefined, windowDays);
   }));
 }
 

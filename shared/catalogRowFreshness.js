@@ -12,7 +12,7 @@ export const ROW_FRESHNESS_KEY = "ROW_FRESHNESS";
 export const ROW_FRESHNESS_TYPE = "catalog-row-freshness";
 export const ROW_FRESHNESS_SCHEMA_VERSION = 1;
 
-/** How long a row stays visible after its last successful check. */
+/** The longest any row in the section may stay visible after its last successful check. */
 export function rowFreshnessWindowDays(section) {
   switch (section) {
     case "PUBLIC_CARD_INCENTIVES":
@@ -24,6 +24,20 @@ export function rowFreshnessWindowDays(section) {
     default:
       return null;
   }
+}
+
+/**
+ * The window in force. The signed catalog may shorten a section's window, and 0 switches the section
+ * off, but it can never go past the maximum above. Anything unreadable switches the section off.
+ */
+export function servedWindowDays(freshness, section) {
+  const maximum = rowFreshnessWindowDays(section);
+  if (maximum == null) return null;
+  const served = freshness?.windows;
+  if (served === undefined) return maximum;
+  if (!isPlainObject(served)) return 0;
+  if (!Object.hasOwn(served, section)) return maximum;
+  return Number.isInteger(served[section]) && served[section] >= 0 ? Math.min(served[section], maximum) : 0;
 }
 
 /** The sections the daily job maintains, in canonical order. */
@@ -61,17 +75,35 @@ export function catalogSectionRows(section, payload) {
   return rows;
 }
 
-/** Structural errors in a ROW_FRESHNESS section, measured against the catalog that carries it. */
+/**
+ * Structural errors in a ROW_FRESHNESS section, measured against the catalog that carries it.
+ *
+ * `strict` is for publishing: nothing unknown may be signed. The app reads without it, so a later
+ * catalog can carry new settings or sections without an older app refusing the whole catalog.
+ */
 export function validateRowFreshness(catalog, options = {}) {
   const freshness = catalog?.[ROW_FRESHNESS_KEY];
   if (!isPlainObject(freshness)
-    || Object.keys(freshness).sort().join() !== "rows,schemaVersion,type"
     || freshness.schemaVersion !== ROW_FRESHNESS_SCHEMA_VERSION
     || freshness.type !== ROW_FRESHNESS_TYPE
     || !isPlainObject(freshness.rows)) return ["row_freshness_shape_invalid"];
   const now = referenceMs(options.now);
   const errors = [];
+  if (options.strict) {
+    for (const key of Object.keys(freshness)) {
+      if (!["rows", "schemaVersion", "type", "windows"].includes(key)) errors.push(`row_freshness_field_unknown:${key}`);
+    }
+    const windows = freshness.windows ?? {};
+    if (!isPlainObject(windows)) errors.push("row_freshness_windows_invalid");
+    else for (const [section, days] of Object.entries(windows)) {
+      const maximum = rowFreshnessWindowDays(section);
+      if (maximum == null || !Number.isInteger(days) || days < 0 || days > maximum) {
+        errors.push(`row_freshness_window_invalid:${section}`);
+      }
+    }
+  }
   for (const section of Object.keys(freshness.rows)) {
+    if (!options.strict && rowFreshnessWindowDays(section) == null) continue;
     const checks = freshness.rows[section];
     const rows = rowFreshnessWindowDays(section) == null ? null : catalogSectionRows(section, catalog[section]);
     if (!rows || !isPlainObject(checks)) {
@@ -95,11 +127,16 @@ export function rowCheckedAt(freshness, section, rowId) {
   return canonicalInstant(value) == null ? null : value;
 }
 
-/** Whether a check is still inside its section's window. A missing check or unknown section is not. */
-export function isCheckFresh(section, checkedAt, now) {
-  const days = rowFreshnessWindowDays(section);
+/**
+ * Whether a check is still inside its section's window. A missing check or unknown section is not.
+ * `servedDays` is the signed catalog's window, when the caller has one.
+ */
+export function isCheckFresh(section, checkedAt, now, servedDays) {
+  const maximum = rowFreshnessWindowDays(section);
   const checked = canonicalInstant(checkedAt);
-  if (days == null || checked == null) return false;
+  if (maximum == null || checked == null) return false;
+  const days = Math.min(maximum, servedDays ?? maximum);
+  if (!(days > 0)) return false;
   const ageMs = referenceMs(now) - checked;
   return ageMs >= -FUTURE_SKEW_MS && ageMs <= days * DAY_MS;
 }
@@ -113,9 +150,9 @@ export function catalogFreshUntil(catalog) {
 
 /** The instant after which every row in the section is out of its window, or null when it has none. */
 export function sectionFreshUntil(freshness, section) {
-  const days = rowFreshnessWindowDays(section);
+  const days = servedWindowDays(freshness, section);
   const checks = freshness?.rows?.[section];
-  if (days == null || !isPlainObject(checks)) return null;
+  if (!days || !isPlainObject(checks)) return null;
   const newest = Math.max(...Object.values(checks).map((value) => canonicalInstant(value) ?? -Infinity));
   return Number.isFinite(newest) ? new Date(newest + days * DAY_MS).toISOString() : null;
 }

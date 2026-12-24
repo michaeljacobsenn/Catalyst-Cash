@@ -13,6 +13,7 @@ const runtimeCapabilities = new Map();
 const runtimeListeners = new Set();
 let runtimeRevision = 0;
 let runtimeExpiryTimer = null;
+let servedRowWindows = null;
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -161,4 +162,20 @@ export function getDecisionRowCheck(payloadKey, rowId, options = {}) {
   const checks = runtimeCapabilities.get(String(payloadKey))?.rowChecks;
   if (!checks) return undefined;
   return Object.hasOwn(checks, rowId) ? checks[rowId] : null;
+}
+
+/**
+ * The windows of the last accepted release. They outlive its authorizations on purpose: a section
+ * the catalog switched off must stay off when the app falls back to the rows it shipped with.
+ */
+export function setDecisionRowWindows(windows) {
+  const next = windows ? Object.freeze({ ...windows }) : null;
+  if (JSON.stringify(next) === JSON.stringify(servedRowWindows)) return;
+  servedRowWindows = next;
+  notifyRuntimeAuthorizationChange();
+}
+
+/** The served window for a section, or undefined when only the app's own maximum applies. */
+export function getDecisionRowWindowDays(payloadKey) {
+  return servedRowWindows?.[String(payloadKey)];
 }

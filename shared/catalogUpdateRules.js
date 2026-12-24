@@ -177,13 +177,16 @@ function reviewIndex(reviews) {
  */
 export function evaluateCatalogUpdate(live, proposed, options = {}) {
   const now = options.now instanceof Date ? options.now.getTime() : Date.now();
-  const errors = validateRowFreshness(proposed, { now });
+  const errors = validateRowFreshness(proposed, { now, strict: true });
   const sections = automatedCatalogSections();
   const automated = new Set([...sections, ROW_FRESHNESS_KEY]);
   const reviews = reviewIndex(options.reviews);
   const trustedHosts = new Set([...catalogLinkHosts(live), ...(options.trustedHosts || [])]);
   const summary = { changedRows: [], addedRows: [], removedRows: [], changedFacts: 0 };
   if (errors.length > 0) return { errors, summary };
+
+  // Windows and section switches are policy, so only a reviewed release may change them.
+  if (!same(live[ROW_FRESHNESS_KEY]?.windows, proposed[ROW_FRESHNESS_KEY]?.windows)) errors.push("freshness_windows_changed");
 
   for (const key of new Set([...Object.keys(live), ...Object.keys(proposed)])) {
     if (!automated.has(key) && !same(live[key], proposed[key])) errors.push(`section_not_automated:${key}`);

@@ -18,7 +18,7 @@ async function signWithActiveKey(envelope, env) {
 export async function signDailyCatalogEnvelope(envelope, env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date();
   if (Object.hasOwn(envelope, "RECORD_CURRENTNESS")) throw new Error("catalog_record_currentness_forbidden");
-  const freshnessErrors = validateRowFreshness(envelope, { now });
+  const freshnessErrors = validateRowFreshness(envelope, { now, strict: true });
   if (freshnessErrors.length > 0) throw new Error("catalog_row_freshness_invalid:" + freshnessErrors[0]);
   if (!validateOtaDataSections(envelope, { now }).ok) throw new Error("catalog_ota_data_sections_invalid");
   if (envelope.IDLE_CASH_RATE_POLICY != null && !normalizeIdleCashRatePolicy(envelope.IDLE_CASH_RATE_POLICY)) throw new Error("catalog_idle_cash_rate_policy_invalid");

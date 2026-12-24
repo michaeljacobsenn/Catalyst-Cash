@@ -6,7 +6,7 @@
 
 import { isCheckFresh } from "../../shared/catalogRowFreshness.js";
 import { hashCatalogValueSync } from "../../shared/catalogValueHash.js";
-import { getDecisionRowCheck } from "../../shared/recordCurrentnessRuntime.js";
+import { getDecisionRowCheck, getDecisionRowWindowDays } from "../../shared/recordCurrentnessRuntime.js";
 import { isRestrictedRewardCurrency } from "./restrictedRewardCurrencies.js";
 
 function officialUrl(value) {
@@ -37,7 +37,8 @@ function rowCheck(cardKey, catalog, referenceDate) {
   const sourceUrl = officialUrl(row.source);
   if (!sourceUrl || checks.some((checkedAt) => !checkedAt)) return { failure: "reward_rule_unverified" };
   const now = new Date(referenceDate);
-  if (!checks.every((checkedAt) => isCheckFresh("REWARDS_CATALOG", checkedAt, now))) return { failure: "evidence_receipt_stale" };
+  const windowDays = getDecisionRowWindowDays("REWARDS_CATALOG");
+  if (!checks.every((checkedAt) => isCheckFresh("REWARDS_CATALOG", checkedAt, now, windowDays))) return { failure: "evidence_receipt_stale" };
   return { row, checkedAt: checks.sort()[0], sourceUrl, rowFactHash: hashCatalogValueSync(row) };
 }
 

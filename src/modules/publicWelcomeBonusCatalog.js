@@ -7,6 +7,7 @@
  * can edit terms before relying on an offer.
  */
 
+import { getDecisionRowWindowDays } from "../../shared/recordCurrentnessRuntime.js";
 import {
   publicCatalogCardMatcherMatches,
   validatePublicCatalogCardMatchers,
@@ -1334,7 +1335,9 @@ export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
       !Number.isFinite(referenceDate.getTime())) return false;
   const referenceDay = Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate());
   const ageDays = Math.floor((referenceDay - verifiedDay) / (24 * 60 * 60 * 1000));
-  return ageDays >= 0 && ageDays <= PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS;
+  // The signed catalog may shorten the window or switch the section off (0), never lengthen it.
+  const windowDays = Math.min(PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS, getDecisionRowWindowDays("PUBLIC_WELCOME_BONUSES") ?? PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS);
+  return windowDays > 0 && ageDays >= 0 && ageDays <= windowDays;
 }
 
 export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {

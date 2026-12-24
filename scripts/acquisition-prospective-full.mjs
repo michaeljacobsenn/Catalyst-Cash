@@ -191,7 +191,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/nativeRewardsAuthority.js": { algorithm: "sha256", encoding: "hex", digest: "51872593dea23dd2d5a23118c6722a22614b059db48a1c084790087d532afe5e" },
   "shared/recordAvailability.js": { algorithm: "sha256", encoding: "hex", digest: "da3204b49dcb436528abbf95a4f0862d5cc70d8cfbb0fd8d0629d32683600676" },
   "shared/recordCurrentness.js": { algorithm: "sha256", encoding: "hex", digest: "fd9f85c55655292dcc698026dbc0808ccd8b0c626131015553389f1785a55798" },
-  "shared/recordCurrentnessRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "6fb9d469d3bcccf9c8306fdf1856f60348799fff03ef5ce20e2fd37939cbb45a" },
+  "shared/recordCurrentnessRuntime.js": { algorithm: "sha256", encoding: "hex", digest: "ec682607bcfe00a9ce6f3ad15cf61ee156b8ab5955a03d6ccd05a2afcb510fa1" },
   "shared/restrictedRewardPrograms.js": { algorithm: "sha256", encoding: "hex", digest: "83f39e0e07404c1f9d7387a8159e6141b657f83e471a931d048c40bc5740d544" },
   "shared/rewardsCompilerInventoryBinding.js": { algorithm: "sha256", encoding: "hex", digest: "911b8e33287d8f70132a677a99cffd82081adcb035d632d51e022bc924158e5d" },
   "shared/rewardsRecordCapability.js": { algorithm: "sha256", encoding: "hex", digest: "5c1a9832847ef54d9a3bd6371c33867b1c80794850b7ffc476a392cc70cc7f7a" },
@@ -213,7 +213,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "106d8e88ebf9df13d72c67dd9e13d23965148a323f64d96efe0bc81e24ca4e73";
+const SELF_SHA256 = "707e803a6d3dde228b23b30197356ba64bd633d7118e6732bbb46897ce6a9c8e";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");

@@ -203,6 +203,10 @@ describe("daily updates", () => {
     ["a section the job does not maintain", (c) => { c.LOYALTY_PROGRAMS[0].id = "y"; }, "section_not_automated"],
     ["a new unlisted section", (c) => { c.VALUATIONS = { CASH: 1 }; }, "section_not_automated"],
     ["a dropped section", (c) => { delete c.CANCELLATION_LINKS; delete c.ROW_FRESHNESS.rows.CANCELLATION_LINKS; }, "section_removed"],
+    ["a changed freshness window", (c) => { c.ROW_FRESHNESS.windows = { PUBLIC_WELCOME_BONUSES: 3 }; }, "freshness_windows_changed"],
+    ["a window longer than the maximum", (c) => { c.ROW_FRESHNESS.windows = { PUBLIC_WELCOME_BONUSES: 8 }; }, "row_freshness_window_invalid"],
+    ["an unknown freshness setting", (c) => { c.ROW_FRESHNESS.extra = 1; }, "row_freshness_field_unknown"],
+    ["an unknown freshness section", (c) => { c.ROW_FRESHNESS.rows.LOYALTY_PROGRAMS = {}; }, "row_freshness_section_invalid"],
     ["a checked date in the future", (c) => {
       c.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES["bonus:citi-b"] = at(48).toISOString();
     }, "row_freshness_time_future"],
