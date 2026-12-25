@@ -416,6 +416,50 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "CONDITIONS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CONDITIONS lists the row fields a page must confirm together with a rate; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "NEW_ROW_LABELS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "NEW_ROW_LABELS lists the unchecked bookkeeping fields a new row may carry; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "NOT_FACTS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "NOT_FACTS lists the row fields no reviewer is asked to prove; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "STATED_TRUTHS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "STATED_TRUTHS lists the yes-or-no row fields a page must state when true; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/catalogSigningKeys.js",
       "binding": "PINNED_CATALOG_PUBLIC_KEYS",
       "kind": "table",
@@ -445,17 +489,6 @@
       "disposition": "owned",
       "surface": "APP_RUNTIME_CONFIG",
       "reason": "IDENTITY_FIELDS lists the row fields an automatic catalog update may never change; it is a publishing rule, not a catalog fact.",
-      "reviewedAt": "2026-12-24",
-      "coverageRole": "CANONICAL_DETERMINISTIC"
-    },
-    {
-      "path": "shared/catalogUpdateRules.js",
-      "binding": "OPTIONAL_FIELDS",
-      "kind": "table",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "APP_RUNTIME_CONFIG",
-      "reason": "OPTIONAL_FIELDS lists the row fields an automatic catalog update may add or remove; it is a publishing rule, not a catalog fact.",
       "reviewedAt": "2026-12-24",
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },

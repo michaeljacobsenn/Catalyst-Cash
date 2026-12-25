@@ -290,7 +290,8 @@ describe("blocked catalog control releases", () => {
       // As in production before migration 0040: the daily catalog's table does not exist yet.
       const prepare = db.prepare.bind(db);
       db.prepare = (sql) => {
-        if (/catalog_versions/.test(sql)) throw new Error("D1_ERROR: no such table: catalog_versions: SQLITE_ERROR");
+        const missing = /catalog_(?:versions|pipeline_\w+)/.exec(sql)?.[0];
+        if (missing) throw new Error(`D1_ERROR: no such table: ${missing}: SQLITE_ERROR`);
         return prepare(sql);
       };
       const env = { DB: db, ...BINDING_ENV, ...blockedEnv };

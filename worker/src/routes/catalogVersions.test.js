@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
 import { automatedCatalogSections, catalogSectionRows } from "../../../shared/catalogRowFreshness.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import { noteFor, rowFacts, titleFor } from "../../../shared/catalogRowFacts.js";
 import { catalogLinkHosts, evaluateCatalogUpdate, reviewedRowHash } from "../../../shared/catalogUpdateRules.js";
 import { buildDailyCatalogStart } from "../../../scripts/build-daily-catalog-start.mjs";
 import { catalogPublisherMessage } from "../lib/catalogPublisherAuth.js";
@@ -18,6 +19,7 @@ import { handleHealthRoute } from "./healthRoute.js";
 
 const START = Date.parse("2026-12-26T14:00:00.000Z");
 const HOUR = 3_600_000;
+const THEIRS = "11111111-1111-4111-8111-111111111111";
 const at = (hours) => new Date(START + hours * HOUR);
 const b64 = (bytes) => Buffer.from(bytes).toString("base64url");
 
@@ -45,10 +47,10 @@ function baseContent(checked = at(0)) {
     PUBLIC_WELCOME_BONUSES: [
       { id: "bonus:chase-a", issuer: "Chase", cardName: "Card A", title: "Card A bonus", rewardAmount: 60000,
         rewardCurrency: "CHASE_UR", spendRequired: 4000, spendWindowDays: 90, verifiedAt: iso.slice(0, 10),
-        source: "https://creditcards.chase.com/a", cardMatchers: [{ issuer: "Chase", names: ["Card A"] }], notes: "n" },
+        source: "https://creditcards.chase.com/a", cardMatchers: [{ issuer: "Chase", names: ["Card A"] }], },
       { id: "bonus:citi-b", issuer: "Citi", cardName: "Card B", title: "Card B bonus", rewardAmount: 200,
         rewardCurrency: "CASH", spendRequired: 1500, spendWindowDays: 180, verifiedAt: iso.slice(0, 10),
-        source: "https://www.citi.com/b", cardMatchers: [{ issuer: "Citi", names: ["Card B"] }], notes: "n" },
+        source: "https://www.citi.com/b", cardMatchers: [{ issuer: "Citi", names: ["Card B"] }], },
     ],
     REWARDS_CATALOG: { "Card A": { currency: "CASH", "catch-all": 1, dining: 3, source: "https://creditcards.chase.com/a" } },
     CANCELLATION_LINKS: { netflix: "https://www.netflix.com/cancelplan" },
@@ -67,7 +69,7 @@ function review(content, section, rowId, extra = {}) {
   return {
     section, rowId, approved: true, quote: "Earn 70,000 bonus points", pageHash: "a".repeat(64),
     sourceUrl: typeof row === "string" ? row : row?.source, rowHash: reviewedRowHash(row ?? null),
-    facts: typeof row === "string" ? ["link"] : Object.keys(row || {}).filter((key) => !["source", "notes", "title", "verifiedAt"].includes(key)), ...extra,
+    facts: row ? rowFacts(section, row).map(({ path }) => path) : ["link"], ...extra,
   };
 }
 const chaseReview = (content, extra) => review(content, "PUBLIC_WELCOME_BONUSES", "bonus:chase-a", extra);
@@ -103,7 +105,7 @@ let sendAlert;
 
 async function send(payload, { now = at(0), key = publisher, time = now, tamper = "", method = "POST" } = {}) {
   const url = new URL("https://api.test/api/catalog/versions");
-  const body = JSON.stringify(payload);
+  const body = JSON.stringify(payload.action === "publish" ? { publishId: crypto.randomUUID(), ...payload } : payload);
   const iso = time.toISOString();
   const signature = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey,
     await catalogPublisherMessage({ method, pathname: url.pathname, time: iso, body })));
@@ -176,7 +178,7 @@ describe("first version", () => {
 
     const checked = at(24).toISOString();
     const rows = Object.fromEntries(automatedCatalogSections().map((section) => [
-      section, Object.fromEntries([...catalogSectionRows(section, content[section]).keys()].map((rowId) => [rowId, checked])),
+      section, Object.fromEntries([...catalogSectionRows(section, content[section])].filter(([, row]) => !(row.endsAt < checked.slice(0, 10))).map(([rowId]) => [rowId, checked])),
     ]));
     const confirmed = { ...content, ROW_FRESHNESS: { ...content.ROW_FRESHNESS, rows } };
     const daily = await send({ action: "publish", baseVersionId: 1, content: confirmed }, { now: at(24) });
@@ -225,7 +227,9 @@ describe("daily updates", () => {
     const other = next(24, (c) => { Object.assign(c.PUBLIC_WELCOME_BONUSES[0], { rewardAmount: 75000, spendRequired: 5000 }); });
     const refused = [
       chaseReview(other), chaseReview(content, { rowHash: undefined }),
-      chaseReview(content, { facts: ["rewardAmount"] }), chaseReview(content, { facts: [] }),
+      chaseReview(content, { facts: ["rewardAmount"] }), chaseReview(content, { facts: [] }), chaseReview(content, { facts: undefined }),
+      // Every change is covered, but not every fact on the row.
+      chaseReview(content, { facts: ["rewardAmount", "spendRequired"] }),
       chaseReview(content, { sourceUrl: "https://www.citi.com/a" }),
     ];
     for (const approval of refused) {
@@ -233,7 +237,7 @@ describe("daily updates", () => {
       expect(held.body.errors).toEqual(["changed_row_unreviewed:PUBLIC_WELCOME_BONUSES:bonus:chase-a"]);
     }
     // Setting the review date after approval does not void it.
-    expect((await publish(content, 24, { reviews: [chaseReview(content, { facts: ["rewardAmount", "spendRequired"] })] })).status).toBe(201);
+    expect((await publish(content, 24, { reviews: [chaseReview(content, { facts: ["rewardAmount", "spendRequired", "spendWindowDays"] })] })).status).toBe(201);
   });
 
   it("lets a page move within its own website or to the issuer's own, and nowhere else", () => {
@@ -347,7 +351,7 @@ describe("daily updates", () => {
     expect((await sendWide(24, 16, 1)).body.errors).toContain("too_many_changed_facts:16");
     expect((await sendWide(24, 10, 1)).status).toBe(201);
     for (const hours of [25, 45, 47.9]) {
-      expect((await sendWide(hours, 16, 2)).body.errors).toEqual(["daily_changed_facts_exceeded:16"]);
+      expect((await sendWide(hours, 16, 2)).body.errors).toEqual(["daily_changed_facts_exceeded:16", "row_changed_today:REWARDS_CATALOG:Card A"]);
     }
     expect((await sendWide(48.1, 16, 2)).status).toBe(201);
   });
@@ -362,23 +366,157 @@ describe("daily updates", () => {
     expect(result.body.errors).toEqual(["daily_changed_facts_exceeded:16"]);
   });
 
-  it("counts each fact inside lists and blocks, and limits the numbers there too", () => {
+  describe("matching old and new values", () => {
+    const rules = [{ categories: ["gas"], multiplier: 3 }, { categories: ["dining"], multiplier: 2 }];
     const live = baseContent();
-    Object.assign(live.REWARDS_CATALOG["Card A"], { bonusRules: [{ categories: ["gas"], rate: 3 }, { categories: ["dining"], rate: 2 }],
-      rotatingCalendar: { "2026-Q4": { categories: ["gas"], cap: 1500, verifiedAt: "2026-10-01" } } });
-    const evaluate = (edit) => {
+    Object.assign(live.REWARDS_CATALOG["Card A"], { annualFee: 95, caps: { gas: 1500, travel: { amount: 4000, period: "year" } }, capPeriods: { gas: "quarter" }, bonusRules: rules,
+      choiceBonuses: [{ multiplier: 3, categories: ["streaming"] }, { multiplier: 2, categories: ["streaming"] }],
+      rotatingCalendar: { "2026-Q4": { categories: ["gas"], source: "https://creditcards.chase.com/q4", verifiedAt: "2026-10-01" }, "2027-Q1": { status: "tba" } } });
+    const evaluate = (edit, extra) => {
       const proposed = structuredClone(live);
       edit(proposed.REWARDS_CATALOG["Card A"]);
       proposed.ROW_FRESHNESS.rows.REWARDS_CATALOG["Card A"] = at(24).toISOString();
-      return evaluateCatalogUpdate(live, proposed, { now: at(24), reviews: [review(proposed, "REWARDS_CATALOG", "Card A")] });
+      return evaluateCatalogUpdate(live, proposed, { now: at(24), reviews: [review(proposed, "REWARDS_CATALOG", "Card A", extra)] });
     };
-    expect(evaluate((row) => { row.bonusRules[0].categories = ["groceries", "travel"]; row.bonusRules[1].rate = 2.5; }))
-      .toMatchObject({ errors: [], summary: { changedFacts: 4 } });
-    expect(evaluate((row) => { row.bonusRules[0].rate = 9; }).errors).toEqual(["change_too_large:REWARDS_CATALOG:Card A:bonusRules.0.rate"]);
-    expect(evaluate((row) => { row.rotatingCalendar["2026-Q4"].cap = 15000; }).errors).toHaveLength(1);
-    expect(evaluate((row) => { row.bonusRules.push({ categories: ["x"], rate: 5 }); }).summary.changedFacts).toBeGreaterThan(1);
-    expect(evaluate((row) => { row.rotatingCalendar["2027-Q1"] = { categories: ["a", "b", "c"], cap: 1500 }; }))
-      .toMatchObject({ errors: [], summary: { changedFacts: 4 } });
+
+    it.each([
+      ["a rate changed by a third", (row) => { row.bonusRules[0].multiplier = 4; }, 1],
+      ["a cap and a fee", (row) => { row.caps.gas = 2000; row.caps.travel.amount = 5000; row.annualFee = 125; }, 3],
+    ])("lets %s through", (_name, edit, changedFacts) => {
+      expect(evaluate(edit)).toMatchObject({ errors: [], summary: { changedFacts } });
+    });
+
+    it.each([
+      ["a rate tripled in place", (row) => { row.bonusRules[0].multiplier = 9; }, "change_too_large"],
+      ["a rate tripled while a rule is added", (row) => { row.bonusRules = [{ categories: ["gas"], multiplier: 9 }, rules[1], { categories: ["travel"], multiplier: 1 }]; }, "rules_not_matched"],
+      ["a rate tripled while a rule is dropped", (row) => { row.bonusRules = [{ categories: ["gas"], multiplier: 9 }]; }, "rules_not_matched"],
+      ["a rate tripled while the list is emptied and refilled", (row) => { delete row.bonusRules; row.bonusRules = { 0: { categories: ["gas"], multiplier: 9 } }; }, "rules_not_matched"],
+      ["rules in another order", (row) => { row.bonusRules = [rules[1], rules[0]]; }, "rules_not_matched"],
+      ["two rules that trade categories", (row) => { row.bonusRules = [{ categories: ["dining"], multiplier: 3 }, { categories: ["gas"], multiplier: 2 }]; }, "rules_not_matched"],
+      ["one more category under the same rate", (row) => { row.bonusRules[0].categories = ["gas", "travel"]; }, "rules_not_matched"],
+      ["rules only their numbers tell apart", (row) => { row.choiceBonuses[0].multiplier = 2.5; }, "rules_not_matched"],
+      ["a new condition on a rate", (row) => { row.bonusRules[0].portalOnly = true; }, "shape_changed"],
+      ["a cap ten times as high", (row) => { row.caps.gas = 15000; }, "change_too_large"],
+      ["a cap dropped", (row) => { delete row.caps.gas; }, "shape_changed"],
+      ["a cap rewritten as an amount and a period", (row) => { row.caps.gas = { amount: 15000, period: "quarter" }; }, "shape_changed"],
+      ["a yearly cap made quarterly", (row) => { row.caps.travel.period = "quarter"; }, "needs_a_person"],
+      ["a quarterly cap made yearly", (row) => { row.capPeriods.gas = "year"; }, "needs_a_person"],
+      ["a fee dropped", (row) => { delete row.annualFee; }, "shape_changed"],
+      ["a fee raised from nothing recorded", (row) => { row.foreignFee = 700; }, "shape_changed"],
+      ["a category added", (row) => { row.travel = 10; }, "shape_changed"],
+      ["a quarter already announced", (row) => { row.rotatingCalendar["2026-Q4"].categories = ["travel"]; }, "quarter_already_announced"],
+      ["a quarter announced with a number in it", (row) => { row.rotatingCalendar["2027-Q1"] = { categories: ["gas"], cap: 15000, source: "https://creditcards.chase.com/q1" }; }, "quarter_malformed"],
+      ["a quarter read on another website", (row) => { row.rotatingCalendar["2027-Q1"] = { categories: ["gas"], source: "https://www.citi.com/q1" }; }, "quarter_malformed"],
+    ])("holds %s", (_name, edit, code) => {
+      const { errors } = evaluate(edit);
+      expect(errors.some((error) => error.startsWith(`${code}:`))).toBe(true);
+    });
+
+    it("lets a blank quarter be filled in with an approval for that quarter alone", () => {
+      const fill = (row) => { row.rotatingCalendar["2027-Q1"] = { categories: ["a", "b", "c"], source: "https://creditcards.chase.com/q1", verifiedAt: "2026-12-27" }; };
+      expect(evaluate(fill, { facts: ["rotatingCalendar.2027-Q1"] })).toMatchObject({ errors: [] });
+      // The same narrow approval does not carry another change along.
+      expect(evaluate((row) => { fill(row); row.annualFee = 100; }, { facts: ["rotatingCalendar.2027-Q1", "annualFee"] }).errors)
+        .toEqual(["changed_row_unreviewed:REWARDS_CATALOG:Card A"]);
+    });
+  });
+
+  it("lets a row change once a day, so small steps cannot add up to a large one", async () => {
+    await release();
+    const amount = (value) => next(24, (c) => { c.PUBLIC_WELCOME_BONUSES[0].rewardAmount = value; });
+    const step = (value, base, hours) => {
+      const content = next(hours, (c) => { c.PUBLIC_WELCOME_BONUSES[0].rewardAmount = value; });
+      return send({ action: "publish", baseVersionId: base, content, reviews: [chaseReview(content)] }, { now: at(hours) });
+    };
+    const publishId = crypto.randomUUID();
+    expect((await publish(amount(90000), 24, { publishId, reviews: [chaseReview(amount(90000))] })).status).toBe(201);
+    expect((await step(130000, 2, 30)).body.errors).toEqual(["row_changed_today:PUBLIC_WELCOME_BONUSES:bonus:chase-a"]);
+    // A change that was undone was never kept, so it does not count.
+    expect((await send({ action: "rollback", publishId, baseVersionId: 2, restoreVersionId: 1, reason: "test" }, { now: at(31) })).status).toBe(201);
+    expect((await step(80000, 3, 32)).status).toBe(201);
+    expect((await step(100000, 4, 57)).status).toBe(201);
+  });
+
+  it("counts an undone change again once somebody restores it", async () => {
+    await release();
+    const publishId = crypto.randomUUID();
+    const changed = (value, hours) => next(hours, (c) => { c.PUBLIC_WELCOME_BONUSES[0].rewardAmount = value; });
+    await publish(changed(90000, 24), 24, { publishId, reviews: [chaseReview(changed(90000, 24))] });
+    const undo = (baseVersionId, restoreVersionId, hours) => send({ action: "rollback", deliberate: true, baseVersionId, restoreVersionId, reason: "test" }, { now: at(hours) });
+    expect((await undo(2, 1, 25)).status).toBe(201);
+    expect((await undo(3, 2, 26)).status).toBe(201);
+    const again = await send({ action: "publish", baseVersionId: 4, content: changed(130000, 27), reviews: [chaseReview(changed(130000, 27))] }, { now: at(27) });
+    expect(again.body.errors).toEqual(["row_changed_today:PUBLIC_WELCOME_BONUSES:bonus:chase-a"]);
+  });
+
+  it.each([["endsAt", true], ["endsAt", "2027-02-31"], ["endsAt", "soon"], ["startsAt", false]])("refuses %s = %s as a date", (field, value) => {
+    const live = baseContent();
+    const proposed = structuredClone(live);
+    proposed.PUBLIC_WELCOME_BONUSES[0][field] = value;
+    proposed.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES["bonus:chase-a"] = at(24).toISOString();
+    expect(evaluateCatalogUpdate(live, proposed, { now: at(24), reviews: [chaseReview(proposed)] }).errors)
+      .toContain(`date_invalid:PUBLIC_WELCOME_BONUSES:bonus:chase-a:${field}`);
+  });
+
+  describe("wording nobody reads against the page", () => {
+    const section = "PUBLIC_WELCOME_BONUSES";
+    const evaluate = (edit, note = "Page showed 60,000 points.") => {
+      const live = baseContent();
+      Object.assign(live[section][0], { notes: note, limitedTime: true, endsAt: "2027-06-30" });
+      const proposed = structuredClone(live);
+      edit(proposed[section][0]);
+      proposed.ROW_FRESHNESS.rows[section]["bonus:chase-a"] = at(24).toISOString();
+      return evaluateCatalogUpdate(live, proposed, { now: at(24), reviews: [chaseReview(proposed)] }).errors;
+    };
+
+    it("may only be the note made from the facts, and has to follow a changed amount", () => {
+      expect(evaluate((row) => { row.rewardAmount = 70000; row.notes = noteFor(section, row); })).toEqual([]);
+      expect(evaluate((row) => { row.notes = noteFor(section, row); })).toEqual([]);
+      expect(evaluate((row) => { row.rewardAmount = 70000; })).toEqual([`note_not_rewritten:${section}:bonus:chase-a`]);
+    });
+
+    it.each([["notes", "No annual fee, ever."], ["notes", undefined], ["notes", 5], ["title", "Earn $900"], ["title", undefined], ["limitedTime", false], ["limitedTime", undefined], ["limitedTime", "2027-01-01"]])("holds %s = %s", (field, value) => {
+      expect(evaluate((row) => { if (value === undefined) delete row[field]; else row[field] = value; })).not.toEqual([]);
+    });
+
+    it("holds an end date that disappears, because no quote can prove that", () => {
+      expect(evaluate((row) => { delete row.endsAt; row.notes = noteFor(section, row); })).toEqual([`changed_row_unreviewed:${section}:bonus:chase-a`]);
+    });
+
+    it.each([null, undefined, "1000"])("refuses an amount that turned into %s instead of failing", (amount) => {
+      expect(evaluate((row) => { row.rewardAmount = amount; if (amount === undefined) delete row.rewardAmount; }).length).toBeGreaterThan(0);
+    });
+
+    it("does not let a check date disappear", () => {
+      expect(evaluate((row) => { delete row.verifiedAt; })).toEqual([`review_date_without_check:${section}:bonus:chase-a:verifiedAt`]);
+    });
+  });
+
+  it("does not renew the date of an offer that is not open on its own dates", async () => {
+    const evaluate = (dates, hours = 24) => {
+      const live = baseContent();
+      Object.assign(live.PUBLIC_WELCOME_BONUSES[0], dates);
+      const proposed = structuredClone(live);
+      proposed.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES["bonus:chase-a"] = at(hours).toISOString();
+      return evaluateCatalogUpdate(live, proposed, { now: at(hours) }).errors;
+    };
+    expect(evaluate({ endsAt: at(48).toISOString().slice(0, 10) })).toEqual([]);
+    expect(evaluate({ endsAt: at(-24).toISOString().slice(0, 10) })).toEqual(["offer_not_open:PUBLIC_WELCOME_BONUSES:bonus:chase-a"]);
+    // A date nobody can read does not show that the offer is open.
+    for (const dates of [{ endsAt: "soon" }, { endsAt: "2027-02-31" }, { endsAt: null }, { endsAtInstant: "later" }, { startsAt: true }]) {
+      expect(evaluate(dates)).toEqual(["offer_not_open:PUBLIC_WELCOME_BONUSES:bonus:chase-a"]);
+    }
+    expect(evaluate({ startsAt: at(240).toISOString().slice(0, 10) })).toEqual(["offer_not_open:PUBLIC_WELCOME_BONUSES:bonus:chase-a"]);
+  });
+
+  it("holds an end date that would contradict the exact closing moment on record", () => {
+    const live = baseContent();
+    Object.assign(live.PUBLIC_WELCOME_BONUSES[0], { endsAt: "2027-02-01", endsAtInstant: "2027-02-02T04:59:00.000Z" });
+    const proposed = structuredClone(live);
+    proposed.PUBLIC_WELCOME_BONUSES[0].endsAt = "2027-01-15";
+    proposed.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES["bonus:chase-a"] = at(24).toISOString();
+    expect(evaluateCatalogUpdate(live, proposed, { now: at(24), reviews: [chaseReview(proposed)] }).errors)
+      .toEqual(["end_dates_disagree:PUBLIC_WELCOME_BONUSES:bonus:chase-a:endsAt"]);
   });
 
   it("lets only one of two publishers that started from the same version succeed", async () => {
@@ -420,9 +558,10 @@ describe("daily updates", () => {
 });
 
 describe("new rows", () => {
-  const bonus = (index, source) => ({ id: `bonus:new-${index}`, issuer: "Chase", cardName: `New ${index}`,
-    title: "New bonus", rewardAmount: 500, rewardCurrency: "CASH", spendRequired: 3000, spendWindowDays: 90,
-    verifiedAt: "2026-12-27", source, cardMatchers: [{ issuer: "Chase", names: [`New ${index}`] }], notes: "n" });
+  const bonus = (index, source) => { const row = { id: `bonus:new-${index}`, issuer: "Chase", cardName: `New ${index}`,
+    rewardAmount: 500, rewardCurrency: "CASH", spendRequired: 3000, spendWindowDays: 90,
+    verifiedAt: "2026-12-27", source, cardMatchers: [{ issuer: "Chase", names: [`New ${index}`] }] };
+    return { ...row, title: titleFor(row), notes: noteFor("PUBLIC_WELCOME_BONUSES", row) }; };
   async function add(rows, { reviewed = true, links = {} } = {}) {
     await release();
     const content = next(24, (c) => {
@@ -465,6 +604,35 @@ describe("new rows", () => {
     expect(result.body.errors).toContain("too_many_new_rows:11");
   });
 
+  it("needs an approval that covers every fact on a new row", async () => {
+    const row = bonus(1, "https://creditcards.chase.com/new");
+    for (const facts of [["rewardAmount"], ["rewardAmount", "spendRequired"], ["rewardAmount", "spendRequired", "spendWindowDays", "endsAt"].slice(1), ["id"], []]) {
+      env.DB = sqliteD1();
+      await release();
+      const content = next(24, (c) => { c.PUBLIC_WELCOME_BONUSES.push(row); c.ROW_FRESHNESS.rows.PUBLIC_WELCOME_BONUSES[row.id] = at(24).toISOString(); });
+      const result = await send({ action: "publish", baseVersionId: 1, content, reviews: [review(content, "PUBLIC_WELCOME_BONUSES", row.id, { facts })] }, { now: at(24) });
+      expect(result.body.errors).toEqual([`new_row_unreviewed:PUBLIC_WELCOME_BONUSES:${row.id}`]);
+    }
+  });
+
+  it.each([["title", "New 1 pays $900"], ["notes", "No annual fee, ever."], ["notes", 5], ["limitedTime", true], ["limitedTime", "today only"]])("holds a new row whose %s is %s", async (field, value) => {
+    const result = await add([{ ...bonus(1, "https://creditcards.chase.com/new"), [field]: value }]);
+    expect(result.body.errors.every((error) => /^new_row_(?:wording|malformed):/.test(error))).toBe(true);
+    expect(result.status).toBe(422);
+  });
+
+  it.each([
+    ["an exact closing moment", { endsAtInstant: "2027-03-01T00:00:00Z" }, "endsAtInstant"],
+    ["our own estimate", { pointValuation: 3 }, "pointValuation"],
+    ["a claim no reader is asked about", { waivesForeignFees: "always" }, "waivesForeignFees"],
+    ["a truth that says no", { isVariableOffer: false }, "isVariableOffer"],
+    ["conditions without a rate", { bonusRules: [{ categories: ["gas"] }] }, "bonusRules.0.categories.0"],
+    ["another page", { supportingSources: ["https://www.citi.com/x"] }, "supportingSources.0"],
+  ])("holds a new row that carries %s", async (_name, extra, path) => {
+    const result = await add([{ ...bonus(1, "https://creditcards.chase.com/new"), ...extra }]);
+    expect(result.body.errors).toEqual([`new_row_unreviewable:PUBLIC_WELCOME_BONUSES:bonus:new-1:${path}`]);
+  });
+
   it("trusts registered company domains but not sites that host other people's pages", () => {
     const hosts = registeredOfficialHosts();
     expect(hosts.has("netflix.com")).toBe(true);
@@ -490,7 +658,7 @@ describe("rollback", () => {
     const original = await (await read()).json();
     const changed = next(24, (c) => { c.PUBLIC_WELCOME_BONUSES[0].rewardAmount = 70000; });
     await send({ action: "publish", baseVersionId: 1, reviews: [chaseReview(changed)], content: changed }, { now: at(24) });
-    const result = await send({ action: "rollback", baseVersionId: 2, restoreVersionId: 1, reason: "read-back mismatch" }, { now: at(24) });
+    const result = await send({ action: "rollback", deliberate: true, baseVersionId: 2, restoreVersionId: 1, reason: "read-back mismatch" }, { now: at(24) });
     expect(result).toMatchObject({ status: 201, body: { versionId: 3, restoredFrom: 1, alertSent: true } });
     const live = await (await read()).json();
     expect(live.PUBLIC_WELCOME_BONUSES).toEqual(original.PUBLIC_WELCOME_BONUSES);
@@ -505,7 +673,59 @@ describe("rollback", () => {
 
   it.each([0, 1, 9, "x"])("refuses %s as a target when version 1 is live", async (restoreVersionId) => {
     await release();
-    expect((await send({ action: "rollback", baseVersionId: 1, restoreVersionId })).status).toBe(400);
+    expect((await send({ action: "rollback", deliberate: true, baseVersionId: 1, restoreVersionId })).status).toBe(400);
+  });
+});
+
+describe("whose version it is", () => {
+  const publishAs = (publishId, baseVersionId, hours, edit) => send({ action: "publish", publishId, baseVersionId, content: next(hours, edit) }, { now: at(hours) });
+  const undo = (body) => send({ action: "rollback", reason: "read back failed", ...body }, { now: at(30) });
+
+  it("undoes only the live version that carries the caller's own id, back to the one before it", async () => {
+    const ours = crypto.randomUUID();
+    await release();
+    expect((await publishAs(ours, 1, 24)).status).toBe(201);
+    expect((await publishAs(THEIRS, 2, 25)).status).toBe(201);
+    for (const attempt of [
+      // Naming the newer version as base does not make it ours, and neither does leaving the id out.
+      { publishId: ours, baseVersionId: 3, restoreVersionId: 1 }, { publishId: ours, baseVersionId: 3, restoreVersionId: 2 }, { baseVersionId: 3, restoreVersionId: 2 },
+      { publishId: null, baseVersionId: 3, restoreVersionId: 2 }, { publishId: "x", baseVersionId: 3, restoreVersionId: 2 }, { deliberate: "yes", baseVersionId: 3, restoreVersionId: 2 },
+      { publishId: ours, baseVersionId: 2, restoreVersionId: 1 },
+      // Even its own version goes back only one step.
+      { publishId: THEIRS, baseVersionId: 3, restoreVersionId: 1 },
+    ]) expect((await undo(attempt)).status).toBe(409);
+    expect((await loadCatalogPipelineStatus(env, { now: at(30) })).versionId).toBe(3);
+    expect(await undo({ publishId: THEIRS, baseVersionId: 3, restoreVersionId: 2 })).toMatchObject({ status: 201, body: { versionId: 4, restoredFrom: 2 } });
+    // The version that undid it belongs to nobody, so it cannot be undone in turn.
+    expect((await undo({ publishId: THEIRS, baseVersionId: 4, restoreVersionId: 3 })).status).toBe(409);
+  });
+
+  it("tells a publisher what became of its publish, and never the public", async () => {
+    const ours = crypto.randomUUID();
+    await release();
+    const find = (publishId) => send({ action: "find-publish", publishId }, { now: at(26) });
+    expect((await find(ours)).body).toMatchObject({ published: null, live: { versionId: 1 } });
+    const { body } = await publishAs(ours, 1, 24);
+    expect((await find(ours)).body).toEqual({ published: { versionId: 2, contentHash: body.contentHash }, live: { versionId: 2, contentHash: body.contentHash, publishId: ours } });
+    await publishAs(THEIRS, 2, 25);
+    expect((await find(ours)).body).toMatchObject({ published: { versionId: 2 }, live: { versionId: 3, publishId: THEIRS } });
+    expect((await find("nonsense")).status).toBe(400);
+    expect((await send({ action: "find-publish", publishId: ours }, { now: at(26), key: stranger })).status).toBe(401);
+    expect(JSON.stringify(await loadCatalogPipelineStatus(env, { now: at(26) }))).not.toContain(THEIRS);
+    expect(await (await read()).text()).not.toContain(THEIRS);
+  });
+
+  it.each([undefined, null, "", "abc", 5, "11111111-1111-4111-8111-11111111111G"])("refuses to publish under the id %s", async (publishId) => {
+    await release();
+    const result = await send({ action: "publish", publishId: publishId ?? null, baseVersionId: 1, content: next(24) }, { now: at(24) });
+    expect(result).toMatchObject({ status: 400, body: { error: "catalog_publish_id_invalid" } });
+  });
+
+  it("stores one publish once, even if its request arrives twice", async () => {
+    await release();
+    expect((await publishAs(THEIRS, 1, 24)).status).toBe(201);
+    expect((await publishAs(THEIRS, 1, 24)).status).toBe(409);
+    expect((await publishAs(THEIRS, 2, 25)).status).toBe(409);
   });
 });
 
@@ -514,7 +734,7 @@ describe("late runs", () => {
     await release();
     const { body } = await send({ action: "publish", baseVersionId: 1, content: next(1) }, { now: at(1) });
     expect((await send({ action: "complete", baseVersionId: 2, contentHash: body.contentHash }, { now: at(1) })).status).toBe(200);
-    await send({ action: "rollback", baseVersionId: 2, restoreVersionId: 1, reason: "test" }, { now: at(40) });
+    await send({ action: "rollback", deliberate: true, baseVersionId: 2, restoreVersionId: 1, reason: "test" }, { now: at(40) });
     sendAlert.mockClear();
     expect((await monitorCatalogPipeline(env, { now: at(48), sendAlert })).overdue).toBe(false);
     expect(sendAlert).not.toHaveBeenCalled();
@@ -536,6 +756,50 @@ describe("late runs", () => {
     expect((await loadCatalogPipelineStatus(env, { now: at(50) })).overdue).toBe(false);
   });
 
+  it("does not record a run for a version that stopped being live while it was being recorded", async () => {
+    await release();
+    const { body } = await send({ action: "publish", baseVersionId: 1, content: next(24) }, { now: at(24) });
+    const prepare = env.DB.prepare.bind(env.DB);
+    const during = (work) => {
+      let once = true;
+      env.DB.prepare = (sql) => {
+        const statement = prepare(sql);
+        if (!once || !sql.includes("INTO catalog_pipeline_runs")) return statement;
+        once = false;
+        const run = statement.run;
+        statement.run = async () => { env.DB.prepare = prepare; await work(); return run(); };
+        return statement;
+      };
+    };
+    const complete = () => send({ action: "complete", baseVersionId: 2, contentHash: body.contentHash }, { now: at(25) });
+    const recorded = () => env.DB.database.prepare("SELECT COUNT(*) AS n FROM catalog_pipeline_runs WHERE version_id = 2").get().n;
+    during(() => send({ action: "publish", baseVersionId: 2, content: next(25) }, { now: at(25) }));
+    expect(await complete()).toMatchObject({ status: 409, body: { liveVersionId: 3 } });
+    expect(recorded()).toBe(0);
+  });
+
+  it("does not record a run for a version undone while it was being recorded, and repeats an answer already given", async () => {
+    await release();
+    const first = await send({ action: "publish", baseVersionId: 1, content: next(24) }, { now: at(24) });
+    const complete = (baseVersionId, contentHash) => send({ action: "complete", baseVersionId, contentHash }, { now: at(25) });
+    expect((await complete(2, first.body.contentHash)).status).toBe(200);
+    expect((await complete(2, first.body.contentHash)).status).toBe(200);
+    const second = await send({ action: "publish", baseVersionId: 2, content: next(26) }, { now: at(26) });
+    const prepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      const statement = prepare(sql);
+      if (!sql.includes("INTO catalog_pipeline_runs")) return statement;
+      const run = statement.run;
+      statement.run = async () => {
+        env.DB.prepare = prepare;
+        await send({ action: "rollback", deliberate: true, baseVersionId: 3, restoreVersionId: 2, reason: "test" }, { now: at(26) });
+        return run();
+      };
+      return statement;
+    };
+    expect((await complete(3, second.body.contentHash)).status).toBe(409);
+  });
+
   it("reports a database that cannot answer instead of treating it as empty", async () => {
     await release();
     env.DB = { prepare() { throw new Error("D1_ERROR: internal error"); } };
@@ -547,8 +811,41 @@ describe("late runs", () => {
     const health = await handleHealthRoute({ env, cors: {}, buildHeaders, DEFAULTS: { openai: "m" } });
     expect(await health.json()).toMatchObject({ status: "degraded", catalogServingReady: false });
     // Before the first deploy the tables do not exist, and the older path still answers.
-    env.DB = { prepare() { throw new Error("D1_ERROR: no such table: catalog_versions: SQLITE_ERROR"); } };
+    env.DB = { prepare(sql) { throw new Error(`D1_ERROR: no such table: ${/FROM (catalog_\w+)/.exec(sql)[1]}: SQLITE_ERROR`); } };
     expect(await loadCatalogPipelineStatus(env)).toBeNull();
+    expect(await monitorCatalogPipeline(env, { now: at(1), sendAlert })).toBeNull();
+  });
+
+  it.each(["catalog_versions", "catalog_pipeline_runs", "catalog_pipeline_alerts"])("raises an alert every hour when only %s is missing", async (table) => {
+    await release();
+    if (table === "catalog_versions") env.DB.database.exec("DROP TRIGGER catalog_versions_no_delete; DROP TRIGGER catalog_versions_no_update;");
+    env.DB.database.exec(`PRAGMA foreign_keys = OFF; DROP TABLE ${table}`);
+    for (const hours of [1, 2]) {
+      const result = await monitorCatalogPipeline(env, { now: at(hours), sendAlert });
+      expect(result).toMatchObject({ ok: false, unavailable: true, alerts: [{ sent: true }] });
+      expect(result.error.message).toContain(table);
+      expect(sendAlert).toHaveBeenCalledTimes(hours);
+    }
+    await expect(runCatalogControlScheduled({ cron: "17 * * * *" }, env, {
+      monitorCatalogPipeline: (target) => monitorCatalogPipeline(target, { now: at(3), sendAlert }) })).rejects.toThrow(table);
+    const health = await handleHealthRoute({ env, cors: {}, buildHeaders, DEFAULTS: { openai: "m" } });
+    if (table !== "catalog_pipeline_alerts") expect(await health.json()).toMatchObject({ status: "degraded" });
+    // Serving needs only the versions, and never falls back to the older catalog once they existed.
+    expect((await read()).status).toBe(table === "catalog_versions" ? 503 : 200);
+  });
+
+  it("does not take a database that kept only its alert record for a new one", async () => {
+    await release();
+    env.DB.database.exec("DROP TRIGGER catalog_versions_no_delete; DROP TRIGGER catalog_versions_no_update; DROP TABLE catalog_versions; DROP TABLE catalog_pipeline_runs");
+    expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toMatchObject({ unavailable: true });
+    expect((await read()).status).toBe(503);
+  });
+
+  it("still delivers a notice when the record of sent alerts is missing", async () => {
+    await release();
+    env.DB.database.exec("DROP TABLE catalog_pipeline_alerts");
+    expect((await send({ action: "notice", key: "recheck:1", message: "a long enough message" })).status).toBe(200);
+    expect(sendAlert).toHaveBeenCalledTimes(1);
   });
 
   it("retries an alert that was not delivered", async () => {

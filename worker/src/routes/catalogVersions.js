@@ -8,7 +8,7 @@
 import { catalogPublisherAuthError } from "../lib/catalogPublisherAuth.js";
 import { catalogSourceCanonicalHash } from "../lib/catalogSourceIntegrity.js";
 import { registeredOfficialHosts } from "../lib/catalogTrustedHosts.js";
-import { dailyLimitErrors, evaluateCatalogUpdate } from "../../../shared/catalogUpdateRules.js";
+import { dailyLimitErrors, evaluateCatalogUpdate, isOwnPublish, isPublishId, liveLineage } from "../../../shared/catalogUpdateRules.js";
 import { signDailyCatalogEnvelope } from "./catalogPublicSigning.js";
 import { postDiscordAlert } from "./catalogControlAlerts.js";
 
@@ -20,7 +20,7 @@ const OVERDUE_AFTER_HOURS = 48;
 const ALERT_REPEAT_MS = 24 * HOUR_MS;
 const ENVELOPE_FIELDS = ["schemaVersion", "version", "catalogVersion", "generatedAt", "reviewedAt", "signature"];
 const FORBIDDEN_CONTENT = [...ENVELOPE_FIELDS, "publicKey", "payload", "RECORD_CURRENTNESS", "REWARDS_EVIDENCE", "serverCatalog"];
-const VERSION_COLUMNS = "version_id, catalog_version, kind, restored_from, content_hash, changed_facts, added_rows, published_at";
+const VERSION_COLUMNS = "version_id, catalog_version, kind, restored_from, publish_id, content_hash, changed_facts, added_rows, published_at";
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -30,8 +30,8 @@ function catalogContent(envelope) {
   return Object.fromEntries(Object.entries(envelope).filter(([key]) => !ENVELOPE_FIELDS.includes(key)));
 }
 
-async function loadHead(db) {
-  return db.prepare(`SELECT ${VERSION_COLUMNS}, payload_json FROM catalog_versions ORDER BY version_id DESC LIMIT 1`)
+async function loadHead(db, columns = `${VERSION_COLUMNS}, payload_json`) {
+  return db.prepare(`SELECT ${columns} FROM catalog_versions ORDER BY version_id DESC LIMIT 1`)
     .bind().first();
 }
 
@@ -44,10 +44,35 @@ async function loadLastRun(db) {
     + "ORDER BY version_id ASC LIMIT 1").bind().first();
 }
 
-/** Before the first deploy the tables do not exist. Any other database error is a real failure. */
-const tablesMissing = (error) => /no such table/i.test(String(error?.message || error));
+const tableMissing = (error, table) => new RegExp(`no such table: (?:main\\.)?${table}\\b`, "i").test(String(error?.message || error));
 
-async function insertVersion(env, { head, kind, content, contentHash, summary, restoredFrom = null, now }) {
+async function tableAbsent(db, table) {
+  try {
+    await db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).bind().first();
+    return false;
+  } catch (error) {
+    return tableMissing(error, table);
+  }
+}
+
+/**
+ * The live version, or null while nothing was ever published. Before the first deploy none of the three
+ * tables exists, and that is the only missing table that is not a failure: if another one is there
+ * without the versions, the catalog was live and its database is damaged.
+ */
+async function loadHeadOrNone(db, columns) {
+  try {
+    return await loadHead(db, columns);
+  } catch (error) {
+    if (!tableMissing(error, "catalog_versions")) throw error;
+    for (const table of ["catalog_pipeline_runs", "catalog_pipeline_alerts"]) {
+      if (!await tableAbsent(db, table)) throw error;
+    }
+    return null;
+  }
+}
+
+async function insertVersion(env, { head, kind, content, contentHash, summary, restoredFrom = null, publishId = null, now }) {
   const versionId = Number(head?.version_id || 0) + 1;
   // Strictly after the live version even if clocks disagree, so every app sees it as newer.
   const at = new Date(Math.max(now.getTime(), head ? Date.parse(head.published_at) + 1 : 0)).toISOString();
@@ -56,9 +81,9 @@ async function insertVersion(env, { head, kind, content, contentHash, summary, r
     ...content, schemaVersion: 2, version: catalogVersion, catalogVersion, generatedAt: at, reviewedAt: at,
   }, env, { now });
   const result = await env.DB.prepare(
-    "INSERT OR IGNORE INTO catalog_versions (version_id, catalog_version, kind, restored_from, content_hash, "
-    + "changed_facts, added_rows, summary_json, payload_json, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-  ).bind(versionId, catalogVersion, kind, restoredFrom, contentHash, summary.changedFacts, summary.addedRows.length,
+    "INSERT OR IGNORE INTO catalog_versions (version_id, catalog_version, kind, restored_from, publish_id, content_hash, "
+    + "changed_facts, added_rows, summary_json, payload_json, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).bind(versionId, catalogVersion, kind, restoredFrom, publishId, contentHash, summary.changedFacts, summary.addedRows.length,
     JSON.stringify(summary), JSON.stringify(envelope), at).run();
   if (Number(result?.meta?.changes ?? 0) !== 1) return null;
   return { versionId, catalogVersion, kind, contentHash, publishedAt: at };
@@ -69,6 +94,7 @@ async function publishUpdate(env, body, head, now) {
   if (!isPlainObject(content) || FORBIDDEN_CONTENT.some((key) => Object.hasOwn(content, key))) {
     return { status: 400, body: { error: "catalog_content_invalid" } };
   }
+  if (!isPublishId(body.publishId)) return { status: 400, body: { error: "catalog_publish_id_invalid" } };
   const contentHash = await catalogSourceCanonicalHash(content);
   // A catalog whose hash is pinned in the Worker went through code review, so it may go beyond the
   // daily limits. It is the only way to publish the first version.
@@ -81,26 +107,47 @@ async function publishUpdate(env, body, head, now) {
       now, reviews: body.reviews, trustedHosts: registeredOfficialHosts(),
     });
     summary = evaluated.summary;
-    // Every publish in the last 24 hours counts, however many there were.
+    // Every publish in the last 24 hours counts, however many there were, while it is part of what is live.
     const day = await env.DB.prepare(
-      "SELECT COALESCE(SUM(changed_facts), 0) AS changedFacts, COALESCE(SUM(added_rows), 0) AS addedRows "
-      + "FROM catalog_versions WHERE kind = 'daily' AND published_at > ?",
-    ).bind(new Date(now.getTime() - 24 * HOUR_MS).toISOString()).first();
-    const errors = [...evaluated.errors, ...dailyLimitErrors([{ ...day, publishedAt: now.toISOString() }], summary, now.getTime())];
+      "SELECT version_id AS versionId, kind, restored_from AS restoredFrom, changed_facts AS changedFacts, added_rows AS addedRows, "
+      + "summary_json AS summary, published_at AS publishedAt FROM catalog_versions WHERE published_at > ?",
+    ).bind(new Date(now.getTime() - 24 * HOUR_MS).toISOString()).all();
+    const recent = liveLineage(day.results, head.version_id).filter(({ kind }) => kind === "daily")
+      .map((entry) => ({ ...entry, changedRows: JSON.parse(entry.summary).changedRows }));
+    const errors = [...evaluated.errors, ...dailyLimitErrors(recent, summary, now.getTime())];
     if (errors.length > 0) {
       return { status: 422, body: { error: "catalog_update_held", errors: errors.slice(0, 100), errorCount: errors.length } };
     }
   }
   const version = await insertVersion(env, {
-    head, kind: released ? "release" : "daily", content, contentHash, summary, now,
+    head, kind: released ? "release" : "daily", content, contentHash, summary, publishId: body.publishId, now,
   });
   return version
     ? { status: 201, body: { ok: true, ...version, summary } }
     : { status: 409, body: { error: "catalog_version_conflict" } };
 }
 
+/** Tells a publisher whether its own publish was stored, as which version, and what is live now. */
+async function findPublish(env, body) {
+  if (!isPublishId(body.publishId)) return { status: 400, body: { error: "catalog_publish_id_invalid" } };
+  // The live version is read last, so a version published in between can only make the answer more careful.
+  const own = await env.DB.prepare("SELECT version_id, content_hash FROM catalog_versions WHERE publish_id = ?").bind(body.publishId).first();
+  const head = await loadHead(env.DB, VERSION_COLUMNS);
+  return { status: 200, body: {
+    published: own ? { versionId: Number(own.version_id), contentHash: own.content_hash } : null,
+    live: head ? { versionId: Number(head.version_id), contentHash: head.content_hash, publishId: head.publish_id } : null,
+  } };
+}
+
+/**
+ * A job may undo only the version it published itself, back to the one before it. Restoring anything
+ * else is somebody's decision, and has to say so.
+ */
 async function rollBack(env, body, head, now, options) {
   const restoreId = Number(body.restoreVersionId);
+  if (body.deliberate !== true && !(isOwnPublish(body.publishId, { publishId: head?.publish_id }) && restoreId === Number(head.version_id) - 1)) {
+    return { status: 409, body: { error: "catalog_rollback_not_own_version" } };
+  }
   if (!head || !Number.isSafeInteger(restoreId) || restoreId < 1 || restoreId >= Number(head.version_id)) {
     return { status: 400, body: { error: "catalog_rollback_target_invalid" } };
   }
@@ -127,15 +174,24 @@ async function completeRun(env, body, head, now) {
   if (!head || head.kind === "rollback" || body.contentHash !== head.content_hash) {
     return { status: 409, body: { error: "catalog_run_not_live", liveVersionId: Number(head?.version_id || 0) } };
   }
-  await env.DB.prepare("INSERT OR IGNORE INTO catalog_pipeline_runs (version_id, completed_at) VALUES (?, ?)")
-    .bind(Number(head.version_id), now.toISOString()).run();
-  return { status: 200, body: { ok: true, versionId: Number(head.version_id) } };
+  const versionId = Number(head.version_id);
+  // One statement decides and records, so a version published in between is never covered by this run.
+  await env.DB.prepare("INSERT OR IGNORE INTO catalog_pipeline_runs (version_id, completed_at) "
+    + "SELECT version_id, ? FROM catalog_versions WHERE version_id = ? AND version_id = (SELECT MAX(version_id) FROM catalog_versions)")
+    .bind(now.toISOString(), versionId).run();
+  const recorded = await env.DB.prepare("SELECT (SELECT completed_at FROM catalog_pipeline_runs WHERE version_id = ?) AS completedAt, "
+    + "(SELECT MAX(version_id) FROM catalog_versions) AS liveVersionId").bind(versionId).first();
+  return recorded?.completedAt
+    ? { status: 200, body: { ok: true, versionId, completedAt: recorded.completedAt } }
+    : { status: 409, body: { error: "catalog_run_not_live", liveVersionId: Number(recorded?.liveVersionId || 0) } };
 }
 
 /** Deliver an alert unless the same one went out within the repeat window. */
 async function sendOnce(env, key, message, now, options = {}) {
-  const previous = await env.DB.prepare("SELECT last_sent_at FROM catalog_pipeline_alerts WHERE alert_key = ?")
-    .bind(key).first();
+  let previous = null;
+  try {
+    previous = await env.DB.prepare("SELECT last_sent_at FROM catalog_pipeline_alerts WHERE alert_key = ?").bind(key).first();
+  } catch { /* Without the record of sent alerts, sending twice is better than not sending. */ }
   if (previous && now.getTime() - Date.parse(previous.last_sent_at) < (options.repeatMs ?? ALERT_REPEAT_MS)) {
     return { sent: false, reason: "already_sent" };
   }
@@ -147,8 +203,13 @@ async function sendOnce(env, key, message, now, options = {}) {
   }
   // Recorded only once delivered, so a failed alert is retried on the next hourly check.
   if (!delivery?.ok) return { sent: false, reason: delivery?.error || "alert_delivery_failed" };
-  await env.DB.prepare("INSERT INTO catalog_pipeline_alerts (alert_key, last_sent_at) VALUES (?, ?) "
-    + "ON CONFLICT(alert_key) DO UPDATE SET last_sent_at = excluded.last_sent_at").bind(key, now.toISOString()).run();
+  try {
+    await env.DB.prepare("INSERT INTO catalog_pipeline_alerts (alert_key, last_sent_at) VALUES (?, ?) "
+      + "ON CONFLICT(alert_key) DO UPDATE SET last_sent_at = excluded.last_sent_at").bind(key, now.toISOString()).run();
+  } catch (error) {
+    // The alert did go out, so what it reports still counts as done. The hourly check reports the rest.
+    return { sent: true, reason: "alert_not_recorded", error };
+  }
   return { sent: true, reason: null };
 }
 
@@ -172,12 +233,11 @@ export async function loadCatalogPipelineStatus(env, options = {}) {
   let head;
   let lastRun;
   try {
-    head = await env.DB.prepare(`SELECT ${VERSION_COLUMNS} FROM catalog_versions ORDER BY version_id DESC LIMIT 1`)
-      .bind().first();
+    head = await loadHeadOrNone(env.DB, VERSION_COLUMNS);
     if (!head) return null;
     lastRun = await loadLastRun(env.DB);
   } catch (error) {
-    return tablesMissing(error) ? null : { unavailable: true, error };
+    return { unavailable: true, error };
   }
   const now = options.now instanceof Date ? options.now : new Date();
   const overdueAfterHours = options.overdueAfterHours ?? OVERDUE_AFTER_HOURS;
@@ -194,17 +254,27 @@ export async function loadCatalogPipelineStatus(env, options = {}) {
   };
 }
 
+async function alertRecordReadable(env) {
+  try {
+    await env.DB.prepare("SELECT alert_key FROM catalog_pipeline_alerts LIMIT 1").bind().first();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 /** Hourly. Returns null while the daily catalog is not in charge. */
 export async function monitorCatalogPipeline(env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date();
   const status = await loadCatalogPipelineStatus(env, { now, overdueAfterHours: options.overdueAfterHours });
   if (!status) return null;
-  if (status.unavailable) {
+  const record = status.unavailable ? { ok: false, error: status.error } : await alertRecordReadable(env);
+  if (!record.ok) {
     // The record of sent alerts is in the same database, so this one repeats hourly until it recovers.
     const delivery = await Promise.resolve((options.sendAlert || postDiscordAlert)(env,
-      "Catalog database cannot be read. Apps keep the last catalog they accepted; the hourly check will try again."))
+      "Catalog database cannot be read completely. Apps keep the last catalog they accepted; the hourly check will try again."))
       .catch(() => null);
-    return { ok: false, unavailable: true, error: status.error, overdue: null, versionId: null, alerts: [{ sent: Boolean(delivery?.ok), reason: "catalog_database_unavailable" }] };
+    return { ok: false, unavailable: true, error: record.error, overdue: null, versionId: null, alerts: [{ sent: Boolean(delivery?.ok), reason: "catalog_database_unavailable" }] };
   }
   const alerts = [];
   if (status.overdue) {
@@ -219,7 +289,8 @@ export async function monitorCatalogPipeline(env, options = {}) {
       now, { ...options, repeatMs: Infinity }));
   }
   return {
-    ok: alerts.every((alert) => alert.sent || alert.reason === "already_sent"),
+    ok: alerts.every((alert) => (alert.sent ? !alert.reason : alert.reason === "already_sent")),
+    error: alerts.find((alert) => alert.error)?.error,
     overdue: status.overdue,
     versionId: status.versionId,
     alerts,
@@ -231,9 +302,8 @@ export async function serveCatalogVersion({ env, cors, buildHeaders, request }) 
   if (typeof env?.DB?.prepare !== "function") return null;
   let head;
   try {
-    head = await loadHead(env.DB);
-  } catch (error) {
-    if (tablesMissing(error)) return null;
+    head = await loadHeadOrNone(env.DB);
+  } catch {
     return new Response(JSON.stringify({ error: "catalog_database_unavailable" }), {
       status: 503, headers: buildHeaders(cors, { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": "300" }),
     });
@@ -274,6 +344,7 @@ export async function handleCatalogVersionRoute({ request, url, env, cors, build
   try {
     const body = JSON.parse(text);
     if (body?.action === "notice") return respond(await sendNotice(env, body, now, { sendAlert }));
+    if (body?.action === "find-publish") return respond(await findPublish(env, body));
     if (body?.action === "drill-overdue") {
       const result = await monitorCatalogPipeline(env, { now, overdueAfterHours: 0, drill: true, sendAlert });
       return respond({ status: result?.ok ? 200 : 502, body: result || { error: "catalog_unavailable" } });

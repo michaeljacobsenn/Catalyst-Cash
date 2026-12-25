@@ -3,7 +3,7 @@
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 
 export const V53_ID = "catalog-census-role-migration-v53.1";
-export const V53_AUTHORIZED_HASH = "c2a51f2fdd7a18d5863bc53d8cc57c4d51b72928e7e31c47a6e637c9898097cf";
+export const V53_AUTHORIZED_HASH = "397ec6d7b8de6a695f032359faa6bf47bff40941d0e446efaa21c7eab38b45d9";
 export const V53_CHAIN_POLICY = Object.freeze({
   "artifactPath": "catalog/census-role-migration-v52.1.json",
   "rawSha256": "5d852e37ad380b827b6f1cdf5fe13910452869f79e8116d6a7a92aa1c804df3c",

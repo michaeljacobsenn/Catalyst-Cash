@@ -51,13 +51,13 @@
     "censusSchemaVersion": 11,
     "contractVersion": "2026-09-08.1",
     "inventoryMetricVersion": "catalog-semantic-entities-v9",
-    "inventoryHash": "263940845a9431928dfdf07cd5580217507c0813083fb670bf1497b2ba5b1305",
-    "coverageUnitCount": 16005,
-    "coverageUnitHash": "44d4e0ada61992a4466fd49dbc97215f8c0239e79193ae7b0c1384387d79bf62",
+    "inventoryHash": "b638622372c37814c15921566e63064063d4043b93234f893422cfd8c7777a8b",
+    "coverageUnitCount": 16048,
+    "coverageUnitHash": "810dd2469c81433c11a79776be881550af08f2ef4b10ba0bcb8ac57a0f7f5d16",
     "factUnitCount": 2554,
     "factUnitHash": "155efe9197bfaf666def29d01988b75c424209ff8a964b8197fea649f4e62810",
-    "deterministicUnitCount": 3967,
-    "deterministicUnitHash": "62c0845323ca82315007d5e267f2ff632c5dc0c31fed812cc8914bd10e9241ea",
+    "deterministicUnitCount": 4010,
+    "deterministicUnitHash": "24b313b9028201ef4c47d91f8a843db72f3ce57178183b9de921462bd887ff71",
     "derivedUnitCount": 6601,
     "derivedUnitHash": "b409de5bec2c590997bc5ecca172f80221a5d198ad913fa6efb139f8df82926b",
     "replicaUnitCount": 2093,
@@ -66,23 +66,23 @@
     "assetUnitHash": "e1b19f59f194a1d83e8aa6587810e715c4b099daccf0a7860e981d9452567035",
     "roleCounts": {
       "ASSET": 790,
-      "CANONICAL_DETERMINISTIC": 3967,
+      "CANONICAL_DETERMINISTIC": 4010,
       "CANONICAL_FACT": 2554,
       "DERIVED": 6601,
       "REPLICA": 2093
     },
-    "inventoryRoleBindingHash": "d88de42a841d8d98de4229b25e4215cef647cfccdc18c20c906a6ef5ac48b977",
-    "roleBindingHash": "42cb0ba5728473b1617430a99500953ea3025c77ac513912af7e1fe9231645ec",
-    "unitSetHash": "8227af16e0f307a3f713a6400a93273a752511bc361f3f9932e801a232926f54"
+    "inventoryRoleBindingHash": "44a27604f1afb8d87e0e764897a1c17cc6251c4125f632d273395a182467c67c",
+    "roleBindingHash": "154dc6a4ebb0277ac101fb8d0fd6590a874c86b030834ac986dd4712b1ac8c10",
+    "unitSetHash": "58eb52e0d709add9e8d92bd0ab58805ebcb320f77284826c15b80c816757914c"
   },
   "reconciliation": {
     "sourceUnitCount": 15962,
-    "targetUnitCount": 16005,
+    "targetUnitCount": 16048,
     "unchangedUnitCount": 15745,
     "mappedUnitCount": 217,
     "identityMappedUnitCount": 1,
     "collapsedSourceUnitCount": 0,
-    "addedUnitCount": 43,
+    "addedUnitCount": 86,
     "removedUnitCount": 0,
     "mappingGroupCount": 13
   },
@@ -173,7 +173,7 @@
           "sourceSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
           "targetSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
           "sourceValueHash": "4c12c0d6a5cc7db8fda79d3aaece618a2080d94c4ed626735d2aeca690e585f7",
-          "targetValueHash": "9dec756d6893ffc8ef7041eea5aa8225880ef5f6707293c64664536b5b07958b"
+          "targetValueHash": "b9d6f50c04493fddd7075e56ce69faeb2709d4e4fc3c06d4f8f754cafae095ee"
         }
       ]
     },
@@ -201,7 +201,7 @@
           "sourceSemanticIdentityHash": "ac7147e290235e3ced8654356354f258f3017a15d49a6b10658f8a914160416c",
           "targetSemanticIdentityHash": "ac7147e290235e3ced8654356354f258f3017a15d49a6b10658f8a914160416c",
           "sourceValueHash": "43aae2bfcf515f0997a11d19f6ff738e8043d8ff5082ba0b301bcfcbd0a13e71",
-          "targetValueHash": "8b66ed8205080d231652b68c061a1f36090f39624f6182748c04ef5d1f369f5c"
+          "targetValueHash": "921902db20a141143d5b57bb81282e849c81bc88f82c7554c58e6f6de47ef267"
         }
       ]
     },
@@ -2756,6 +2756,66 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:05334b6cb385a90ca95bf500e602a588eb353209b30c802a8d680e018d5763a7",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=id",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:05334b6cb385a90ca95bf500e602a588eb353209b30c802a8d680e018d5763a7",
+        "semanticIdentityHash": "ae078cd4421f17b172f456e2b0f6b100886c1f35b100bf26032947acf0605c95",
+        "valueHash": "2d53b3c21fa5cc786ac46d72b3adf70b60441627a14918f69f8ea164fec2e68b"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:0d6518416eaaebf272199a90280969686e41ea9dfd534cbcae57f327337f6c41",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=availability",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:0d6518416eaaebf272199a90280969686e41ea9dfd534cbcae57f327337f6c41",
+        "semanticIdentityHash": "15fd7ec86bb31c45ff1f01e246c7349c3db457a12bfc929cfd6da970a71256c1",
+        "valueHash": "f31e0d7e9a6776f63625508eec445ad0b3cec3d88991d408cb5ad01961646d0e"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:1213aa96e48a9bae95b7cc7619cefc41a11113230734fa68303300f13e6254a0",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=abstract",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1213aa96e48a9bae95b7cc7619cefc41a11113230734fa68303300f13e6254a0",
+        "semanticIdentityHash": "68ebdb2cda6ac706beecc6d2fae32bd019c1e68c7b2e1d6b917a0a25c01da4c0",
+        "valueHash": "3eb9a08fbbd3dcc266af39cb2209a96ae026645a3e2c52602f58293b2d9a6f11"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:14b3dc5ebe33ff4bab39f839a7cc63da59f6532f6564b81e3446f1e56768d9e3",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=currentDistinctProductSource",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:14b3dc5ebe33ff4bab39f839a7cc63da59f6532f6564b81e3446f1e56768d9e3",
+        "semanticIdentityHash": "4f767a2ad06cfd156a127d6875703083080d59ddce2c8d0cb3020408cfa4edb7",
+        "valueHash": "3e6e2b4d9d65b0d0b6da8b9ef324951d458e60686206d005d8a1f77a6d98f012"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:164921a7680c1216a1d1fc1502255e3cea65f9e9e7022e3c231c248670f85acf",
         "signal": "table:worker/src/routes/catalogVersions.js#ENVELOPE_FIELDS",
         "origin": "worker/src/routes/catalogVersions.js",
@@ -2771,15 +2831,30 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
-        "coverageUnitId": "cu:1b65ee70a4922cd0316a0797060bfb52ddf3697e914278e08a1b72c910c122ad",
-        "signal": "table:shared/catalogUpdateRules.js#OPTIONAL_FIELDS",
-        "origin": "shared/catalogUpdateRules.js",
-        "entityPath": "$/@value=endsAtInstant",
+        "coverageUnitId": "cu:1bfefd38ab4b9c4e47ca3c899b4302726a9634b12e9f4d73e5b72b423381ba40",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=portalOnly",
         "role": "CANONICAL_DETERMINISTIC",
         "canonicalSignal": null,
-        "canonicalUnitId": "cu:1b65ee70a4922cd0316a0797060bfb52ddf3697e914278e08a1b72c910c122ad",
-        "semanticIdentityHash": "33d0f00e089d51750f4bbed54b04ffa099556dbaa8b3e1a2e8440bb9376ae33c",
-        "valueHash": "69fb346b4476d9096dcae252252cd3d60b395ced866db13869e473e406c9c644"
+        "canonicalUnitId": "cu:1bfefd38ab4b9c4e47ca3c899b4302726a9634b12e9f4d73e5b72b423381ba40",
+        "semanticIdentityHash": "9249c116a9c6c25c04f5f40e9741b95fca15aa03c8b2278ebc2f7222601695bd",
+        "valueHash": "a71a665ada710abf226e438233f6cc9bf194d64f8fd4fb231ec1fae980e61556"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:1d540582591c1f3634be2b77c8e75d8f94ec6824feeb2c233ae4a66e38ca6903",
+        "signal": "table:shared/catalogRowFacts.js#STATED_TRUTHS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=isVariableOffer",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:1d540582591c1f3634be2b77c8e75d8f94ec6824feeb2c233ae4a66e38ca6903",
+        "semanticIdentityHash": "aa515715031719a6b05995eb7fc842e62d09dc9d1464299be3df19790011be74",
+        "valueHash": "587585ab91eb2fb2abd99f68d26fd2b1cbe729d6c87d569e91d7b497bf3b40c7"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -2816,6 +2891,21 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:29d38fff4ab302cee87ed234865fdc39cefc94ade5331b3214fbf2d761a8f518",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=directOnly",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:29d38fff4ab302cee87ed234865fdc39cefc94ade5331b3214fbf2d761a8f518",
+        "semanticIdentityHash": "0e40836ee5e6aea604a8295a1edfa07928bce65ee96b555fbd103e17fdd766ee",
+        "valueHash": "7f460927f1a9b863a22cc371581e3f091867f534958c5a4085c8645d2b10182c"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:2b9081d1903e78b827db0105f4acefc6beaa05bef708972f660f4177e7cd3359",
         "signal": "table:shared/catalogUpdateRules.js#IDENTITY_FIELDS",
         "origin": "shared/catalogUpdateRules.js",
@@ -2846,6 +2936,21 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:2e314a932962ec237e0ff3672ebe013c98d6af865095b0b2255955b474e11439",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=portalPrograms",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2e314a932962ec237e0ff3672ebe013c98d6af865095b0b2255955b474e11439",
+        "semanticIdentityHash": "860e9445c02a2d9abe933f14deece6d892d1efb1f81f6af56dac1dd871e75d6b",
+        "valueHash": "36a4ca3180b806b5434e6540a51c52aa55796213ff5d607f46d14ac618c50b6c"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:30f565beb0fc76251307b4ffe88e75959da7b0f15b5b62beea13d16549e83089",
         "signal": "table:shared/catalogUpdateRules.js#CATALOG_UPDATE_LIMITS",
         "origin": "shared/catalogUpdateRules.js",
@@ -2855,6 +2960,66 @@
         "canonicalUnitId": "cu:30f565beb0fc76251307b4ffe88e75959da7b0f15b5b62beea13d16549e83089",
         "semanticIdentityHash": "9ecd5de1c1e9dbd96d8fcabf769d82f5e806948441d27fc6de3b7b25f81a12d9",
         "valueHash": "536549599ec6c3b859cd3970025779a13d061783c73e663fea7f963e98379aa8"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:34fb5330261899a0e9cfd1d6c1cf3246ed02efb43883448d0258fbfa0c7cc5e9",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=limitedTime",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:34fb5330261899a0e9cfd1d6c1cf3246ed02efb43883448d0258fbfa0c7cc5e9",
+        "semanticIdentityHash": "780794ba8c9f7a6e49dcb7c7d60b5d33afe58a063fe56784dbb898e29b0141bd",
+        "valueHash": "860ac23112b840eb317773393968025ae53e1174383afad9d090594915cfc4a0"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:3522cfde0cbda1396e6617c3fb20b4092cdb5d984eb8db8461f76e343dbb04e4",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=supersedesId",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3522cfde0cbda1396e6617c3fb20b4092cdb5d984eb8db8461f76e343dbb04e4",
+        "semanticIdentityHash": "35e29044d0a6268b73ca2a334a68cf3d45a672ae7f20f12301388806f325452d",
+        "valueHash": "5467227d79220f196c3bb70f67cb769dfb9c5afedf6d8d101e54cc64e8efa227"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:356b4414c386a479e31138dd3a6808acfed8da3d30d4935a7f7277f8596d715e",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=cardName",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:356b4414c386a479e31138dd3a6808acfed8da3d30d4935a7f7277f8596d715e",
+        "semanticIdentityHash": "e70d311752952767339596dea3bbd77eba81a6b6cc90dde4ecd312096259bde0",
+        "valueHash": "14641607ccbd57539e42af928eef604382051658368fdee6ff9f06c3e4527cbf"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:3a8e0e49e0511ed277d01d4774419a34afb74c943f5598aada46bf95cee05ae0",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=notes",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:3a8e0e49e0511ed277d01d4774419a34afb74c943f5598aada46bf95cee05ae0",
+        "semanticIdentityHash": "1cfaed0c51ef897d6efd80696b8f3c1bcab5860a25cc431f2bb7502fb356b61a",
+        "valueHash": "f58ccf08e74ff87e0a1e16cbdd9177f95d4a5e09082d3926d5b51913dbe10481"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -2891,30 +3056,15 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
-        "coverageUnitId": "cu:429cfdfb176ca692bb1dd38df60b1b2c2b79a1b4702e418698f4292205c9c728",
-        "signal": "table:shared/catalogUpdateRules.js#OPTIONAL_FIELDS",
-        "origin": "shared/catalogUpdateRules.js",
-        "entityPath": "$/@value=endsAt",
+        "coverageUnitId": "cu:44100d06fb299ba7d6ee36304f9cad401c8a6acc23756a66cd5c5e0a6fb102e0",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=cardName",
         "role": "CANONICAL_DETERMINISTIC",
         "canonicalSignal": null,
-        "canonicalUnitId": "cu:429cfdfb176ca692bb1dd38df60b1b2c2b79a1b4702e418698f4292205c9c728",
-        "semanticIdentityHash": "323157d78d22bd82a6e95773cfdf66c6658e1f6f72dbdc0f259002f3f2a7d05b",
-        "valueHash": "20b2fb5901b8e62247d225b36942279ef3f879fbaa6327047d3501df338c1e43"
-      },
-      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
-    },
-    {
-      "target": {
-        "surfaceId": "APP_RUNTIME_CONFIG",
-        "coverageUnitId": "cu:45c804c7eb7f198c1e39d0dfc316a755ce22812d1b54b4411284789fed1b9f92",
-        "signal": "table:shared/catalogUpdateRules.js#OPTIONAL_FIELDS",
-        "origin": "shared/catalogUpdateRules.js",
-        "entityPath": "$/@value=limitedTime",
-        "role": "CANONICAL_DETERMINISTIC",
-        "canonicalSignal": null,
-        "canonicalUnitId": "cu:45c804c7eb7f198c1e39d0dfc316a755ce22812d1b54b4411284789fed1b9f92",
-        "semanticIdentityHash": "255c584253852a17dec0f654baacc9c114070d8f3a3286480c9826bbb54652b0",
-        "valueHash": "860ac23112b840eb317773393968025ae53e1174383afad9d090594915cfc4a0"
+        "canonicalUnitId": "cu:44100d06fb299ba7d6ee36304f9cad401c8a6acc23756a66cd5c5e0a6fb102e0",
+        "semanticIdentityHash": "9baf17cff3b010552c40367b3e5f4bb3ef0c248aadc8aa96d21ff4fd9eff7a55",
+        "valueHash": "14641607ccbd57539e42af928eef604382051658368fdee6ff9f06c3e4527cbf"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -2951,6 +3101,96 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:58b2619160a221ec39e66ba5c21ae104b9003eb5571dd9301ed455c66358576f",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=supportingSources",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:58b2619160a221ec39e66ba5c21ae104b9003eb5571dd9301ed455c66358576f",
+        "semanticIdentityHash": "b1bf953335b01c9fd1fd05a571a0afe83e713b76ed2ef85a2f307c8443c378c1",
+        "valueHash": "722a91d3d1699d8b367f6660232f6945d730b19740e8fb74f956d0bdc63808e0"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:5961d589813fdcc6eb51dc055fedf0c2fceaf1193b7a042512bda3099d4d058f",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=issuer",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5961d589813fdcc6eb51dc055fedf0c2fceaf1193b7a042512bda3099d4d058f",
+        "semanticIdentityHash": "79ced2b793a87e0676b0ab41c4fefaed292202604ae2424ceeabc10b78e3c2df",
+        "valueHash": "17df61f6b21fa84b053328a1ab56406edd28b59f1e023e394ce8f00dc100c97d"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:5e64302e31d35b4155ed45686830fc00bd63cbf5ef172525a8e5ec8e9112dc10",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=retirementSource",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5e64302e31d35b4155ed45686830fc00bd63cbf5ef172525a8e5ec8e9112dc10",
+        "semanticIdentityHash": "4957d7046027c12a1325465548d6f79f39cdfcee89f207a67fa1ec41e5a9c409",
+        "valueHash": "47d95c71e5bfa3bff0a5d9351c5953ad8cbabd08301b24e757a2b29b045af662"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:5f36999b53f509b0237f15263641dd6664b1663b23aba810a958cc0fe53de66c",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=title",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:5f36999b53f509b0237f15263641dd6664b1663b23aba810a958cc0fe53de66c",
+        "semanticIdentityHash": "5640394404ef50856f1728e3fdcb73c01ac1e5800d28b7c39539251c6ee65609",
+        "valueHash": "87dfbbd263f118137d036701c9df923f7214ce109ccf397139825fcf4b4e7a5c"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:6c230027410ca48945a646a0d0bef143de30690d1243df3425c091de9a5c9812",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=pointValuation",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:6c230027410ca48945a646a0d0bef143de30690d1243df3425c091de9a5c9812",
+        "semanticIdentityHash": "14390184738a7f94e9ab2cc5174fed1110679b11be476532e532368c0c4782d6",
+        "valueHash": "ab649974740f67a7a5f5e75446269dc15a8a48c6c8463d0115a4d93955876571"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:76376244fc9402604cfa3af44bb4e41b8ff5b35846e105fee71868786513fff1",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=category",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:76376244fc9402604cfa3af44bb4e41b8ff5b35846e105fee71868786513fff1",
+        "semanticIdentityHash": "24582f4a8b1f0e252c4ad448a2d088bcdb77385f692b4ab407e39b670d39d66a",
+        "valueHash": "de46a45ced4697015845d3f118403fe727f9bb926139ef920a5832f8e96b7274"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:779689395c4c4a6f40b4fe2f85fffe3f161fbad9856e736a4b87fd2d6385f39a",
         "signal": "table:shared/catalogUpdateRules.js#CATALOG_UPDATE_LIMITS",
         "origin": "shared/catalogUpdateRules.js",
@@ -2960,6 +3200,36 @@
         "canonicalUnitId": "cu:779689395c4c4a6f40b4fe2f85fffe3f161fbad9856e736a4b87fd2d6385f39a",
         "semanticIdentityHash": "aa68f1e861769e5d759da7c0937ca731c077643e55915900c900bee5777f17c0",
         "valueHash": "47cea6234e51694af3ba37750e249b15a6cd79dce68ac582e3075bb28393b5ea"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:831977295f892536d15c1753e81b604b221ea06a86178740ff9426b098fd244e",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=categories",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:831977295f892536d15c1753e81b604b221ea06a86178740ff9426b098fd244e",
+        "semanticIdentityHash": "6408ee097a687b1af4e15c6dc682745b8022f699e120b32ae972e2e7cd1e569d",
+        "valueHash": "dcb1a2e4822f96c6e599e3a46148afdf2b4241a09ee307306035e5eceabd0970"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:842949925cbbb320951a6f6d11b0b0831ba3d18554b9cbd843848ecbaf1b9d5e",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=notes",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:842949925cbbb320951a6f6d11b0b0831ba3d18554b9cbd843848ecbaf1b9d5e",
+        "semanticIdentityHash": "acf8d916f0b996ad393d5880f44ba224d806d733caf2853c460708fcf227d018",
+        "valueHash": "f58ccf08e74ff87e0a1e16cbdd9177f95d4a5e09082d3926d5b51913dbe10481"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -2981,6 +3251,36 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:8f4c62b734e3d2d74c29fd8823ac880d9038336527e1cb7a85e3bb18ecf8dbfe",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=evidenceStatus",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:8f4c62b734e3d2d74c29fd8823ac880d9038336527e1cb7a85e3bb18ecf8dbfe",
+        "semanticIdentityHash": "e5bef431ab251a6e14026e2498d68b9bae8f08016ec02a55f0eaa97bc7f2bfa1",
+        "valueHash": "59397943b943b596f82150123c80888034731fedea184b22e722b93daf2e8633"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:8f6f3f6c1b5c84bf8add52029b95347311c74c08ce8600d12f558823d83d28fa",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=merchants",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:8f6f3f6c1b5c84bf8add52029b95347311c74c08ce8600d12f558823d83d28fa",
+        "semanticIdentityHash": "6631527f1f848044de01566a4ac3f90afc16bf1d65ad82e0db5976acc3a2b622",
+        "valueHash": "8f04c7b656b7f6a3f17c555d8119ee22b04310c3122d335de0813569772096bf"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:8fedcf6137f57294e96228110293a0421289c4596260e07b6844d68995479984",
         "signal": "table:shared/catalogUpdateRules.js#IDENTITY_FIELDS",
         "origin": "shared/catalogUpdateRules.js",
@@ -2990,6 +3290,21 @@
         "canonicalUnitId": "cu:8fedcf6137f57294e96228110293a0421289c4596260e07b6844d68995479984",
         "semanticIdentityHash": "7a40024d05097bbcdcee1281a84e6887eb707c76bdf0c9d370409212c4343d66",
         "valueHash": "3eb9a08fbbd3dcc266af39cb2209a96ae026645a3e2c52602f58293b2d9a6f11"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:8ff43dd82b08549ad2c6506038817dfd5700f97aac513611140298fc243f0ff0",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=limitedTime",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:8ff43dd82b08549ad2c6506038817dfd5700f97aac513611140298fc243f0ff0",
+        "semanticIdentityHash": "865ade7cc7ae92ce0858207ef9fdc90216e94dbb3cb7533b5b89a89d06131f22",
+        "valueHash": "860ac23112b840eb317773393968025ae53e1174383afad9d090594915cfc4a0"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -3011,6 +3326,126 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:928e44b073baf1a5a394989a41d15c4dc9904a0142366b1a673742a9fa857b26",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=merchantBrands",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:928e44b073baf1a5a394989a41d15c4dc9904a0142366b1a673742a9fa857b26",
+        "semanticIdentityHash": "78e48e14f692efa0c9ac02ce30a1b0436fa8f3c7ba69449f2407666b4ff1317e",
+        "valueHash": "76d66bbd60003b3dee948e8e6868245656a1b6f26085137a9adc25fe926eda79"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:92cea8d8d0232e6afe3c86764135159e4033c5fcba90419e9c0c55c8584927f5",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=variantOf",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:92cea8d8d0232e6afe3c86764135159e4033c5fcba90419e9c0c55c8584927f5",
+        "semanticIdentityHash": "2a9ac5943041035cb85fa7bd8dbd900cee9544b0f6fe21c3ef78feb068d94096",
+        "valueHash": "17ba3b76d9ccf1beb8bcc3b19dd3f73a345877f54cec48738935212eb44a83bc"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:9863c004e28215893bdc64a4b590ba09aca700b708158b7476b4957063c041da",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=verifiedAt",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9863c004e28215893bdc64a4b590ba09aca700b708158b7476b4957063c041da",
+        "semanticIdentityHash": "ed0c47396e0904d57e39db1a2341416b596913135b7846986e7e3b4316ee0b79",
+        "valueHash": "d29706e9f53b934c10f60a9e311908a1a52e351ef69bb698bae34ff023c2a38f"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:a1b913f413b7c2bf22186b916fd67df214b503aef381f591e0752c1155d5dd94",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=cardMatchers",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a1b913f413b7c2bf22186b916fd67df214b503aef381f591e0752c1155d5dd94",
+        "semanticIdentityHash": "657dfe724024399fb5aeba2015647f7c2b2a36f54371349cdeb4bfcac94f7942",
+        "valueHash": "2d61ede7130b82aacd7aabf5d93a011e3d869d3c1eaada7fa835821b24148624"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:a58cdb1938dfb33c5a6cab433a0624c282ef7040dee95993f654a5f48760ee12",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=currency",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a58cdb1938dfb33c5a6cab433a0624c282ef7040dee95993f654a5f48760ee12",
+        "semanticIdentityHash": "86e7ffbd06cfdd5fe7cdbb7041db0297286d0d2887571cd129cbee1a54856eb1",
+        "valueHash": "0e4989ec47c3d70bba675521906d037a8a6bbb4ca692be343ec2b511ac64e2af"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:a6768bc12b5616e2f85b566f6ca7355a94ba0b3bf599a7036913d859ffdabbf0",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=verifiedAt",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a6768bc12b5616e2f85b566f6ca7355a94ba0b3bf599a7036913d859ffdabbf0",
+        "semanticIdentityHash": "1111cfcd35343f280dcb5df0989c2069023f249f161a55874161fc9f010be30f",
+        "valueHash": "d29706e9f53b934c10f60a9e311908a1a52e351ef69bb698bae34ff023c2a38f"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:a8f407a7437d86cd9039a8b1c115831c25e2e9e29ea39a529a6157b2f07a6cb1",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=cardStatus",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:a8f407a7437d86cd9039a8b1c115831c25e2e9e29ea39a529a6157b2f07a6cb1",
+        "semanticIdentityHash": "899efbb9842d732194ebef1760740a024d4264f5c3bbbf1a5eb5f9929060470d",
+        "valueHash": "8ffe22d3f87c31e185832a6d17a1f07302cc25b60e4db9e2ae91a51f04c7589f"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:aaf1ba116d134b9676f42c8308771773ba70206cd0d1c1690dae6040eed65c67",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=issuer",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:aaf1ba116d134b9676f42c8308771773ba70206cd0d1c1690dae6040eed65c67",
+        "semanticIdentityHash": "753728465786de983820d9e9ecc824a94f596e1dbdbccc40dbc19e41b7ad9146",
+        "valueHash": "17df61f6b21fa84b053328a1ab56406edd28b59f1e023e394ce8f00dc100c97d"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:ab9590929c55e0cb98bafe8c8b349d2daff91cbd27982c4a2b785d8296509fb6",
         "signal": "table:shared/catalogUpdateRules.js#IDENTITY_FIELDS",
         "origin": "shared/catalogUpdateRules.js",
@@ -3020,6 +3455,21 @@
         "canonicalUnitId": "cu:ab9590929c55e0cb98bafe8c8b349d2daff91cbd27982c4a2b785d8296509fb6",
         "semanticIdentityHash": "dd4238cdd2a513590a6c77ae44e659522566215a705d96315081ad86be4040f2",
         "valueHash": "0e4989ec47c3d70bba675521906d037a8a6bbb4ca692be343ec2b511ac64e2af"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:af421d6526f339516a1122cec2a4e8fb89806d4b445a7e92406302b6f4ed10c7",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=id",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:af421d6526f339516a1122cec2a4e8fb89806d4b445a7e92406302b6f4ed10c7",
+        "semanticIdentityHash": "ed3d3c7353845d2790ed12311238d8e30ce688f6b7fafd2974125e78dd749896",
+        "valueHash": "2d53b3c21fa5cc786ac46d72b3adf70b60441627a14918f69f8ea164fec2e68b"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -3041,6 +3491,66 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:b050266fa9bd1791d03d97a50b3ed025355d6889c707911447481cb0ddd08a8e",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=endsAtInstant",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b050266fa9bd1791d03d97a50b3ed025355d6889c707911447481cb0ddd08a8e",
+        "semanticIdentityHash": "3521871ea6bfd7c0cd5aed0b08d8de4094b9ccbb6a3e1ef848d4e58229004e56",
+        "valueHash": "69fb346b4476d9096dcae252252cd3d60b395ced866db13869e473e406c9c644"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:b22f3e2f01f47e90134179e8212cdc5c9cc8d3f762dd2a13536a530a4d88100c",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=lastReviewed",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b22f3e2f01f47e90134179e8212cdc5c9cc8d3f762dd2a13536a530a4d88100c",
+        "semanticIdentityHash": "eb003a1f90af663e80a8e8d387c81fa995069826c3f2aa6dbaf8fdd6708c535a",
+        "valueHash": "f4fb320353263be203069eaa74914738e58816536087d19454181729059a5789"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:b2f26e1d0102a2527705dfd8f9de24c6fe38846b194618dd2581fa7e20668f2e",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=historicalSource",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b2f26e1d0102a2527705dfd8f9de24c6fe38846b194618dd2581fa7e20668f2e",
+        "semanticIdentityHash": "caf56520044baea06d666f30fb971cef240f1a22b503792301685cb1d81feaf8",
+        "valueHash": "926c4bd07136adcfdcf310ea3bd1a7a0498f7135d0ae12d5d8859fa1c8618a1d"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:b60d7c6522aec03cfb8a3845fa38b763e6412f7778d57986ec75a01df652278c",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=aliases",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:b60d7c6522aec03cfb8a3845fa38b763e6412f7778d57986ec75a01df652278c",
+        "semanticIdentityHash": "c757ae828e668b89617e8fc9b9b7cac7161dbeb440352c881cebc4a4386ecbe1",
+        "valueHash": "92d85791f4e6ec0a6c9f16b1480183c706ebae3295db19d928913202c033b102"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:b7a1c129c9fe3d0ccd0e00ee555e96bbcc9a5ca92e3550c2f45b7e6120ca9a0e",
         "signal": "config:worker/wrangler.toml#[vars].CATALOG_PIPELINE_RELEASE_HASH",
         "origin": "worker/wrangler.toml#[vars].CATALOG_PIPELINE_RELEASE_HASH",
@@ -3050,6 +3560,21 @@
         "canonicalUnitId": "cu:b7a1c129c9fe3d0ccd0e00ee555e96bbcc9a5ca92e3550c2f45b7e6120ca9a0e",
         "semanticIdentityHash": "089a5f6c95dc2bc33bdd354ca58dfd29709053b41b1670f532d5fe53785c5800",
         "valueHash": "6b736862bc383bf2f61ebb6cbd0c6645db94551d48ecc599964c16b400a25f73"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:bc7d22ffb4f0578bfc18dbac375e9dd6e0d8b875763dccfcf57e5bf2cde04252",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=currency",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bc7d22ffb4f0578bfc18dbac375e9dd6e0d8b875763dccfcf57e5bf2cde04252",
+        "semanticIdentityHash": "65ee12de41ddc51d34f22fcd939da1d1b0cf8280684ddd7fac86fedd5fa621c2",
+        "valueHash": "0e4989ec47c3d70bba675521906d037a8a6bbb4ca692be343ec2b511ac64e2af"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -3086,6 +3611,21 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:c8d3769687f4decc35344f54e696684d504a0266b5b855bc72d0122130e9c0c0",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=lastReviewed",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c8d3769687f4decc35344f54e696684d504a0266b5b855bc72d0122130e9c0c0",
+        "semanticIdentityHash": "f060fab9d7ad4a019db48f63645a7acf2415b91537fb3c1d7cde10c44e53e2a8",
+        "valueHash": "f4fb320353263be203069eaa74914738e58816536087d19454181729059a5789"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
         "coverageUnitId": "cu:cdedb8a14964c51bf142780ee84ed192985abd193c5ac80dfcbc43a3a6aa969e",
         "signal": "table:shared/catalogUpdateRules.js#IDENTITY_FIELDS",
         "origin": "shared/catalogUpdateRules.js",
@@ -3095,6 +3635,36 @@
         "canonicalUnitId": "cu:cdedb8a14964c51bf142780ee84ed192985abd193c5ac80dfcbc43a3a6aa969e",
         "semanticIdentityHash": "60de2d6048570e5b6b7757f4197dc038e8992fef41f1f9ed20765995b957416b",
         "valueHash": "17ba3b76d9ccf1beb8bcc3b19dd3f73a345877f54cec48738935212eb44a83bc"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:d2ef4f3c6ad26967e0bd844b7757c90f03de039be5daef0847d8b639ffde8139",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=title",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:d2ef4f3c6ad26967e0bd844b7757c90f03de039be5daef0847d8b639ffde8139",
+        "semanticIdentityHash": "6b857539a04f675ddeb53f9216860e679646553117826021d307054f98babe05",
+        "valueHash": "87dfbbd263f118137d036701c9df923f7214ce109ccf397139825fcf4b4e7a5c"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:d547369dff5c5de4434d4bfb69e2f621558c6ef33f1c2bfb52e6bb0acf856610",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=source",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:d547369dff5c5de4434d4bfb69e2f621558c6ef33f1c2bfb52e6bb0acf856610",
+        "semanticIdentityHash": "25ed7de4b5a46c4f1233312355cc99d5feb0db42a8700f88ab2303d46df50ba7",
+        "valueHash": "073171f7f5e1438ae632cb252bda87d19e1bfab1a0ba309e91bdd645886f24ea"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -3131,30 +3701,105 @@
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
-        "coverageUnitId": "cu:e611d27c02985f9c822ab1aff8b1f361bf3403f39526e634005c500aec4e26d9",
-        "signal": "table:shared/catalogUpdateRules.js#OPTIONAL_FIELDS",
-        "origin": "shared/catalogUpdateRules.js",
-        "entityPath": "$/@value=annualFee",
+        "coverageUnitId": "cu:d9c21c6236f33749adb25d5196a980dfc10c796ed84545340eca3650d586c4dc",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=rewardCurrency",
         "role": "CANONICAL_DETERMINISTIC",
         "canonicalSignal": null,
-        "canonicalUnitId": "cu:e611d27c02985f9c822ab1aff8b1f361bf3403f39526e634005c500aec4e26d9",
-        "semanticIdentityHash": "3977f42ad2256aebc7cc3ef816416a65669599b3f32e5807695c6846024774d5",
-        "valueHash": "b73b1bde5f07d96a4f89b711a86ce2b980ad665fec909618b1319c42047e19f0"
+        "canonicalUnitId": "cu:d9c21c6236f33749adb25d5196a980dfc10c796ed84545340eca3650d586c4dc",
+        "semanticIdentityHash": "89fc274cbc5d85651f09213a4d607e69e4e325ca9b5c102d9f8d0edfef51410c",
+        "valueHash": "5cc192cee62e2d02a64c7a5d4c7b976053b4d02f0de5328d3ac5cb883d6ab940"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
     {
       "target": {
         "surfaceId": "APP_RUNTIME_CONFIG",
-        "coverageUnitId": "cu:f6d2add823a94721eb7a97b4910d26c9fb2a133bef7363662292fef22f5f106a",
-        "signal": "table:shared/catalogUpdateRules.js#OPTIONAL_FIELDS",
-        "origin": "shared/catalogUpdateRules.js",
-        "entityPath": "$/@value=startsAt",
+        "coverageUnitId": "cu:dd27ca2889ddfdb798315d30e5dfaabed224911bda85859396d6fe3318a89c05",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=rewardCurrency",
         "role": "CANONICAL_DETERMINISTIC",
         "canonicalSignal": null,
-        "canonicalUnitId": "cu:f6d2add823a94721eb7a97b4910d26c9fb2a133bef7363662292fef22f5f106a",
-        "semanticIdentityHash": "a01bdd89173ff61b8f867b0ace48308f1da7a460267a93082e5006abde4f94d4",
-        "valueHash": "f08c86171a785a395fc2b99f84b3d0ae1dd5c8702f028d9037d7f14973bbbe5e"
+        "canonicalUnitId": "cu:dd27ca2889ddfdb798315d30e5dfaabed224911bda85859396d6fe3318a89c05",
+        "semanticIdentityHash": "8e9f4ea2e22ba297a883b4a2b87838ecf167037e07fd674cf47f1e9daf51d5fa",
+        "valueHash": "5cc192cee62e2d02a64c7a5d4c7b976053b4d02f0de5328d3ac5cb883d6ab940"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:dd81676c936eee3ef0a12392a6f408cd35c5a6810487572bad99bf785ce24dd4",
+        "signal": "table:shared/catalogRowFacts.js#CONDITIONS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=merchantTypes",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:dd81676c936eee3ef0a12392a6f408cd35c5a6810487572bad99bf785ce24dd4",
+        "semanticIdentityHash": "e7b0e47a4ee5aa9026043fb23bdf0a59d599570fb2ff3fdf41ab0f710bd56649",
+        "valueHash": "a5d09db518b3d29e055134fcf4ae5fc88f7f63cf275bb77074476e5f1998c063"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:e3f1f9ca5942161f2db71b2753b9063a6d85c7f4f26a15cace60cab9d1ef0cb8",
+        "signal": "table:shared/catalogRowFacts.js#NEW_ROW_LABELS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=source",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e3f1f9ca5942161f2db71b2753b9063a6d85c7f4f26a15cace60cab9d1ef0cb8",
+        "semanticIdentityHash": "33cb1ee8123ae3e92187a81c6d1657d69f7d365e6a87a7a37432402ff0a5fa4b",
+        "valueHash": "073171f7f5e1438ae632cb252bda87d19e1bfab1a0ba309e91bdd645886f24ea"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:f2193dcd0ded43d106c27f61e12ff96c71fbf1a50dbb7b2e5f0e6544c7be08d9",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=cardMatchers",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f2193dcd0ded43d106c27f61e12ff96c71fbf1a50dbb7b2e5f0e6544c7be08d9",
+        "semanticIdentityHash": "a182a34981409d89d2ef32f33d9a66bf1a8bf0dc47ff0eee4979cc9708b30a40",
+        "valueHash": "2d61ede7130b82aacd7aabf5d93a011e3d869d3c1eaada7fa835821b24148624"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:f7c3ab8a39c24faad215957908ddb0085119a088ab2d416268d0968b1aaef9bc",
+        "signal": "table:shared/catalogRowFacts.js#NOT_FACTS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=discontinuedAt",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f7c3ab8a39c24faad215957908ddb0085119a088ab2d416268d0968b1aaef9bc",
+        "semanticIdentityHash": "118afb95da168f6ea0550fccbcf8ec453bbb7c5df7b7ac3c627f9ffc8ebb2e1a",
+        "valueHash": "fa7813431c55f6774717a8f2b09d1009ea569c04a76b09eb3e3fc19f3fc0b73f"
+      },
+      "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:f96a1e59388d94852d3627b937427fdcbd6e6082befb36529bddb780d9957875",
+        "signal": "table:shared/catalogRowFacts.js#STATED_TRUTHS",
+        "origin": "shared/catalogRowFacts.js",
+        "entityPath": "$/@value=instantOffer",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f96a1e59388d94852d3627b937427fdcbd6e6082befb36529bddb780d9957875",
+        "semanticIdentityHash": "bb0bdb5185a08e5da94f0fc5b582950b005bf3dabf422aaa0b4f02633c907ac3",
+        "valueHash": "0d0dd8f8144cca9fd81847b7c46853ff7a7f0d9a9ce40bccc6586652eba7d7f5"
       },
       "reason": "NEW_DETERMINISTIC_POLICY_UNIT"
     },
@@ -3190,9 +3835,9 @@
     }
   ],
   "unchangedUnitSetHash": "ece7680e9ae70c9235ce4ede455925e179e7cb93a4396a4f91d81bc8e5f91cb5",
-  "mappingCanonicalHash": "bd03bb4d7fff882f21a360ba865999b6ffdada0293c9f78f47be37c9aac4a40e",
+  "mappingCanonicalHash": "19f42d82050f3b8c3b5c556e29d28e097be1111029d1a7bb4777e078db92b231",
   "identityMappingCanonicalHash": "523acf8543d93ac96b6669f393e2aba2c9907384a0c1c54f8461ec45054b79d2",
   "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-  "additionCanonicalHash": "a205ee1e219549428baef0bb1fa592fa3697b8b6876dd9b0222de7cdeff0b11a",
-  "artifactCanonicalHash": "c2a51f2fdd7a18d5863bc53d8cc57c4d51b72928e7e31c47a6e637c9898097cf"
+  "additionCanonicalHash": "a44013cddb23aa234fbd4bb669dfb01e1a3d6b8613e58e80252f9a2723e4f0c6",
+  "artifactCanonicalHash": "397ec6d7b8de6a695f032359faa6bf47bff40941d0e446efaa21c7eab38b45d9"
 }

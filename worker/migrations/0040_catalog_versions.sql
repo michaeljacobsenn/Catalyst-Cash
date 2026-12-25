@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS catalog_versions (
   catalog_version TEXT NOT NULL UNIQUE,
   kind TEXT NOT NULL CHECK (kind IN ('release', 'daily', 'rollback')),
   restored_from INTEGER,
+  -- Chosen by whoever published it. Only that publisher may undo the version automatically.
+  publish_id TEXT UNIQUE,
   content_hash TEXT NOT NULL,
   changed_facts INTEGER NOT NULL DEFAULT 0,
   added_rows INTEGER NOT NULL DEFAULT 0,
