@@ -19,7 +19,7 @@ const entries = () => Array.from({ length: 697 }, (_, index) => [`files/${index}
 describe("CI runtime input boundaries", () => {
   it("applies the observed worker bound to the ordinary Vitest entry", () => {
     expect(config.test.maxWorkers).toBe(2);
-    expect(config.test.testTimeout).toBe(process.platform === "linux" ? 15_000 : 5_000);
+    expect(config.test.testTimeout).toBe(process.platform === "linux" ? 15_000 : 10_000);
   });
   it("rejects incomplete input before output allocation", async () => {
     const output = path.join(root, "output");
