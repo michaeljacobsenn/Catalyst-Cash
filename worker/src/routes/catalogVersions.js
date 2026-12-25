@@ -56,13 +56,14 @@ async function tableAbsent(db, table) {
 }
 
 /**
- * The live version, or null while nothing was ever published. Before the first deploy none of the three
- * tables exists, and that is the only missing table that is not a failure: if another one is there
- * without the versions, the catalog was live and its database is damaged.
+ * The live version, or null while nothing was ever published. That is so in two cases only: none of the
+ * three tables exists yet, or all three do and neither a version nor a finished run was ever stored. Any
+ * other combination means that the database is incomplete or damaged, and is never read as "not set up yet".
  */
 async function loadHeadOrNone(db, columns) {
+  let head;
   try {
-    return await loadHead(db, columns);
+    head = await loadHead(db, columns);
   } catch (error) {
     if (!tableMissing(error, "catalog_versions")) throw error;
     for (const table of ["catalog_pipeline_runs", "catalog_pipeline_alerts"]) {
@@ -70,6 +71,21 @@ async function loadHeadOrNone(db, columns) {
     }
     return null;
   }
+  if (head) return head;
+  await db.prepare("SELECT alert_key FROM catalog_pipeline_alerts LIMIT 1").bind().first();
+  const run = await db.prepare("SELECT version_id FROM catalog_pipeline_runs LIMIT 1").bind().first();
+  if (run) throw new Error("catalog_versions_lost");
+  return null;
+}
+
+/** Every daily publish of the last 24 hours that the live catalog is built on. Each counts once, by its version. */
+async function recentUpdates(env, head, now) {
+  const day = await env.DB.prepare(
+    "SELECT version_id AS versionId, kind, restored_from AS restoredFrom, publish_id AS publishId, changed_facts AS changedFacts, "
+    + "added_rows AS addedRows, summary_json AS summary, published_at AS publishedAt FROM catalog_versions WHERE published_at > ?",
+  ).bind(new Date(now.getTime() - 24 * HOUR_MS).toISOString()).all();
+  return liveLineage(day.results, head.version_id).filter(({ kind }) => kind === "daily")
+    .map(({ kind: _kind, restoredFrom: _restoredFrom, summary, ...entry }) => ({ ...entry, changedRows: JSON.parse(summary).changedRows }));
 }
 
 async function insertVersion(env, { head, kind, content, contentHash, summary, restoredFrom = null, publishId = null, now }) {
@@ -108,13 +124,7 @@ async function publishUpdate(env, body, head, now) {
     });
     summary = evaluated.summary;
     // Every publish in the last 24 hours counts, however many there were, while it is part of what is live.
-    const day = await env.DB.prepare(
-      "SELECT version_id AS versionId, kind, restored_from AS restoredFrom, changed_facts AS changedFacts, added_rows AS addedRows, "
-      + "summary_json AS summary, published_at AS publishedAt FROM catalog_versions WHERE published_at > ?",
-    ).bind(new Date(now.getTime() - 24 * HOUR_MS).toISOString()).all();
-    const recent = liveLineage(day.results, head.version_id).filter(({ kind }) => kind === "daily")
-      .map((entry) => ({ ...entry, changedRows: JSON.parse(entry.summary).changedRows }));
-    const errors = [...evaluated.errors, ...dailyLimitErrors(recent, summary, now.getTime())];
+    const errors = [...evaluated.errors, ...dailyLimitErrors(await recentUpdates(env, head, now), summary, now.getTime())];
     if (errors.length > 0) {
       return { status: 422, body: { error: "catalog_update_held", errors: errors.slice(0, 100), errorCount: errors.length } };
     }
@@ -132,11 +142,18 @@ async function findPublish(env, body) {
   if (!isPublishId(body.publishId)) return { status: 400, body: { error: "catalog_publish_id_invalid" } };
   // The live version is read last, so a version published in between can only make the answer more careful.
   const own = await env.DB.prepare("SELECT version_id, content_hash FROM catalog_versions WHERE publish_id = ?").bind(body.publishId).first();
-  const head = await loadHead(env.DB, VERSION_COLUMNS);
+  const head = await loadHeadOrNone(env.DB, VERSION_COLUMNS);
   return { status: 200, body: {
     published: own ? { versionId: Number(own.version_id), contentHash: own.content_hash } : null,
     live: head ? { versionId: Number(head.version_id), contentHash: head.content_hash, publishId: head.publish_id } : null,
   } };
+}
+
+/** What already counts toward the daily limits, so the job plans with the same list this module decides by. */
+async function listRecent(env, now) {
+  const head = await loadHeadOrNone(env.DB, VERSION_COLUMNS);
+  if (!head) return { status: 409, body: { error: "catalog_release_required" } };
+  return { status: 200, body: { versionId: Number(head.version_id), recent: await recentUpdates(env, head, now) } };
 }
 
 /**
@@ -345,11 +362,12 @@ export async function handleCatalogVersionRoute({ request, url, env, cors, build
     const body = JSON.parse(text);
     if (body?.action === "notice") return respond(await sendNotice(env, body, now, { sendAlert }));
     if (body?.action === "find-publish") return respond(await findPublish(env, body));
+    if (body?.action === "recent") return respond(await listRecent(env, now));
     if (body?.action === "drill-overdue") {
       const result = await monitorCatalogPipeline(env, { now, overdueAfterHours: 0, drill: true, sendAlert });
       return respond({ status: result?.ok ? 200 : 502, body: result || { error: "catalog_unavailable" } });
     }
-    const head = await loadHead(env.DB);
+    const head = await loadHeadOrNone(env.DB);
     if (Number(body?.baseVersionId) !== Number(head?.version_id || 0)) {
       return respond({ status: 409, body: { error: "catalog_version_conflict", liveVersionId: Number(head?.version_id || 0) } });
     }

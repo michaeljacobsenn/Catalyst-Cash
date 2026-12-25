@@ -437,6 +437,26 @@ describe("daily updates", () => {
     expect((await step(100000, 4, 57)).status).toBe(201);
   });
 
+  it("tells the job which publishes count today, each once, by the rule it decides by itself", async () => {
+    expect((await send({ action: "recent" })).status).toBe(409);
+    await release();
+    const recent = async (hours) => (await send({ action: "recent" }, { now: at(hours) })).body;
+    // The reviewed release is not a daily update and uses up nothing.
+    expect(await recent(1)).toEqual({ versionId: 1, recent: [] });
+    const publishId = crypto.randomUUID();
+    const changed = (hours) => next(hours, (c) => { c.PUBLIC_WELCOME_BONUSES[0].rewardAmount = 90000; });
+    expect((await publish(changed(24), 24, { publishId, reviews: [chaseReview(changed(24))] })).status).toBe(201);
+    const entry = { versionId: 2, publishId, publishedAt: at(24).toISOString(), changedFacts: 1, addedRows: 0, changedRows: ["PUBLIC_WELCOME_BONUSES:bonus:chase-a"] };
+    expect(await recent(25)).toEqual({ versionId: 2, recent: [entry] });
+    const undo = (baseVersionId, restoreVersionId, hours) => send({ action: "rollback", deliberate: true, baseVersionId, restoreVersionId, reason: "test" }, { now: at(hours) });
+    await undo(2, 1, 26);
+    expect(await recent(27)).toEqual({ versionId: 3, recent: [] });
+    await undo(3, 2, 28);
+    expect(await recent(29)).toEqual({ versionId: 4, recent: [entry] });
+    expect((await recent(49)).recent).toEqual([]);
+    expect((await send({ action: "recent" }, { now: at(29), key: stranger })).status).toBe(401);
+  });
+
   it("counts an undone change again once somebody restores it", async () => {
     await release();
     const publishId = crypto.randomUUID();
@@ -839,6 +859,64 @@ describe("late runs", () => {
     env.DB.database.exec("DROP TRIGGER catalog_versions_no_delete; DROP TRIGGER catalog_versions_no_update; DROP TABLE catalog_versions; DROP TABLE catalog_pipeline_runs");
     expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toMatchObject({ unavailable: true });
     expect((await read()).status).toBe(503);
+  });
+
+  describe("before anything was published", () => {
+    const TABLES = ["catalog_versions", "catalog_pipeline_runs", "catalog_pipeline_alerts"];
+    const keepOnly = (kept) => {
+      for (const table of TABLES) if (!kept.includes(table)) env.DB.database.exec(`DROP TABLE ${table}`);
+    };
+    const combinations = Array.from({ length: 8 }, (_, bits) => TABLES.filter((_table, at) => bits & (1 << at)));
+    const first = async () => {
+      const content = baseContent();
+      env.CATALOG_PIPELINE_RELEASE_HASH = await catalogSourceCanonicalHash(content);
+      return send({ action: "publish", baseVersionId: 0, content });
+    };
+
+    it.each(combinations.filter(({ length }) => length === 1 || length === 2).map((kept) => [kept.join(" + "), kept]))(
+      "reports a database holding only an empty %s as damaged", async (_name, kept) => {
+        keepOnly(kept);
+        expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toMatchObject({ unavailable: true });
+        for (const hours of [1, 2]) {
+          expect(await monitorCatalogPipeline(env, { now: at(hours), sendAlert })).toMatchObject({ ok: false, unavailable: true, alerts: [{ sent: true }] });
+          expect(sendAlert).toHaveBeenCalledTimes(hours);
+        }
+        await expect(runCatalogControlScheduled({ cron: "17 * * * *" }, env, {
+          monitorCatalogPipeline: (target) => monitorCatalogPipeline(target, { now: at(3), sendAlert }) })).rejects.toThrow(/no such table/);
+        expect((await read()).status).toBe(503);
+        const health = await handleHealthRoute({ env, cors: {}, buildHeaders, DEFAULTS: { openai: "m" } });
+        expect(await health.json()).toMatchObject({ status: "degraded" });
+        // Nor may the first version go into it.
+        expect((await first()).status).toBe(500);
+        if (kept.includes("catalog_versions")) expect(env.DB.database.prepare("SELECT COUNT(*) AS n FROM catalog_versions").get().n).toBe(0);
+      });
+
+    it.each([["no table at all", []], ["all three tables, empty", TABLES]])("reads %s as not set up yet", async (_name, kept) => {
+      keepOnly(kept);
+      expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toBeNull();
+      expect(await monitorCatalogPipeline(env, { now: at(1), sendAlert })).toBeNull();
+      expect(sendAlert).not.toHaveBeenCalled();
+      expect((await read()).headers.get("X-Catalog-Source")).not.toBe("daily");
+      expect((await first()).status).toBe(kept.length ? 201 : 500);
+    });
+
+    it("notices that the versions are gone while a finished run is still on record", async () => {
+      env.DB.database.exec("INSERT INTO catalog_pipeline_runs VALUES (4, '2026-12-25T00:00:00.000Z')");
+      expect(await monitorCatalogPipeline(env, { now: at(1), sendAlert })).toMatchObject({ unavailable: true, alerts: [{ sent: true }] });
+      expect((await read()).status).toBe(503);
+    });
+
+    it("does not mistake a notice sent before the first version for damage", async () => {
+      expect((await send({ action: "notice", key: "reviewer-unavailable", message: "a long enough message" })).status).toBe(200);
+      expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toBeNull();
+    });
+
+    it.each(TABLES)("reports a passing failure to read %s, which is not a missing table", async (table) => {
+      const { prepare } = env.DB;
+      env.DB.prepare = (sql) => { if (sql.includes(`FROM ${table}`)) throw new Error("D1_ERROR: internal error"); return prepare(sql); };
+      expect(await loadCatalogPipelineStatus(env, { now: at(1) })).toMatchObject({ unavailable: true });
+      expect((await read()).status).toBe(503);
+    });
   });
 
   it("still delivers a notice when the record of sent alerts is missing", async () => {
