@@ -15,7 +15,7 @@ import {
 import { __resetSessionFloorForTests } from "./ota/acceptedReleaseFloor.js";
 import { revokeDecisionSensitiveCatalogState } from "./ota/decisionStateRevocation.js";
 import { __resetSectionLedgerForTests } from "./ota/sectionRollback.js";
-import { getCardAnnualFeeEvidence, getHomeRewardRuleEvidence, getRewardsCatalogMetadata, getVerifiedCardMultiplier, resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
+import { getCardAnnualFeeEvidence, getCardMultiplier, getHomeRewardRuleEvidence, getRewardsCatalogMetadata, getVerifiedCardMultiplier, resetRewardsCatalogToBundled } from "./rewardsCatalog.js";
 import { getBundledPublicCardIncentivesPayloadEnvelope, getPublicCardIncentivesFromOtaEnvelope, isPublicCardIncentiveReviewCurrent } from "./publicCardIncentiveCatalog.js";
 import { isPublicWelcomeBonusFresh } from "./publicWelcomeBonusCatalog.js";
 import { getCancelUrl, getCancelUrlCheckedAt } from "./tabs/renewals/helpers";
@@ -178,6 +178,23 @@ describe("daily catalog row windows", () => {
     expect(await apply(await dailyRelease({}, content))).toBe(true);
     expect(getHomeRewardRuleEvidence(FRESH_CARD, new Date())).not.toMatchObject({ eligible: true });
     for (const bonus of content.PUBLIC_WELCOME_BONUSES) expect(isPublicWelcomeBonusFresh(bonus, new Date())).toBe(false);
+  });
+
+  it("applies the limits that the starting catalog records for four cards", async () => {
+    const { content } = await buildDailyCatalogStart();
+    const names = ["Ink Business Preferred", "American Express Business Gold Card", "Venture X Business", "Citi Prestige Card"];
+    const rate = (name, category, options = {}) => getCardMultiplier(name, category, {}, options);
+    expect(rate("Venture X Business", "travel").multiplier).toBe(5);
+    expect(await apply(await dailyRelease({
+      REWARDS_CATALOG: Object.fromEntries(names.map((name) => [name, daysBefore(0)])),
+      VALUATIONS: Object.fromEntries(["AMEX_MR", "CAPITAL_ONE", "CHASE_UR", "CITI_TYP"].map((currency) => [currency, daysBefore(0)])),
+    }, Object.fromEntries(["REWARDS_CATALOG", "VALUATIONS", "VALUATIONS_METADATA"].filter((key) => content[key]).map((key) => [key, content[key]]))))).toBe(true);
+    for (const name of names) expect(getHomeRewardRuleEvidence(name, new Date())).toMatchObject({ eligible: true });
+    expect(rate("Ink Business Preferred", "travel")).toMatchObject({ multiplier: 3, cap: 150000, capPeriod: "year" });
+    expect(rate("American Express Business Gold Card", "gas", { highestSpendCategory: "gas" })).toMatchObject({ cap: 150000, capPeriod: "year" });
+    expect(["", "Delta Air Lines", "Marriott"].map((merchantName) => rate("Venture X Business", "travel", { merchantName }).multiplier)).toEqual([2, 2, 2]);
+    expect([4511, 7011].map((merchantMcc) => rate("Venture X Business", "travel", { merchantName: "Capital One Travel", merchantMcc }).multiplier)).toEqual([5, 10]);
+    expect(["", "Delta Air Lines", "Marriott"].map((merchantName) => rate("Citi Prestige Card", "travel", { merchantName }).multiplier)).toEqual([1, 5, 3]);
   });
 
   it("keeps rows for their full 30 days in a session that is never restarted", async () => {
