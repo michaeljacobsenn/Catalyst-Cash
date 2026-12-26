@@ -29,9 +29,10 @@ const FRESH_BONUS = {
 describe("public welcome bonus row freshness", () => {
   it("fails closed when an individual catalog row is stale, invalid, or future-dated", () => {
     const referenceDate = new Date("2026-07-21T12:00:00Z");
-    expect(PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS).toBe(1);
+    expect(PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS).toBe(7);
     expect(isPublicWelcomeBonusFresh({ verifiedAt: "2026-07-20" }, referenceDate)).toBe(true);
-    expect(isPublicWelcomeBonusFresh({ verifiedAt: "2026-07-19" }, referenceDate)).toBe(false);
+    expect(isPublicWelcomeBonusFresh({ verifiedAt: "2026-07-14" }, referenceDate)).toBe(true);
+    expect(isPublicWelcomeBonusFresh({ verifiedAt: "2026-07-13" }, referenceDate)).toBe(false);
     expect(isPublicWelcomeBonusFresh({ verifiedAt: "2026-07-22" }, referenceDate)).toBe(false);
     expect(isPublicWelcomeBonusFresh({ verifiedAt: "2026-02-31" }, referenceDate)).toBe(false);
     expect(isPublicWelcomeBonusFresh({}, referenceDate)).toBe(false);
@@ -44,7 +45,7 @@ describe("public welcome bonus row freshness", () => {
     })).toBe(true);
     const cards = [{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }];
     const fresh = getBrowseablePublicWelcomeBonusesForCards(cards, new Date("2026-07-21T12:00:00Z"));
-    const stale = getBrowseablePublicWelcomeBonusesForCards(cards, new Date("2026-07-22T12:00:00Z"));
+    const stale = getBrowseablePublicWelcomeBonusesForCards(cards, new Date("2026-07-28T12:00:00Z"));
 
     expect(fresh[0]).toMatchObject({
       catalogVersion: "2026-07-01.test",

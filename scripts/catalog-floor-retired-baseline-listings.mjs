@@ -8,6 +8,12 @@ export const RETIRED_BASELINE_POLICY_SHA256 = "d00695c93a5c00983309e414fd7cc2a98
 const BASELINE = "catalog/evidence/source-coverage-baseline.json";
 const SURFACE = "CATALOG_SOURCE_COVERAGE_BASELINE";
 const PREFIX = "$/sections/PUBLIC_WELCOME_BONUSES/rowIds/@value=";
+// Later reviewed states of the baseline, by exact bytes. Each may only be the current state, and the
+// roster and retirement rules below still apply to it in full.
+export const REGISTERED_CURRENT_BASELINES = Object.freeze([
+  // Registers the ROW_FRESHNESS section of the daily catalog; every row list is unchanged.
+  "144b73f0befefd746e60bb0fda282fe0c163b14fc1de3634223ef94431f5d30a",
+]);
 const sha = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const equal = (left, right) => left != null && right != null && sha256Canonical(left) === sha256Canonical(right);
 
@@ -140,7 +146,7 @@ export function validateRetiredBaselineListingTransition({ policy, artifact, sou
   if (!source || !target || !current) errors.push("BASELINE_LISTING_DERIVED_ORIGIN_REQUIRED");
   if (!baselineComponentMatches(sourceSummary, policy.sourceBaselineSha256)
     || !baselineComponentMatches(targetSummary, policy.targetBaselineSha256)
-    || !baselineComponentMatches(currentSummary, policy.targetBaselineSha256)) {
+    || ![policy.targetBaselineSha256, ...REGISTERED_CURRENT_BASELINES].some(expected => baselineComponentMatches(currentSummary, expected))) {
     errors.push("BASELINE_LISTING_COMPONENT_BYTES_MISMATCH");
   }
   const oldIds = roster(source);

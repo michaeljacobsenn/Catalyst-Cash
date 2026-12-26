@@ -46,11 +46,15 @@ async function assertCurrentMirrors(physicalRoot){
   const acceptedMirror=readPinnedCatalog(MIRROR_TARGET,MIRROR_TARGET_SHA256);
   const expectedCurrent={...current,REWARDS_EVIDENCE:acceptedMirror.REWARDS_EVIDENCE};
   expect(acceptedMirror).toEqual(expectedCurrent);
+  // ClassPass moved its cancellation page after this mirror was accepted; the old address returns 404.
+  const superseded={classpass:"https://help.classpass.com/hc/en-us/articles/204578119-How-do-I-cancel-my-ClassPass-membership"};
   const publicBytes=fs.readFileSync(path.join(physicalRoot,"public/data/catalog.json"));
   const siteBytes=fs.readFileSync(path.join(physicalRoot,"site/data/catalog.json"));
   const live=JSON.parse(publicBytes);
-  expect(live).toEqual(expectedCurrent);
-  expect(JSON.parse(siteBytes)).toEqual(expectedCurrent);
+  expect(acceptedMirror.CANCELLATION_LINKS.classpass).not.toBe(superseded.classpass);
+  const expectedLive={...expectedCurrent,CANCELLATION_LINKS:{...expectedCurrent.CANCELLATION_LINKS,...superseded}};
+  expect(live).toEqual(expectedLive);
+  expect(JSON.parse(siteBytes)).toEqual(expectedLive);
   expect(publicBytes.equals(siteBytes)).toBe(true);
   const bundled=await loadBundledRewardsPayload(root);
   expect(live.REWARDS_EVIDENCE).toEqual(bundled.REWARDS_EVIDENCE);

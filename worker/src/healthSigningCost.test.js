@@ -15,12 +15,24 @@ vi.mock("../../shared/catalogSigningKeys.js", async (importOriginal) => {
 import worker from "./index.js";
 import { AUTH_VALUE, BINDING_ENV, CatalogControlD1, STATUS_AUTH_VALUE, TEST_DISCORD_WEBHOOK_URL } from "./routes/catalogControlTestSupport.js";
 
+// As in production before migration 0040: the daily catalog's tables do not exist yet.
+function databaseBeforeDailyCatalog() {
+  const db = new CatalogControlD1();
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const missing = /catalog_(?:versions|pipeline_\w+)/.exec(sql)?.[0];
+    if (missing) throw new Error(`D1_ERROR: no such table: ${missing}: SQLITE_ERROR`);
+    return prepare(sql);
+  };
+  return db;
+}
+
 function healthEnv(privateKey) {
   return { ALLOWED_ORIGIN: "https://catalystcash.app", GATING_MODE: "live", IDENTITY_SESSION_SECRET: "x", OPENAI_API_KEY: "x",
     REVENUECAT_SECRET_KEY: "x", RC_API_KEY: "x", REVENUECAT_WEBHOOK_AUTH_TOKEN: "x", PLAID_CLIENT_ID: "x", PLAID_SECRET: "x",
     CATALOG_CONTROL_HEARTBEAT_TOKEN: AUTH_VALUE, CATALOG_CONTROL_STATUS_TOKEN: STATUS_AUTH_VALUE,
     DISCORD_CATALOG_CONTROL_WEBHOOK_URL: TEST_DISCORD_WEBHOOK_URL, ...BINDING_ENV,
-    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: privateKey, DB: new CatalogControlD1(),
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: privateKey, DB: databaseBeforeDailyCatalog(),
     RATE_LIMITER: { idFromName: vi.fn(), get: vi.fn() } };
 }
 

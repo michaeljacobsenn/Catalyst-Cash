@@ -1,3 +1,4 @@
+import { retiredPilotObservationBytes, writeRetiredPilotCatalog } from "./test-helpers/retired-pilot-inputs.mjs";
 import { validateA6PilotAllocation } from "../shared/a6PilotAllocation.js";
 import * as auditModule from "./catalog-cancellation-link-audit.mjs";
 import { finitePilotWindowsForTest } from "./test-helpers/finite-pilot-window-fixture.mjs";
@@ -92,7 +93,7 @@ async function retainedRoot(status = 403) {
 const next = (url = initialUrl, changes = {}) => createProspectiveIntegrationCaptureUnder({ root, records, initialUrl: url, clock: () => time, wait: async ms => { time += ms; }, ...changes });
 
 function seedObservations() {
-  const artifact = JSON.parse(fs.readFileSync(new URL("../catalog/evidence/cancellation-link-observations.json", import.meta.url)));
+  const artifact = JSON.parse(retiredPilotObservationBytes());
   artifact.generatedAt = new Date(time).toISOString(); artifact.policy.acquisitionMode = "TEST_NO_SOURCE_AUTHORITY";
   const history = rootJournal.toString("utf8").trim().split("\n").map(line => JSON.parse(line));
   artifact.observations = artifact.observations.map(observation => {
@@ -109,7 +110,7 @@ function seedObservations() {
     .map(value => [value, artifact.observations.filter(item => item.reachability === value).length])),
     cancellationFlowProof: { NOT_REVIEWED: artifact.observations.length } };
   fs.writeFileSync(path.join(root, "TEST-cancellation-observations.json"), JSON.stringify(artifact), { mode: 0o600 });
-  fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+  writeRetiredPilotCatalog(path.join(root, "TEST-catalog.json"));
   fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
   return artifact;
 }

@@ -10,6 +10,7 @@ import {
   type LoyaltyProgram,
   type LoyaltyProgramType,
 } from "../../loyaltyPrograms.js";
+import { getLoyaltyDisplayMode } from "../../loyaltyDisplayMode.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK } from "../../privacyDisplay.js";
 import { rewardsCompactListStyle, rewardsCompactRecordStyle } from "../rewardsCompactRecords.js";
 import LoyaltyProgramLogo from "../LoyaltyProgramLogo.js";
@@ -53,12 +54,13 @@ const riskLabel = (program: LoyaltyProgram) => {
 };
 
 export default function LoyaltyProgramRows({ programs, customValuations, privacyMode, quickEditId, quickBalance, onQuickBalanceChange, onSaveQuickBalance, onCancelQuickBalance, onBeginQuickBalance, onRefreshEstimate, onEdit, onDelete }: LoyaltyProgramRowsProps) {
+  const display = { evidenceMode: getLoyaltyDisplayMode() };
   return (
     <div data-rewards-list="loyalty-programs" style={rewardsCompactListStyle}>
       {programs.map((program) => {
-        const estimate = getLoyaltyProgramEstimatedValue(program, customValuations);
-        const estimatedPoints = getLoyaltyProgramEstimatedPoints(program);
-        const displayBalance = getLoyaltyProgramDisplayBalance(program);
+        const estimate = getLoyaltyProgramEstimatedValue(program, customValuations, undefined, display);
+        const estimatedPoints = getLoyaltyProgramEstimatedPoints(program, undefined, display);
+        const displayBalance = getLoyaltyProgramDisplayBalance(program, undefined, display);
         const days = getLoyaltyProgramDaysUntilRisk(program);
         return (
           <div key={program.id} data-loyalty-program-row={program.id} style={rowStyle}>

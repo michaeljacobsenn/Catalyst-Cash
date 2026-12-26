@@ -13,6 +13,7 @@ const runtimeCapabilities = new Map();
 const runtimeListeners = new Set();
 let runtimeRevision = 0;
 let runtimeExpiryTimer = null;
+let servedRowWindows = null;
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -96,6 +97,8 @@ export function grantDecisionSectionRuntimeAuthorization(capability, options = {
     expiresAt: String(capability.expiresAt),
     expiresMs,
     usesSystemClock,
+    // Present only for the daily catalog: when each row was last confirmed.
+    rowChecks: capability.rowChecks ? Object.freeze({ ...capability.rowChecks }) : null,
   });
   const previous = runtimeCapabilities.get(payloadKey);
   runtimeCapabilities.set(payloadKey, next);
@@ -103,7 +106,8 @@ export function grantDecisionSectionRuntimeAuthorization(capability, options = {
   if (!previous
     || previous.releaseId !== next.releaseId
     || previous.payloadValueHash !== next.payloadValueHash
-    || previous.expiresAt !== next.expiresAt) {
+    || previous.expiresAt !== next.expiresAt
+    || Boolean(previous.rowChecks) !== Boolean(next.rowChecks)) {
     notifyRuntimeAuthorizationChange();
   }
   return true;
@@ -147,4 +151,31 @@ export function getDecisionSectionRuntimeAuthorization(payloadKey, options = {})
   if (!capability) return null;
   const { usesSystemClock: _usesSystemClock, ...publicCapability } = capability;
   return { ...publicCapability };
+}
+
+/**
+ * When the daily catalog last confirmed this row: an instant, null when it never did, or undefined
+ * when the section did not come from a daily catalog and its older rules apply.
+ */
+export function getDecisionRowCheck(payloadKey, rowId, options = {}) {
+  if (!isDecisionSectionRuntimeAuthorized(payloadKey, options)) return undefined;
+  const checks = runtimeCapabilities.get(String(payloadKey))?.rowChecks;
+  if (!checks) return undefined;
+  return Object.hasOwn(checks, rowId) ? checks[rowId] : null;
+}
+
+/**
+ * The windows of the last accepted release. They outlive its authorizations on purpose: a section
+ * the catalog switched off must stay off when the app falls back to the rows it shipped with.
+ */
+export function setDecisionRowWindows(windows) {
+  const next = windows ? Object.freeze({ ...windows }) : null;
+  if (JSON.stringify(next) === JSON.stringify(servedRowWindows)) return;
+  servedRowWindows = next;
+  notifyRuntimeAuthorizationChange();
+}
+
+/** The served window for a section, or undefined when only the app's own maximum applies. */
+export function getDecisionRowWindowDays(payloadKey) {
+  return servedRowWindows?.[String(payloadKey)];
 }

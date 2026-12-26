@@ -416,6 +416,50 @@
       "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "CONDITIONS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CONDITIONS lists the row fields a page must confirm together with a rate; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "NEW_ROW_LABELS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "NEW_ROW_LABELS lists the unchecked bookkeeping fields a new row may carry; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "NOT_FACTS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "NOT_FACTS lists the row fields no reviewer is asked to prove; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogRowFacts.js",
+      "binding": "STATED_TRUTHS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "STATED_TRUTHS lists the yes-or-no row fields a page must state when true; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-25",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
       "path": "shared/catalogSigningKeys.js",
       "binding": "PINNED_CATALOG_PUBLIC_KEYS",
       "kind": "table",
@@ -425,6 +469,28 @@
       "coverageRole": "CANONICAL_DETERMINISTIC",
       "reason": "AST-discovered semantic table is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "shared/catalogUpdateRules.js",
+      "binding": "CATALOG_UPDATE_LIMITS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CATALOG_UPDATE_LIMITS holds the approved daily automatic-publishing limits enforced by the Worker; changing one changes what may publish without a person.",
+      "reviewedAt": "2026-12-24",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "shared/catalogUpdateRules.js",
+      "binding": "IDENTITY_FIELDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "IDENTITY_FIELDS lists the row fields an automatic catalog update may never change; it is a publishing rule, not a catalog fact.",
+      "reviewedAt": "2026-12-24",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
     },
     {
       "path": "shared/catalogValueHash.js",
@@ -2817,6 +2883,66 @@
       "coverageRole": "CANONICAL_FACT"
     },
     {
+      "path": "src/modules/dailyRewardRowEvidence.js",
+      "binding": "NESTED_CLAIM_05AD99AEA713BF6E97AC",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, reason: check.failure }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-12-24"
+    },
+    {
+      "path": "src/modules/dailyRewardRowEvidence.js",
+      "binding": "NESTED_CLAIM_0E04D625A444152F00CA",
+      "kind": "claim",
+      "locator": "{\n    eligible: true,\n    cardKey,\n    currency,\n    ruleSourceUrl: check.sourceUrl,\n    ruleReviewedAt: check.checkedAt.slice(0, 10),\n    evidenceObservedAt: check.checkedAt,\n    evidenceAlgorithmVersion: \"daily-row-check-v1\",\n    rowFactHash: check.rowFactHash,\n    claimSetHash: check.rowFactHash,\n    sourcePolicyHash: hashCatalogValueSync(check.sourceUrl),\n    currentQuarter,\n    rotatingEligible: Number(rules?.rotating) > 0\n      ? Boolean(quarter?.verifiedAt && quarter.categories?.length > 0)\n      : null,\n    // The rate is a checked fact; the value of a point is always an estimate.\n    valueEstimated: Boolean(pointValue),\n    valuationSourceUrl: pointValue?.sourceUrl ?? null,\n    valuationReviewedAt: pointValue?.reviewedAt ?? null,\n  }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-12-24"
+    },
+    {
+      "path": "src/modules/dailyRewardRowEvidence.js",
+      "binding": "NESTED_CLAIM_31BE224D0023A3FB7E0C",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, annualFee: null, reason: check.failure || \"annual_fee_unverified\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-12-24"
+    },
+    {
+      "path": "src/modules/dailyRewardRowEvidence.js",
+      "binding": "NESTED_CLAIM_A9F0A12323ABFC87C302",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, currency, reason: \"valuation_unverified\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-12-24"
+    },
+    {
+      "path": "src/modules/dailyRewardRowEvidence.js",
+      "binding": "NESTED_CLAIM_B4EA40E6EE58F21B21A5",
+      "kind": "claim",
+      "locator": "{\n    eligible: true,\n    cardKey,\n    annualFee,\n    sourceUrl: check.sourceUrl,\n    evidenceObservedAt: check.checkedAt,\n    rowFactHash: check.rowFactHash,\n    claimSetHash: check.rowFactHash,\n  }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-12-24"
+    },
+    {
       "path": "src/modules/dashboard/auditAccuracyPreferences.ts",
       "binding": "AUDIT_ACCURACY_PREFERENCE_KEY",
       "kind": "claim",
@@ -3876,12 +4002,12 @@
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
       "reason": "Synthetic renewal examples consumed only by explicit demo scenario construction; illustrative amounts are not production subscription pricing or catalog truth.",
-      "reviewedAt": "2026-10-28",
+      "reviewedAt": "2026-12-24",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-10-28",
-      "expiresAt": "2026-11-27"
+      "approvedAt": "2026-12-24",
+      "expiresAt": "2027-03-24"
     },
     {
       "path": "src/modules/demoScenario.js",
@@ -5008,13 +5134,13 @@
       "scope": "auto",
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
-      "reason": "Synthetic policy golden cases imported only by the parity test; example scores and money values are expected test inputs, not user or catalog facts.",
-      "reviewedAt": "2026-10-28",
+      "reason": "Synthetic policy golden cases imported only by the app and Worker parity tests; example scores and money values are expected test inputs, not user or catalog facts.",
+      "reviewedAt": "2026-12-24",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-10-28",
-      "expiresAt": "2026-11-27"
+      "approvedAt": "2026-12-24",
+      "expiresAt": "2027-03-24"
     },
     {
       "path": "src/modules/forecast/spendingForecast.ts",
@@ -7988,12 +8114,12 @@
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
       "reason": "Identifier set derived solely from explicit synthetic QA seed bank records; used to recognize and remove QA records, never production institution or catalog truth.",
-      "reviewedAt": "2026-10-28",
+      "reviewedAt": "2026-12-24",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-10-28",
-      "expiresAt": "2026-11-27"
+      "approvedAt": "2026-12-24",
+      "expiresAt": "2027-03-24"
     },
     {
       "path": "src/modules/qaSeed.ts",
@@ -8036,12 +8162,12 @@
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
       "reason": "Identifier set derived solely from explicit synthetic QA seed renewal records; used to recognize and remove QA records, never production renewal pricing or catalog truth.",
-      "reviewedAt": "2026-10-28",
+      "reviewedAt": "2026-12-24",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-10-28",
-      "expiresAt": "2026-11-27"
+      "approvedAt": "2026-12-24",
+      "expiresAt": "2027-03-24"
     },
     {
       "path": "src/modules/qaSeed.ts",
@@ -8062,12 +8188,12 @@
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
       "reason": "Explicit QA seed payload applied only by the QA seed action, with QA active marker and removal/recovery handling; sample financial values are synthetic fixtures, never catalog truth.",
-      "reviewedAt": "2026-10-28",
+      "reviewedAt": "2026-12-24",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-10-28",
-      "expiresAt": "2026-11-27"
+      "approvedAt": "2026-12-24",
+      "expiresAt": "2027-03-24"
     },
     {
       "path": "src/modules/ratePrompt.js",
@@ -13402,6 +13528,18 @@
       "approvedBy": "application-platform-approver",
       "approvedAt": "2026-07-25",
       "expiresAt": "2027-01-21"
+    },
+    {
+      "path": "src/modules/tabs/renewals/NegotiationSheet.tsx",
+      "binding": "NESTED_CLAIM_4F073A4CAD7D92F2247C",
+      "kind": "claim",
+      "locator": "A general suggestion, not a checked offer. Confirm prices and phone numbers with the provider.\n        ",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "NEGOTIATION_TEMPLATES",
+      "coverageRole": "DERIVED",
+      "reason": "AST-discovered semantic claim is owned by NEGOTIATION_TEMPLATES; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-12-24"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerActivityList.tsx",
@@ -20880,12 +21018,12 @@
       "disposition": "exempt",
       "exemptionClass": "test-demo-fixture",
       "reason": "Isolated test-support environment fixture imported only by tests; no production import. Fixture hashes and signing material do not authorize production catalog-control operations.",
-      "reviewedAt": "2026-10-28",
+      "reviewedAt": "2026-12-24",
       "owner": "product-operations",
       "reviewedBy": "product-operations-reviewer",
       "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-10-28",
-      "expiresAt": "2026-11-27"
+      "approvedAt": "2026-12-24",
+      "expiresAt": "2027-03-24"
     },
     {
       "path": "worker/src/routes/catalogRoutes.js",
@@ -20920,6 +21058,28 @@
       "coverageRole": "CANONICAL_DETERMINISTIC",
       "reason": "The catalog signing-key pin probe is the fixed challenge the Worker signs and verifies against the pinned public key to prove its signing secret matches the pin (ported from the live 764b0b00 Worker, where it has this ownership); deterministic security policy with no external catalog fact.",
       "reviewedAt": "2026-09-30"
+    },
+    {
+      "path": "worker/src/routes/catalogVersions.js",
+      "binding": "ENVELOPE_FIELDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "ENVELOPE_FIELDS names the envelope metadata the Worker writes itself, so it is never taken from submitted catalog content.",
+      "reviewedAt": "2026-12-24",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "worker/src/routes/catalogVersions.js",
+      "binding": "FORBIDDEN_CONTENT",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "FORBIDDEN_CONTENT names the keys refused in submitted catalog content; it is derived from ENVELOPE_FIELDS plus retired permit sections.",
+      "reviewedAt": "2026-12-24",
+      "coverageRole": "DERIVED"
     },
     {
       "path": "worker/src/routes/marketRoutes.js",

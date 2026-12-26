@@ -58,7 +58,8 @@
       "maintenanceClass": "derived",
       "publishedSections": [],
       "compatibilityGatedSections": [
-        "RECORD_CURRENTNESS"
+        "RECORD_CURRENTNESS",
+        "ROW_FRESHNESS"
       ]
     },
     "COMPETITOR_REFERENCE_CLAIMS": {
@@ -2879,6 +2880,22 @@
         "Synchrony Premier World Mastercard",
         "T-Mobile Visa"
       ],
+      "debt": {
+        "missingSourceRowIds": [],
+        "invalidSourceRowIds": [],
+        "missingVerificationDateRowIds": [],
+        "invalidVerificationDateRowIds": []
+      }
+    },
+    "ROW_FRESHNESS": {
+      "surfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "publication": "compatibility-gated",
+      "payloadFile": "catalog.json",
+      "rowAdapter": null,
+      "rowIdField": null,
+      "evidence": null,
+      "evidenceExemptRowIds": [],
+      "rowIds": [],
       "debt": {
         "missingSourceRowIds": [],
         "invalidSourceRowIds": [],

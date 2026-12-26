@@ -64,7 +64,7 @@ async function countPendingAlerts(db) {
   return Number(row?.pending_count || 0);
 }
 
-async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEFAULT_WEBHOOK_TIMEOUT_MS) {
+export async function postDiscordAlert(env, message, fetchImpl = fetch, timeoutMs = DEFAULT_WEBHOOK_TIMEOUT_MS) {
   const webhook = String(env?.DISCORD_CATALOG_CONTROL_WEBHOOK_URL || "").trim();
   if (!webhook) return { ok: false, error: "catalog_control_webhook_not_configured" };
   if (!isValidDiscordWebhookUrl(webhook)) {

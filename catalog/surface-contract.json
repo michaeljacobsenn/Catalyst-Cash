@@ -285,6 +285,7 @@
       "signals": [
         "asset-group:app-link-delivery-config",
         "asset-group:native-runtime-config",
+        "collection:shared/catalogUpdateRules.js#CATALOG_UPDATE_LIMITS",
         "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
         "collection:worker/src/routes/catalogControlReadiness.js#CATALOG_CONTROL_RUN_SELECT_COLUMNS",
         "config:worker/wrangler.toml#[vars].ALLOWED_ORIGIN",
@@ -321,6 +322,8 @@
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_ID",
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_VERIFIED_AT",
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_SURFACE_COUNT",
+        "config:worker/wrangler.toml#[vars].CATALOG_PIPELINE_RELEASE_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_PUBLISHER_PUBLIC_KEY",
         "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH",
         "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_CONTRACT_HASH",
         "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_ENFORCEMENT_BUNDLE_HASH",
@@ -374,6 +377,9 @@
         },
         "asset-group:native-runtime-config": {
           "role": "ASSET"
+        },
+        "collection:shared/catalogUpdateRules.js#CATALOG_UPDATE_LIMITS": {
+          "role": "CANONICAL_DETERMINISTIC"
         },
         "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES": {
           "role": "CANONICAL_DETERMINISTIC"
@@ -481,6 +487,12 @@
           "role": "CANONICAL_DETERMINISTIC"
         },
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_SURFACE_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_PIPELINE_RELEASE_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_PUBLISHER_PUBLIC_KEY": {
           "role": "CANONICAL_DETERMINISTIC"
         },
         "config:worker/wrangler.toml#[vars].CATALOG_RECORD_CONTROL_BUNDLE_CANONICAL_HASH": {
@@ -1547,6 +1559,7 @@
         "input:catalog/non-ast-maintained-assets.json",
         "input:catalog/stale-table-registry.json",
         "payload:RECORD_CURRENTNESS",
+        "payload:ROW_FRESHNESS",
         "semantic-registry:CATALOG_SOURCE_COVERAGE_BASELINE"
       ],
       "execution": {
@@ -1602,6 +1615,9 @@
           "role": "DERIVED"
         },
         "payload:RECORD_CURRENTNESS": {
+          "role": "DERIVED"
+        },
+        "payload:ROW_FRESHNESS": {
           "role": "DERIVED"
         },
         "semantic-registry:CATALOG_SOURCE_COVERAGE_BASELINE": {

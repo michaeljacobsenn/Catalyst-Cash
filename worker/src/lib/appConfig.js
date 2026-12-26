@@ -3,6 +3,10 @@ import {
   PRO_PRIMARY_MODEL_ID,
   canonicalizeModelId,
 } from "./quota.js";
+import {
+  cleanConfigBoolean, cleanConfigClampedInteger, cleanConfigHexColor, cleanConfigInteger, cleanConfigString,
+} from "./appConfigValues.js";
+import { sanitizeServiceNotices } from "../../../shared/serviceNotices.js";
 import { COMPETITIVE_NOTIFICATION_RULES } from "./competitiveNotificationRules.js";
 
 const DEFAULT_APP_CONFIG = Object.freeze({
@@ -182,37 +186,6 @@ const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio"
 const APP_CONFIG_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const APP_CONFIG_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
 const APP_CONFIG_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy"]);
-
-function cleanConfigString(value, fallback = "", maxLength = 220) {
-  const text = Array.from(String(value ?? ""))
-    .map((char) => {
-      const code = char.charCodeAt(0);
-      return code < 32 || code === 127 ? " " : char;
-    })
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
-  return (text || fallback).slice(0, maxLength);
-}
-
-function cleanConfigBoolean(value, fallback = false) {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function cleanConfigInteger(value, fallback, { min = 1, max = 999999 } = {}) {
-  const number = Number(value);
-  return Number.isInteger(number) && number >= min && number <= max ? number : fallback;
-}
-
-function cleanConfigClampedInteger(value, fallback, { min = 0, max = 100 } = {}) {
-  const number = Number(value);
-  return Number.isInteger(number) ? Math.max(min, Math.min(max, number)) : fallback;
-}
-
-function cleanConfigHexColor(value, fallback) {
-  const text = String(value || "").trim();
-  return /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback;
-}
 
 function cleanConfigApplyMode(value, fallback = DEFAULT_APP_CONFIG.applyMode) {
   const mode = cleanConfigString(value, fallback, 40);
@@ -498,6 +471,7 @@ export function buildAppConfig(env = {}) {
     paywall: sanitizePaywallConfig(appConfig?.paywall),
     valueProof: sanitizeValueProofConfig(appConfig?.valueProof),
     education: sanitizeEducationConfig(appConfig?.education),
+    notices: sanitizeServiceNotices(appConfig?.notices),
     notifications: {
       plaidSyncReady: sanitizePlaidSyncReadyConfig(notifications.plaidSyncReady),
       rules: sanitizeNotificationRulesConfig(notifications.rules),

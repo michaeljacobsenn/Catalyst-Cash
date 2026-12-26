@@ -1,3 +1,4 @@
+import { retiredPilotCatalogBytes, writeRetiredPilotCatalog } from "./test-helpers/retired-pilot-inputs.mjs";
 import { a6PilotScopeCampaign } from "../shared/a6PilotScopes.js";
 import { gunzipSync } from "node:zlib";
 import { refreshTestCancellationObservations, requireRecordedCompletionOperatorContext, verifySettledCancellationUnion } from "./prospective-cancellation-refresh.mjs";
@@ -435,7 +436,7 @@ describe("C237 exact inactive913source/capacity/transport owning-record connecti
     await sourceWindow();
     const artifact = JSON.parse(gunzipSync(fs.readFileSync(new URL("./test-fixtures/retained-evidence/prospective-transport-method-observations.json.gz", import.meta.url))));
     const events = journal913.toString("utf8").trim().split("\n").map(line => JSON.parse(line));
-    const catalog = JSON.parse(fs.readFileSync(new URL("../public/data/catalog.json", import.meta.url)));
+    const catalog = JSON.parse(retiredPilotCatalogBytes());
     artifact.generatedAt = new Date(time).toISOString(); artifact.policy.acquisitionMode = "TEST_NO_SOURCE_AUTHORITY";
     artifact.observations = artifact.observations.map(observation => {
       const claim = events.filter(event => event.type === "CLAIM" && event.initialUrl === observation.url).at(-1);
@@ -450,7 +451,7 @@ describe("C237 exact inactive913source/capacity/transport owning-record connecti
     artifact.summary = { reachability: Object.fromEntries([...new Set(artifact.observations.map(item => item.reachability))].map(value =>
       [value, artifact.observations.filter(item => item.reachability === value).length])), cancellationFlowProof: { NOT_REVIEWED: 137 } };
     const file = path.join(root, "TEST-cancellation-observations.json"); fs.writeFileSync(file, JSON.stringify(artifact), { mode: 0o600 });
-    fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+    writeRetiredPilotCatalog(path.join(root, "TEST-catalog.json"));
     fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
     responses = [{ status: 302, location: "https://www.hbomax.com/TEST-private?TEST_QUERY=hidden" }, { status: 500 }, { status: 429 }];
     const result = await refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } });
@@ -530,7 +531,7 @@ describe("C249 inactive137target refresh and preserved finite56 programme", () =
       [value, artifact.observations.filter(item => item.reachability === value).length])), cancellationFlowProof: { NOT_REVIEWED: 137 } };
     const observationFile = path.join(root, "TEST-cancellation-observations.json");
     fs.writeFileSync(observationFile, JSON.stringify(artifact), { mode: 0o600 });
-    fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+    writeRetiredPilotCatalog(path.join(root, "TEST-catalog.json"));
     fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
     const prefix = fs.readFileSync(ledger), beforeJournal = fs.readFileSync(journal); seen = []; responses = [{ status: 429 }];
     const result = await refreshTestCancellationObservations({ root, records, clock: () => time, wait: async ms => { time += ms; } });
@@ -819,7 +820,7 @@ function installCompletionArtifact(eligibility) {
       finalHost: proof.finalHost, redirectCount: proof.redirectCount, redirectHosts: proof.redirectHosts,
       ...(proof.privateProvenanceSha256 ? { privateProvenanceSha256: proof.privateProvenanceSha256 } : {}) };
   });
-  fs.copyFileSync(new URL("../public/data/catalog.json", import.meta.url), path.join(root, "TEST-catalog.json"));
+  writeRetiredPilotCatalog(path.join(root, "TEST-catalog.json"));
   fs.copyFileSync(new URL("../catalog/surface-contract.json", import.meta.url), path.join(root, "TEST-surface-contract.json"));
   const file = path.join(root, "TEST-cancellation-observations.json");
   fs.writeFileSync(file, JSON.stringify(prior), { mode: 0o600 });

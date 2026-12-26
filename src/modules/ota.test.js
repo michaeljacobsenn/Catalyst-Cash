@@ -472,7 +472,7 @@ describe("OTA catalog synchronization", () => {
     )).toBe(false);
     expect(getIdleCashRatePolicy()).toBe(BUNDLED_IDLE_CASH_RATE_POLICY);
     expect(getActiveCancellationLinks()).toEqual({});
-    expect(getActiveNegotiableMerchants()).toEqual([]);
+    expect(getActiveNegotiableMerchants()).not.toEqual(expect.arrayContaining(TEST_NEGOTIATION_TEMPLATES));
     expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 }))
       .toMatchObject({ status: "evidence_debt", policy: null });
     expect(FINANCIAL_SAFETY_RESOURCE_COPY.US.crisisImmediate)

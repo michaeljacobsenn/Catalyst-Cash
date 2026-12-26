@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { T } from "../constants.js";
 import { CloudUpload, Shield } from "../icons";
+import ServiceNotice from "./ServiceNotice.js";
 
 interface DashboardTopChromeProps {
   greeting: string;
@@ -137,6 +138,7 @@ export function DashboardTopChrome(props: DashboardTopChromeProps) {
           onEnableAutoBackup={onEnableAutoBackup}
         />
       )}
+      <ServiceNotice />
     </>
   );
 }

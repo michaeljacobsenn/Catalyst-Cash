@@ -633,7 +633,10 @@ describe("Worker public catalog route", () => {
         env,
         { now: expect.any(Date), bypassCache: true },
       );
-      expect(dbPrepare).not.toHaveBeenCalled();
+      // Only the daily-catalog lookup may touch the database, one read for each of its three tables; the
+      // blocked snapshot is never read.
+      expect(dbPrepare.mock.calls.map(([sql]) => / FROM (\w+) /.exec(sql)[1]))
+        .toEqual(["catalog_versions", "catalog_pipeline_alerts", "catalog_pipeline_runs"]);
       expect(fetcher).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

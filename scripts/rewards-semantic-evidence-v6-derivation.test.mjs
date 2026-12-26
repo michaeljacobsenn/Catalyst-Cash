@@ -34,7 +34,8 @@ const WORKER = "scripts/rewards-semantic-evidence-v6-historical-worker.mjs";
 const ARTIFACT_PATH = path.join(ROOT, "catalog/evidence/rewards-evidence-observations.json");
 const CATALOG_PATH = path.join(ROOT, "public/data/catalog.json");
 const OUTPUT_NAME = "corrected-v6-partition-r3";
-const HISTORICAL_TIMEOUT_MS = 30_000;
+// The longest proof took 22-25s on hosted macOS in November 2026 and 34-36s in December.
+const HISTORICAL_TIMEOUT_MS = 60_000;
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 function rows(partition) { return partition.files.flatMap((file) => JSON.parse(file.content).rows); }

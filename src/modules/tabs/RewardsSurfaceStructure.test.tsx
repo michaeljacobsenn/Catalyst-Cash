@@ -366,6 +366,9 @@ describe("Rewards surface structure", () => {
     expect(bonusBrowser?.textContent).toContain("Quicksilver");
     expect(bonusBrowser?.textContent).toContain("Reference only");
     expect(bonusBrowser?.textContent).toContain("terms unverified");
+    expect(bonusBrowser?.textContent).toContain("Checked 07-13-2026 · Official page");
+    expect(bonusBrowser?.querySelector<HTMLAnchorElement>('a[aria-label^="Official page for"]')?.href)
+      .toBe(testIssuerReference.source);
     expect(bonusBrowser?.textContent).not.toContain("verified welcome bonus");
     expect(bonusBrowser?.textContent).not.toContain("Sapphire Reserve welcome bonus");
 
@@ -389,7 +392,7 @@ describe("Rewards surface structure", () => {
     expect(deadline?.textContent).toContain("Select date");
   });
 
-  it.each(["2026-07-11", "2026-07-14"])("omits a stale or future-dated issuer reference reviewed on %s", async (verifiedAt) => {
+  it.each(["2026-07-05", "2026-07-14"])("omits a stale or future-dated issuer reference reviewed on %s", async (verifiedAt) => {
     expect(injectOTAPublicWelcomeBonuses([{ ...testIssuerReference, verifiedAt }])).toBe(true);
     const onChange = vi.fn();
     await render(

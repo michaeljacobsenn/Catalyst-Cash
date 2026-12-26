@@ -1,6 +1,6 @@
 // src/modules/negotiation.js
 
-import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { getDecisionRowWindowDays, isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 
 /**
  * A curated list of merchants known to have retention departments and be open to negotiation.
@@ -748,15 +748,15 @@ function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
   }));
 }
 
-// Runtime negotiation templates start unavailable. Only a signed catalog section
-// with exact release-bound currentness may be injected by the OTA coordinator.
-// Bundled templates remain reference material but never automatic guidance.
+// A signed section with its own currentness replaces the scripts below. Without one, the app's own
+// scripts stay as suggestions, never checked facts, until their age limit or a switch-off.
 let RUNTIME_NEGOTIABLE_MERCHANTS = [];
 
 export function getActiveNegotiableMerchants() {
-  return isDecisionSectionRuntimeAuthorized("NEGOTIATION_TEMPLATES")
-    ? RUNTIME_NEGOTIABLE_MERCHANTS
-    : [];
+  if (isDecisionSectionRuntimeAuthorized("NEGOTIATION_TEMPLATES")) return RUNTIME_NEGOTIABLE_MERCHANTS;
+  const windowMs = (getDecisionRowWindowDays("NEGOTIATION_TEMPLATES") ?? Infinity) * 24 * 60 * 60 * 1000;
+  const ageMs = Date.now() - Date.parse(NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT);
+  return ageMs < Math.min(NEGOTIATION_TEMPLATES_MAX_AGE_MS, windowMs) ? BUNDLED_NEGOTIATION_TEMPLATES : [];
 }
 
 function isPlainObject(value) {

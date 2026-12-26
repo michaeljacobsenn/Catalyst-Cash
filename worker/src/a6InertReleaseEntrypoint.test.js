@@ -93,6 +93,18 @@ function expectSignedLiveStatus(payload, servingMode) {
   expect(payload).not.toHaveProperty("a6AuthorityReadiness");
 }
 
+// As in production before migration 0040: the daily catalog's tables do not exist yet.
+function databaseBeforeDailyCatalog() {
+  const db = new CatalogControlD1();
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const missing = /catalog_(?:versions|pipeline_\w+)/.exec(sql)?.[0];
+    if (missing) throw new Error(`D1_ERROR: no such table: ${missing}: SQLITE_ERROR`);
+    return prepare(sql);
+  };
+  return db;
+}
+
 describe("inert A6 release entrypoint contracts", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -172,7 +184,7 @@ describe("inert A6 release entrypoint contracts", () => {
   });
 
   it("reports live catalog readiness on public health without side effects, and never as serveable from a synthetic heartbeat alone", async () => {
-    const database = new CatalogControlD1();
+    const database = databaseBeforeDailyCatalog();
     const databasePrepare = vi.spyOn(database, "prepare");
     const outbound = vi.spyOn(globalThis, "fetch").mockRejectedValue(
       new Error("unexpected outbound transport")

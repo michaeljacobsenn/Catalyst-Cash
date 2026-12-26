@@ -7,6 +7,7 @@ import {
 import {
   resetMerchantIdentityRulesToBundled,
 } from "../../../shared/merchantIdentityRules.js";
+import { catalogFreshUntil } from "../../../shared/catalogRowFreshness.js";
 import {
   DECISION_RUNTIME_PAYLOAD_KEYS,
   revokeAllDecisionSectionRuntimeAuthorizations,
@@ -39,6 +40,11 @@ import {
   resetRewardsCatalogToBundled,
 } from "../rewardsCatalog.js";
 import { resetRewardsRecords } from "./rewardsRecordAdmission.js";
+
+/** When a catalog stops authorizing anything: its permit, or its last row window for a daily catalog. */
+export function catalogAuthorizationEnd(envelope) {
+  return envelope?.ROW_FRESHNESS ? catalogFreshUntil(envelope) : envelope?.RECORD_CURRENTNESS?.expiresAt;
+}
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 let decisionStateRevocationTimer = null;
@@ -91,7 +97,7 @@ export async function revokeDecisionSensitiveCatalogState(options = {}) {
  */
 export function scheduleDecisionStateRevocation(envelope, options = {}) {
   clearDecisionStateRevocationTimer();
-  const expiresMs = Date.parse(String(envelope?.RECORD_CURRENTNESS?.expiresAt || ""));
+  const expiresMs = Date.parse(String(catalogAuthorizationEnd(envelope) || ""));
   const nowMs = options.now instanceof Date
     ? options.now.getTime()
     : Number.isFinite(Number(options.now))
@@ -102,9 +108,15 @@ export function scheduleDecisionStateRevocation(envelope, options = {}) {
     return false;
   }
 
-  const delayMs = Math.min(MAX_TIMEOUT_MS, expiresMs - nowMs + 1);
+  // A timer cannot wait longer than about 25 days, so a longer wait is taken in steps.
+  const remainingMs = expiresMs - nowMs + 1;
+  const delayMs = Math.min(MAX_TIMEOUT_MS, remainingMs);
   decisionStateRevocationTimer = globalThis.setTimeout(() => {
     decisionStateRevocationTimer = null;
+    if (remainingMs > delayMs) {
+      scheduleDecisionStateRevocation(envelope);
+      return;
+    }
     void revokeDecisionSensitiveCatalogState({ clearScheduled: false });
   }, delayMs);
   return true;

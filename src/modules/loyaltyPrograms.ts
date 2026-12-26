@@ -1,5 +1,6 @@
 import type { CustomValuations } from "../types/index.js";
 import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+import { getLoyaltyDisplayMode } from "./loyaltyDisplayMode.js";
 import { getActiveLoyaltyProgramCatalog } from "./loyaltyProgramCatalog.js";
 import { getHomeRewardRuleEvidence, VALUATIONS } from "./rewardsCatalog.js";
 
@@ -478,7 +479,9 @@ export async function loadLoyaltyProgramsEstimatedValue(
 ) {
   return summarizeLoyaltyPrograms(
     await store.get(LOYALTY_PROGRAMS_KEY),
-    customValuations
+    customValuations,
+    new Date(),
+    { evidenceMode: getLoyaltyDisplayMode() }
   ).estimatedValue;
 }
 

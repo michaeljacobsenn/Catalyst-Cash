@@ -22,16 +22,16 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 521982, // explicit Option B authority preload edge measured at 521918 B (2026-09-13)
+  shellBootJs: 523022, // service notices and per-row section authorization at boot, measured at 522958 B (2026-12-24)
   negotiation: 44593, // v19.1 output shrank 407 B versus origin/main; preserve the prior headroom (2026-07-28)
   decisionRules: 30000,
   recordCurrentness: 16000, // shared fail-closed release/currentness validator, independently capped (2026-07-28)
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
   merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
   rewardsCatalog: 127317, // restricted-reward valuation/variant/reasoning rules measured at 127253 B (2026-09-24)
-  rewardsEvidenceRuntime: 8914, // fail-closed receipt runtime + S2e evaluator-identity admission (pinned v5 receipt and its 15 observations, ~1.38 kB) measured at 8850 B (2026-09-25)
+  rewardsEvidenceRuntime: 11985, // S2e receipt runtime (8850 B) + per-row and point-value evidence for the daily catalog, measured at 11921 B (2026-12-24)
   rewardsEvidenceReceipt: 17725, // v19.1 extraction preserves the prior 2232 B headroom (2026-07-28)
-  rewardsCatalogWithEvidence: 150602, // aggregate after the S2e evaluator-identity admission, measured at 150538 B (2026-09-25)
+  rewardsCatalogWithEvidence: 153738, // aggregate after the daily catalog's per-row and point-value evidence, measured at 153674 B (2026-12-24)
   rewardsRecordContract: 20363, // M2 compiler-attested intake binding + S2e per-identity native provenance type, measured at 20299 B (2026-09-25)
   rewardsRecordRuntime: 8865, // isolated admission, capability and module-owned baseline loader, measured at 8801 B (2026-09-13)
   rewardOffers: 18000,

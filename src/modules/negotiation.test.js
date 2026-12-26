@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   getActiveNegotiableMerchants,
   getBundledNegotiationTemplatesPayloadEnvelope,
@@ -12,6 +12,7 @@ import {
 import {
   grantDecisionSectionRuntimeAuthorization,
   revokeAllDecisionSectionRuntimeAuthorizations,
+  setDecisionRowWindows,
 } from "../../shared/recordCurrentnessRuntime.js";
 
 afterEach(() => {
@@ -88,7 +89,7 @@ test("rejects malformed negotiation template envelopes fail-closed", () => {
   ).toBe("invalid_negotiation_templates");
 });
 
-test("keeps negotiation guidance unavailable for malformed envelopes", () => {
+test("never takes guidance from a malformed envelope", () => {
   const templates = getNegotiationTemplatesWithBundledFallback(
     {
       schemaVersion: 1,
@@ -104,8 +105,30 @@ test("keeps negotiation guidance unavailable for malformed envelopes", () => {
   );
 
   expect(templates).toEqual([]);
-  expect(getNegotiableMerchant("COMCAST CABLE TRL...")).toBeNull();
   expect(getNegotiableMerchant("Spotfy")).toBeNull();
+});
+
+describe("scripts shipped with the app", () => {
+  const at = (day) => vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(`${day}T12:00:00.000Z`) });
+  afterEach(() => { setDecisionRowWindows(null); vi.useRealTimers(); });
+
+  test("stay available without a signed section until their own 365-day limit", () => {
+    at("2027-07-21");
+    expect(getNegotiableMerchant("COMCAST CABLE TRL...")?.merchant).toBe("Comcast");
+    at("2027-07-23");
+    expect(getActiveNegotiableMerchants()).toEqual([]);
+  });
+
+  test("can be switched off or shortened by the signed catalog, never extended", () => {
+    at("2026-12-24");
+    for (const [days, available] of [[0, false], [30, false], [365, true]]) {
+      setDecisionRowWindows({ NEGOTIATION_TEMPLATES: days });
+      expect(getActiveNegotiableMerchants().length > 0, `${days} days`).toBe(available);
+    }
+    at("2027-07-23");
+    setDecisionRowWindows({ NEGOTIATION_TEMPLATES: 9999 });
+    expect(getActiveNegotiableMerchants()).toEqual([]);
+  });
 });
 
 test("getNegotiableMerchant returns correct tactic for exact matches", () => {
@@ -201,11 +224,11 @@ test("injectOTANegotiationTemplates accepts a full envelope payload", () => {
   expect(getNegotiableMerchant("envelopeisp")).not.toBeNull();
 });
 
-test("injectOTANegotiationTemplates rejects malformed payloads and preserves fail-closed state", () => {
+test("injectOTANegotiationTemplates rejects malformed payloads and changes nothing", () => {
   expect(injectOTANegotiationTemplates(null)).toBe(false);
   expect(injectOTANegotiationTemplates([])).toBe(false);
   expect(injectOTANegotiationTemplates([{ merchant: "", aliases: [] }])).toBe(false);
-  expect(getNegotiableMerchant("Netflix")).toBeNull();
+  expect(getActiveNegotiableMerchants().every(({ merchant }) => merchant)).toBe(true);
 });
 
 test("resetNegotiationTemplatesToBundled clears runtime negotiation guidance", () => {

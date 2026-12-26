@@ -211,6 +211,9 @@ class FakeD1 {
   }
 
   prepare(sql) {
+    // As in production before migration 0040.
+    const missing = /catalog_(?:versions|pipeline_\w+)/.exec(sql)?.[0];
+    if (missing) throw new Error(`D1_ERROR: no such table: ${missing}: SQLITE_ERROR`);
     const db = this;
     return {
       bind(...params) {
@@ -3214,6 +3217,13 @@ describe("AI provider routing and gating", () => {
       created_at: nextAttemptAt,
       sent_at: null,
     });
+    // As in production before migration 0040.
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql) => {
+      const missing = /catalog_(?:versions|pipeline_\w+)/.exec(sql)?.[0];
+      if (missing) throw new Error(`D1_ERROR: no such table: ${missing}: SQLITE_ERROR`);
+      return prepare(sql);
+    };
     const ctx = makeCtx();
 
     await worker.scheduled(

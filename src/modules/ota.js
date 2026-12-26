@@ -8,13 +8,14 @@
   } from "../../shared/catalogSigningKeys.js";
   import { validateOtaDataSections } from "../../shared/otaDataSections.js";
   import {
-    isDecisionSectionReleaseAuthorized as isRecordDecisionSectionReleaseAuthorized,
-  } from "../../shared/recordCurrentness.js";
+    DECISION_SENSITIVE_PAYLOAD_KEYS, grantAppliedDecisionSection, shouldApplySection,
+  } from "./ota/sectionAuthorization.js";
   import {
     DECISION_RUNTIME_PAYLOAD_KEYS,
     getDecisionSectionRuntimeAuthorization,
     grantDecisionSectionRuntimeAuthorization,
   } from "../../shared/recordCurrentnessRuntime.js";
+  import { ROW_FRESHNESS_KEY, validateRowFreshness } from "../../shared/catalogRowFreshness.js";
   import { validateFinancialPolicyCatalog } from "../../shared/financialPolicy.js";
   import { validateFinancialSafetySupportResources } from "../../shared/financialSafetySupportResources.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
@@ -81,6 +82,7 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "FINANCIAL_POLICY_CATALOG",
   "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
   "RECORD_CURRENTNESS",
+  "ROW_FRESHNESS",
 ];
 
 const OTA_DATA_SECTION_HANDLERS = Object.freeze([
@@ -317,6 +319,11 @@ function validateCatalogEnvelope(payload) {
     log.warn("ota", "Remote catalog schemaVersion is unsupported. Not caching.");
     return false;
   }
+  if (payload[ROW_FRESHNESS_KEY] != null
+    && (payload.RECORD_CURRENTNESS != null || validateRowFreshness(payload).length > 0)) {
+    log.warn("ota", "Remote catalog row checks failed validation. Not caching.");
+    return false;
+  }
   if (!validateRewardsCatalogEnvelopeSections(payload, validateCatalogPayload)) return false;
   if (payload.CARD_ART && !validateCardArtPayload(payload.CARD_ART)) {
     log.warn("ota", "Remote card art failed validation. Not caching.");
@@ -395,7 +402,6 @@ const LEGACY_CATALOG_CACHE_KEYS = Object.freeze([
   OTA_VALUATIONS_METADATA_KEY,
 ]);
 
-const DECISION_SENSITIVE_PAYLOAD_KEYS = new Set(DECISION_RUNTIME_PAYLOAD_KEYS);
 // Every section this build knows how to apply. Anything else in a signed
 // envelope is reported as an unapplied compatibility gap rather than ignored
 // silently or treated as a reason to refuse the release.
@@ -423,33 +429,13 @@ function knownCatalogSectionKeys() {
     ...OTA_DATA_SECTION_HANDLERS.map((handler) => handler.payloadKey),
     "CARD_ART", "IDLE_CASH_RATE_POLICY", "MERCHANT_DATABASE", "RECORD_CURRENTNESS",
     "REWARDS_CATALOG", "REWARDS_EVIDENCE", "ROTATING_CATEGORIES", "VALUATIONS",
-    "VALUATIONS_METADATA",
+    "VALUATIONS_METADATA", "ROW_FRESHNESS",
   ].sort();
 }
 
 function clearLegacyCatalogCaches() {
   injectCachedRewardsPackage();
   for (const key of LEGACY_CATALOG_CACHE_KEYS) localStorage.removeItem(key);
-}
-
-function getRecordCurrentnessSection(envelope, payloadKey) {
-  return envelope?.RECORD_CURRENTNESS?.sections
-    ?.find((section) => section?.payloadKey === payloadKey) || null;
-}
-
-function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
-  const currentness = envelope?.RECORD_CURRENTNESS;
-  return grantDecisionSectionRuntimeAuthorization({
-    payloadKey,
-    releaseId: currentness?.releaseId,
-    payloadValueHash: getRecordCurrentnessSection(envelope, payloadKey)?.payloadValueHash,
-    expiresAt: currentness?.expiresAt,
-  }, { now: options.now });
-}
-
-async function shouldApplySection(payload, payloadKey, options = {}) {
-  return !DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)
-    || await isRecordDecisionSectionReleaseAuthorized(payload, payloadKey, options);
 }
 
 /**

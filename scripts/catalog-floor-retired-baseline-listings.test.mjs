@@ -1,9 +1,10 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  readRetiredBaselineListingsPolicy, validateRetiredBaselinePolicyBytes,
+  REGISTERED_CURRENT_BASELINES, readRetiredBaselineListingsPolicy, validateRetiredBaselinePolicyBytes,
   validateRetiredBaselineCanonicalReplacement, validateRetiredBaselineListingTransition,
 } from "./catalog-floor-retired-baseline-listings.mjs";
 import { readWelcomeBonusIdentityLinks } from "./catalog-floor-welcome-identity-links.mjs";
@@ -146,6 +147,24 @@ describe("separate exact v47 derivative-listing transition", () => {
     evidence[field] = listingEvidence()[field];
     evidence[field].inventoryComponents[0].sha256 = "0".repeat(64);
     expect(validateRetiredBaselineListingTransition(evidence)).toContain("BASELINE_LISTING_COMPONENT_BYTES_MISMATCH");
+  });
+
+  it("accepts a registered later baseline only as the current state, with every other rule in force", () => {
+    const [registered] = REGISTERED_CURRENT_BASELINES;
+    const bytes = fs.readFileSync(path.join(ROOT, "catalog/evidence/source-coverage-baseline.json"));
+    expect(crypto.createHash("sha256").update(bytes).digest("hex")).toBe(registered);
+    const current = JSON.parse(bytes);
+    expect(current.sections.PUBLIC_WELCOME_BONUSES.rowIds).toHaveLength(policy.targetRosterCount);
+    const evidence = listingEvidence();
+    evidence.currentSummary.inventoryComponents[0].sha256 = registered;
+    expect(validateRetiredBaselineListingTransition(evidence)).toEqual([]);
+    originOf(evidence.currentSummary).entityIds.push(policy.listings[0].entityPath);
+    expect(validateRetiredBaselineListingTransition(evidence).join()).toContain("BASELINE_LISTING_STILL_PRESENT");
+    for (const field of ["sourceSummary", "targetSummary"]) {
+      const substituted = listingEvidence();
+      substituted[field].inventoryComponents[0].sha256 = registered;
+      expect(validateRetiredBaselineListingTransition(substituted)).toContain("BASELINE_LISTING_COMPONENT_BYTES_MISMATCH");
+    }
   });
 
   it("refuses an absent source listing and a still-present target or current listing", () => {

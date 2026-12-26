@@ -107,11 +107,12 @@ describe("public card incentive catalog", () => {
     })).toMatchObject({ valid: true, count: 7 });
   });
 
-  it("keeps URL-and-date-only rows out of decisions and enforces the one-day browse SLA", () => {
-    expect(PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS).toBe(1);
+  it("keeps URL-and-date-only rows out of decisions and enforces the seven-day browse window", () => {
+    expect(PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS).toBe(7);
     expect(getDecisionEligiblePublicCardIncentives()).toEqual([]);
     expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-14T12:00:00Z"))).toBe(true);
-    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-15T12:00:00Z"))).toBe(false);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-20T12:00:00Z"))).toBe(true);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-21T12:00:00Z"))).toBe(false);
     expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-12T12:00:00Z"))).toBe(false);
   });
 

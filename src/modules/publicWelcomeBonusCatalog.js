@@ -7,6 +7,7 @@
  * can edit terms before relying on an offer.
  */
 
+import { isOfferReviewCurrent } from "./offerReviewWindow.js";
 import {
   publicCatalogCardMatcherMatches,
   validatePublicCatalogCardMatchers,
@@ -16,7 +17,7 @@ import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpa
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-09-11.2";
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-09-11T13:57:26.000Z";
-export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 1;
+export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 7;
 export const RETIRED_PUBLIC_WELCOME_BONUS_IDS = Object.freeze([
   "bonus:amex-gold-100000-6000-180",
   "bonus:andrews-titanium-10000-1500-90",
@@ -1318,7 +1319,7 @@ export function isPublicWelcomeBonusActive(bonus, referenceDate = new Date()) {
 }
 
 /**
- * Enforces the PUBLIC_WELCOME_BONUSES one-day review SLA for browse references.
+ * Enforces the PUBLIC_WELCOME_BONUSES seven-day window for browse references.
  * A recent review date and reachable URL are not content-bound terms evidence.
  */
 export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
@@ -1332,9 +1333,7 @@ export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
       parsedVerifiedAt.getUTCMonth() !== month - 1 ||
       parsedVerifiedAt.getUTCDate() !== day ||
       !Number.isFinite(referenceDate.getTime())) return false;
-  const referenceDay = Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate());
-  const ageDays = Math.floor((referenceDay - verifiedDay) / (24 * 60 * 60 * 1000));
-  return ageDays >= 0 && ageDays <= PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS;
+  return isOfferReviewCurrent("PUBLIC_WELCOME_BONUSES", bonus.id, verifiedDay, referenceDate, PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS);
 }
 
 export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {

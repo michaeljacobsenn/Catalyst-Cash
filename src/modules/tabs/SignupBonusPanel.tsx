@@ -8,7 +8,7 @@ import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Check, CreditCard, Edit3, Landmark, Plus, Trash2 } from "../icons";
+import { Check, CreditCard, Edit3, Landmark, Trash2 } from "../icons";
 import {
   ManagedValueNotice,
   ManualAffixField,
@@ -42,6 +42,7 @@ import RewardsCardFilter from "./RewardsCardFilter.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
+import CatalogBonusRow from "./CatalogBonusRow.js";
 import SignupBonusPayoutSheet, { type SignupBonusPayoutFormValue } from "./SignupBonusPayoutSheet.js";
 import { useWelcomeBonusOpportunityTargetFocus } from "./cardWizard/useWelcomeBonusOpportunityTargetFocus.js";
 import type { SignupBonus, SignupBonusProgressCache } from "../signupBonuses.js";
@@ -55,24 +56,19 @@ import { shouldShowGating } from "../subscription.js";
 import { useToast } from "../Toast.js";
 import { db } from "../utils.js";
 import {
-  rewardsCatalogRowHeaderStyle,
-  rewardsCatalogRowIdentityStyle,
   rewardsResponsiveHeaderStyle,
   rewardsResponsivePanelStyle,
 } from "./rewardsResponsiveStyles.js";
 import {
   rewardsCompactActionClusterStyle,
-  rewardsCompactBrowseRowStyle,
   rewardsCompactBrowseShellStyle,
   rewardsCompactIconButtonStyle,
   rewardsCompactInlineActionStyle,
   rewardsCompactListStyle,
   rewardsCompactFooterMetaStyle,
-  rewardsCompactMetaStyle,
   rewardsCompactProgressTrackStyle,
   rewardsCompactRecordFooterStyle,
   rewardsCompactRecordStyle,
-  rewardsCompactTrackButtonStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
   rewardsSectionIconStyle,
@@ -1360,6 +1356,8 @@ export default function SignupBonusPanel({
             <div style={rewardsCompactListStyle}>
               {browseableBonuses.map((catalogBonus) => (
                 <CatalogBonusRow
+                  rewardLabel={formatKnownBonusReward(catalogBonus)}
+                  spendLabel={formatKnownBonusSpend(catalogBonus)}
                   key={catalogBonus.id}
                   catalogBonus={catalogBonus}
                   disabled={bonuses.length >= MAX_TRACKED_SIGNUP_BONUSES}
@@ -1398,50 +1396,6 @@ function formatKnownBonusSpend(bonus: BrowseablePublicWelcomeBonus) {
   if (spendRequired <= 0) return "No spend target";
   if (spendWindowDays <= 0) return `${formatMoney(spendRequired)} spend`;
   return `${formatMoney(spendRequired)} in ${Math.round(spendWindowDays)} days`;
-}
-
-function CatalogBonusRow({
-  catalogBonus,
-  disabled,
-  onTrack,
-}: {
-  catalogBonus: BrowseablePublicWelcomeBonus;
-  disabled: boolean;
-  onTrack: () => void;
-}) {
-  const cardLabel = catalogBonus.matchedCardName || catalogBonus.cardName || "Vault card";
-  const issuerLabel = catalogBonus.issuer || "Institution";
-  const rewardLabel = formatKnownBonusReward(catalogBonus);
-  const spendLabel = formatKnownBonusSpend(catalogBonus);
-  return (
-    <div data-rewards-list-row="catalog-bonus" style={rewardsCompactBrowseRowStyle}>
-      <div style={rewardsCatalogRowHeaderStyle}>
-        <div style={rewardsCatalogRowIdentityStyle}>
-          <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} imageLoading="lazy" style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
-              {catalogBonus.displayTitle || catalogBonus.title || catalogBonus.cardName || "Welcome bonus"}
-            </div>
-            <div style={{ fontSize: 10.5, fontWeight: 850, color: T.status.purple, marginTop: 2 }}>
-              Reference only: {rewardLabel} · {spendLabel}
-            </div>
-            <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
-              {cardLabel} · {issuerLabel} · terms unverified · reviewed {catalogBonus.catalogReviewedAt}
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onTrack}
-          disabled={disabled}
-          aria-label={`Track ${cardLabel} welcome bonus`}
-          style={rewardsCompactTrackButtonStyle(T.status.purple, disabled)}
-        >
-          <Plus size={13} /> Track
-        </button>
-      </div>
-    </div>
-  );
 }
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {

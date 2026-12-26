@@ -1,6 +1,8 @@
 import { isVerifiedCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
+import { servedWindows } from "../../../shared/catalogRowFreshness.js";
+import { setDecisionRowWindows } from "../../../shared/recordCurrentnessRuntime.js";
 import { log } from "../logger.js";
-import { revokeDecisionSensitiveCatalogState, scheduleDecisionStateRevocation, suspendDecisionStateAuthorization } from "./decisionStateRevocation.js";
+import { catalogAuthorizationEnd, revokeDecisionSensitiveCatalogState, scheduleDecisionStateRevocation, suspendDecisionStateAuthorization } from "./decisionStateRevocation.js";
 import { beginSectionAttempt, recoverUnresolvedSections } from "./sectionRollback.js";
 import { ADMISSION, admitCatalogEnvelope, applyAdmissionSideEffects, commitAcceptedRelease } from "./releaseAdmission.js";
 import { prepareRewardsRecordAdmission, suspendRewardsRecords, restoreRewardsRecords,
@@ -84,7 +86,7 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
   const attempt = beginSectionAttempt({ actions: options.sectionActions, storage: options.storage ?? globalThis.localStorage });
   attempts.set(attempt, { restore() {
     if (!previousEnvelope || !isVerifiedCatalogEnvelope(previousEnvelope)
-      || Date.parse(previousEnvelope.RECORD_CURRENTNESS?.expiresAt) <= Date.now()) return false;
+      || Date.parse(catalogAuthorizationEnd(previousEnvelope)) <= Date.now()) return false;
     restoreRewardsRecords(previousRecords);
     for (const grant of previousGrants) context.restoreDecisionGrant(grant);
     if (previousGrants.length) scheduleDecisionStateRevocation(previousEnvelope);
@@ -117,7 +119,9 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
       const rewardsAuthorized = Boolean(prepared) || await authorize("REWARDS_CATALOG");
       const valuationsAuthorized = envelope.VALUATIONS == null
         || await authorize("VALUATIONS");
-      if (rewardsAuthorized && valuationsAuthorized) {
+      // A daily catalog vouches for each row by itself, so unchecked point values hold back only the
+      // comparisons that need them, never the cards.
+      if (rewardsAuthorized && (valuationsAuthorized || envelope.ROW_FRESHNESS != null)) {
         // The package applies the catalog, its evidence, the valuations and
         // their metadata atomically, so the whole verified envelope is what the
         // attempt records and what a rollback re-applies.
@@ -127,7 +131,7 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
         hotApplied = hotApplied || applied;
         if (applied) {
           stageDecisionGrant("REWARDS_CATALOG");
-          if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
+          if (envelope.VALUATIONS != null && valuationsAuthorized) stageDecisionGrant("VALUATIONS");
         }
       }
     } else if (envelope.VALUATIONS != null) {
@@ -222,6 +226,7 @@ export async function applyCatalogApplication(envelope, options = {}, context) {
     // runtime below a floor that refuses to return to it. Anything that fails
     // from here is reported against an accepted release, not rolled back.
     appliedReleaseDigest = admission.identity?.contentDigest ?? null;
+    setDecisionRowWindows(envelope.ROW_FRESHNESS && servedWindows(envelope.ROW_FRESHNESS));
     // A release can be accepted while a section is still unknown. Reported,
     // never smoothed into a clean acceptance.
     const { unresolved } = attempt.commit();

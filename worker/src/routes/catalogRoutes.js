@@ -20,6 +20,7 @@ import {
   hasAdminCatalogAccess,
   inspectStoredPublicCatalog,
 } from "./catalogRuntimeValidity.js";
+import { serveCatalogVersion } from "./catalogVersions.js";
 import { loadCatalogControlLiveReadiness } from "./catalogControlLiveReadiness.js";
 
 const PUBLIC_CATALOG_ID = "public";
@@ -402,6 +403,11 @@ export async function handleCatalogRoute({
   if (request.method !== "GET") {
     return jsonResponse({ error: "Method not allowed" }, 405, cors, buildHeaders);
   }
+
+  // Once the daily catalog has a version it is the public catalog. Its rows carry their own windows,
+  // so no catalog-wide permit applies.
+  const dailyCatalog = await serveCatalogVersion({ env, cors, buildHeaders, request });
+  if (dailyCatalog) return dailyCatalog;
 
   const now = new Date();
   let catalogControlLiveReadiness;

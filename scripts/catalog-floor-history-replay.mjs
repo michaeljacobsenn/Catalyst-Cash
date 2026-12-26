@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { commitTimeMs, historicalCensusProgram } from "./catalog-census-commit-time.mjs";
 import { readWelcomeBonusIdentityLinks } from "./catalog-floor-welcome-identity-links.mjs";
 
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -52,7 +53,10 @@ export function createCatalogFloorHistoryReplay({ root, dependencyLockSha256, on
       if (!fs.existsSync(path.join(checkout, "node_modules"))) fs.symlinkSync(nodeModules, path.join(checkout, "node_modules"), "dir");
       const welcomeLinks = readWelcomeBonusIdentityLinks(relative => fs.readFileSync(path.join(checkout, relative)));
       onSubprocess?.("history census " + commit);
-      const sourceSummaryRawBytes = execFileSync(process.execPath, ["scripts/catalog-surface-census.mjs", "--json"], {
+      const committedMs = commitTimeMs(git(["show", "-s", "--format=%ct", commit]).toString("utf8"));
+      if (committedMs === null) throw new Error("HISTORY_COMMIT_TIME_INVALID");
+      const censusFile = fs.realpathSync(path.join(checkout, "scripts/catalog-surface-census.mjs"));
+      const sourceSummaryRawBytes = execFileSync(process.execPath, ["--input-type=module", "--eval", historicalCensusProgram(censusFile, committedMs)], {
         cwd: checkout, env, maxBuffer: 128 * 1024 * 1024, timeout: 60000,
       });
       return {

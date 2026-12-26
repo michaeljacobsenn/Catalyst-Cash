@@ -140,7 +140,7 @@ describe("nothing mutates until every section has been checked", () => {
     const bad = await release({ sections: { CARD_ART, NEGOTIATION_TEMPLATES: [{ merchant: "" }] } });
     expect(await cacheAndInject(bad)).toBe(false);
     expect(getActiveCardArtManifest()["Test Card"]).toBeUndefined();
-    expect(getActiveNegotiableMerchants()).toEqual([]);
+    expect(getActiveNegotiableMerchants().every(({ merchant }) => merchant)).toBe(true);
   });
 });
 

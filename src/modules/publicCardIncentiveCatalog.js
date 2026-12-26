@@ -4,6 +4,7 @@
  * progress and payout confirmations live under cw-card-incentives.
  */
 
+import { isOfferReviewCurrent } from "./offerReviewWindow.js";
 import {
   publicCatalogCardMatcherMatches,
   validatePublicCatalogCardMatchers,
@@ -12,7 +13,7 @@ import {
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.4";
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T22:09:28.000Z";
-export const PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS = 1;
+export const PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS = 7;
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const MAX_PUBLIC_CARD_INCENTIVES = 100;
@@ -395,13 +396,7 @@ export function isPublicCardIncentiveReviewCurrent(incentive, referenceDate = ne
     parsed.getUTCMonth() !== month - 1 ||
     parsed.getUTCDate() !== day
   ) return false;
-  const referenceDay = Date.UTC(
-    referenceDate.getUTCFullYear(),
-    referenceDate.getUTCMonth(),
-    referenceDate.getUTCDate()
-  );
-  const ageDays = Math.floor((referenceDay - reviewedDay) / (24 * 60 * 60 * 1000));
-  return ageDays >= 0 && ageDays <= PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS;
+  return isOfferReviewCurrent("PUBLIC_CARD_INCENTIVES", incentive.id, reviewedDay, referenceDate, PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS);
 }
 
 export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {

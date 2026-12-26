@@ -15,6 +15,7 @@ import {
   rewardsCompactTrackButtonStyle,
 } from "./rewardsCompactRecords.js";
 import type { BrowseableIncentive } from "./cardIncentivesPanelModel.js";
+import OfficialSourceNote from "./OfficialSourceNote.js";
 import RewardsCardFilter from "./RewardsCardFilter.js";
 
 interface CardIncentiveBrowsePanelProps {
@@ -111,8 +112,10 @@ export default function CardIncentiveBrowsePanel({
                         {definitionTitle}
                       </div>
                       <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
-                        {definition.matchedCardName || definition.cardName} · terms unverified · reviewed{" "}
-                        {definition.catalogReviewedAt}
+                        {definition.matchedCardName || definition.cardName} · terms unverified
+                      </div>
+                      <div style={rewardsCompactMetaStyle}>
+                        <OfficialSourceNote checkedAt={definition.catalogReviewedAt} source={definition.source} subject={definitionTitle} />
                       </div>
                     </div>
                   </div>

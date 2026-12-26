@@ -266,7 +266,7 @@ describe("LoyaltyProgramsPanel", () => {
     click(toggle);
     expect(onIncludeInNetWorthChange).toHaveBeenCalledWith(true);
     expect(toggle.getAttribute("aria-checked")).toBe("true");
-    expect(toggle.textContent).toContain("+$0.00");
+    expect(toggle.textContent).toContain("+$363.00");
     expect(toggle.textContent).toContain("Future audit snapshots");
 
     click(buttonByText("Delete"));
@@ -365,7 +365,7 @@ describe("LoyaltyProgramsPanel", () => {
     expect(toggle.querySelector<HTMLElement>("span")?.style.transform).toBe("translateX(0)");
   });
 
-  it("tracks transferable card rewards without applying unverified earn rates and resets on an official update", async () => {
+  it("shows card-earned points as an estimate beside the official balance and resets on an official update", async () => {
     const chaseCard = {
       id: "sapphire",
       institution: "Chase",
@@ -400,10 +400,9 @@ describe("LoyaltyProgramsPanel", () => {
     click(byLabel<HTMLButtonElement>("Update Chase Ultimate Rewards estimate"));
     await flush();
 
-    expect(row?.textContent).toContain("10,000 pts");
-    expect(row?.textContent).toContain("10,000 official + 0 est.");
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("1 not counted"));
-    expect(row?.textContent).not.toContain("10,300 pts");
+    expect(row?.textContent).toContain("10,300 pts");
+    expect(row?.textContent).toContain("Estimated");
+    expect(row?.textContent).toContain("10,000 official + 300 est.");
 
     click(byLabel<HTMLButtonElement>("Set official Chase Ultimate Rewards balance"));
     change(byLabel<HTMLInputElement>("New Chase Ultimate Rewards official balance"), "12000");
