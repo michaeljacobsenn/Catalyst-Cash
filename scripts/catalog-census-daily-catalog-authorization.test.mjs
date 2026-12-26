@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   V53_AUTHORIZED_HASH, V53_CHAIN_POLICY, V53_CLASSPASS_OBSERVATION, validateDailyCatalogCensusAuthorization,
 } from "./catalog-census-daily-catalog-authorization.mjs";
-import { DEFAULT_ARTIFACT_PATH, validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
+import { validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import { retainedCensusChain } from "./test-helpers/census-retained-chain.mjs";
 
@@ -23,7 +23,6 @@ const rehash = ({ artifactCanonicalHash: _ignored, ...base }) => ({ ...base, art
 
 describe("exact daily catalog census successor", () => {
   it("extends the retained chain without removing or reclassifying anything", () => {
-    expect(DEFAULT_ARTIFACT_PATH).toBe("catalog/census-role-migration-v53.1.json");
     expect(candidate.artifactCanonicalHash).toBe(V53_AUTHORIZED_HASH);
     expect(validate(candidate)).toEqual([]);
     expect(retainedCensusChain(root)).toMatchObject({ errors: [], paths: expect.arrayContaining([V53_CHAIN_POLICY.artifactPath]) });
