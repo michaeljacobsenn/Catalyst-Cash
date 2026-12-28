@@ -33,10 +33,16 @@ describe("exact census successor for the recorded limits", () => {
     expect(candidate.mappingGroups.every(({ sourceRole, targetRole }) => sourceRole === targetRole)).toBe(true);
   });
 
-  it("changes one setting, the pinned starting catalog", () => {
+  it("changes only the pinned starting catalog and the merchant name rules", () => {
     const changed = candidate.mappingGroups.flatMap(({ signal, units }) => units.map((unit) => [signal, unit]))
       .filter(([, unit]) => unit.sourceValueHash !== unit.targetValueHash);
-    expect(changed.map(([signal]) => signal)).toEqual(["config:worker/wrangler.toml#[vars].CATALOG_PIPELINE_RELEASE_HASH"]);
+    expect(changed.map(([signal, { entityPath }]) => `${signal} ${entityPath}`).sort()).toEqual([
+      "config:worker/wrangler.toml#[vars].CATALOG_PIPELINE_RELEASE_HASH $config/[vars].CATALOG_PIPELINE_RELEASE_HASH",
+      "payload:MERCHANT_IDENTITY_RULES $/brandAliases",
+      "payload:MERCHANT_IDENTITY_RULES $/dataVersion",
+      "table:shared/merchantIdentityRulesBundled.js#snapshot $/brandAliases",
+      "table:shared/merchantIdentityRulesBundled.js#snapshot $/dataVersion",
+    ]);
   });
 
   it.each([

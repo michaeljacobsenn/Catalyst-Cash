@@ -193,8 +193,37 @@ describe("daily catalog row windows", () => {
     expect(rate("Ink Business Preferred", "travel")).toMatchObject({ multiplier: 3, cap: 150000, capPeriod: "year" });
     expect(rate("American Express Business Gold Card", "gas", { highestSpendCategory: "gas" })).toMatchObject({ cap: 150000, capPeriod: "year" });
     expect(["", "Delta Air Lines", "Marriott"].map((merchantName) => rate("Venture X Business", "travel", { merchantName }).multiplier)).toEqual([2, 2, 2]);
-    expect([4511, 7011].map((merchantMcc) => rate("Venture X Business", "travel", { merchantName: "Capital One Travel", merchantMcc }).multiplier)).toEqual([5, 10]);
+    for (const merchantName of ["Capital One Business Travel", "CAPITAL ONE BUSINESS TRAVEL 800-555-0100", "Capital One Travel"]) {
+      // A flight, a hotel, and rental cars under both kinds of merchant code.
+      expect([4511, 7011, 3389, 7512].map((merchantMcc) => rate("Venture X Business", "travel", { merchantName, merchantMcc }).multiplier), merchantName).toEqual([5, 10, 10, 10]);
+    }
     expect(["", "Delta Air Lines", "Marriott"].map((merchantName) => rate("Citi Prestige Card", "travel", { merchantName }).multiplier)).toEqual([1, 5, 3]);
+  });
+
+  it("recognizes the official name of the travel portal of every card with a portal-only rate", async () => {
+    // As the issuers' own card pages wrote them on 2026-12-26.
+    const officialNames = {
+      amex_travel: ["American Express Travel®", "American Express Travel® Online", "AmexTravel.com", "Amex Travel App™"],
+      capital_one_travel: ["Capital One Travel", "Capital One Business Travel"],
+      chase_travel: ["Chase Travel℠"],
+      citi_travel: ["Citi Travel®", "cititravel.com"],
+    };
+    const mccs = { airline: 4511, hotel: 7011, rental_car: 7512 };
+    const { content } = await buildDailyCatalogStart();
+    const cards = Object.entries(content.REWARDS_CATALOG).filter(([, row]) => row.bonusRules?.some(({ portalOnly }) => portalOnly));
+    expect(cards.length).toBeGreaterThan(15);
+    expect(await apply(await dailyRelease({ REWARDS_CATALOG: Object.fromEntries(cards.map(([name]) => [name, daysBefore(0)])) }, { REWARDS_CATALOG: content.REWARDS_CATALOG }))).toBe(true);
+    for (const [name, row] of cards) {
+      for (const { portalOnly, portalPrograms, merchantTypes = Object.keys(mccs), multiplier } of row.bonusRules) {
+        if (!portalOnly) continue;
+        const names = portalPrograms.flatMap((program) => officialNames[program] ?? [`no official name for ${program}`]);
+        for (const merchantName of names) {
+          for (const type of merchantTypes) {
+            expect(getCardMultiplier(name, "travel", {}, { merchantName, merchantMcc: mccs[type] }).multiplier, `${name}: ${type} from ${merchantName}`).toBe(multiplier);
+          }
+        }
+      }
+    }
   });
 
   it("keeps rows for their full 30 days in a session that is never restarted", async () => {

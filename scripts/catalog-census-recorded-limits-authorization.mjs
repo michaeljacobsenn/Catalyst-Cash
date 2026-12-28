@@ -1,9 +1,10 @@
-// Exact census successor for the pinned starting catalog that records four cards' limits. One setting
-// changes, the pin itself; no catalog fact in this repository does, and it authorizes no publish.
+// Exact census successor for the pinned starting catalog that records four cards' limits, and for the
+// official travel portal names those cards need. The pin and the merchant name rules change; no card,
+// offer or link in this repository does, and it authorizes no publish.
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 
 export const V54_ID = "catalog-census-role-migration-v54.1";
-export const V54_AUTHORIZED_HASH = "02e46c3f6b5386b842a930464ea329e6e7e1f8b53ba93a9ef87376f0fda1f5eb";
+export const V54_AUTHORIZED_HASH = "a8cf8f651fc4d86de409b453be5b82059ada33607aac666ff79ebab47598cf41";
 export const V54_CHAIN_POLICY = Object.freeze({
   "artifactPath": "catalog/census-role-migration-v53.1.json",
   "rawSha256": "a9c67f03eddb36f7cf07268a1a6e8338c6496d48fb53b886f781173305a06e23",

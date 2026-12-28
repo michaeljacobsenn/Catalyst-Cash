@@ -51,7 +51,7 @@
     "censusSchemaVersion": 11,
     "contractVersion": "2026-09-08.1",
     "inventoryMetricVersion": "catalog-semantic-entities-v9",
-    "inventoryHash": "f671ae794db36145e8157a48cf6d0076eb9fcada0a00ec89c2f8f25c795903a0",
+    "inventoryHash": "3bd946bdf6762d8f4e1701fddc500f2257b781e51c937fe85b9aa8d3ac07c5ba",
     "coverageUnitCount": 16048,
     "coverageUnitHash": "810dd2469c81433c11a79776be881550af08f2ef4b10ba0bcb8ac57a0f7f5d16",
     "factUnitCount": 2554,
@@ -73,18 +73,18 @@
     },
     "inventoryRoleBindingHash": "44a27604f1afb8d87e0e764897a1c17cc6251c4125f632d273395a182467c67c",
     "roleBindingHash": "154dc6a4ebb0277ac101fb8d0fd6590a874c86b030834ac986dd4712b1ac8c10",
-    "unitSetHash": "0b9e4a7f5b3e3ea1031bd765374834b4afa04198c9748acd04eb6c386dbadb8a"
+    "unitSetHash": "9f124ebb4152c020f6b638b8511ad429f5f13369f9564000d2b3cc2b5c5f7311"
   },
   "reconciliation": {
     "sourceUnitCount": 16048,
     "targetUnitCount": 16048,
-    "unchangedUnitCount": 16047,
-    "mappedUnitCount": 1,
+    "unchangedUnitCount": 16043,
+    "mappedUnitCount": 5,
     "identityMappedUnitCount": 0,
     "collapsedSourceUnitCount": 0,
     "addedUnitCount": 0,
     "removedUnitCount": 0,
-    "mappingGroupCount": 1
+    "mappingGroupCount": 3
   },
   "mappingSchema": {
     "groupFields": [
@@ -111,6 +111,82 @@
     ]
   },
   "mappingGroups": [
+    {
+      "sourceSurfaceId": "MERCHANT_IDENTITY_RULES",
+      "targetSurfaceId": "MERCHANT_IDENTITY_RULES",
+      "signal": "payload:MERCHANT_IDENTITY_RULES",
+      "origin": "catalog/sections/merchant-identity-rules.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:19a8338d22c712df320d5f54547d217b7aa4f10268c3bac3cc61eae653866a26",
+          "entityPath": "$/dataVersion",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "7eae9a34fb5348b6c2ce5e2b740639161fd9c5b192e61fe21183c004c6295a25",
+          "targetSemanticIdentityHash": "7eae9a34fb5348b6c2ce5e2b740639161fd9c5b192e61fe21183c004c6295a25",
+          "sourceValueHash": "6aa2816799b8bb8d836a6a560716c92229341d04ef58772b0363b0806b44f9f9",
+          "targetValueHash": "d2e1d0c01906c6f9336c04615204a075cbb6b6e6d35574da7d1e5142f2f47038"
+        },
+        {
+          "coverageUnitId": "cu:9dee660515c2ee3eea9a9d04e33004a7a1b156f0dc68695a8d4cc37e932a36aa",
+          "entityPath": "$/brandAliases",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "551075381a602f68bbe38f5f3a81f9458c6b6e591900fe182ed9c7f2e94c8bdb",
+          "targetSemanticIdentityHash": "551075381a602f68bbe38f5f3a81f9458c6b6e591900fe182ed9c7f2e94c8bdb",
+          "sourceValueHash": "6ff35f8861a105e109759a48bfcf03cbde537bb0d8ec8dd803ac946697501ad5",
+          "targetValueHash": "68878eb963d12a7c3beb3826275e1b09fd27e87be6dfcde90039a85f3786465e"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "MERCHANT_IDENTITY_RULES",
+      "targetSurfaceId": "MERCHANT_IDENTITY_RULES",
+      "signal": "table:shared/merchantIdentityRulesBundled.js#snapshot",
+      "origin": "shared/merchantIdentityRulesBundled.js",
+      "sourceRole": "CANONICAL_DETERMINISTIC",
+      "targetRole": "CANONICAL_DETERMINISTIC",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:78685c8d130365e6e7e7d8fc523f1b6bc67bec855a974074383da5eeadd554b6",
+          "entityPath": "$/brandAliases",
+          "sourceCanonicalUnitId": "cu:78685c8d130365e6e7e7d8fc523f1b6bc67bec855a974074383da5eeadd554b6",
+          "targetCanonicalUnitId": "cu:78685c8d130365e6e7e7d8fc523f1b6bc67bec855a974074383da5eeadd554b6",
+          "sourceSemanticIdentityHash": "31cf8261a9f30cf29765a3cada0d0fed81c4d03ff18592e9d1ff7b3b148f8905",
+          "targetSemanticIdentityHash": "31cf8261a9f30cf29765a3cada0d0fed81c4d03ff18592e9d1ff7b3b148f8905",
+          "sourceValueHash": "04a2144f0c4b44af3dd9fd064057b65ac69cef75616f14b4c3b257bc6a853ece",
+          "targetValueHash": "ee7ebaf24add32ebeca4982db9f22bd4ef75789e5f1fb6e891547446c41889f2"
+        },
+        {
+          "coverageUnitId": "cu:d11ed1fcc89b8a7db8b1314da90de6d677fc8bd103f230ba37cb4672b6bffd7f",
+          "entityPath": "$/dataVersion",
+          "sourceCanonicalUnitId": "cu:d11ed1fcc89b8a7db8b1314da90de6d677fc8bd103f230ba37cb4672b6bffd7f",
+          "targetCanonicalUnitId": "cu:d11ed1fcc89b8a7db8b1314da90de6d677fc8bd103f230ba37cb4672b6bffd7f",
+          "sourceSemanticIdentityHash": "e0b28b8b36d25b011c6fb44027472d0eed57674abf29f400b7e5700bddcb03b4",
+          "targetSemanticIdentityHash": "e0b28b8b36d25b011c6fb44027472d0eed57674abf29f400b7e5700bddcb03b4",
+          "sourceValueHash": "6aa2816799b8bb8d836a6a560716c92229341d04ef58772b0363b0806b44f9f9",
+          "targetValueHash": "d2e1d0c01906c6f9336c04615204a075cbb6b6e6d35574da7d1e5142f2f47038"
+        }
+      ]
+    },
     {
       "sourceSurfaceId": "APP_RUNTIME_CONFIG",
       "targetSurfaceId": "APP_RUNTIME_CONFIG",
@@ -143,10 +219,10 @@
   "identityMappings": [],
   "collapseMappings": [],
   "additions": [],
-  "unchangedUnitSetHash": "25f4c6a84f86f380d78c26973ab3255dff60de9f9cd525867cf857e924834fe1",
-  "mappingCanonicalHash": "9aac02595f32dc4074ef1801165150d082efb040d49a33622162f1c4e202fc47",
+  "unchangedUnitSetHash": "8ead05a1e9facb80561a64a930742bc55a6f9035d314e169bad693929ee03972",
+  "mappingCanonicalHash": "fca9180d51c520aaaddbcd9136767bf1e9d9b16733030ade91a8c858c43269af",
   "identityMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "additionCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-  "artifactCanonicalHash": "02e46c3f6b5386b842a930464ea329e6e7e1f8b53ba93a9ef87376f0fda1f5eb"
+  "artifactCanonicalHash": "a8cf8f651fc4d86de409b453be5b82059ada33607aac666ff79ebab47598cf41"
 }

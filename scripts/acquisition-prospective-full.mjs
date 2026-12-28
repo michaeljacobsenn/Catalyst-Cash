@@ -187,7 +187,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "shared/catalogValueHash.js": { algorithm: "sha256", encoding: "hex", digest: "a055bf22753ee4c1a2ccde8722b7a2cce8668ad321741213e6656a2aae5575c5" },
   "shared/merchantIdentity.js": { algorithm: "sha256", encoding: "hex", digest: "756dbcb93801662013429a6bef64145765afbd18deb8bb56d5eaef3b8869dfea" },
   "shared/merchantIdentityRules.js": { algorithm: "sha256", encoding: "hex", digest: "9ce34d8bb005ee6be2248d7a6ca4ba2291a3dcbe699cea32315228e0f18701a7" },
-  "shared/merchantIdentityRulesBundled.js": { algorithm: "sha256", encoding: "hex", digest: "440e6e5010a3f5199c514009fb5f024b04bc53afa07c750859632d310b526928" },
+  "shared/merchantIdentityRulesBundled.js": { algorithm: "sha256", encoding: "hex", digest: "e0921474bbad464a83b91ce554f8f94eb96c3525fc4297a38f57f1def31a3551" },
   "shared/nativeRewardsAuthority.js": { algorithm: "sha256", encoding: "hex", digest: "51872593dea23dd2d5a23118c6722a22614b059db48a1c084790087d532afe5e" },
   "shared/recordAvailability.js": { algorithm: "sha256", encoding: "hex", digest: "da3204b49dcb436528abbf95a4f0862d5cc70d8cfbb0fd8d0629d32683600676" },
   "shared/recordCurrentness.js": { algorithm: "sha256", encoding: "hex", digest: "fd9f85c55655292dcc698026dbc0808ccd8b0c626131015553389f1785a55798" },
@@ -213,7 +213,7 @@ const IMPLEMENTATION_PINS = Object.freeze({
   "scripts/freshness-k1-startup-files.mjs": { algorithm: "sha256", encoding: "hex", digest: "5189caa1b99a60c52dee5d6bef76c1b5d39ddb445c9e0a290b094d70c10a416b" },
   "scripts/freshness-k1-startup-sql.mjs": { algorithm: "sha256", encoding: "hex", digest: "ac8c91825f3fa4e5d4bc734e2339c0d633f812e8e5c0c1b09ed1e41e0ed6ae20" }
 });
-const SELF_SHA256 = "7b84adbb7a42e73c84a784fc32368abf7097cf361e8bd6c608021c5e1389c3d4";
+const SELF_SHA256 = "f6dd67827bf1b19845d8df70ea4dc03052f89132671a888372991023691e9793";
 const original = file => {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || fs.realpathSync(file) !== file) refuse("canonical implementation file required");
