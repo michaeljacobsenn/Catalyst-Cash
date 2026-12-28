@@ -3,6 +3,9 @@
 //
 // The catalog compiled into the app stays as it is: its rates are bound to the evidence receipt of that
 // exact catalog, and the app does not use them without a checked date from the daily catalog.
+//
+// Only limits the app can apply belong here. Ink Business Preferred is left out on purpose: its $150,000 a
+// year restarts on the account anniversary and is shared by four categories, while "year" means January 1.
 
 const airline = (multiplier) => ({
   categories: ["travel"], merchantTypes: ["airline"], portalOnly: true, portalPrograms: ["capital_one_travel"], multiplier,
@@ -10,13 +13,6 @@ const airline = (multiplier) => ({
 
 /** `was` is what the correction replaces. A field set to undefined is removed. */
 export const DAILY_START_CORRECTIONS = Object.freeze({
-  "Ink Business Preferred": {
-    sourceUrl: "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
-    observedAt: "2026-12-26",
-    quote: "Earn 3 points per $1 on the first $150,000 spent in combined purchases in the following categories each account anniversary year.",
-    was: { travel: 3, caps: undefined, capPeriods: undefined },
-    now: { caps: { travel: 150000 }, capPeriods: { travel: "year" } },
-  },
   "American Express Business Gold Card": {
     sourceUrl: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-gold-card-amex/",
     observedAt: "2026-12-26",

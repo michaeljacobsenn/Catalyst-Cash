@@ -5,6 +5,7 @@ import { automatedCatalogSections } from "../../shared/catalogRowFreshness.js";
 import { signCatalogEnvelope } from "../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../shared/catalogSigningKeys.js";
 import { isDecisionSectionRuntimeAuthorized, setDecisionRowWindows } from "../../shared/recordCurrentnessRuntime.js";
+import { buildCardEarnProfile } from "./cardEarnProfile";
 import { buildDailyCatalogStart } from "../../scripts/build-daily-catalog-start.mjs";
 import siteCatalog from "../../site/data/catalog.json" with { type: "json" };
 import {
@@ -180,9 +181,9 @@ describe("daily catalog row windows", () => {
     for (const bonus of content.PUBLIC_WELCOME_BONUSES) expect(isPublicWelcomeBonusFresh(bonus, new Date())).toBe(false);
   });
 
-  it("applies the limits that the starting catalog records for four cards", async () => {
+  it("applies the limits that the starting catalog records for three cards", async () => {
     const { content } = await buildDailyCatalogStart();
-    const names = ["Ink Business Preferred", "American Express Business Gold Card", "Venture X Business", "Citi Prestige Card"];
+    const names = ["American Express Business Gold Card", "Venture X Business", "Citi Prestige Card"];
     const rate = (name, category, options = {}) => getCardMultiplier(name, category, {}, options);
     expect(rate("Venture X Business", "travel").multiplier).toBe(5);
     expect(await apply(await dailyRelease({
@@ -190,7 +191,13 @@ describe("daily catalog row windows", () => {
       VALUATIONS: Object.fromEntries(["AMEX_MR", "CAPITAL_ONE", "CHASE_UR", "CITI_TYP"].map((currency) => [currency, daysBefore(0)])),
     }, Object.fromEntries(["REWARDS_CATALOG", "VALUATIONS", "VALUATIONS_METADATA"].filter((key) => content[key]).map((key) => [key, content[key]]))))).toBe(true);
     for (const name of names) expect(getHomeRewardRuleEvidence(name, new Date())).toMatchObject({ eligible: true });
-    expect(rate("Ink Business Preferred", "travel")).toMatchObject({ multiplier: 3, cap: 150000, capPeriod: "year" });
+    // Its yearly limit restarts on the account anniversary, which the app cannot follow, so nobody confirms this
+    // card and the app gives no rate for it, on travel or anything else.
+    const unconfirmed = "Ink Business Preferred";
+    expect(getHomeRewardRuleEvidence(unconfirmed, new Date()).eligible).toBe(false);
+    for (const category of ["travel", "shipping", "catch-all"]) expect(getVerifiedCardMultiplier(unconfirmed, category)).toBeNull();
+    expect(buildCardEarnProfile({ name: unconfirmed }, {}, new Date())).toBeNull();
+    expect(getVerifiedCardMultiplier(names[0], "catch-all")).not.toBeNull();
     expect(rate("American Express Business Gold Card", "gas", { highestSpendCategory: "gas" })).toMatchObject({ cap: 150000, capPeriod: "year" });
     expect(["", "Delta Air Lines", "Marriott"].map((merchantName) => rate("Venture X Business", "travel", { merchantName }).multiplier)).toEqual([2, 2, 2]);
     for (const merchantName of ["Capital One Business Travel", "CAPITAL ONE BUSINESS TRAVEL 800-555-0100", "Capital One Travel"]) {

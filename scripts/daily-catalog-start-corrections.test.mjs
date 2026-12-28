@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { rowFacts } from "../shared/catalogRowFacts.js";
+import { rowCheckedAt } from "../shared/catalogRowFreshness.js";
 import { buildDailyCatalogStart } from "./build-daily-catalog-start.mjs";
 import { DAILY_START_CORRECTIONS, correctedStartCards } from "./daily-catalog-start-corrections.mjs";
 
@@ -19,12 +20,21 @@ describe("limits recorded in the first daily catalog", () => {
   it("puts each limit where a reader is asked about it", async () => {
     const { content: { REWARDS_CATALOG: cards } } = await buildDailyCatalogStart();
     const fact = (name, path) => rowFacts("REWARDS_CATALOG", cards[name]).find((entry) => entry.path === path);
-    expect(fact("Ink Business Preferred", "travel").limits).toEqual([150000]);
     expect(fact("American Express Business Gold Card", "highest-spend").limits).toEqual([150000]);
-    expect(fact("Ink Business Preferred", "catch-all").limits).toBeUndefined();
+    expect(fact("American Express Business Gold Card", "catch-all").limits).toBeUndefined();
     expect(cards["Venture X Business"]).not.toHaveProperty("travel");
     expect(cards["Venture X Business"].bonusRules.every(({ portalOnly }) => portalOnly)).toBe(true);
     expect(cards["Citi Prestige Card"]).not.toHaveProperty("travel");
+  });
+
+  it("records no limit that restarts on an account anniversary, and leaves that card unconfirmed", async () => {
+    // The app reads "year" as January 1, so such a cap would promise the high rate after it is used up.
+    expect(Object.values(DAILY_START_CORRECTIONS).filter(({ quote }) => /anniversary/i.test(quote))).toEqual([]);
+    const { content } = await buildDailyCatalogStart();
+    const name = "Ink Business Preferred";
+    expect(content.REWARDS_CATALOG[name]).toEqual(REWARDS_CATALOG[name]);
+    expect(rowFacts("REWARDS_CATALOG", content.REWARDS_CATALOG[name]).find(({ path }) => path === "travel").limits).toBeUndefined();
+    expect(rowCheckedAt(content.ROW_FRESHNESS, "REWARDS_CATALOG", name)).toBeNull();
   });
 
   it("refuses a card that has moved on since its page was read", () => {
