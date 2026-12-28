@@ -183,4 +183,12 @@ describe("shared merchant identity", () => {
   ])("classifies %s by keyword when there is no MCC or brand", (input, rewardCategory) => {
     expect(inferMerchantIdentity({ merchantName: input }).rewardCategory).toBe(rewardCategory);
   });
+
+  it.each([
+    ["Capital One Business Travel", "capital_one_travel"],
+    ["AmexTravel.com", "amex_travel"],
+    ["cititravel.com", "citi_travel"],
+  ])("recognizes the travel portal by its official name: %s", (merchantName, travelPortalBrand) => {
+    expect(inferMerchantIdentity({ merchantName, mcc: 7011 })).toMatchObject({ travelPortalBrand, isTravelPortal: true, isDirectTravelMerchant: false });
+  });
 });

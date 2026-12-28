@@ -72,7 +72,7 @@ describe("OTA data migration baselines", () => {
       mccMappings: Object.keys(merchantRules.mccCategoryMap).length,
     }).toEqual({
       brands: 315,
-      aliases: 642,
+      aliases: 645,
       brandCategories: 268,
       plaidMappings: 44,
       validCategories: 15,
@@ -81,7 +81,7 @@ describe("OTA data migration baselines", () => {
       mccMappings: 62,
     });
     expect(sha256(merchantSnapshot)).toBe(
-      "b28230188ed13cd90a9df85ffd3e1e900ab5c971a88fb541e82f1820b8dd0937",
+      "203ff4d70fe345846b41727b4f6b75d362179f0edfe72dc3112e03cae7181f0b",
     );
   });
 

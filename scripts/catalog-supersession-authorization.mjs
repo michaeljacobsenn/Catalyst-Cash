@@ -1,4 +1,5 @@
 import { V53_ID, validateDailyCatalogCensusAuthorization } from "./catalog-census-daily-catalog-authorization.mjs";
+import { V54_ID, validateRecordedLimitsCensusAuthorization } from "./catalog-census-recorded-limits-authorization.mjs";
 import { V50_ID, V51_ID, V52_ID, validateAcquisitionPolicyCensusAuthorization } from "./catalog-census-acquisition-policy-authorization.mjs";
 import { V49_ID, validateFinitePilotCensusAuthorization } from "./catalog-census-finite-pilot-authorization.mjs";
 import { V48_ID, validateFreshnessPolicyCensusAuthorization } from "./catalog-census-freshness-policy-authorization.mjs";
@@ -263,6 +264,7 @@ const REFRESH_V29_IDENTITIES = freeze([
 ]);
 export function validateCensusSupersessionAuthorization(artifact) {
   if (artifact?.migrationId === V53_ID) return validateDailyCatalogCensusAuthorization(artifact);
+  if (artifact?.migrationId === V54_ID) return validateRecordedLimitsCensusAuthorization(artifact);
   if ([V50_ID, V51_ID, V52_ID].includes(artifact?.migrationId)) return validateAcquisitionPolicyCensusAuthorization(artifact);
   if (artifact?.migrationId === V49_ID) return validateFinitePilotCensusAuthorization(artifact);
   if (artifact?.migrationId === V48_ID) return validateFreshnessPolicyCensusAuthorization(artifact);

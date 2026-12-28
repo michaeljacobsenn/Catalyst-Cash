@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { commitTimeMs, historicalCensusProgram } from "./catalog-census-commit-time.mjs";
 import { V53_ID, V53_CHAIN_POLICY } from "./catalog-census-daily-catalog-authorization.mjs";
+import { V54_ID, V54_CHAIN_POLICY } from "./catalog-census-recorded-limits-authorization.mjs";
 import { V50_ID, V50_CHAIN_POLICY, V51_ID, V51_CHAIN_POLICY, V52_ID, V52_CHAIN_POLICY } from "./catalog-census-acquisition-policy-authorization.mjs";
 import { V49_ID, V49_CHAIN_POLICY } from "./catalog-census-finite-pilot-authorization.mjs";
 import { V48_ID, V48_CHAIN_POLICY } from "./catalog-census-freshness-policy-authorization.mjs";
@@ -30,7 +31,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const EXACT_SOURCE_CACHE = new Map();
 // The committed chain head. Adopting a successor migration means moving this
 // path forward in the same change that adds the successor's chain policy.
-export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v53.1.json";
+export const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v54.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -219,6 +220,7 @@ export function isChainedMigrationSchema(schemaVersion) {
 // rather than the successor's, and so an unrecognised migrationId fails closed.
 const MIGRATION_CHAIN_POLICIES = Object.freeze({
   [V53_ID]: V53_CHAIN_POLICY,
+  [V54_ID]: V54_CHAIN_POLICY,
   [V52_ID]: V52_CHAIN_POLICY,
   [V51_ID]: V51_CHAIN_POLICY,
   [V50_ID]: V50_CHAIN_POLICY,

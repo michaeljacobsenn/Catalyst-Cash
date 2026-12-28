@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "2026-07-14.3",
+  "dataVersion": "2026-12-26.1",
   "mccCategoryMap": {
     "3351": "travel",
     "3352": "travel",
@@ -300,14 +300,17 @@
     ],
     "capital_one_travel": [
       "capital one travel",
-      "cap one travel"
+      "cap one travel",
+      "capital one business travel"
     ],
     "amex_travel": [
       "amex travel",
-      "american express travel"
+      "american express travel",
+      "amextravel.com"
     ],
     "citi_travel": [
-      "citi travel"
+      "citi travel",
+      "cititravel.com"
     ],
     "aadvantage_hotels": [
       "aadvantage hotels",
