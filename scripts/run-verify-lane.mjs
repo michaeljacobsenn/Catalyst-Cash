@@ -74,7 +74,8 @@ for (const step of lane.steps) {
 
 const failures = results.filter((result) => !result.ok);
 if (receipt !== undefined && failures.length === 0) {
-  writeReceipt(receipt, { kind: "lane", lane: lane.id, part: part ?? null, passed: results.map((result) => result.step) });
+  writeReceipt(receipt, { kind: "lane", lane: lane.id, part: part ?? null,
+    base: process.env.SCORECARD_BASE_REF ?? null, passed: results.map((result) => result.step) });
 }
 if (flags.has("--json")) {
   console.log(JSON.stringify({ lane: lane.id, reportOnly, results, failures: failures.map((f) => f.step) }, null, 2));

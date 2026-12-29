@@ -22,7 +22,8 @@ describe("exhaustive unit isolation", () => {
     expect(captured.args.slice(1)).toEqual(["run", "--reporter=dot", "scripts/native.test.mjs", "--maxWorkers=1"]);
     expect(captured.options.env.CI).toBe("1");
   });
-  it.each([0, 1, null])("runs every group after first group status %s", (status) => {
+  // The second case is what a large Mac chooses by itself; nothing here is replayed history.
+  it.each([[0, null], [1, null], [null, null], [0, 5], [1, 5]])("runs every group after first group status %s with %s fast workers", (status, fastWorkers) => {
     const calls = [];
     const result = runUnitTests([], (_binary, args, options) => {
       calls.push(args);
@@ -32,7 +33,7 @@ describe("exhaustive unit isolation", () => {
         return { status: 0, stdout: JSON.stringify(selected.map((file) => ({ file: path.resolve(options.cwd, file) }))) };
       }
       return { status: calls.filter((call) => call[1] === "run").length === 1 ? status : 0 };
-    }, { fastWorkers: null });
+    }, { fastWorkers });
     const runs = calls.filter((call) => call[1] === "run");
     expect(runs).toHaveLength(ISOLATED_UNIT_FILES.length + 1);
     expect(result).toBe(status === 0 ? 0 : 1);
@@ -130,9 +131,21 @@ describe("hosted unit shards", () => {
     ["leaves a file out", (selected) => selected.slice(1).map((file) => ({ file, tests: ["passed"] }))],
     ["leaves no report", () => null],
     ["reports a file without tests", (selected) => selected.map((file) => ({ file, tests: [] }))],
+    ["skips a whole file", (selected) => selected.map((file) => ({ file, tests: ["skipped", "skipped"] }))],
+    ["skips one test that is not expected to skip", (selected) => selected.map((file) => ({ file, tests: ["passed", "skipped"] }))],
+    ["leaves a test pending", (selected) => selected.map((file) => ({ file, tests: ["passed", "pending"] }))],
+    ["leaves a test to do", (selected) => selected.map((file) => ({ file, tests: ["passed", "todo"] }))],
     ["reports a failed test", (selected) => selected.map((file) => ({ file, tests: ["passed", "failed"] }))],
   ])("fails although Vitest exited 0 when it %s", (_name, report) => {
     expect(shard(1, { report })).toMatchObject({ status: 1, receipt: null });
+  });
+  it.each(ISOLATED_UNIT_FILES)("refuses every shard when %s is gone", (gone) => {
+    const rest = files.filter((file) => file !== gone);
+    for (let number = 1; number <= UNIT_SHARD_COUNT; number += 1) {
+      const fake = fakeVitest(rest);
+      expect(() => runUnitTests([`--ci-shard=${number}/${UNIT_SHARD_COUNT}`], fake.execute)).toThrow("must run alone");
+      expect(fake.runs).toEqual([]);
+    }
   });
   it.each(["0/6", "7/6", "1/5", "1", "", "1/6x"])("refuses the shard %j", (value) => {
     expect(() => runUnitTests([`--ci-shard=${value}`], fakeVitest(files).execute)).toThrow("Invalid shard");

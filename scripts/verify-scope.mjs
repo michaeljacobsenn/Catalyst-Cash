@@ -33,8 +33,8 @@ export const CATALOG_RELEASE_PATH_PATTERNS = Object.freeze([
   // The gate's own machinery. Editing any of it must run the full release lane.
   /^scripts\/verify-lanes\.mjs$/,
   /^scripts\/run-verify-lane\.mjs$/,
-  /^scripts\/(?:verify-gate|verify-shards|run-unit-tests|qualify-freshness-ci|qualify-freshness-plan)\.mjs$/,
-  /^scripts\/verify-shard-weights\.json$/,
+  /^scripts\/(?:verify-gate|verify-shards|verify-evidence|ci-dependency-audit|qualify-governed-ci|run-unit-tests|qualify-freshness-ci|qualify-freshness-plan)\.mjs$/,
+  /^scripts\/(?:verify-shard-weights|verify-expected-skips)\.json$/,
   /^vitest\.config\.js$/,
   /^scripts\/verify-scope\.mjs$/,
   /^scripts\/quality-scorecard\.cjs$/,

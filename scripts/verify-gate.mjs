@@ -10,7 +10,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { kernelSuite } from "./qualify-freshness-plan.mjs";
+import { auditProblems } from "./ci-dependency-audit.mjs";
+import { phaseProblems, planKernelShards, shardPhases } from "./qualify-freshness-plan.mjs";
+import { governedProblems } from "./qualify-governed-ci.mjs";
+import { planUnitShards } from "./run-unit-tests.mjs";
+import { evidenceProblems, EXPECTED_SKIPS } from "./verify-evidence.mjs";
 import { CODE_LANE_PARTS, VERIFY_LANES } from "./verify-lanes.mjs";
 import { assertExactCover, KERNEL_SHARD_COUNT, UNIT_SHARD_COUNT } from "./verify-shards.mjs";
 
@@ -55,35 +59,48 @@ function coverProblems(expected, groups, label) {
   }
 }
 
+const ofKind = (receipts, kind) => receipts.filter((receipt) => receipt?.kind === kind);
+
+function kindProblems(receipts, counts) {
+  const known = Object.entries(counts).flatMap(([kind, count]) => {
+    const found = ofKind(receipts, kind).length;
+    return found === count ? [] : [`Expected ${count} ${kind} receipt(s), got ${found}`];
+  });
+  return receipts.every((receipt) => Object.hasOwn(counts, receipt?.kind ?? "")) ? known : [...known, "A receipt of an unknown kind is present"];
+}
+
 export function verifyReceiptProblems(receipts, { unitFiles, commit, runId }) {
-  const problems = originProblems(receipts, { commit, runId });
-  const lanes = receipts.filter((receipt) => receipt?.kind === "lane");
-  const units = receipts.filter((receipt) => receipt?.kind === "unit");
-  if (lanes.length + units.length !== receipts.length) problems.push("A receipt of an unknown kind is present");
+  const units = ofKind(receipts, "unit");
+  const problems = [...originProblems(receipts, { commit, runId }),
+    ...kindProblems(receipts, { lane: 2, audit: 1, unit: UNIT_SHARD_COUNT }),
+    ...auditProblems(ofKind(receipts, "audit")[0]),
+    ...shardProblems(units, UNIT_SHARD_COUNT, "Unit tests"),
+    // The two code parts must still add up to the complete lane.
+    ...coverProblems(VERIFY_LANES.code.steps, Object.values(CODE_LANE_PARTS), "Code lane parts")];
   for (const [lane, part, steps] of [["code", "checks", CODE_LANE_PARTS.checks],
     ["catalog-integration", null, VERIFY_LANES["catalog-integration"].steps]]) {
-    const found = lanes.filter((receipt) => receipt.lane === lane && receipt.part === part);
+    const found = ofKind(receipts, "lane").filter((receipt) => receipt.lane === lane && receipt.part === part);
     if (found.length !== 1 || !same(found[0].passed, steps)) problems.push(`${lane}: not every step has a passing receipt`);
   }
-  if (lanes.length !== 2) problems.push(`Expected 2 lane receipts, got ${lanes.length}`);
-  // The two code parts must still add up to the complete lane.
-  problems.push(...coverProblems(VERIFY_LANES.code.steps, Object.values(CODE_LANE_PARTS), "Code lane parts"));
-  problems.push(...shardProblems(units, UNIT_SHARD_COUNT, "Unit tests"));
-  problems.push(...coverProblems(unitFiles, units.map((receipt) => receipt.files.map(({ file }) => file)), "Unit tests"));
-  for (const { file, passed, failed, skipped } of units.flatMap((receipt) => receipt.files)) {
-    if (failed !== 0) problems.push(`${file}: ${failed} failed`);
-    else if (!(passed + skipped > 0)) problems.push(`${file}: reported no tests`);
+  // Every job resolves the base itself; they must have measured the same one.
+  const bases = new Set([...units, ...ofKind(receipts, "lane").filter((receipt) => receipt.lane === "code")].map((receipt) => receipt.base));
+  if (bases.size !== 1 || !/^[a-f0-9]{40}$/.test([...bases][0] ?? "")) problems.push("The jobs did not resolve one verification base");
+  let plan;
+  try { plan = planUnitShards(unitFiles); } catch (error) { return [...problems, error.message]; }
+  for (const receipt of units) {
+    problems.push(...evidenceProblems(plan[receipt.shard - 1] ?? [], receipt.files, EXPECTED_SKIPS.linuxUnit));
   }
   return problems;
 }
 
-export function kernelReceiptProblems(receipts, { units, commit, runId }) {
-  const problems = originProblems(receipts, { commit, runId });
-  if (receipts.some((receipt) => receipt?.kind !== "kernel")) problems.push("A receipt of an unknown kind is present");
-  const kernels = receipts.filter((receipt) => receipt?.kind === "kernel");
-  problems.push(...shardProblems(kernels, KERNEL_SHARD_COUNT, "Kernel qualification"));
-  problems.push(...coverProblems(units, kernels.map((receipt) => receipt.units), "Kernel qualification"));
-  return problems;
+export function kernelReceiptProblems(receipts, { plan, commit, runId }) {
+  const kernels = ofKind(receipts, "kernel");
+  return [...originProblems(receipts, { commit, runId }),
+    ...kindProblems(receipts, { governed: 1, kernel: KERNEL_SHARD_COUNT }),
+    ...governedProblems(ofKind(receipts, "governed")[0], commit),
+    ...shardProblems(kernels, KERNEL_SHARD_COUNT, "Kernel qualification"),
+    ...kernels.flatMap((receipt) => phaseProblems(shardPhases(plan[receipt.shard - 1] ?? []), receipt.phases)
+      .map((problem) => `Kernel shard ${receipt.shard}: ${problem}`))];
 }
 
 export function readReceipts(directory) {
@@ -116,7 +133,7 @@ function main(argv, env) {
       const total = (key) => files.reduce((sum, entry) => sum + entry[key], 0);
       console.log(`Unit tests: ${files.length} files, ${total("passed")} passed, ${total("skipped")} skipped, ${total("failed")} failed`);
     } else {
-      problems.push(...kernelReceiptProblems(receipts, { units: kernelSuite(ROOT).units, ...origin }));
+      problems.push(...kernelReceiptProblems(receipts, { plan: planKernelShards(ROOT), ...origin }));
     }
   }
   for (const problem of problems) console.error(`NOT PASSED  ${problem}`);

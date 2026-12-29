@@ -3,12 +3,13 @@
 // Without arguments it runs every phase. CI passes --ci-shard=N/2 to split the
 // large denied phase over two machines; verify-gate.mjs proves nothing is lost.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { kernelSuite, LOOPBACK_FIXTURES, OTHER_PHASES, planKernelShards, SEMANTIC_SANDBOX_PROOFS,
-  SIGNED_DAY_FIXTURE as signedDayFixture } from "./qualify-freshness-plan.mjs";
+import { kernelSuite, phaseProblems, planKernelShards, shardPhases } from "./qualify-freshness-plan.mjs";
 import { launchNetworkDenied } from "./runtime-patches/network-denial-launcher.mjs";
+import { summarizeReport } from "./verify-evidence.mjs";
 import { KERNEL_SHARD_COUNT, parseShard, writeReceipt } from "./verify-shards.mjs";
 
 const root = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));
@@ -23,8 +24,6 @@ if (receipt !== undefined && shardValue === undefined) throw new Error("--receip
 const suite = kernelSuite(root);
 const shard = shardValue === undefined ? null : parseShard(shardValue, KERNEL_SHARD_COUNT);
 const units = shard === null ? suite.units : planKernelShards(root)[shard - 1];
-const sandboxTests = units.filter((unit) => unit !== OTHER_PHASES);
-const runOtherPhases = units.includes(OTHER_PHASES);
 const signedDayLoopback = "two original accounted loopback STARTs|foreign attempt and a later real counted append|unrelated accounting campaign";
 const signedDayDenied = String.raw`^(?![\s\S]*(?:${signedDayLoopback}))[\s\S]*$`;
 const preparedEnv = { ...process.env,
@@ -32,43 +31,53 @@ const preparedEnv = { ...process.env,
   CC_WATCHER_RUNTIME: fs.realpathSync(process.env.CC_WATCHER_RUNTIME) };
 Object.assign(process.env, preparedEnv);
 
-const ordinaryPhases = [
-  [...suite.tests.filter((name) => LOOPBACK_FIXTURES.includes(name))],
-  [signedDayFixture, "--testNamePattern", signedDayLoopback],
-  [...SEMANTIC_SANDBOX_PROOFS],
-];
+// Without a shard this is the original five phases. A hosted shard also proves
+// its own machine's kernel boundary first.
+const expected = shardPhases(units);
+if (shard === null) delete expected["host-boundary"];
+const selections = {
+  "signed-day-denied": ["--testNamePattern", signedDayDenied],
+  "signed-day-loopback": ["--testNamePattern", signedDayLoopback],
+};
+const underDenial = new Set(["denied", "signed-day-denied"]);
 if (shard !== null) {
-  // Vitest ignores a name that selects nothing, so ask what it really selects.
-  const wanted = [...sandboxTests, ...(runOtherPhases ? [signedDayFixture, ...LOOPBACK_FIXTURES, ...SEMANTIC_SANDBOX_PROOFS] : [])].sort();
-  const listed = spawnSync(process.execPath, [entry, "list", ...wanted, "--filesOnly", "--json"],
-    { cwd: root, env: preparedEnv, encoding: "utf8" });
-  const selected = listed.status === 0
-    ? JSON.parse(listed.stdout).map(({ file }) => path.relative(root, file)).sort() : null;
-  if (JSON.stringify(selected) !== JSON.stringify(wanted)) {
-    throw new Error("Vitest does not select exactly the planned qualification files");
-  }
-  console.log(`Kernel shard ${shardValue}: ${sandboxTests.length} of ${suite.sandboxTests.length} denied files, other phases: ${runOtherPhases}`);
+  console.log(`Kernel shard ${shardValue}: ${expected.denied.length} of ${suite.sandboxTests.length} denied files; phases: ${Object.keys(expected).join(", ")}`);
 }
 
-const deniedResults = [];
-for (const [files, selection] of [[sandboxTests, []],
-  ...(runOtherPhases ? [[[signedDayFixture], ["--testNamePattern", signedDayDenied]]] : [])]) {
-  const result = await launchNetworkDenied({
-    candidate: root, entry, cwd: root,
-    command: fs.realpathSync(process.execPath),
-    commandArgs: [entry, "run", "--reporter=default", ...files, ...selection],
-  });
-  deniedResults.push(result);
-  console.log(JSON.stringify(result, null, 2));
-  for (const output of [result.stdoutPath, result.stderrPath]) {
-    if (fs.existsSync(output)) process.stdout.write(fs.readFileSync(output));
+const reports = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "kernel-reports-"));
+const phases = {};
+let passed = true;
+// Every phase runs even after a failure, so one run reports all of them.
+for (const [name, files] of Object.entries(expected)) {
+  const report = path.join(reports, `${name}.json`);
+  const commandArgs = [entry, "run", "--reporter=default", "--reporter=json", `--outputFile.json=${report}`,
+    ...files, ...(selections[name] ?? [])];
+  if (underDenial.has(name)) {
+    const result = await launchNetworkDenied({
+      candidate: root, entry, cwd: root, command: fs.realpathSync(process.execPath), commandArgs,
+    });
+    passed &&= result.exitCode === 0;
+    console.log(JSON.stringify(result, null, 2));
+    for (const output of [result.stdoutPath, result.stderrPath]) {
+      if (fs.existsSync(output)) process.stdout.write(fs.readFileSync(output));
+    }
+  } else {
+    passed = spawnSync(process.execPath, commandArgs, { cwd: root, env: preparedEnv, stdio: "inherit" }).status === 0 && passed;
+  }
+  if (fs.existsSync(report)) {
+    const executed = JSON.parse(fs.readFileSync(report, "utf8"));
+    phases[name] = { files: summarizeReport(executed, root) };
+    if (Object.hasOwn(selections, name)) {
+      const names = (status) => executed.testResults.flatMap(({ assertionResults }) => assertionResults)
+        .filter((test) => test.status === status).map((test) => test.fullName);
+      phases[name].cases = { passed: names("passed"), skipped: names("skipped") };
+    }
   }
 }
-// Every phase runs even after a failure, so one run reports all of them.
-const ordinaryResults = (runOtherPhases ? ordinaryPhases : []).map((selection) => spawnSync(process.execPath,
-  [entry, "run", "--reporter=default", ...selection],
-  { cwd: root, env: preparedEnv, stdio: "inherit" }));
-const passed = deniedResults.every((result) => result.exitCode === 0)
-  && ordinaryResults.every((result) => result.status === 0);
-if (passed && receipt !== undefined) writeReceipt(receipt, { kind: "kernel", shard, units });
+fs.rmSync(reports, { recursive: true, force: true });
+// Exit codes alone are not proof: a selection that matches nothing exits 0.
+const problems = phaseProblems(expected, phases);
+for (const problem of problems) console.error(`NOT PROVEN  ${problem}`);
+passed &&= problems.length === 0;
+if (passed && receipt !== undefined) writeReceipt(receipt, { kind: "kernel", shard, phases });
 process.exitCode = passed ? 0 : 1;

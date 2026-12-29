@@ -5,11 +5,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { kernelSuite, OTHER_PHASES, planKernelShards } from "./qualify-freshness-plan.mjs";
+import { kernelSuite, OTHER_PHASES, planKernelShards, shardPhases } from "./qualify-freshness-plan.mjs";
+import { governedProblems, governedSummary } from "./qualify-governed-ci.mjs";
+import { ISOLATED_UNIT_FILES, planUnitShards } from "./run-unit-tests.mjs";
+import { evidenceProblems, EXPECTED_SKIPS, summarizeReport } from "./verify-evidence.mjs";
 import { GATES, jobProblems, kernelReceiptProblems, verifyReceiptProblems } from "./verify-gate.mjs";
 import { CODE_LANE_PARTS, VERIFY_LANES } from "./verify-lanes.mjs";
 import { testsMentioning } from "./verify-quick.mjs";
-import { assertExactCover, planShards, UNIT_SHARD_COUNT } from "./verify-shards.mjs";
+import { assertExactCover, planShards } from "./verify-shards.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const origin = { commit: "c".repeat(40), runId: "42" };
@@ -60,13 +63,49 @@ describe.each(Object.entries(GATES))("the %s gate", (_gate, { needs }) => {
   });
 });
 
+const entry = (file, counts = {}) => ({ file, passed: 2, failed: 0, skipped: 0, other: 0, ...counts });
+
+describe("execution evidence", () => {
+  const allowed = { skips: { a: 2, b: 2 }, fullySkipped: ["b"] };
+  it("accepts passes, and skips up to the recorded number", () => {
+    expect(evidenceProblems(["a", "b", "c"], [entry("a", { skipped: 2 }), entry("b", { passed: 0, skipped: 2 }), entry("c")], allowed)).toEqual([]);
+  });
+  it.each([
+    ["an extra skip", entry("a", { skipped: 3 })],
+    ["a file that only skipped", entry("a", { passed: 0, skipped: 2 })],
+    ["negative counts", entry("a", { passed: -1, skipped: 2 })],
+    ["fractions", entry("a", { passed: 0.5 })],
+    ["text", entry("a", { passed: "2" })],
+    ["an unfinished test", entry("a", { other: 1 })],
+    ["no counts", { file: "a" }],
+    ["another file", entry("z")],
+    ["nothing", null],
+  ])("refuses %s", (_name, value) => expect(evidenceProblems(["a"], [value], allowed).length).toBeGreaterThan(0));
+  it.each([undefined, null, {}, []])("refuses %j as a report", (value) => {
+    expect(evidenceProblems(["a"], value, allowed).length).toBeGreaterThan(0);
+  });
+  it("counts a file that failed to load, and unknown results, as not passed", () => {
+    const report = { testResults: [{ name: "/r/a", status: "failed", assertionResults: [] },
+      { name: "/r/b", status: "passed", assertionResults: [{ status: "passed" }, { status: "todo" }, { status: "new" }] }] };
+    expect(summarizeReport(report, "/r")).toEqual([{ file: "a", passed: 0, failed: 1, skipped: 0, other: 0 },
+      { file: "b", passed: 1, failed: 0, skipped: 0, other: 2 }]);
+  });
+  it("records skips only for files that exist", () => {
+    for (const { skips, fullySkipped } of [EXPECTED_SKIPS.linuxUnit, EXPECTED_SKIPS.macosKernel]) {
+      for (const file of Object.keys(skips)) expect(fs.existsSync(path.join(ROOT, file)), file).toBe(true);
+      expect(fullySkipped.filter((file) => !Object.hasOwn(skips, file))).toEqual([]);
+    }
+  });
+});
+
 describe("verify receipts", () => {
-  const unitFiles = Array.from({ length: 12 }, (_, index) => `shared/${index}.test.js`);
+  const unitFiles = [...ISOLATED_UNIT_FILES, ...Array.from({ length: 30 }, (_, index) => `shared/${index}.test.js`)];
+  const base = "b".repeat(40);
   const good = () => [
-    stamp({ kind: "lane", lane: "code", part: "checks", passed: [...CODE_LANE_PARTS.checks] }),
-    stamp({ kind: "lane", lane: "catalog-integration", part: null, passed: [...VERIFY_LANES["catalog-integration"].steps] }),
-    ...Array.from({ length: UNIT_SHARD_COUNT }, (_, index) => stamp({ kind: "unit", shard: index + 1,
-      files: unitFiles.filter((_file, position) => position % UNIT_SHARD_COUNT === index).map((file) => ({ file, passed: 2, failed: 0, skipped: 1 })) })),
+    stamp({ kind: "lane", lane: "code", part: "checks", base, passed: [...CODE_LANE_PARTS.checks] }),
+    stamp({ kind: "lane", lane: "catalog-integration", part: null, base: null, passed: [...VERIFY_LANES["catalog-integration"].steps] }),
+    ...planUnitShards(unitFiles).map((files, index) => stamp({ kind: "unit", shard: index + 1, base, files: files.map((file) => entry(file)) })),
+    stamp({ kind: "audit", high: 0, critical: 0, dependencies: 85 }),
   ];
   const problems = (receipts, files = unitFiles) => verifyReceiptProblems(receipts, { unitFiles: files, ...origin });
   it("accepts complete receipts", () => expect(problems(good())).toEqual([]));
@@ -77,11 +116,20 @@ describe("verify receipts", () => {
     ["a doubled receipt", (all) => all.push(structuredClone(all[2]))],
     ["a dropped file", (all) => all[2].files.pop()],
     ["a file in two shards", (all) => all[2].files.push(structuredClone(all[3].files[0]))],
+    ["an empty shard whose files moved to another", (all) => all[3].files.push(...all[2].files.splice(0))],
     ["a failed test", (all) => { all[2].files[0].failed = 1; }],
-    ["a file without tests", (all) => Object.assign(all[2].files[0], { passed: 0, skipped: 0 })],
+    ["a file that only skipped", (all) => Object.assign(all[2].files[0], { passed: 0, skipped: 25 })],
+    ["negative counts", (all) => Object.assign(all[2].files[0], { passed: -1, skipped: 2 })],
     ["a file without counts", (all) => { all[2].files[0] = { file: all[2].files[0].file, failed: 0 }; }],
+    ["no files", (all) => { delete all[2].files; }],
     ["a dropped code step", (all) => all[0].passed.pop()],
     ["a dropped catalog step", (all) => all[1].passed.shift()],
+    ["a missing base in one shard", (all) => { all[2].base = null; }],
+    ["a different base in one shard", (all) => { all[2].base = "e".repeat(40); }],
+    ["no base anywhere", (all) => all.forEach((receipt) => { receipt.base = null; })],
+    ["an audit with findings", (all) => { all.at(-1).high = 1; }],
+    ["an audit of nothing", (all) => { all.at(-1).dependencies = 0; }],
+    ["an audit without a result", (all) => { delete all.at(-1).critical; }],
     ["another commit", (all) => { all[2].commit = "d".repeat(40); }],
     ["another run", (all) => { all[0].runId = "41"; }],
     ["an unknown kind", (all) => all.push(stamp({ kind: "other" }))],
@@ -93,26 +141,88 @@ describe("verify receipts", () => {
   it("refuses a new test file that no shard ran", () => {
     expect(problems(good(), [...unitFiles, "shared/new.test.js"]).join()).toContain("shared/new.test.js");
   });
+  it.each(ISOLATED_UNIT_FILES)("refuses a run in which %s no longer exists", (gone) => {
+    const rest = good();
+    for (const receipt of rest) if (receipt.files) receipt.files = receipt.files.filter(({ file }) => file !== gone);
+    expect(problems(rest, unitFiles.filter((file) => file !== gone)).join()).toContain("must run alone");
+  });
   it("refuses to judge without its own commit and run", () => {
     expect(verifyReceiptProblems(good(), { unitFiles }).length).toBeGreaterThan(0);
   });
 });
 
+const governed = { sourceCommit: origin.commit, vitestFiles: [4, 3], vitestTests: [27, 24],
+  node: { tests: 83, pass: 81, fail: 0, cancelled: 0, skipped: 2, todo: 0 } };
+const kernelPhases = (units) => Object.fromEntries(Object.entries(shardPhases(units)).map(([name, files]) => {
+  const cases = { "signed-day-denied": { passed: ["x", "y"], skipped: ["1", "2", "3"] },
+    "signed-day-loopback": { passed: ["1", "2", "3"], skipped: ["x", "y"] } }[name];
+  return [name, { files: files.map((file) => entry(file)), ...(cases ? { cases } : {}) }];
+}));
+const kernelReceipts = () => [stamp({ kind: "governed", ...structuredClone(governed) }),
+  ...planKernelShards(ROOT).map((units, index) => stamp({ kind: "kernel", shard: index + 1, phases: kernelPhases(units) }))];
+
 describe("kernel receipts", () => {
-  const { units, sandboxTests, tests } = kernelSuite(ROOT);
-  const good = () => planKernelShards(ROOT).map((shard, index) => stamp({ kind: "kernel", shard: index + 1, units: shard }));
-  const problems = (receipts) => kernelReceiptProblems(receipts, { units, ...origin });
+  const { sandboxTests, tests, units } = kernelSuite(ROOT);
+  const problems = (receipts) => kernelReceiptProblems(receipts, { plan: planKernelShards(ROOT), ...origin });
+  const main = (all) => all.find((receipt) => receipt.phases?.semantic).phases;
+  const other = (all) => all.find((receipt) => receipt.phases && !receipt.phases.semantic).phases;
   it("plans every denied file and the other phases exactly once", () => {
-    expect(problems(good())).toEqual([]);
+    expect(problems(kernelReceipts())).toEqual([]);
+    expect(planKernelShards(ROOT).flat().sort()).toEqual([...units].sort());
     expect(planKernelShards(ROOT).filter((shard) => shard.includes(OTHER_PHASES))).toHaveLength(1);
     // Five native files are not in the large denied phase; one extra file is.
     expect(sandboxTests).toHaveLength(tests.length - 5 + 1);
   });
-  it("refuses a missing shard, a dropped file and dropped other phases", () => {
-    expect(problems(good().slice(1)).length).toBeGreaterThan(0);
-    for (const dropped of [sandboxTests[0], OTHER_PHASES]) {
-      expect(problems(good().map((receipt) => ({ ...receipt, units: receipt.units.filter((unit) => unit !== dropped) })))).toHaveLength(1);
+  it("refuses each missing receipt and each missing phase", () => {
+    for (const index of kernelReceipts().keys()) expect(problems(kernelReceipts().toSpliced(index, 1)).length).toBeGreaterThan(0);
+    for (const pick of [main, other]) {
+      for (const name of Object.keys(pick(kernelReceipts()))) {
+        const all = kernelReceipts();
+        delete pick(all)[name];
+        expect(problems(all).length, name).toBeGreaterThan(0);
+      }
     }
+  });
+  it("refuses any phase that ran nothing", () => {
+    for (const name of Object.keys(main(kernelReceipts()))) {
+      const all = kernelReceipts();
+      const phase = main(all)[name];
+      for (const file of phase.files) Object.assign(file, { passed: 0, skipped: 62 });
+      if (phase.cases) phase.cases = { passed: [], skipped: ["x", "y", "1", "2", "3"] };
+      expect(problems(all).length, name).toBeGreaterThan(0);
+    }
+  });
+  it.each([
+    ["a dropped denied file", (all) => main(all).denied.files.pop()],
+    ["a denied phase moved to the other shard", (all) => main(all).denied.files.push(...other(all).denied.files.splice(0))],
+    ["a signed-day case in neither phase", (all) => { main(all)["signed-day-denied"].cases = { passed: ["x"], skipped: ["1", "2", "3", "y"] }; }],
+    ["a signed-day case in both phases", (all) => main(all)["signed-day-denied"].cases.passed.push("1")],
+    ["a lost signed-day loopback case", (all) => { main(all)["signed-day-loopback"].cases = { passed: ["1", "2"], skipped: ["x", "y"] }; }],
+    ["a phase that is not planned", (all) => { other(all).semantic = structuredClone(main(all).semantic); }],
+    ["a governed run of another commit", (all) => { all[0].sourceCommit = "d".repeat(40); }],
+    ["a governed run without a suite", (all) => { all[0].vitestFiles = [4]; }],
+    ["a governed run with fewer tests", (all) => Object.assign(all[0].node, { tests: 82, pass: 80 })],
+    ["a governed run with another skip", (all) => Object.assign(all[0].node, { pass: 80, skipped: 3 })],
+  ])("refuses %s", (_name, change) => {
+    const all = kernelReceipts();
+    change(all);
+    expect(problems(all).length).toBeGreaterThan(0);
+  });
+});
+
+describe("governed output", () => {
+  const output = ({ commit = origin.commit, files = "4 passed (4)", skipped = 2 } = {}) => [
+    JSON.stringify({ disposableTuple: { sourceCommit: commit } }),
+    `\u001b[2m Test Files \u001b[22m \u001b[32m${files}\u001b[39m`, "      Tests  27 passed (27)",
+    "ℹ tests 83", `ℹ pass ${83 - skipped}`, "ℹ fail 0", "ℹ cancelled 0", `ℹ skipped ${skipped}`, "ℹ todo 0",
+    " Test Files  3 passed (3)", "      Tests  24 passed (24)"].join("\n");
+  it("reads the results the three suites print", () => {
+    expect(governedSummary(output())).toEqual(governed);
+    expect(governedProblems(governedSummary(output()), origin.commit)).toEqual([]);
+  });
+  it.each([["nothing", ""], ["another commit", output({ commit: "d".repeat(40) })], ["a skipped file", output({ files: "3 passed | 1 skipped (4)" })],
+    ["an extra skip", output({ skipped: 3 })]])("refuses %s", (_name, text) => {
+    expect(governedProblems(governedSummary(text), origin.commit).length).toBeGreaterThan(0);
   });
 });
 
@@ -129,7 +239,7 @@ describe("the gate command", () => {
       { encoding: "utf8", env: { ...process.env, GITHUB_SHA: origin.commit, GITHUB_RUN_ID: origin.runId, NEEDS_JSON: needs } });
   };
   const needs = (result) => JSON.stringify({ "kernel-governed": { result: "success" }, "kernel-denied": { result } });
-  const receipts = planKernelShards(ROOT).map((shard, index) => stamp({ kind: "kernel", shard: index + 1, units: shard }));
+  const receipts = kernelReceipts();
   it("exits 0 only when every part passed and is accounted for", () => {
     const result = run(needs("success"), receipts);
     expect(result.stdout).toContain("every part passed");

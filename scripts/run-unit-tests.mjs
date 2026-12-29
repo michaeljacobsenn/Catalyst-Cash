@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { evidenceProblems, EXPECTED_SKIPS, summarizeReport } from "./verify-evidence.mjs";
 import { parseShard, planShards, SHARD_WEIGHTS, UNIT_SHARD_COUNT, writeReceipt } from "./verify-shards.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -42,10 +43,18 @@ const isIsolated = (file) => ISOLATED_UNIT_FILES.includes(file);
 // Isolated files run one at a time. The others share the two configured workers,
 // so each costs half its time, plus about 0.4s to load.
 export function planUnitShards(allFiles) {
-  return planShards(allFiles, UNIT_SHARD_COUNT, {
+  const plan = planShards(allFiles, UNIT_SHARD_COUNT, {
     weights: SHARD_WEIGHTS.linuxUnit,
     cost: (file, seconds) => (isIsolated(file) ? seconds + 2 : (seconds + 0.4) / 2),
   });
+  // Also refuses a designated file that discovery no longer finds.
+  verifyUnitPartition(allFiles, plan.flatMap(serialGroups));
+  return plan;
+}
+
+function serialGroups(files) {
+  const ordinary = files.filter((file) => !isIsolated(file));
+  return [...files.filter(isIsolated).map((file) => [file]), ...(ordinary.length ? [ordinary] : [])];
 }
 
 // Hosted machines keep the configured two workers: more caused timeouts there.
@@ -55,17 +64,6 @@ export function localFastWorkers({ platform = process.platform, env = process.en
   cpus = os.availableParallelism(), memory = os.totalmem() } = {}) {
   if (platform !== "darwin" || env.GITHUB_ACTIONS || env.CI) return null;
   return cpus >= 10 && memory >= 20 * 1024 ** 3 ? 5 : null;
-}
-
-// Counts come from Vitest's own report, not from the list it was asked to run.
-export function summarizeReport(report, root = ROOT) {
-  return report.testResults.map(({ name, status, assertionResults }) => {
-    const count = (...wanted) => assertionResults.filter((test) => wanted.includes(test.status)).length;
-    const passed = count("passed");
-    const failed = count("failed") + (status === "failed" && count("failed") === 0 ? 1 : 0);
-    return { file: path.relative(root, name).split(path.sep).join("/"), passed, failed,
-      skipped: assertionResults.length - passed - count("failed") };
-  });
 }
 
 export function runUnitTests(args = [], execute = spawnSync, { fastWorkers = localFastWorkers() } = {}) {
@@ -120,16 +118,14 @@ export function runUnitTests(args = [], execute = spawnSync, { fastWorkers = loc
 function runShard({ all, shardValue, receipt, invoke, discover }) {
   const shard = parseShard(shardValue, UNIT_SHARD_COUNT);
   const planned = planUnitShards(all)[shard - 1];
-  const serial = planned.filter(isIsolated);
-  const ordinary = planned.filter((file) => !isIsolated(file));
-  const groups = [...serial.map((file) => [file]), ...(ordinary.length ? [ordinary] : [])];
+  const groups = serialGroups(planned);
   // Ask Vitest what each selection really matches before trusting it.
   for (const group of groups) {
     if (JSON.stringify(discover(group).sort()) !== JSON.stringify([...group].sort())) {
       throw new Error(`Unit shard ${shard}: Vitest does not select exactly the planned files`);
     }
   }
-  console.log(`Unit shard ${shardValue}: ${planned.length} of ${all.length} files, ${serial.length} serial`);
+  console.log(`Unit shard ${shardValue}: ${planned.length} of ${all.length} files, ${planned.filter(isIsolated).length} serial`);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-"));
   let failed = false;
   const files = [];
@@ -141,17 +137,17 @@ function runShard({ all, shardValue, receipt, invoke, discover }) {
         `--outputFile.json=${output}`], { stdio: "inherit" });
       failed ||= result.status !== 0;
       // A crash can leave no report; the later groups must still run.
-      if (fs.existsSync(output)) files.push(...summarizeReport(JSON.parse(fs.readFileSync(output, "utf8"))));
+      if (fs.existsSync(output)) files.push(...summarizeReport(JSON.parse(fs.readFileSync(output, "utf8")), ROOT));
     }
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
-  if (JSON.stringify(files.map(({ file }) => file).sort()) !== JSON.stringify(planned)) {
-    console.error(`Unit shard ${shardValue}: Vitest did not report every planned file exactly once`);
-    failed = true;
+  const problems = evidenceProblems(planned, files, EXPECTED_SKIPS.linuxUnit);
+  for (const problem of problems) console.error(`Unit shard ${shardValue}: ${problem}`);
+  failed ||= problems.length > 0;
+  if (!failed && receipt !== undefined) {
+    writeReceipt(receipt, { kind: "unit", shard, base: process.env.SCORECARD_BASE_REF ?? null, files });
   }
-  if (files.some((entry) => entry.failed > 0 || entry.passed + entry.skipped === 0)) failed = true;
-  if (!failed && receipt !== undefined) writeReceipt(receipt, { kind: "unit", shard, files });
   return failed ? 1 : 0;
 }
 

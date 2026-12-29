@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { shardPhases } from "./qualify-freshness-plan.mjs";
 import { GATES } from "./verify-gate.mjs";
 import { CODE_LANE_PARTS, VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
 import { KERNEL_SHARD_COUNT, UNIT_SHARD_COUNT } from "./verify-shards.mjs";
@@ -140,7 +141,8 @@ describe("verify workflow cannot drift from the lane definition", () => {
     expect(PACKAGE.scripts["test:bounded-governed"]).toBe(
       "node scripts/run-bounded-governed-tests.mjs",
     );
-    expect(VERIFY_WORKFLOW).toContain("npm run test:bounded-governed");
+    expect(fs.readFileSync(path.join(ROOT, "scripts/qualify-governed-ci.mjs"), "utf8"))
+      .toContain('spawn("npm", ["run", "test:bounded-governed"]');
     expect(VERIFY_WORKFLOW).toContain(
       "OPTION_B_CANDIDATE_ROOT: ${{ runner.temp }}/freshness-input/candidate/runtime",
     );
@@ -220,6 +222,84 @@ function workflowJob(jobId) {
   return next < 0 ? tail : tail.slice(0, next);
 }
 
+// A job's steps as [name, body], without comments, so a command that is only
+// mentioned in a comment or printed by echo never counts as run.
+function workflowSteps(job) {
+  const lines = job.slice(job.indexOf("    steps:\n") + "    steps:\n".length).split("\n")
+    .filter((line) => line.trim() && !line.trim().startsWith("#"));
+  return lines.join("\n").split(/^ {6}- name: /m).slice(1).map((step) => {
+    const [name, ...body] = step.trimEnd().split("\n");
+    return [name, body.map((line) => line.replace(/^ {8}/, "")).join("\n")];
+  });
+}
+
+const CHECKOUT = "uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6";
+const NODE = "uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6\nwith:\n  node-version: 24";
+const UPLOAD = "uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6\nwith:\n";
+const INSTALL = ["Install dependencies", "run: npm ci"];
+const PREPARE = [
+  ["Checkout", `${CHECKOUT}\nwith:\n  fetch-depth: 0`],
+  ["Setup Node", `${NODE}\n  cache: npm`],
+  INSTALL,
+  ["Install pinned offline secret scanner", "run: bash scripts/install-ci-trestle.sh"],
+  ["Prepare manifest-bound test runtime", [
+    "run: |",
+    '  node scripts/freshness-runtime-input.mjs prepare "$RUNNER_TEMP/freshness-input"',
+    `  printf 'CC_QUALIFIED_RUNTIME=%s\\nCC_WATCHER_RUNTIME=%s\\n' "$RUNNER_TEMP/freshness-input/candidate/runtime" "$RUNNER_TEMP/freshness-input/candidate/runtime" >> "$GITHUB_ENV"`,
+  ].join("\n")],
+];
+const RESOLVE_BASE = ["Resolve the verification base", `id: scope
+run: |
+  set -euo pipefail
+  if [ "\${{ github.event_name }}" = "pull_request" ]; then
+    git fetch --no-tags --no-recurse-submodules origin main
+    node scripts/verify-scope.mjs \\
+      --release-root \\
+      --release-ref=origin/main \\
+      --pr-base="\${{ github.event.pull_request.base.sha }}" \\
+      --head="\${{ github.event.pull_request.head.sha }}" \\
+      --github-output
+  else
+    node scripts/verify-scope.mjs --base="\${{ github.event.before }}" --github-output
+  fi`];
+const BASE_ENV = "env:\n  SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}\n";
+const LINUX_BROWSER = ["Install Playwright Chromium", "run: node ./node_modules/playwright/cli.js install --with-deps chromium"];
+const receipts = (name) => ["Upload receipts",
+  `${UPLOAD}  name: ${name}\n  path: \${{ runner.temp }}/receipt-*.json\n  if-no-files-found: error\n  overwrite: true`];
+const gate = (name, pattern) => [
+  ["Download receipts", `uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1\nwith:\n  pattern: ${pattern}\n  path: \${{ runner.temp }}/receipts`],
+  ["Require every part", `env:\n  NEEDS_JSON: \${{ toJSON(needs) }}\nrun: node scripts/verify-gate.mjs ${name} --receipts="$RUNNER_TEMP/receipts"`],
+];
+const REQUIRED_STEPS = {
+  "verify-checks": [...PREPARE,
+    ["Dependency audit", 'run: node scripts/ci-dependency-audit.mjs --receipt="$RUNNER_TEMP/receipt-audit.json"'],
+    RESOLVE_BASE,
+    ["Structural integration verification", 'run: npm run verify:catalog-integration -- --receipt="$RUNNER_TEMP/receipt-catalog-integration.json"'],
+    LINUX_BROWSER,
+    ["Code verification", `${BASE_ENV}run: npm run verify:code -- --part=checks --receipt="$RUNNER_TEMP/receipt-code-checks.json"`],
+    ["Upload Playwright failure artifacts", `if: failure()\n${UPLOAD}  name: playwright-failure-artifacts\n  path: |\n    playwright-report/\n    test-results/\n  if-no-files-found: ignore`],
+    receipts("verify-receipt-checks")],
+  "verify-unit": [...PREPARE, RESOLVE_BASE, LINUX_BROWSER,
+    ["Unit test shard", `${BASE_ENV}run: npm run test:unit -- --ci-shard=\${{ matrix.shard }}/6 --receipt="$RUNNER_TEMP/receipt-unit-\${{ matrix.shard }}.json"`],
+    receipts("verify-receipt-unit-${{ matrix.shard }}")],
+  verify: [["Checkout", CHECKOUT], ["Setup Node", `${NODE}\n  cache: npm`], INSTALL, ...gate("verify", "verify-receipt-*")],
+  "kernel-governed": [...PREPARE,
+    ["Qualify governed bounded selection", `env:
+  OPTION_B_CANDIDATE_ROOT: \${{ runner.temp }}/freshness-input/candidate/runtime
+  OPTION_B_PRIOR_RUNTIME: \${{ runner.temp }}/freshness-input/base
+  OPTION_B_MANIFEST: \${{ github.workspace }}/catalog/option-b-pilot-manifest.json
+run: |
+  export OPTION_B_EXACT_SOURCE_COMMIT="$(git rev-parse HEAD)"
+  export OPTION_B_EXACT_APPLICATION_COMMIT="$OPTION_B_EXACT_SOURCE_COMMIT"
+  node scripts/qualify-governed-ci.mjs --receipt="$RUNNER_TEMP/receipt-governed.json"`],
+    receipts("kernel-receipt-governed")],
+  "kernel-denied": [...PREPARE,
+    ["Install Chromium for native HTML proofs", "run: node ./node_modules/playwright/cli.js install chromium"],
+    ["Qualify freshness under kernel network denial", 'run: node scripts/qualify-freshness-ci.mjs --ci-shard=${{ matrix.shard }}/2 --receipt="$RUNNER_TEMP/receipt-kernel-${{ matrix.shard }}.json"'],
+    receipts("kernel-receipt-${{ matrix.shard }}")],
+  "freshness-kernel-qualification": [["Checkout", CHECKOUT], ["Setup Node", NODE], ...gate("freshness-kernel-qualification", "kernel-receipt-*")],
+};
+
 describe("strict integration and catalog publication jobs", () => {
   it("requires the complete code and seventeen catalog integration gates in verify", () => {
     const integration = workflowJob("verify-checks");
@@ -275,10 +355,9 @@ describe("strict integration and catalog publication jobs", () => {
   });
 
   it("retains all required native qualification and prompt checks", () => {
-    expect(workflowJob("kernel-governed")).toContain("npm run test:bounded-governed");
-    const native = workflowJob("kernel-denied");
-    expect(native).toContain("npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs");
-    expect(native).toContain("node scripts/qualify-freshness-ci.mjs");
+    // The native steps themselves are pinned exactly below; the host-kernel proof
+    // is a phase of every hosted shard and the gate requires its report.
+    expect(shardPhases([])["host-boundary"]).toEqual(["scripts/runtime-patches/network-denial-launcher.test.mjs"]);
     const prompt = fs.readFileSync(path.join(ROOT, ".github/workflows/prompt-eval-smoke.yml"), "utf8");
     expect(prompt).toContain("prompt-eval-smoke:");
     expect(prompt).toContain("npm run prompts:check");
@@ -315,6 +394,25 @@ describe("strict integration and catalog publication jobs", () => {
     expect(VERIFY_WORKFLOW).not.toContain("secrets.");
   });
 
+  it("runs exactly the reviewed steps in every job behind a required check", () => {
+    for (const [job, steps] of Object.entries(REQUIRED_STEPS)) expect(workflowSteps(workflowJob(job)), job).toEqual(steps);
+    expect(Object.keys(REQUIRED_STEPS).sort()).toEqual(Object.entries(GATES).flatMap(([gate, { needs }]) => [gate, ...needs]).sort());
+  });
+
+  // Each of these once left every workflow assertion green.
+  it.each([
+    ["verify-checks", "removes the dependency audit", (job) => job.replace(/ {6}- name: Dependency audit\n(?: {8}.*\n)+/, "")],
+    ["verify-checks", "comments out the dependency audit", (job) => job.replace("run: node scripts/ci-dep", "run: true # node scripts/ci-dep")],
+    ["verify-unit", "removes the base resolution", (job) => job.replace(/ {6}- name: Resolve the verification base\n(?: {8}.*\n)+/, "")],
+    ["verify-unit", "removes the scorecard base", (job) => job.replace(/ {8}env:\n {10}SCORECARD_BASE_REF.*\n/, "")],
+    ["kernel-governed", "comments out the governed run", (job) => job.replace("          node scripts/qualify-governed", "          # node scripts/qualify-governed")],
+    ["kernel-denied", "echoes the native run", (job) => job.replace("run: node scripts/qualify", "run: echo node scripts/qualify")],
+  ])("notices when %s %s", (name, _change, change) => {
+    const job = workflowJob(name);
+    expect(change(job)).not.toBe(job);
+    expect(workflowSteps(change(job))).not.toEqual(REQUIRED_STEPS[name]);
+  });
+
   it.each([
     ["verify-unit", UNIT_SHARD_COUNT, "npm run test:unit -- --ci-shard="],
     ["kernel-denied", KERNEL_SHARD_COUNT, "node scripts/qualify-freshness-ci.mjs --ci-shard="],
@@ -327,18 +425,21 @@ describe("strict integration and catalog publication jobs", () => {
     expect(job).toContain(command + "${{ matrix.shard }}/" + count + " --receipt=");
   });
 
-  it.each([0, 1])("conserves native cases in the five-phase runner and propagates denial status %s (routing only)", async status => {
+  // An empty report is what Vitest leaves when a selection matches nothing.
+  it.each([[0, "real", 0], [1, "real", 1], [0, "empty", 1], [0, "absent", 1]])("conserves native cases in the five-phase runner and turns denial status %s with %s reports into %s (routing only)", async (status, reports, exitCode) => {
+    const report = (args) => { if (reports !== "absent") writeVitestReport(args, reports === "empty"); };
     const denied = [], ordinary = [], previousExit = process.exitCode;
     vi.stubEnv("CC_QUALIFIED_RUNTIME", ROOT);
     vi.stubEnv("CC_WATCHER_RUNTIME", ROOT);
     vi.doMock("./runtime-patches/network-denial-launcher.mjs", () => ({
       launchNetworkDenied: async input => {
         denied.push(input.commandArgs);
+        report(input.commandArgs);
         return { exitCode: status, stdoutPath: "/nonexistent-c241-routing-output", stderrPath: "/nonexistent-c241-routing-output" };
       },
     }));
     vi.doMock("node:child_process", () => ({ spawnSync: (_command, args) => {
-      ordinary.push(args); return { status: 0 };
+      ordinary.push(args); report(args); return { status: 0 };
     } }));
     vi.resetModules();
     try {
@@ -353,7 +454,7 @@ describe("strict integration and catalog publication jobs", () => {
       }
       expect(denied[1]).toContain("scripts/freshness-k1-day-claim.test.mjs");
       expect(ordinary[1]).toContain("scripts/freshness-k1-day-claim.test.mjs");
-      expect(process.exitCode).toBe(status);
+      expect(process.exitCode).toBe(exitCode);
     } finally {
       process.exitCode = previousExit;
       vi.doUnmock("node:child_process");
@@ -363,6 +464,19 @@ describe("strict integration and catalog publication jobs", () => {
     }
   });
 });
+
+// Writes what Vitest would report for these arguments; signed-day cases follow
+// the two name patterns, and an empty selection skips everything.
+function writeVitestReport(args, empty) {
+  const output = args.find((arg) => arg.startsWith("--outputFile.json=")).slice("--outputFile.json=".length);
+  const pattern = args.includes("--testNamePattern") ? args[args.indexOf("--testNamePattern") + 1] : null;
+  const names = ["plain case", "two original accounted loopback STARTs", "a foreign attempt and a later real counted append",
+    "an unrelated accounting campaign"];
+  const files = args.filter((arg) => arg.startsWith("scripts/") && arg.endsWith(".test.mjs"));
+  fs.writeFileSync(output, JSON.stringify({ testResults: files.map((file) => ({ name: path.join(ROOT, file), status: "passed",
+    assertionResults: (pattern ? names : ["case"]).map((fullName) => ({ fullName,
+      status: empty || (pattern && !new RegExp(pattern).test(fullName)) ? "skipped" : "passed" })) })) }));
+}
 
 describe("change scope classification", () => {
   it("treats a pure application code change as code-only", () => {
@@ -404,6 +518,10 @@ describe("change scope classification", () => {
     ["scripts/verify-gate.mjs"],
     ["scripts/verify-shards.mjs"],
     ["scripts/verify-shard-weights.json"],
+    ["scripts/verify-expected-skips.json"],
+    ["scripts/verify-evidence.mjs"],
+    ["scripts/ci-dependency-audit.mjs"],
+    ["scripts/qualify-governed-ci.mjs"],
     ["scripts/run-unit-tests.mjs"],
     ["scripts/qualify-freshness-ci.mjs"],
     ["scripts/qualify-freshness-plan.mjs"],
