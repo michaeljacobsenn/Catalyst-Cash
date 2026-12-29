@@ -100,6 +100,15 @@ export const VERIFY_LANES = Object.freeze({
 
 export const VERIFY_LANE_IDS = Object.freeze(Object.keys(VERIFY_LANES));
 
+// Hosted CI runs the code lane on several machines at once. The parts name only
+// what is split off; everything else stays in "checks", so a new lane step can
+// never belong to no part.
+const CODE_UNIT_STEPS = Object.freeze(["test:unit"]);
+export const CODE_LANE_PARTS = Object.freeze({
+  checks: Object.freeze(VERIFY_LANES.code.steps.filter((step) => !CODE_UNIT_STEPS.includes(step))),
+  unit: CODE_UNIT_STEPS,
+});
+
 export function verifyLane(laneId) {
   if (!Object.hasOwn(VERIFY_LANES, laneId)) {
     throw new Error(`Unknown verification lane: ${laneId}. Known lanes: ${VERIFY_LANE_IDS.join(", ")}`);

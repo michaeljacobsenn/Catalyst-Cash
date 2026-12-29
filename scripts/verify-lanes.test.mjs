@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
+import { GATES } from "./verify-gate.mjs";
+import { CODE_LANE_PARTS, VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
+import { KERNEL_SHARD_COUNT, UNIT_SHARD_COUNT } from "./verify-shards.mjs";
 import { classifyChangedPaths } from "./verify-scope.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -201,7 +203,10 @@ describe("verify workflow cannot drift from the lane definition", () => {
   });
 
   it("pins the supported browser image and a finite ceiling for complete hosted verification", () => {
-    expect(VERIFY_WORKFLOW).toMatch(/verify:\n(?:\s+#.*\n)*\s+runs-on: ubuntu-24\.04\n(?:\s+#.*\n)*\s+timeout-minutes: 150/);
+    for (const [job, minutes] of [["verify-checks", 60], ["verify-unit", 60], ["verify", 15]]) {
+      expect(workflowJob(job)).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
+      expect(workflowJob(job)).toMatch(new RegExp(`^ {4}timeout-minutes: ${minutes}$`, "m"));
+    }
   });
 });
 
@@ -217,9 +222,9 @@ function workflowJob(jobId) {
 
 describe("strict integration and catalog publication jobs", () => {
   it("requires the complete code and seventeen catalog integration gates in verify", () => {
-    const integration = workflowJob("verify");
-    expect(integration).toContain("run: npm run verify:code");
-    expect(integration).toContain("run: npm run verify:catalog-integration");
+    const integration = workflowJob("verify-checks");
+    expect(integration).toContain('run: npm run verify:code -- --part=checks --receipt="$RUNNER_TEMP/receipt-code-checks.json"\n');
+    expect(integration).toContain('run: npm run verify:catalog-integration -- --receipt="$RUNNER_TEMP/receipt-catalog-integration.json"\n');
     expect(VERIFY_LANES["catalog-integration"].steps).toEqual(["catalog:rewards:sync:check","rewards:catalog:check","catalog:welcome-bonuses:check","catalog:negotiation-templates:check","catalog:cancellation-links:sync:check","catalog:cancellation-links:check","catalog:semantic-registry:check","catalog:sources:check","catalog:surfaces:check","catalog:census:migration:check","catalog:surfaces:floors:check","card-art:integrity","brand-assets:integrity","catalog:records:check","catalog:record-evidence:check","catalog:control:bindings:check","catalog:published-receipts:intake:check"]);
     expect(PACKAGE.scripts["verify:catalog-integration"]).toBe("node scripts/run-verify-lane.mjs catalog-integration");
     expect(integration).not.toContain("--report-only");
@@ -270,8 +275,8 @@ describe("strict integration and catalog publication jobs", () => {
   });
 
   it("retains all required native qualification and prompt checks", () => {
-    const native = workflowJob("freshness-kernel-qualification");
-    expect(native).toContain("npm run test:bounded-governed");
+    expect(workflowJob("kernel-governed")).toContain("npm run test:bounded-governed");
+    const native = workflowJob("kernel-denied");
     expect(native).toContain("npm run test:unit -- scripts/runtime-patches/network-denial-launcher.test.mjs");
     expect(native).toContain("node scripts/qualify-freshness-ci.mjs");
     const prompt = fs.readFileSync(path.join(ROOT, ".github/workflows/prompt-eval-smoke.yml"), "utf8");
@@ -279,6 +284,47 @@ describe("strict integration and catalog publication jobs", () => {
     expect(prompt).toContain("npm run prompts:check");
     expect(prompt).toContain("npm run doctrine:check");
     expect(prompt).not.toContain("\n    paths:");
+  });
+
+  it("splits the code lane into parts that add up to the whole lane", () => {
+    expect(CODE_LANE_PARTS.unit).toEqual(["test:unit"]);
+    expect([...CODE_LANE_PARTS.checks, ...CODE_LANE_PARTS.unit].sort()).toEqual([...VERIFY_LANES.code.steps].sort());
+  });
+
+  // GitHub counts a skipped required check as passed, so each required name must
+  // belong to a gate that always runs and never tolerates an error.
+  it.each(Object.entries(GATES))("makes %s a final gate that always runs", (gate, { needs }) => {
+    const job = workflowJob(gate);
+    expect(job).toContain(`\n    needs: [${needs.join(", ")}]\n`.slice(1));
+    expect(job.match(/^\s*if:.*$/gm)).toEqual(["    if: always()"]);
+    expect(job).toContain("NEEDS_JSON: ${{ toJSON(needs) }}");
+    expect(job).toMatch(new RegExp(`run: node scripts/verify-gate\\.mjs ${gate} --receipts="\\$RUNNER_TEMP/receipts"\\n`));
+    expect(job).not.toMatch(/^ {4}name:/m);
+  });
+
+  it("starts every part at once, unconditionally, and tolerates no error anywhere", () => {
+    for (const part of Object.values(GATES).flatMap(({ needs }) => needs)) {
+      const job = workflowJob(part);
+      expect(job).not.toMatch(/^ {4}(?:if|needs|name):/m);
+      expect((job.match(/^\s*if:.*$/gm) ?? []).map((line) => line.trim()))
+        .toEqual(part === "verify-checks" ? ["if: failure()"] : []);
+    }
+    expect(VERIFY_WORKFLOW).not.toContain("continue-on-error");
+    expect(VERIFY_WORKFLOW).not.toMatch(/^ {2,4}paths(?:-ignore)?:/m);
+    expect(VERIFY_WORKFLOW.match(/permissions:/g)).toHaveLength(1);
+    expect(VERIFY_WORKFLOW).not.toContain("secrets.");
+  });
+
+  it.each([
+    ["verify-unit", UNIT_SHARD_COUNT, "npm run test:unit -- --ci-shard="],
+    ["kernel-denied", KERNEL_SHARD_COUNT, "node scripts/qualify-freshness-ci.mjs --ci-shard="],
+  ])("lists every %s shard in the workflow", (name, count, command) => {
+    const job = workflowJob(name);
+    const shards = Array.from({ length: count }, (_, index) => index + 1);
+    expect(job).toContain(`shard: [${shards.join(", ")}]\n`);
+    expect(job).not.toMatch(/^\s*(?:include|exclude):/m);
+    expect(job).toContain("fail-fast: false");
+    expect(job).toContain(command + "${{ matrix.shard }}/" + count + " --receipt=");
   });
 
   it.each([0, 1])("conserves native cases in the five-phase runner and propagates denial status %s (routing only)", async status => {
@@ -355,6 +401,13 @@ describe("change scope classification", () => {
     ["scripts/verify-scope.mjs"],
     ["scripts/verify-lanes.mjs"],
     ["scripts/run-verify-lane.mjs"],
+    ["scripts/verify-gate.mjs"],
+    ["scripts/verify-shards.mjs"],
+    ["scripts/verify-shard-weights.json"],
+    ["scripts/run-unit-tests.mjs"],
+    ["scripts/qualify-freshness-ci.mjs"],
+    ["scripts/qualify-freshness-plan.mjs"],
+    ["vitest.config.js"],
     ["scripts/quality-scorecard.cjs"],
     ["scripts/run-lint.cjs"],
     ["eslint.config.js"],
@@ -615,6 +668,26 @@ describe("lane execution reports every gate", () => {
     expect(stdout).toContain(`FAILED ${steps[4]}`);
     expect(stdout).toContain("2 failure(s) recorded as debt");
     expect(exitCode).toBe(0);
+  });
+
+  it("runs only the named part and writes a receipt only when it all passed", () => {
+    const { root } = laneFixture();
+    const receipt = path.join(root, "receipt.json");
+    const failing = runLane(root, ["--part=checks", `--receipt=${receipt}`]);
+    expect(failing.exitCode).toBe(1);
+    expect(fs.existsSync(receipt)).toBe(false);
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "lane-fixture", version: "0.0.0",
+      scripts: Object.fromEntries(CODE_LANE_PARTS.checks.map((step) => [step, 'node -e "0"'])) }));
+    // The fixture has no test:unit script, so running it would fail here.
+    expect(runLane(root, ["--part=checks", `--receipt=${receipt}`]).exitCode).toBe(0);
+    expect(JSON.parse(fs.readFileSync(receipt, "utf8"))).toMatchObject({ kind: "lane", lane: "code", part: "checks", passed: CODE_LANE_PARTS.checks });
+  });
+
+  it.each([["--part=nope"], ["--part="], ["--report-only", "--receipt=/nonexistent/receipt.json"]])("refuses %s", (...args) => {
+    const { root } = laneFixture();
+    const { exitCode, stdout } = runLane(root, args);
+    expect(exitCode).toBe(1);
+    expect(stdout).not.toContain("passed ===");
   });
 
   // Asserted against the known failing steps rather than by comparing two separate
