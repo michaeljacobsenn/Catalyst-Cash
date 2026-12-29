@@ -11,6 +11,8 @@ import { writeReceipt } from "./verify-shards.mjs";
 // Measured in Verify run 52342784216. Adding tests is fine; losing them is not.
 const VITEST_FILES = Object.freeze([4, 3]);
 const MINIMUM_VITEST_TESTS = Object.freeze([27, 24]);
+// One pilot test needs a retained census that hosted machines do not have.
+const MAXIMUM_VITEST_SKIPS = Object.freeze([0, 1]);
 const MINIMUM_NODE_TESTS = 83;
 const MAXIMUM_NODE_SKIPS = 2;
 
@@ -20,24 +22,29 @@ export function governedSummary(output) {
     const found = [...text.matchAll(new RegExp(`^ℹ ${name} (\\d+)$`, "gm"))];
     return found.length === 1 ? Number(found[0][1]) : null;
   };
+  const tests = [...text.matchAll(/^\s*Tests\s+(\d+) passed(?: \| (\d+) skipped)? \((\d+)\)$/gm)]
+    .map(([, passed, skipped = 0, all]) => [passed, skipped, all].map(Number));
   const tuple = /^\{"disposableTuple":.*\}$/m.exec(text);
   return {
     sourceCommit: tuple ? JSON.parse(tuple[0]).disposableTuple.sourceCommit : null,
-    // Any failed or skipped file or test changes these lines, so they stop matching.
+    // Any failed test, or failed or skipped file, changes these lines, so they stop matching.
     vitestFiles: [...text.matchAll(/^\s*Test Files\s+(\d+) passed \((\d+)\)$/gm)].map(([, passed, all]) => (passed === all ? Number(passed) : null)),
-    vitestTests: [...text.matchAll(/^\s*Tests\s+(\d+) passed \((\d+)\)$/gm)].map(([, passed, all]) => (passed === all ? Number(passed) : null)),
+    vitestTests: tests.map(([passed, skipped, all]) => (passed + skipped === all ? all : null)),
+    vitestSkipped: tests.map(([, skipped]) => skipped),
     node: Object.fromEntries(["tests", "pass", "fail", "cancelled", "skipped", "todo"].map((name) => [name, node(name)])),
   };
 }
 
 export function governedProblems(summary, commit) {
-  const { sourceCommit, vitestFiles, vitestTests, node } = summary ?? {};
+  const { sourceCommit, vitestFiles, vitestTests, vitestSkipped, node } = summary ?? {};
   const count = (value) => Number.isSafeInteger(value) && value >= 0;
   const problems = [];
   if (!commit || sourceCommit !== commit) problems.push("Governed qualification: did not run on this commit");
   if (JSON.stringify(vitestFiles) !== JSON.stringify(VITEST_FILES)
     || !Array.isArray(vitestTests) || vitestTests.length !== VITEST_FILES.length
-    || !vitestTests.every((tests, index) => count(tests) && tests >= MINIMUM_VITEST_TESTS[index])) {
+    || !vitestTests.every((tests, index) => count(tests) && tests >= MINIMUM_VITEST_TESTS[index])
+    || !Array.isArray(vitestSkipped) || vitestSkipped.length !== VITEST_FILES.length
+    || !vitestSkipped.every((skips, index) => count(skips) && skips <= MAXIMUM_VITEST_SKIPS[index])) {
     problems.push("Governed qualification: the policy or pilot suite did not fully pass");
   }
   if (!([node?.tests, node?.pass, node?.skipped].every(count) && node.tests >= MINIMUM_NODE_TESTS && node.fail === 0 && node.cancelled === 0 && node.todo === 0

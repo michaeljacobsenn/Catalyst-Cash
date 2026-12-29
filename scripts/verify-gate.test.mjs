@@ -151,7 +151,7 @@ describe("verify receipts", () => {
   });
 });
 
-const governed = { sourceCommit: origin.commit, vitestFiles: [4, 3], vitestTests: [27, 24],
+const governed = { sourceCommit: origin.commit, vitestFiles: [4, 3], vitestTests: [27, 24], vitestSkipped: [0, 0],
   node: { tests: 83, pass: 81, fail: 0, cancelled: 0, skipped: 2, todo: 0 } };
 const kernelPhases = (units) => Object.fromEntries(Object.entries(shardPhases(units)).map(([name, files]) => {
   const { denied, loopback } = SIGNED_DAY_CASES;
@@ -225,6 +225,10 @@ describe("kernel receipts", () => {
     ["a governed run without a suite", (all) => { all[0].vitestFiles = [4]; }],
     ["a governed run with fewer policy or pilot tests", (all) => { all[0].vitestTests = [4, 3]; }],
     ["a governed run missing one policy test", (all) => { all[0].vitestTests = [26, 24]; }],
+    ["a governed run with a second pilot skip", (all) => { all[0].vitestSkipped = [0, 2]; }],
+    ["a governed run with a policy skip", (all) => { all[0].vitestSkipped = [1, 0]; }],
+    ["a governed run with a negative skip", (all) => { all[0].vitestSkipped = [0, -1]; }],
+    ["a governed run without skip counts", (all) => { delete all[0].vitestSkipped; }],
     ["a governed run with impossible counts", (all) => Object.assign(all[0].node, { pass: 84, skipped: -1 })],
     ["a governed run with fractions", (all) => Object.assign(all[0].node, { pass: 81.5, skipped: 1.5 })],
     ["a governed run with counts that do not add up", (all) => Object.assign(all[0].node, { pass: 82 })],
@@ -238,6 +242,26 @@ describe("kernel receipts", () => {
 });
 
 describe("governed output", () => {
+  // The totals exactly as GitHub printed them in runs 52342784216 and 52629064766.
+  const hosted = (policy = "27 passed (27)", pilot = "23 passed | 1 skipped (24)") => [
+    `{"disposableTuple":{"sourceCommit":"${origin.commit}"}}`,
+    ` Test Files  4 passed (4)`, `      Tests  ${policy}`,
+    ...Object.entries(governed.node).map(([name, value]) => `ℹ ${name} ${value}`),
+    ` Test Files  3 passed (3)`, `      Tests  ${pilot}`].join("\n");
+  const hostedProblems = (...totals) => governedProblems(governedSummary(hosted(...totals)), origin.commit);
+  it("accepts the one pilot test hosted machines skip, and the Mac run that skips none", () => {
+    expect(hostedProblems()).toEqual([]);
+    expect(hostedProblems("27 passed (27)", "24 passed (24)")).toEqual([]);
+  });
+  it.each([
+    ["a second pilot skip", "27 passed (27)", "22 passed | 2 skipped (24)"],
+    ["a policy skip", "26 passed | 1 skipped (27)", "23 passed | 1 skipped (24)"],
+    ["a lost pilot test", "27 passed (27)", "22 passed | 1 skipped (23)"],
+    ["totals that do not add up", "27 passed (27)", "22 passed | 1 skipped (24)"],
+    ["a failure beside the skip", "27 passed (27)", "1 failed | 22 passed | 1 skipped (24)"],
+    ["a todo beside the skip", "27 passed (27)", "22 passed | 1 skipped | 1 todo (24)"],
+  ])("refuses %s", (_name, policy, pilot) => expect(hostedProblems(policy, pilot)).not.toEqual([]));
+
   const output = ({ commit = origin.commit, files = "4 passed (4)", skipped = 2 } = {}) => [
     JSON.stringify({ disposableTuple: { sourceCommit: commit } }),
     `\u001b[2m Test Files \u001b[22m \u001b[32m${files}\u001b[39m`, "      Tests  27 passed (27)",
