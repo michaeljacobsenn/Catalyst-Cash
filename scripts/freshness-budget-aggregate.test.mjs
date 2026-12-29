@@ -316,3 +316,7 @@ describe("runFreshnessCycle reserves against the aggregate limit before executin
     expect(summary.reconciliation).toContain("UNKNOWN_ACCOUNTING");
   }, 60_000);
 });
+
+it("TEMPORARY: fails on purpose to prove that freshness-kernel-qualification turns red", () => {
+  expect("this test").toBe("failing on purpose");
+});

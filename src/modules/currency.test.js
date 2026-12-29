@@ -15,3 +15,7 @@ describe("device currency suggestion", () => {
     expect(suggestCurrencyCodeForLocale("en-ZZ")).toBe("USD");
   });
 });
+
+it("TEMPORARY: fails on purpose to prove that verify turns red", () => {
+  expect("this test").toBe("failing on purpose");
+});
