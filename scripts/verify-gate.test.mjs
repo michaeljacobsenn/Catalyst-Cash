@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { kernelSuite, OTHER_PHASES, planKernelShards, shardPhases } from "./qualify-freshness-plan.mjs";
+import { kernelSuite, OTHER_PHASES, planKernelShards, shardPhases, SIGNED_DAY_CASES } from "./qualify-freshness-plan.mjs";
 import { governedProblems, governedSummary } from "./qualify-governed-ci.mjs";
 import { ISOLATED_UNIT_FILES, planUnitShards } from "./run-unit-tests.mjs";
 import { evidenceProblems, EXPECTED_SKIPS, summarizeReport } from "./verify-evidence.mjs";
@@ -154,9 +154,11 @@ describe("verify receipts", () => {
 const governed = { sourceCommit: origin.commit, vitestFiles: [4, 3], vitestTests: [27, 24],
   node: { tests: 83, pass: 81, fail: 0, cancelled: 0, skipped: 2, todo: 0 } };
 const kernelPhases = (units) => Object.fromEntries(Object.entries(shardPhases(units)).map(([name, files]) => {
-  const cases = { "signed-day-denied": { passed: ["x", "y"], skipped: ["1", "2", "3"] },
-    "signed-day-loopback": { passed: ["1", "2", "3"], skipped: ["x", "y"] } }[name];
-  return [name, { files: files.map((file) => entry(file)), ...(cases ? { cases } : {}) }];
+  const { denied, loopback } = SIGNED_DAY_CASES;
+  const cases = { "signed-day-denied": { passed: [...denied], skipped: [...loopback] },
+    "signed-day-loopback": { passed: [...loopback], skipped: [...denied] } }[name];
+  return [name, { files: files.map((file) => entry(file, cases && { passed: cases.passed.length, skipped: cases.skipped.length })),
+    ...(cases ? { cases } : {}) }];
 }));
 const kernelReceipts = () => [stamp({ kind: "governed", ...structuredClone(governed) }),
   ...planKernelShards(ROOT).map((units, index) => stamp({ kind: "kernel", shard: index + 1, phases: kernelPhases(units) }))];
@@ -166,6 +168,11 @@ describe("kernel receipts", () => {
   const problems = (receipts) => kernelReceiptProblems(receipts, { plan: planKernelShards(ROOT), ...origin });
   const main = (all) => all.find((receipt) => receipt.phases?.semantic).phases;
   const other = (all) => all.find((receipt) => receipt.phases && !receipt.phases.semantic).phases;
+  const signedDay = (all) => ({ inside: main(all)["signed-day-denied"], outside: main(all)["signed-day-loopback"] });
+  it("records 62 distinct signed-day cases, 3 of them outside the denial", () => {
+    const { denied, loopback } = SIGNED_DAY_CASES;
+    expect([denied.length, loopback.length, new Set([...denied, ...loopback]).size]).toEqual([59, 3, 62]);
+  });
   it("plans every denied file and the other phases exactly once", () => {
     expect(problems(kernelReceipts())).toEqual([]);
     expect(planKernelShards(ROOT).flat().sort()).toEqual([...units].sort());
@@ -188,19 +195,39 @@ describe("kernel receipts", () => {
       const all = kernelReceipts();
       const phase = main(all)[name];
       for (const file of phase.files) Object.assign(file, { passed: 0, skipped: 62 });
-      if (phase.cases) phase.cases = { passed: [], skipped: ["x", "y", "1", "2", "3"] };
+      if (phase.cases) phase.cases = { passed: [], skipped: [...SIGNED_DAY_CASES.denied, ...SIGNED_DAY_CASES.loopback] };
       expect(problems(all).length, name).toBeGreaterThan(0);
     }
   });
   it.each([
     ["a dropped denied file", (all) => main(all).denied.files.pop()],
     ["a denied phase moved to the other shard", (all) => main(all).denied.files.push(...other(all).denied.files.splice(0))],
-    ["a signed-day case in neither phase", (all) => { main(all)["signed-day-denied"].cases = { passed: ["x"], skipped: ["1", "2", "3", "y"] }; }],
-    ["a signed-day case in both phases", (all) => main(all)["signed-day-denied"].cases.passed.push("1")],
-    ["a lost signed-day loopback case", (all) => { main(all)["signed-day-loopback"].cases = { passed: ["1", "2"], skipped: ["x", "y"] }; }],
+    ["a signed-day case gone from both reports with adjusted counts", (all) => {
+      const { inside, outside } = signedDay(all);
+      inside.cases.passed.pop();
+      outside.cases.skipped = [...inside.cases.passed];
+      inside.files[0].passed -= 1;
+      outside.files[0].skipped -= 1;
+    }],
+    ["a loopback case passing twice while a denied case is lost", (all) => {
+      const { inside, outside } = signedDay(all);
+      const lost = inside.cases.passed.pop();
+      inside.cases.passed.push(inside.cases.skipped[0]);
+      outside.cases.skipped = outside.cases.skipped.map((name) => (name === lost ? inside.cases.skipped[0] : name));
+    }],
+    ["a doubled signed-day name", (all) => { const { cases } = signedDay(all).inside; cases.passed[0] = cases.passed[1]; }],
+    ["a renamed signed-day case", (all) => { signedDay(all).outside.cases.passed[0] += "x"; }],
+    ["signed-day counts that disagree with the names", (all) => { signedDay(all).inside.files[0].passed -= 1; }],
+    ["a negative signed-day count", (all) => { signedDay(all).outside.files[0].passed = -3; }],
+    ["signed-day results without names", (all) => { delete signedDay(all).inside.cases; }],
     ["a phase that is not planned", (all) => { other(all).semantic = structuredClone(main(all).semantic); }],
     ["a governed run of another commit", (all) => { all[0].sourceCommit = "d".repeat(40); }],
     ["a governed run without a suite", (all) => { all[0].vitestFiles = [4]; }],
+    ["a governed run with fewer policy or pilot tests", (all) => { all[0].vitestTests = [4, 3]; }],
+    ["a governed run missing one policy test", (all) => { all[0].vitestTests = [26, 24]; }],
+    ["a governed run with impossible counts", (all) => Object.assign(all[0].node, { pass: 84, skipped: -1 })],
+    ["a governed run with fractions", (all) => Object.assign(all[0].node, { pass: 81.5, skipped: 1.5 })],
+    ["a governed run with counts that do not add up", (all) => Object.assign(all[0].node, { pass: 82 })],
     ["a governed run with fewer tests", (all) => Object.assign(all[0].node, { tests: 82, pass: 80 })],
     ["a governed run with another skip", (all) => Object.assign(all[0].node, { pass: 80, skipped: 3 })],
   ])("refuses %s", (_name, change) => {

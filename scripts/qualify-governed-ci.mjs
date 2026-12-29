@@ -10,6 +10,7 @@ import { writeReceipt } from "./verify-shards.mjs";
 
 // Measured in Verify run 52342784216. Adding tests is fine; losing them is not.
 const VITEST_FILES = Object.freeze([4, 3]);
+const MINIMUM_VITEST_TESTS = Object.freeze([27, 24]);
 const MINIMUM_NODE_TESTS = 83;
 const MAXIMUM_NODE_SKIPS = 2;
 
@@ -31,14 +32,16 @@ export function governedSummary(output) {
 
 export function governedProblems(summary, commit) {
   const { sourceCommit, vitestFiles, vitestTests, node } = summary ?? {};
+  const count = (value) => Number.isSafeInteger(value) && value >= 0;
   const problems = [];
   if (!commit || sourceCommit !== commit) problems.push("Governed qualification: did not run on this commit");
   if (JSON.stringify(vitestFiles) !== JSON.stringify(VITEST_FILES)
-    || !Array.isArray(vitestTests) || vitestTests.length !== VITEST_FILES.length || !vitestTests.every((count) => count > 0)) {
+    || !Array.isArray(vitestTests) || vitestTests.length !== VITEST_FILES.length
+    || !vitestTests.every((tests, index) => count(tests) && tests >= MINIMUM_VITEST_TESTS[index])) {
     problems.push("Governed qualification: the policy or pilot suite did not fully pass");
   }
-  if (!(node?.tests >= MINIMUM_NODE_TESTS && node.fail === 0 && node.cancelled === 0 && node.todo === 0
-    && node.skipped !== null && node.skipped <= MAXIMUM_NODE_SKIPS && node.pass + node.skipped === node.tests)) {
+  if (!([node?.tests, node?.pass, node?.skipped].every(count) && node.tests >= MINIMUM_NODE_TESTS && node.fail === 0 && node.cancelled === 0 && node.todo === 0
+    && node.skipped <= MAXIMUM_NODE_SKIPS && node.pass + node.skipped === node.tests)) {
     problems.push("Governed qualification: the exact-tuple suite did not fully pass");
   }
   return problems;

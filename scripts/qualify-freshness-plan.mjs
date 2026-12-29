@@ -2,6 +2,7 @@
 // machines. Kept apart from the runner so the final gate can recompute it.
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { evidenceProblems, EXPECTED_SKIPS } from "./verify-evidence.mjs";
 import { KERNEL_SHARD_COUNT, planShards, SHARD_WEIGHTS } from "./verify-shards.mjs";
@@ -17,7 +18,6 @@ export const LOOPBACK_FIXTURES = Object.freeze([
 // This mixed file has three real HTTP accounting cases. Keep its remaining
 // assertions under the original kernel denial instead of moving the whole file.
 export const SIGNED_DAY_FIXTURE = "scripts/freshness-k1-day-claim.test.mjs";
-const SIGNED_DAY_LOOPBACK_CASES = 3;
 // Proves on each host that the denial really holds before anything relies on it.
 export const HOST_BOUNDARY_PROOF = "scripts/runtime-patches/network-denial-launcher.test.mjs";
 // Its plist-backed cases are physical-macOS proofs. They remain mandatory here
@@ -68,18 +68,20 @@ export function shardPhases(units) {
   };
 }
 
-// Each signed-day case must pass in exactly one of its two phases.
-function signedDayProblems(denied, loopback) {
-  const [inside, outside] = [denied, loopback].map((phase) => phase?.cases);
-  if (![inside, outside].every((cases) => Array.isArray(cases?.passed) && Array.isArray(cases?.skipped))) {
-    return ["signed-day: no execution report"];
-  }
-  const sorted = (names) => JSON.stringify([...names].sort());
-  const complete = outside.passed.length === SIGNED_DAY_LOOPBACK_CASES && inside.passed.length > 0
-    && [denied, loopback].every(({ files }) => files?.length === 1 && files[0].file === SIGNED_DAY_FIXTURE
-      && files[0].failed === 0 && files[0].other === 0)
-    && sorted(inside.skipped) === sorted(outside.passed) && sorted(outside.skipped) === sorted(inside.passed);
-  return complete ? [] : ["signed-day: the two phases do not run every case exactly once"];
+// Every signed-day case passes in its one recorded phase and is skipped in the
+// other. The whole phase is compared, so names, order-free lists and counts must agree.
+export const SIGNED_DAY_CASES = Object.freeze(
+  JSON.parse(fs.readFileSync(new URL("./signed-day-cases.json", import.meta.url), "utf8")),
+);
+
+function signedDayProblems(name, phase) {
+  const [passed, skipped] = name === "signed-day-denied"
+    ? [SIGNED_DAY_CASES.denied, SIGNED_DAY_CASES.loopback] : [SIGNED_DAY_CASES.loopback, SIGNED_DAY_CASES.denied];
+  const sorted = (names) => (Array.isArray(names) ? [...names].sort() : names);
+  const expected = { files: [{ file: SIGNED_DAY_FIXTURE, passed: passed.length, failed: 0, skipped: skipped.length, other: 0 }],
+    cases: { passed: sorted(passed), skipped: sorted(skipped) } };
+  const actual = { ...phase, cases: { ...phase.cases, passed: sorted(phase.cases?.passed), skipped: sorted(phase.cases?.skipped) } };
+  return isDeepStrictEqual(actual, expected) ? [] : [`${name}: does not match the recorded cases in scripts/signed-day-cases.json`];
 }
 
 export function phaseProblems(expected, phases) {
@@ -87,12 +89,10 @@ export function phaseProblems(expected, phases) {
   for (const name of Object.keys(phases ?? {})) if (!Object.hasOwn(expected, name)) problems.push(`${name}: not planned here`);
   for (const [name, files] of Object.entries(expected)) {
     if (!phases?.[name]) problems.push(`${name}: never reported`);
-    else if (!name.startsWith("signed-day")) {
+    else if (name.startsWith("signed-day")) problems.push(...signedDayProblems(name, phases[name]));
+    else {
       problems.push(...evidenceProblems(files, phases[name].files, EXPECTED_SKIPS.macosKernel).map((problem) => `${name}: ${problem}`));
     }
-  }
-  if (Object.hasOwn(expected, "signed-day-denied")) {
-    problems.push(...signedDayProblems(phases?.["signed-day-denied"], phases?.["signed-day-loopback"]));
   }
   return problems;
 }

@@ -34,7 +34,7 @@ export const CATALOG_RELEASE_PATH_PATTERNS = Object.freeze([
   /^scripts\/verify-lanes\.mjs$/,
   /^scripts\/run-verify-lane\.mjs$/,
   /^scripts\/(?:verify-gate|verify-shards|verify-evidence|ci-dependency-audit|qualify-governed-ci|run-unit-tests|qualify-freshness-ci|qualify-freshness-plan)\.mjs$/,
-  /^scripts\/(?:verify-shard-weights|verify-expected-skips)\.json$/,
+  /^scripts\/(?:verify-shard-weights|verify-expected-skips|signed-day-cases)\.json$/,
   /^vitest\.config\.js$/,
   /^scripts\/verify-scope\.mjs$/,
   /^scripts\/quality-scorecard\.cjs$/,

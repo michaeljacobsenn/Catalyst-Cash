@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { shardPhases } from "./qualify-freshness-plan.mjs";
+import { shardPhases, SIGNED_DAY_CASES } from "./qualify-freshness-plan.mjs";
 import { GATES } from "./verify-gate.mjs";
 import { CODE_LANE_PARTS, VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
 import { KERNEL_SHARD_COUNT, UNIT_SHARD_COUNT } from "./verify-shards.mjs";
@@ -222,15 +222,24 @@ function workflowJob(jobId) {
   return next < 0 ? tail : tail.slice(0, next);
 }
 
-// A job's steps as [name, body], without comments, so a command that is only
-// mentioned in a comment or printed by echo never counts as run.
-function workflowSteps(job) {
-  const lines = job.slice(job.indexOf("    steps:\n") + "    steps:\n".length).split("\n")
-    .filter((line) => line.trim() && !line.trim().startsWith("#"));
-  return lines.join("\n").split(/^ {6}- name: /m).slice(1).map((step) => {
-    const [name, ...body] = step.trimEnd().split("\n");
-    return [name, body.map((line) => line.replace(/^ {8}/, "")).join("\n")];
-  });
+// The whole workflow without comments: everything before the jobs, then each
+// job's settings and steps. Nothing is left out, so any other shell, default,
+// condition, container, unnamed step or trailing key makes it differ.
+function parseWorkflow(source) {
+  // After a trailing backslash a comment or blank line cuts the command short, so it stays.
+  const text = source.split("\n").filter((line, index, all) => all[index - 1]?.endsWith("\\")
+    || (line.trim() && !line.trim().startsWith("#"))).join("\n");
+  const [preamble, jobs, ...rest] = text.split(/^jobs:$/m);
+  return { preamble: preamble.trim(), rest, jobs: jobs.split(/\n {2}(?=\S)/).slice(1).map((job) => {
+    const [settings, steps, ...more] = job.split(/\n {4}steps:(?=\n)/);
+    const [name, ...lines] = settings.split("\n");
+    const [before, ...items] = steps.split(/\n {6}- /);
+    return { name, settings: lines.map((line) => line.slice(4)).join("\n"), extra: [before, ...more].filter(Boolean),
+      steps: items.map((item) => {
+        const [first, ...body] = item.split("\n");
+        return [first.replace(/^name: /, ""), body.map((line) => line.replace(/^ {8}/, "")).join("\n")];
+      }) };
+  }) };
 }
 
 const CHECKOUT = "uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6";
@@ -298,7 +307,34 @@ run: |
     ["Qualify freshness under kernel network denial", 'run: node scripts/qualify-freshness-ci.mjs --ci-shard=${{ matrix.shard }}/2 --receipt="$RUNNER_TEMP/receipt-kernel-${{ matrix.shard }}.json"'],
     receipts("kernel-receipt-${{ matrix.shard }}")],
   "freshness-kernel-qualification": [["Checkout", CHECKOUT], ["Setup Node", NODE], ...gate("freshness-kernel-qualification", "kernel-receipt-*")],
+  "catalog-release-readiness": [...PREPARE.filter(([name]) => !name.includes("secret scanner")),
+    ["Catalog publication readiness", "run: npm run verify:catalog-release"]],
 };
+
+const PREAMBLE = `name: Verify
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+permissions:
+  contents: read
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.event_name }}-\${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true`;
+const matrix = (shards) => `strategy:\n  fail-fast: false\n  matrix:\n    shard: [${shards}]`;
+const PROTOTYPE = "env:\n  CC_V6_REJECTED_PROTOTYPE: ${{ github.workspace }}/scripts/fixtures/rewards-v6-historical/rejected-prototype.json";
+const REQUIRED_SETTINGS = {
+  "verify-checks": "runs-on: ubuntu-24.04\ntimeout-minutes: 60",
+  "verify-unit": `runs-on: ubuntu-24.04\ntimeout-minutes: 60\n${matrix("1, 2, 3, 4, 5, 6")}`,
+  verify: "needs: [verify-checks, verify-unit]\nif: always()\nruns-on: ubuntu-24.04\ntimeout-minutes: 15",
+  "kernel-governed": `${PROTOTYPE}\nruns-on: macos-15\ntimeout-minutes: 50`,
+  "kernel-denied": `${PROTOTYPE}\nruns-on: macos-15\ntimeout-minutes: 50\n${matrix("1, 2")}`,
+  "freshness-kernel-qualification": "needs: [kernel-governed, kernel-denied]\nif: always()\nruns-on: ubuntu-24.04\ntimeout-minutes: 10",
+  "catalog-release-readiness": "runs-on: ubuntu-latest\ntimeout-minutes: 30",
+};
+const REQUIRED_WORKFLOW = { preamble: PREAMBLE, rest: [], jobs: Object.entries(REQUIRED_SETTINGS).map(([name, settings]) =>
+  ({ name: `${name}:`, settings, extra: [], steps: REQUIRED_STEPS[name] })) };
 
 describe("strict integration and catalog publication jobs", () => {
   it("requires the complete code and seventeen catalog integration gates in verify", () => {
@@ -394,23 +430,41 @@ describe("strict integration and catalog publication jobs", () => {
     expect(VERIFY_WORKFLOW).not.toContain("secrets.");
   });
 
-  it("runs exactly the reviewed steps in every job behind a required check", () => {
-    for (const [job, steps] of Object.entries(REQUIRED_STEPS)) expect(workflowSteps(workflowJob(job)), job).toEqual(steps);
-    expect(Object.keys(REQUIRED_STEPS).sort()).toEqual(Object.entries(GATES).flatMap(([gate, { needs }]) => [gate, ...needs]).sort());
+  it("is exactly the reviewed workflow, apart from comments", () => {
+    expect(parseWorkflow(VERIFY_WORKFLOW)).toEqual(REQUIRED_WORKFLOW);
+    for (const [name, { needs }] of Object.entries(GATES)) expect(Object.keys(REQUIRED_SETTINGS)).toEqual(expect.arrayContaining([name, ...needs]));
   });
 
-  // Each of these once left every workflow assertion green.
+  // Every change here once left all workflow assertions green, or could have.
+  const inJob = (name, change) => (source) => source.replace(workflowJob(name), change(workflowJob(name)));
+  const setting = (line) => (job) => job.replace("    steps:\n", `    ${line}\n    steps:\n`);
+  const SHELL = "defaults: { run: { shell: 'bash -n {0}' } }";
   it.each([
-    ["verify-checks", "removes the dependency audit", (job) => job.replace(/ {6}- name: Dependency audit\n(?: {8}.*\n)+/, "")],
-    ["verify-checks", "comments out the dependency audit", (job) => job.replace("run: node scripts/ci-dep", "run: true # node scripts/ci-dep")],
-    ["verify-unit", "removes the base resolution", (job) => job.replace(/ {6}- name: Resolve the verification base\n(?: {8}.*\n)+/, "")],
-    ["verify-unit", "removes the scorecard base", (job) => job.replace(/ {8}env:\n {10}SCORECARD_BASE_REF.*\n/, "")],
-    ["kernel-governed", "comments out the governed run", (job) => job.replace("          node scripts/qualify-governed", "          # node scripts/qualify-governed")],
-    ["kernel-denied", "echoes the native run", (job) => job.replace("run: node scripts/qualify", "run: echo node scripts/qualify")],
-  ])("notices when %s %s", (name, _change, change) => {
-    const job = workflowJob(name);
-    expect(change(job)).not.toBe(job);
-    expect(workflowSteps(change(job))).not.toEqual(REQUIRED_STEPS[name]);
+    ["removes the dependency audit", inJob("verify-checks", (job) => job.replace(/ {6}- name: Dependency audit\n(?: {8}.*\n)+/, ""))],
+    ["comments out the dependency audit", inJob("verify-checks", (job) => job.replace("run: node scripts/ci-dep", "run: true # node scripts/ci-dep"))],
+    ["removes one job's base resolution", inJob("verify-unit", (job) => job.replace(/ {6}- name: Resolve the verification base\n(?: {8}.*\n)+/, ""))],
+    ["removes one job's scorecard base", inJob("verify-unit", (job) => job.replace(/ {8}env:\n {10}SCORECARD_BASE_REF.*\n/, ""))],
+    ["comments out the governed run", inJob("kernel-governed", (job) => job.replace("          node scripts/qualify-governed", "          # node scripts/qualify-governed"))],
+    ["echoes the native run", inJob("kernel-denied", (job) => job.replace("run: node scripts/qualify", "run: echo node scripts/qualify"))],
+    ["gives the verify gate a shell that only parses", inJob("verify", setting(SHELL))],
+    ["gives the kernel gate a shell that only parses", inJob("freshness-kernel-qualification", setting(SHELL))],
+    ["gives every job such a shell", (source) => source.replace("\njobs:\n", `\n${SHELL}\njobs:\n`)],
+    ["does so after the last job", (source) => `${source}${SHELL}\n`],
+    ["gives one step such a shell", inJob("verify", (job) => job.replace("        run: node", "        shell: bash -n {0}\n        run: node"))],
+    ["adds the shell after a job's steps", inJob("verify", (job) => `${job.trimEnd()}\n    ${SHELL}\n\n`)],
+    ["tolerates a failing job", inJob("verify-unit", setting("continue-on-error: true"))],
+    ["tolerates a failing step", inJob("verify", (job) => job.replace("        run: node", "        continue-on-error: true\n        run: node"))],
+    ["skips a step", inJob("verify", (job) => job.replace("        run: node", "        if: false\n        run: node"))],
+    ["runs a gate in a container", inJob("verify", setting("container: example"))],
+    ["changes a gate's environment", inJob("verify", setting("env: { BASH_ENV: x }"))],
+    ["adds an unnamed first step", inJob("verify", (job) => job.replace("    steps:\n", "    steps:\n      - run: echo first\n"))],
+    ["adds an unnamed step in another style", inJob("verify", (job) => job.replace("    steps:\n", "    steps:\n      -\n        run: echo first\n"))],
+    ["cuts a continued command short with a comment", inJob("verify-unit", (job) => job.replace("              --release-root \\\n", "              # note\n              --release-root \\\n"))],
+    ["adds a job", (source) => source.replace("\njobs:\n", "\njobs:\n  extra:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n")],
+  ])("notices a change that %s", (_name, change) => {
+    const changed = change(VERIFY_WORKFLOW);
+    expect(changed).not.toBe(VERIFY_WORKFLOW);
+    expect(parseWorkflow(changed)).not.toEqual(REQUIRED_WORKFLOW);
   });
 
   it.each([
@@ -470,8 +524,7 @@ describe("strict integration and catalog publication jobs", () => {
 function writeVitestReport(args, empty) {
   const output = args.find((arg) => arg.startsWith("--outputFile.json=")).slice("--outputFile.json=".length);
   const pattern = args.includes("--testNamePattern") ? args[args.indexOf("--testNamePattern") + 1] : null;
-  const names = ["plain case", "two original accounted loopback STARTs", "a foreign attempt and a later real counted append",
-    "an unrelated accounting campaign"];
+  const names = [...SIGNED_DAY_CASES.denied, ...SIGNED_DAY_CASES.loopback];
   const files = args.filter((arg) => arg.startsWith("scripts/") && arg.endsWith(".test.mjs"));
   fs.writeFileSync(output, JSON.stringify({ testResults: files.map((file) => ({ name: path.join(ROOT, file), status: "passed",
     assertionResults: (pattern ? names : ["case"]).map((fullName) => ({ fullName,
@@ -519,6 +572,7 @@ describe("change scope classification", () => {
     ["scripts/verify-shards.mjs"],
     ["scripts/verify-shard-weights.json"],
     ["scripts/verify-expected-skips.json"],
+    ["scripts/signed-day-cases.json"],
     ["scripts/verify-evidence.mjs"],
     ["scripts/ci-dependency-audit.mjs"],
     ["scripts/qualify-governed-ci.mjs"],
