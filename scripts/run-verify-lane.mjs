@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 
-import { VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
+import { CODE_LANE_PARTS, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
+import { writeReceipt } from "./verify-shards.mjs";
 
 function parseArguments(argv) {
   const positional = argv.filter((argument) => !argument.startsWith("--"));
-  const flags = new Set(argv.filter((argument) => argument.startsWith("--")));
+  const value = (name) => argv.find((argument) => argument.startsWith(name))?.slice(name.length);
+  const valued = ["--part=", "--receipt="];
+  const flags = new Set(argv.filter((argument) => argument.startsWith("--")
+    && !valued.some((name) => argument.startsWith(name))));
   const unknown = [...flags].filter((flag) => !["--report-only", "--json", "--list"].includes(flag));
-  return { laneId: positional[0], flags, unknown };
+  return { laneId: positional[0], flags, unknown, part: value("--part="), receipt: value("--receipt=") };
 }
 
 function runStep(step) {
@@ -21,7 +25,7 @@ function runStep(step) {
   };
 }
 
-const { laneId, flags, unknown } = parseArguments(process.argv.slice(2));
+const { laneId, flags, unknown, part, receipt } = parseArguments(process.argv.slice(2));
 
 if (unknown.length > 0) {
   console.error(`Unsupported verification lane arguments: ${unknown.join(", ")}`);
@@ -45,7 +49,19 @@ try {
   process.exit(1);
 }
 
+if (part !== undefined) {
+  if (lane.id !== "code" || !Object.hasOwn(CODE_LANE_PARTS, part)) {
+    console.error(`Unknown part ${JSON.stringify(part)} of the ${lane.id} lane`);
+    process.exit(1);
+  }
+  lane = { ...lane, title: `${lane.title}, ${part} part only`, steps: CODE_LANE_PARTS[part] };
+}
+
 const reportOnly = flags.has("--report-only");
+if (reportOnly && receipt !== undefined) {
+  console.error("A report-only run cannot produce a receipt");
+  process.exit(1);
+}
 console.log(`\n=== ${lane.title}${reportOnly ? " (report-only)" : ""}: ${lane.steps.length} step(s) ===\n`);
 
 // Both modes run every gate. Stopping at the first failure hid the rest of the
@@ -57,6 +73,10 @@ for (const step of lane.steps) {
 }
 
 const failures = results.filter((result) => !result.ok);
+if (receipt !== undefined && failures.length === 0) {
+  writeReceipt(receipt, { kind: "lane", lane: lane.id, part: part ?? null,
+    base: process.env.SCORECARD_BASE_REF ?? null, passed: results.map((result) => result.step) });
+}
 if (flags.has("--json")) {
   console.log(JSON.stringify({ lane: lane.id, reportOnly, results, failures: failures.map((f) => f.step) }, null, 2));
 }
